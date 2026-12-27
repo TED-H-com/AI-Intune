@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Set up disabled schedules / 建立停用排程 · AI-Intune</title>
+<title>Set up disabled schedules · AI-Intune</title>
+
 <style>
 :root{
   --topbar:#323130; --sidebar:#f3f2f1; --canvas:#faf9f8; --surface:#fff;
@@ -11,22 +12,25 @@
   --ink:#201f1e; --dim:#605e5c; --muted:#605e5c; --accent:#006fc9;
   --accent-soft:#eff6fc; --green:#107c10; --green-soft:#f1faf1;
   --amber:#ca5010; --amber-soft:#fff4e5; --red:#a4262c; --red-soft:#fde7e9;
-  --grey:#605e5c; --blue:#006fc9; --warning-text:#8a3b00; --shadow:0 1px 3px rgba(0,0,0,.12);
-  --topbar-height:48px; --sidebar-width:212px; --workload-width:224px;
+  --grey:#605e5c; --blue:#006fc9; --warning-text:#8a3b00; --danger:#b42318; --danger-hover:#912018; --shadow:0 1px 3px rgba(0,0,0,.12);
+  --topbar-height:52px; --sidebar-width:196px; --workload-width:188px;
+  --accent-hover:#005a9e; --nav-hover:#edebe9; --radius:4px;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px;
+  --text-label:12px; --text-small:13px; --text-body:14px; --text-section:18px; --text-title:28px;
+  --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",Arial,sans-serif;
 }
 *{box-sizing:border-box}
-html{background:var(--canvas);scroll-behavior:smooth}
+html{background:var(--canvas)}
 body{
   margin:0;background:var(--canvas);color:var(--ink);
-  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",
-       "PingFang TC","Microsoft JhengHei",Arial,sans-serif;
+  font:var(--text-body)/1.6 var(--font-ui);
 }
 a{color:var(--accent);text-underline-offset:2px}
-a:hover{color:#004e8c}
+a:hover{color:var(--accent-hover)}
 button,input,select,textarea{font:inherit}
-button,input,select{min-height:34px}
+button,.button,input,select{min-height:36px}
 input,select,textarea{
-  max-width:100%;border:1px solid var(--line-strong);border-radius:2px;background:#fff;
+  max-width:100%;border:1px solid var(--line-strong);border-radius:var(--radius);background:#fff;
   color:var(--ink);padding:6px 9px;
 }
 input:focus,select:focus,textarea:focus,a:focus-visible,button:focus-visible{
@@ -34,14 +38,14 @@ input:focus,select:focus,textarea:focus,a:focus-visible,button:focus-visible{
 }
 button,.button{
   display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--accent);
-  border-radius:2px;background:var(--accent);color:#fff;padding:6px 13px;text-decoration:none;
+  border-radius:var(--radius);background:var(--accent);color:#fff;padding:6px 13px;text-decoration:none;
   cursor:pointer;font-weight:600;
 }
-button:hover,.button:hover{background:#005a9e;color:#fff}
-button.danger,.button.danger{background:#b42318;border-color:#b42318;color:#fff}
-button.danger:hover,.button.danger:hover{background:#912018;border-color:#912018;color:#fff}
-.button.secondary{background:#fff;color:var(--ink);border-color:var(--line-strong)}
-.button.secondary:hover{background:var(--surface-alt);color:var(--ink)}
+button:hover,.button:hover{background:var(--accent-hover);color:#fff}
+button.danger,.button.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+button.danger:hover,.button.danger:hover{background:var(--danger-hover);border-color:var(--danger-hover);color:#fff}
+.button.secondary,button.secondary{background:#fff;color:var(--ink);border-color:var(--line-strong)}
+.button.secondary:hover,button.secondary:hover{background:var(--surface-alt);color:var(--ink)}
 .skip-link{position:fixed;left:10px;top:-60px;z-index:100;background:#fff;padding:9px 14px}
 .skip-link:focus{top:7px}
 .sr-only{
@@ -56,8 +60,8 @@ button.danger:hover,.button.danger:hover{background:#912018;border-color:#912018
 .topbar a{color:inherit;text-decoration:none}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:.01em;white-space:nowrap}
 .brand-mark{
-  display:grid;place-items:center;width:22px;height:22px;border-radius:3px;background:#2b88d8;
-  color:#fff;font-size:11px;font-weight:700;
+  display:grid;place-items:center;width:22px;height:22px;border-radius:var(--radius);background:#2b88d8;
+  color:#fff;font-size:var(--text-label);font-weight:700;
 }
 .topbar-tools{margin-left:auto;display:flex;align-items:center;height:100%;gap:4px}
 .topbar-boundary{display:flex;align-items:center;gap:7px;padding:0 11px;color:#e1dfdd;font-size:12px}
@@ -67,8 +71,8 @@ button.danger:hover,.button.danger:hover{background:#912018;border-color:#912018
 .language-form{margin:0;display:inline-flex}
 .language-switch{
   background:transparent;font:inherit;cursor:pointer;
-  display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:3px 9px;
-  border:1px solid rgba(255,255,255,.34);border-radius:2px;color:#fff;font-size:12px;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:3px 9px;
+  border:1px solid rgba(255,255,255,.34);border-radius:var(--radius);color:#fff;font-size:12px;white-space:nowrap;
 }
 .language-switch:hover{background:rgba(255,255,255,.12);color:#fff}
 .clock{padding-left:12px;border-left:1px solid rgba(255,255,255,.24);color:#e1dfdd;font-size:12px;white-space:nowrap}
@@ -79,22 +83,21 @@ button.danger:hover,.button.danger:hover{background:#912018;border-color:#912018
   overflow-y:auto;background:var(--sidebar);border-right:1px solid var(--line);padding:10px 0 22px;
 }
 .nav-group-label{
-  padding:12px 20px 5px;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;
+  padding:12px 20px 5px;color:var(--muted);font-size:var(--text-label);font-weight:600;letter-spacing:.06em;
   text-transform:uppercase;
 }
 .sidebar nav{display:block}
 .nav-item{
-  position:relative;display:flex;align-items:center;gap:11px;min-height:38px;padding:7px 16px;
+  position:relative;display:flex;align-items:center;gap:11px;min-height:40px;padding:8px 16px;
   color:var(--ink);text-decoration:none;border-left:3px solid transparent;
 }
-.nav-item:hover{background:#e9e8e7;color:var(--ink)}
-.nav-item.on,.nav-item[aria-current="page"]{background:#e1dfdd;border-left-color:var(--accent);font-weight:600}
+.nav-item:hover{background:var(--nav-hover);color:var(--ink)}
+.nav-item.on,.nav-item[aria-current="page"]{background:var(--accent-soft);border-left-color:var(--accent);font-weight:600}
 .nav-icon{width:18px;height:18px;display:grid;place-items:center;flex:none;color:#0078d4}
 .nav-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .nav-separator{height:1px;background:var(--line-strong);margin:12px 20px}
 .sidebar-note{margin:18px 20px 0;padding-top:14px;border-top:1px solid var(--line-strong);color:var(--dim);font-size:12px}
 
-.mfa-warning{padding:12px 16px;border:1px solid #d29200;background:#fff4ce;color:var(--warning-text)}
 .workspace-shell{display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
 .workspace-shell.with-workload-nav{grid-template-columns:var(--workload-width) minmax(0,1fr)}
 .workload-rail{
@@ -102,40 +105,42 @@ button.danger:hover,.button.danger:hover{background:#912018;border-color:#912018
   overflow-y:auto;background:#fff;border-right:1px solid var(--line);padding:16px 0 24px;
 }
 .workload-title{padding:0 18px 13px;font-size:18px;font-weight:600;color:var(--ink)}
-.main-content{min-width:0;padding:18px 28px 80px}
-.content-inner{width:100%;max-width:none;margin:0}
+.main-content{min-width:0;padding:var(--space-5) var(--space-6) 64px}
+.content-inner{width:100%;max-width:1600px;margin:0 auto}
 .breadcrumb{display:flex;align-items:center;gap:8px;min-height:26px;color:var(--dim);font-size:12px;margin-bottom:8px}
 .breadcrumb a{text-decoration:none}
 .breadcrumb-separator{color:var(--muted)}
 .subnav{display:block;margin:0}
 .subnav-item{
-  display:flex;align-items:center;min-height:36px;padding:7px 18px;border-left:3px solid transparent;
-  color:var(--ink);font-size:13px;text-decoration:none;
+  position:relative;display:flex;align-items:center;gap:var(--space-2);min-height:36px;padding:7px 18px;border-left:3px solid transparent;
+  color:var(--ink);font-size:var(--text-body);text-decoration:none;
 }
 .subnav-item:hover{background:var(--surface-alt);color:var(--ink)}
-.subnav-item.on,.subnav-item[aria-current]{border-left-color:var(--accent);background:#edebe9;color:var(--ink);font-weight:600}
+.subnav-item.on,.subnav-item[aria-current]{border-left-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
 .section-anchor{display:block;scroll-margin-top:calc(var(--topbar-height) + 58px)}
 .page-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin:0 0 18px}
-.page-heading h1{font-size:26px;line-height:1.25;font-weight:500;margin:0 0 5px}
+.page-heading h1{font-size:var(--text-title);line-height:1.3;font-weight:600;margin:0 0 5px}
+.page-heading > div:first-child{min-width:0;flex:1}
+.page-heading > .command-bar{flex:none;max-width:100%}
 .page-heading p{margin:0;color:var(--dim)}
 .command-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
- 
+
 .headline{margin:0 0 16px}
 .headline p{font-size:15px;line-height:1.5;margin:0 0 5px}
-.headline p:first-child{font-size:17px;font-weight:600;color:var(--ink)}
+.headline p:first-child{font-size:var(--text-section);font-weight:600;color:var(--ink)}
 .headline .quiet{color:var(--dim)}
 
-h1{font-size:26px;font-weight:500;line-height:1.25;margin:0 0 18px}
+h1{font-size:var(--text-title);font-weight:600;line-height:1.3;margin:0 0 var(--space-5);overflow-wrap:anywhere}
 h2{
-  font-size:17px;font-weight:600;color:var(--ink);letter-spacing:0;margin:30px 0 11px;
+  font-size:var(--text-section);font-weight:600;color:var(--ink);letter-spacing:0;margin:30px 0 11px;
   border:0;padding:0;
 }
 h3{font-size:14px;margin:18px 0 8px}
 h2[id]{scroll-margin-top:calc(var(--topbar-height) + 12px)}
 .panel{
-  background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:18px 20px;
-  box-shadow:var(--shadow);overflow-x:auto;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;
+  overflow-x:auto;
 }
 .panel + .panel{margin-top:14px}
 details.panel > summary{cursor:pointer;font-weight:600;list-style-position:outside}
@@ -143,12 +148,12 @@ details.panel > summary + *{margin-top:12px}
 
 .metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 18px}
 .metric-card{
-  min-width:0;min-height:142px;background:var(--surface);border:1px solid var(--line);border-radius:3px;
-  padding:17px 18px;box-shadow:var(--shadow);display:flex;flex-direction:column;color:var(--ink);text-decoration:none;
+  min-width:0;min-height:128px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:var(--space-4);display:flex;flex-direction:column;color:var(--ink);text-decoration:none;
 }
-.metric-card:hover{border-color:#8a8886;color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.16)}
+.metric-card:hover{border-color:#8a8886;color:var(--ink);background:var(--accent-soft)}
 .metric-label{font-size:14px;font-weight:600;margin-bottom:12px}
-.metric-value{font-size:32px;line-height:1;font-weight:500;letter-spacing:-.02em;margin-bottom:9px}
+.metric-value{font-size:32px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-bottom:9px}
 .metric-note{color:var(--dim);font-size:13px;margin-top:auto}
 .metric-state{display:inline-flex;align-items:center;gap:7px}
 .metric-state .dot{margin:0}
@@ -157,7 +162,7 @@ details.panel > summary + *{margin-top:12px}
 .dashboard-stack .panel + .panel{margin-top:0}
 .panel-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-2px 0 12px}
 .panel-title h2{margin:0;font-size:16px}
-.panel-title a{font-size:13px;text-decoration:none}
+.panel-title a{font-size:var(--text-body);text-decoration:none}
 .section-title{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:30px 0 11px}
 .section-title h2{margin:0}
 .active-filter{margin:0;color:var(--dim);font-size:13px}
@@ -167,14 +172,14 @@ details.panel > summary + *{margin-top:12px}
 .signal-list li:last-child{border-bottom:0}
 .signal-list .dot{margin-top:7px}
 
-.table-scroll{overflow-x:auto}
+.table-scroll{position:relative;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
 table{width:100%;border-collapse:collapse;background:var(--surface)}
 caption{text-align:left;font-weight:600;padding:0 0 10px}
 th{
-  text-align:left;font-size:12px;font-weight:600;color:var(--dim);padding:8px 10px;
+  text-align:left;font-size:12px;font-weight:600;color:var(--dim);padding:10px 12px;
   border-bottom:1px solid var(--line-strong);white-space:nowrap;background:#fafafa;
 }
-td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}
 tr:last-child td{border-bottom:none}
 tbody tr:hover{background:var(--accent-soft)}
 td.name a{font-weight:600;text-decoration:none}
@@ -184,7 +189,7 @@ td.reason{color:var(--dim);min-width:260px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:baseline;flex:none}
 .green{background:var(--green)} .amber{background:var(--amber)}
 .red{background:var(--red)} .grey{background:var(--grey)} .blue{background:var(--blue)}
-.st{white-space:nowrap;font-weight:600}
+.st{font-weight:600}
 .st.green{background:none;color:var(--green)}
 .st.blue{background:none;color:var(--blue)}
 .st.amber{background:none;color:var(--amber)}
@@ -193,7 +198,7 @@ td.reason{color:var(--dim);min-width:260px}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
 .dim{color:var(--dim)}
 .small{font-size:13px}
-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f5f5f5;padding:1px 3px;border-radius:2px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f5f5f5;padding:1px 3px;border-radius:var(--radius)}
 
 ul.findings{list-style:none;margin:0;padding:0}
 ul.findings li{padding:9px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
@@ -204,26 +209,30 @@ ul.findings .who{color:var(--dim);flex:none;min-width:96px}
   padding:12px 15px;border-radius:0 3px 3px 0;margin:14px 0;font-size:14px;
 }
 .caveat b{color:#7a3e00}
-.strip{display:flex;gap:2px;align-items:flex-end;height:26px}
-.strip i{display:block;width:6px;border-radius:1px}
+.strip{display:block;max-width:100%;height:26px}
+.strip .green{fill:var(--green)} .strip .amber{fill:var(--amber)}
+.strip .red{fill:var(--red)} .strip .grey{fill:var(--grey)}
 .swatch{display:inline-block;width:8px;height:8px;border-radius:1px;margin:0 4px 0 8px}
 pre.copy{
-  background:#f7f7f7;border:1px solid var(--line);border-radius:2px;padding:12px 14px;overflow-x:auto;
+  background:#f7f7f7;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;overflow-x:auto;
   margin:8px 0 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:#323130;
 }
+pre.copy code{-webkit-user-select:all;user-select:all}
+pre.copy.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
 blockquote.summary{margin:0 0 14px;padding:10px 14px;border-left:2px solid var(--line-strong);color:var(--ink);white-space:pre-wrap;font-size:14px}
 blockquote.summary .meta{display:block;color:var(--dim);font-size:12px;margin-bottom:5px}
-.empty{color:var(--dim);font-style:normal;padding:6px 0}
+.empty{color:var(--dim);font-style:normal;padding:var(--space-5) var(--space-3)}
 .field-label{display:block;font-weight:600;font-size:13px;margin:0 0 4px}
-.form-grid{display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:10px;align-items:end}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;align-items:end}
 .disk-form{display:grid;gap:16px;margin-top:16px}
 .disk-form fieldset{border:1px solid var(--line);border-radius:4px;padding:16px;margin:0;min-width:0}
 .disk-form legend{font-weight:600;padding:0 6px}
 .disk-form label{display:block}
-.disk-form input,.disk-form select{width:100%;box-sizing:border-box}
+.disk-form input:not([type="checkbox"]):not([type="radio"]),.disk-form select,.disk-form textarea{width:100%;box-sizing:border-box}
 .disk-button-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0}
 .disk-schedule{border-top:1px solid var(--line);margin-top:24px;padding-top:16px}
 .disk-badge{display:inline-block;border-radius:12px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.expedited-badge{display:inline-block;border-radius:12px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap;vertical-align:middle;background:#fff2d5;color:#785200}
 .disk-ok{background:#e6f4ea;color:#176536}
 .disk-skipped{background:#fff2d5;color:#785200}
 .disk-error{background:#fde7e9;color:#a4262c}
@@ -232,37 +241,186 @@ blockquote.summary .meta{display:block;color:var(--dim);font-size:12px;margin-bo
 .disk-report-filters{display:flex;flex-wrap:wrap;gap:20px;align-items:end;margin-bottom:20px}
 .disk-report-filters label{display:flex;flex-direction:column;gap:6px}
 .disk-report-actions{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
-.disk-report-actions button:disabled,.disk-report-table button:disabled{background:#e5e7eb;color:#6b7280;border:1px solid #cbd5e1;box-shadow:none;cursor:not-allowed;opacity:.75}
-.disk-report-table input:disabled{opacity:.45;cursor:not-allowed;accent-color:#9ca3af}
 .disk-report-scroll{max-width:100%;overflow-x:auto}
 .disk-report-table{width:100%;table-layout:fixed;font-size:.875rem}
 .disk-report-table th,.disk-report-table td{white-space:normal;overflow-wrap:anywhere;padding:10px 6px;vertical-align:top}
 .disk-report-table th:nth-child(1){width:5%}.disk-report-table th:nth-child(2){width:25%}.disk-report-table th:nth-child(3){width:11%}.disk-report-table th:nth-child(4){width:16%}.disk-report-table th:nth-child(5){width:8%}.disk-report-table th:nth-child(6){width:8%}.disk-report-table th:nth-child(7){width:9%}.disk-report-table th:nth-child(8){width:7%}.disk-report-table th:nth-child(9){width:11%}
 .disk-report-table code{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
-.disk-report-table button{max-width:100%;margin-bottom:6px;padding:5px 7px;font-size:.8rem}
-@media(max-width:800px){.disk-report-table{min-width:900px}}
+.disk-report-table button{max-width:100%;margin-bottom:6px;padding:5px 7px;font-size:var(--text-small)}
 .disk-review-request{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f7f7;border:1px solid var(--line);padding:16px}
 .disk-form-grid{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 .form-grid label,.form-grid input,.form-grid select{width:100%}
 .enrollment-form{
-  display:grid;grid-template-columns:minmax(180px,.8fr) minmax(240px,1.2fr) auto;
-  gap:10px;align-items:end;margin:10px 0 4px;
+  display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:end;margin:var(--space-3) 0 var(--space-1);
 }
-.enrollment-form label,.enrollment-form input{width:100%}
+.enrollment-form label{flex:1 1 220px;min-width:0}
+.enrollment-form input,.enrollment-form select{width:100%}
+.enrollment-form button{flex:none}
+.enrollment-form small{display:block;color:var(--dim);font-size:var(--text-label)}
 .action-form{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:10px 0 4px}
 .action-form label{flex:1 1 220px}
 .action-form input,.action-form select{width:100%}
 .action-form button{flex:0 0 auto}
 .section-anchor:focus{outline:2px solid var(--accent);outline-offset:4px}
 
-@media (max-width:1100px){
-  :root{--sidebar-width:190px;--workload-width:196px}
+
+
+.panel-stack{display:grid;gap:var(--space-4);min-width:0}
+.panel-stack > .panel + .panel{margin-top:0}
+.panel-stack h2,.panel-title h2{overflow-wrap:anywhere;min-width:0}
+.disclosure-section{border-top:1px solid var(--line);padding-top:var(--space-2);min-width:0}
+.disclosure-section > summary{margin-bottom:var(--space-2)}
+.row-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2)}
+.row-actions form{margin:0}
+.row-actions button{white-space:nowrap}
+.facts{display:grid;grid-template-columns:minmax(120px,180px) minmax(0,1fr);column-gap:var(--space-5);row-gap:var(--space-3);margin:var(--space-4) 0}
+.facts dt{grid-column:1;color:var(--dim);font-weight:600;overflow-wrap:anywhere}
+.facts dd{grid-column:2;margin:0;min-width:0;overflow-wrap:anywhere}
+.facts dd > :first-child{margin-top:0}
+.facts dd > :last-child{margin-bottom:0}
+[data-fleet-metrics]{grid-template-columns:repeat(5,minmax(0,1fr))}
+.metric-grid-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+.disk-report-table.read-only th:nth-child(n){width:auto}
+.disk-report-table.read-only th:first-child{width:28%}
+
+.panel{min-width:0;position:relative}
+.panel[id],.table-panel tr[id]{scroll-margin-top:calc(var(--topbar-height) + var(--space-4))}
+.panel > :first-child{margin-top:0}
+.panel > :last-child{margin-bottom:0}
+.panel-title{flex-wrap:wrap}
+.panel.table-panel{padding:0}
+.table-panel > table{margin:0}
+.table-panel > .table-group-heading{margin:0;padding:var(--space-4) var(--space-4) var(--space-2)}
+.table-panel > .pagination,.table-panel > .table-footer{padding:var(--space-3) var(--space-4)}
+.pagination,.button-row,.filter-row{display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap}
+.fleet-context{margin-top:var(--space-5)}
+.filter-panel{margin-bottom:var(--space-4)}
+.filter-row{align-items:end}
+.filter-row label{display:grid;gap:var(--space-1);flex:1 1 150px;min-width:0}
+.filter-row label input,.filter-row label select{width:100%}
+.filter-row .page-size{flex:0 1 80px}
+.filter-states{border:0;border-top:1px solid var(--line);padding:var(--space-3) 0 0;margin:var(--space-4) 0 0}
+.filter-states legend{padding:0 var(--space-2) 0 0}
+.checkbox-row{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4)}
+.checkbox-row label{display:inline-flex;align-items:center;gap:var(--space-2)}
+input[type="checkbox"],input[type="radio"]{width:16px;min-width:16px;height:16px;min-height:0;padding:0;margin:0 var(--space-1) 0 0;vertical-align:middle;accent-color:var(--accent)}
+textarea{resize:vertical;min-height:88px}
+fieldset{min-width:0;border:1px solid var(--line);border-radius:var(--radius);padding:var(--space-4)}
+legend{padding:0 var(--space-2);font-weight:600}
+summary{cursor:pointer;min-height:36px;padding:var(--space-1) 0}
+summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+pre{max-width:100%;overflow:auto}
+.breadcrumb,h3,code,.mono,td{overflow-wrap:anywhere}
+.chip{margin-left:auto;padding:0 var(--space-2);border-radius:var(--radius);background:var(--surface);font-size:var(--text-label);font-variant-numeric:tabular-nums}
+button.nav-item{width:100%;justify-content:flex-start;background:transparent;color:var(--ink);border-top:0;border-right:0;border-bottom:0;border-radius:0;font-weight:400}
+button.nav-item:hover{background:var(--nav-hover)}
+.build-footer{margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid var(--line)}
+.disk-form > button{justify-self:start}
+.account-content #issued-token{width:100%}
+.account-content form button + button{margin-left:var(--space-2)}
+.disk-form label:has(input[type="checkbox"]){display:flex;align-items:center;gap:var(--space-2)}
+form[method="get"] button{background:var(--surface);color:var(--accent)}
+form[method="get"] button:hover{background:var(--accent-soft)}
+[role="alert"]:not(:empty),.error{padding:var(--space-3) var(--space-4);background:var(--red-soft);color:var(--red);border:1px solid var(--red);border-radius:var(--radius)}
+.totp-qr{margin:var(--space-3) 0}
+.totp-qr svg{display:block;max-width:100%;height:auto}
+.mfa-warning,[role="alert"].mfa-warning{padding:var(--space-3) var(--space-4);border:1px solid #d29200;background:#fff4ce;color:var(--warning-text)}
+[aria-invalid="true"]{outline:2px solid var(--red)}
+.account-content{max-width:960px;margin:var(--space-6) auto;padding:var(--space-5);min-width:0}
+.account-content > form{padding:var(--space-5);margin:var(--space-4) 0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.account-content form > h2:first-child{margin-top:0}
+.account-content label{display:block;margin:var(--space-4) 0 var(--space-1);font-weight:600}
+.account-content label input:not([type="checkbox"]),.account-content form > input,.account-content select,.account-content textarea{display:block;width:100%;max-width:560px;margin-top:var(--space-2)}
+.account-content input[type="hidden"]{display:none}
+.account-content button{margin-top:var(--space-4)}
+.account-content small{display:block;color:var(--dim);font-size:var(--text-small)}
+.account-content form > p{max-width:70ch}
+.account-content > h1:first-child{margin-bottom:var(--space-4)}
+.account-content:has(form[action="/login"]),.account-content:has(form[action="/setup"]),.account-content:has(form[action="/login/mfa"]){max-width:520px}
+.account-content > a{display:inline-block;margin:0 var(--space-4) var(--space-3) 0}
+
+
+.review-form,fieldset.reauth-fields{margin-top:18px}
+.command-bar.form-actions{margin-top:14px}
+.verifier-assign{margin-top:14px}
+.verifier-assign .command-bar{margin-top:12px}
+.approval-decision{margin-top:12px}
+.approval-decision .command-bar{margin-top:10px}
+.approval-item{border-top:1px solid var(--line);padding:14px 0}
+.identifier{overflow-wrap:anywhere}
+.metric-value.metric-phrase{font-size:25px}
+.metric-value.metric-platform{font-size:20px}
+.metric-value.metric-text{font-size:19px}
+.metric-grid.metric-grid-triple{grid-template-columns:repeat(3,minmax(0,1fr))}
+.choice-group{margin:14px 0 10px}
+.choice-list{display:flex;flex-wrap:wrap;gap:8px 16px}
+.clear-link{margin-left:10px}
+.cancel-link{margin-left:12px}
+.page-links{display:flex;gap:12px;align-items:center;margin:12px 0}
+.record-panel{margin-bottom:12px}
+.record-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.record-title{margin:0}
+.record-subject{margin:5px 0 0}
+.record-compare{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:start}
+.record-arrow{font-size:24px;padding-top:24px}
+.registry-enroll{padding:6px 4px 2px}
+.caveat.sources-disagree{margin-top:12px}
+.sources-disagree ul{margin-bottom:0}
+ul.findings .dot{margin-top:9px}
+.tools-heading{margin:18px 0 6px}
+.footnote{margin:6px 0 0}
+.retention-note{margin:10px 0 0}
+.signal-summary{margin:0 0 10px}
+details.hub-events{margin-top:14px}
+.hub-events > summary + p{margin:10px 0 4px}
+.hub-events ul{margin:4px 0 0 18px}
+.strip-caption{margin-top:6px}
+.strip-list,.checkin-retention{margin-top:8px}
+.detail-table{margin-top:14px}
+.findings-note{margin-top:0}
+.cron-warning{margin-top:6px}
+.error-excerpt{white-space:pre-wrap}
+.error-variant{white-space:pre-wrap;margin-top:4px}
+.warning-text{color:var(--warning-text)}
+.expectation-events{border-top:0;padding-top:0}
+.event-thread{border-left:2px solid #444;padding-left:10px}
+.undeclared-events{margin-top:4px}
+.journal-cell{padding:2px 8px 10px 8px;border-top:0}
+.journal-summary{margin-bottom:3px}
+.journal-pattern{padding:1px 0 1px 10px;border-left:2px solid #333}
+.status-detail{white-space:pre-line}
+.policy-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.blocked-summary{margin:-6px 0 18px}
+.cell-form{margin:0}
+.panel > .table-note{margin:10px 6px 6px}
+.job-count{display:inline-block;margin-right:10px}
+.panel.deployment-targets{padding:8px 10px 4px}
+.full-id{display:block;word-break:break-all}
+.subline{display:block}
+.wide-field{width:100%}
+.host-profile-actions{margin-top:16px}
+.panel.report-filters{margin-bottom:18px}
+
+.col-72{width:72px}.col-90{width:90px}.col-96{width:96px}.col-105{width:105px}.col-110{width:110px}.col-115{width:115px}.col-120{width:120px}.col-130{width:130px}.col-140{width:140px}.col-150{width:150px}.col-160{width:160px}.col-170{width:170px}.col-180{width:180px}.col-190{width:190px}.col-200{width:200px}.col-210{width:210px}.col-220{width:220px}.col-230{width:230px}.col-260{width:260px}.col-270{width:270px}.col-310{width:310px}
+.col-min-110{min-width:110px}.col-min-160{min-width:160px}.col-min-170{min-width:170px}.col-min-220{min-width:220px}.col-min-230{min-width:230px}.col-min-300{min-width:300px}.col-min-330{min-width:330px}
+@media (min-width:761px) and (max-width:1100px){
+  .workspace-shell.with-workload-nav{grid-template-columns:minmax(0,1fr)}
+  .workload-rail{position:static;height:auto;padding:var(--space-2) 0 0;border-right:0;border-bottom:1px solid var(--line);overflow:hidden}
+  .workload-title{font-size:var(--text-body);padding:0 var(--space-4) var(--space-1)}
+  .subnav{display:flex;overflow-x:auto}
+  .subnav-item{flex:none;border-left:0;border-bottom:3px solid transparent}
+  .subnav-item.on,.subnav-item[aria-current]{border-bottom-color:var(--accent)}
+  .operator-detail,.clock,.topbar-boundary{display:none}
+}
+@media (max-width:1200px){
+  :root{--sidebar-width:180px;--workload-width:176px}
   .main-content{padding:18px 20px 70px}
   .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dashboard-grid{grid-template-columns:1fr}
 }
 @media (max-width:760px){
-  .topbar{padding:0 12px}.topbar-boundary,.operator-chip,.clock{display:none}
+  .topbar{padding:0 12px;gap:8px}.topbar-boundary,.operator-chip,.clock{display:none}
+  .brand-mark{display:none}
   .app-shell{display:block}
   .sidebar{position:static;height:auto;overflow:visible;border-right:0;border-bottom:1px solid var(--line);padding:0}
   .sidebar nav{display:flex;overflow-x:auto;scrollbar-width:thin}
@@ -274,104 +432,113 @@ blockquote.summary .meta{display:block;color:var(--dim);font-size:12px;margin-bo
   .workload-rail{position:static;height:auto;overflow:visible;border-right:0;border-bottom:1px solid var(--line);padding:0;background:#fff}
   .workload-title{padding:10px 14px 3px;font-size:15px}
   .subnav{display:flex;overflow-x:auto;scrollbar-width:thin;padding:0 7px}
-  .subnav-item{min-width:max-content;min-height:42px;padding:7px 10px;border-left:0;border-bottom:3px solid transparent}
+  .subnav-item{min-width:max-content;min-height:44px;padding:7px 10px;border-left:0;border-bottom:3px solid transparent}
   .subnav-item.on,.subnav-item[aria-current]{border-left:0;border-bottom-color:var(--accent);background:transparent;color:var(--accent)}
   .main-content{padding:15px 14px 56px}
   .page-heading{display:block}.command-bar{margin-top:12px}
+  .page-heading h1,h1{font-size:23px}
   .metric-grid{grid-template-columns:1fr 1fr;gap:9px}
   .metric-card{min-height:124px;padding:14px}
   .metric-value{font-size:28px}
   .panel{padding:15px}
   input,select,textarea{font-size:16px}
-  table{min-width:680px}
-  .enrollment-form{grid-template-columns:1fr;align-items:stretch}
+  button,.button,input:not([type="checkbox"]):not([type="radio"]),select{min-height:44px}
+  .language-switch{min-height:44px}
+  .checkbox-row label,.disk-form label:has(input[type="checkbox"]){min-height:44px}
+  .account-content{margin:var(--space-4) auto;padding:var(--space-4)}
+  .account-content > form{padding:var(--space-4)}
+  .account-content button{max-width:100%;white-space:normal}
+  .filter-row label,.filter-row .page-size{flex-basis:100%}
+  ul.findings li{flex-wrap:wrap}
+  ul.findings .who{min-width:0}
+  .breadcrumb{flex-wrap:wrap}
+  .facts{grid-template-columns:minmax(0,1fr);row-gap:var(--space-1)}
+  .facts dt,.facts dd{grid-column:1}
+  .facts dd + dt{margin-top:var(--space-3)}
+  .brand{font-size:var(--text-small)}
+  table{min-width:560px}
+  .disk-report-table{min-width:900px}
+  .enrollment-form{display:grid;grid-template-columns:1fr;align-items:stretch}
+  .enrollment-form button{justify-self:start}
   .form-grid{grid-template-columns:1fr}
   .action-form{display:grid;grid-template-columns:1fr;align-items:stretch}
 }
-@media (max-width:430px){
-  .brand-mark{display:none}.topbar{gap:8px}
-  .metric-grid{grid-template-columns:1fr}
-  .metric-card{min-height:110px}
-  .page-heading h1,h1{font-size:23px}
-}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
+
 </head>
 <body>
-<a class="skip-link" href="#main-content">跳到主要內容</a>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <header class="topbar">
-  <a class="brand" href="/" aria-label="AI-Intune 管理中心首頁">
+  <a class="brand" href="/" aria-label="AI-Intune admin center home">
     <span class="brand-mark" aria-hidden="true">AI</span>
-    <span>AI-Intune 系統管理中心</span>
+    <span>AI-Intune admin center</span>
   </a>
   <div class="topbar-tools">
-    
-      <span class="topbar-boundary"><span class="dot green" aria-hidden="true"></span>Tailscale 已驗證</span>
-      <span class="operator-chip" title="source device browser; Tailscale user example-admin">
-        <span>example-admin</span><span class="operator-detail">view,operate · browser</span>
+
+      <span class="topbar-boundary"><span class="dot green" aria-hidden="true"></span>Tailscale verified</span>
+      <span class="operator-chip" title="Source device browser; Tailscale user example-admin">
+        <span>example-admin</span><span class="operator-detail">View, Operate · browser</span>
       </span>
-    
+
     <form class="language-form" method="post" action="/preferences/navigation-language">
-      <input type="hidden" name="locale" value="en">
+      <input type="hidden" name="locale" value="zh-Hant">
       <input type="hidden" name="return_to" value="/checks">
-      <button class="language-switch" type="submit" title="將管理中心導覽切換為英文" aria-label="將管理中心導覽切換為英文">English</button>
+      <button class="language-switch" type="submit" title="Switch the admin center to Traditional Chinese" aria-label="Switch the admin center to Traditional Chinese"><span lang="zh-Hant">繁體中文</span></button>
     </form>
     <time class="clock"></time>
   </div>
 </header>
 <div class="app-shell">
   <aside class="sidebar">
-    <nav aria-label="主要導覽"><a class="nav-item" href="/readiness">Readiness</a>
-      <div class="nav-group-label">管理中心</div>
+    <nav aria-label="Primary navigation">
+      <div class="nav-group-label">Admin center</div>
+
       <a href="/" class="nav-item " >
-        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span><span>儀表板</span>
+        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span><span>Dashboard</span>
       </a>
-      <a href="/signins" class="nav-item ">Sign-ins <span class="chip">0</span></a>
       <a href="/machines#machines" class="nav-item " >
-        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg></span><span>裝置</span>
+        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg></span><span>Devices</span>
       </a>
       <a href="/apps" class="nav-item " >
-        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span><span>應用程式</span>
+        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span><span>Apps</span>
       </a>
       <a href="/settings/tailnet" class="nav-item " >
-        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><span>端點安全性</span>
+        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span><span>Endpoint security</span>
       </a>
       <a href="/jobs" class="nav-item " >
-        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M5 18c0-3 1.4-5 3-5s3 2 3 5M13 18c0-3 1.4-5 3-5s3 2 3 5"/></svg></span><span>代理程式</span>
+        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M5 18c0-3 1.4-5 3-5s3 2 3 5M13 18c0-3 1.4-5 3-5s3 2 3 5"/></svg></span><span>Agents</span>
       </a>
-      <a href="/attention/loops" class="nav-item " >Attention / Loops</a>
-      <a href="/channels" class="nav-item " ><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 8h8M8 12h5"/></svg></span><span>Channels</span></a>
-      
       <a href="/reports" class="nav-item on" aria-current="page">
-        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 16v-3M12 16V8M16 16v-5"/></svg></span><span>報告</span>
+        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 16v-3M12 16V8M16 16v-5"/></svg></span><span>Reports</span>
       </a>
       <a href="/tenant/maintenance" class="nav-item " >
-        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V7l8-4 8 4v13"/><path d="M8 10h2M14 10h2M8 14h2M14 14h2M10 20v-3h4v3"/></svg></span><span>租用戶管理</span>
+        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V7l8-4 8 4v13"/><path d="M8 10h2M14 10h2M8 14h2M14 14h2M10 20v-3h4v3"/></svg></span><span>Tenant administration</span>
       </a>
       <a href="/machines/diagnostics" class="nav-item " >
-        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 4a6 6 0 0 0-6 8l-5 5 4 4 5-5a6 6 0 0 0 8-6"/><path d="m15 7 2 2"/></svg></span><span>疑難排解 &#43; 支援</span>
+        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 4a6 6 0 0 0-6 8l-5 5 4 4 5-5a6 6 0 0 0 8-6"/><path d="m15 7 2 2"/></svg></span><span>Troubleshooting &#43; support</span>
       </a>
-    
+
     </nav>
   </aside>
   <div class="workspace-shell with-workload-nav">
-    
+
     <aside class="workload-rail">
-      <div class="workload-title">報告</div>
-      <nav class="subnav" aria-label="報告子選單">
-        <a href="/reports" class="subnav-item " >報告總覽</a><a href="/checks" class="subnav-item on" aria-current="page">Checks / 檢查</a><a href="/reports/changes" class="subnav-item " >變更</a><a href="/reports/tickets" class="subnav-item " >票證使用量</a><a href="/reports/enrollment" class="subnav-item " >註冊</a><a href="/reports/software" class="subnav-item " >軟體清查</a><a href="/reports/install" class="subnav-item " >安裝狀態</a><a href="/reports/profile" class="subnav-item " >發佈與指派</a><a href="/audit" class="subnav-item " >稽核記錄</a>
+      <div class="workload-title">Reports</div>
+      <nav class="subnav" aria-label="Reports navigation">
+        <a href="/reports" class="subnav-item " >Reports overview</a><a href="/checks" class="subnav-item on" aria-current="page">Checks</a><a href="/reports/changes" class="subnav-item " >Changes</a><a href="/reports/tickets" class="subnav-item " >Ticket usage</a><a href="/reports/enrollment" class="subnav-item " >Enrollment</a><a href="/reports/software" class="subnav-item " >Software inventory</a><a href="/reports/install" class="subnav-item " >Installation status</a><a href="/reports/updates" class="subnav-item " >Update status</a><a href="/reports/profile" class="subnav-item " >Published and assigned</a><a href="/audit" class="subnav-item " >Audit log</a><a href="/reports/daily" class="subnav-item " >Daily report</a>
       </nav>
     </aside>
-    
-    <main class="main-content" id="main-content" tabindex="-1" lang="zh-Hant">
- 
+
+    <main class="main-content" id="main-content" tabindex="-1" lang="en">
+
       <div class="content-inner">
-        
-        <nav class="breadcrumb" aria-label="麵包屑" lang="zh-Hant">
-          <a href="/">AI-Intune 管理中心</a><span class="breadcrumb-separator" aria-hidden="true">›</span><span aria-current="page">Set up disabled schedules / 建立停用排程</span>
+
+        <nav class="breadcrumb" aria-label="Breadcrumb" lang="en">
+          <a href="/">AI-Intune admin center</a><span class="breadcrumb-separator" aria-hidden="true">›</span><span aria-current="page">Set up disabled schedules</span>
         </nav>
-<h1>Set up disabled schedules / 建立停用排程</h1><p>All five previews have enabled: false. Confirm each schedule separately. Nothing runs until you explicitly enable a schedule later. The example cloud accounts and peers must be reviewed locally. / 五個預覽均為停用；請分別確認儲存。日後明確啟用才會執行，請先檢查範例帳戶與節點。</p>
-<section class="panel"><h2>oci-cost-sample-oci-a</h2><p><span class="st grey">Disabled / 已停用</span> · 15 9 * * * UTC</p><details><summary>Review schedule body / 檢視排程內容</summary><pre class="copy">{
+<h1>Set up disabled schedules</h1><p>All five previews are disabled. Save each schedule separately. Nothing runs until you enable a schedule, so review the example cloud accounts and peers first.</p>
+<p class="identifier">Target device: Sample machine · aa7a604a</p>
+<section class="panel"><h2>oci-cost-sample-oci-a</h2><p><span class="st grey">Disabled</span> · <code>15 9 * * *</code> · UTC</p><details><summary>Review schedule definition</summary><pre class="copy">{
   &#34;name&#34;: &#34;oci-cost-sample-oci-a&#34;,
   &#34;script_id&#34;: &#34;oci-cost-report-v1&#34;,
   &#34;script_sha256&#34;: &#34;0cb9bc5384fce7c59c592db4b5db72810be30c020eb4cb11610da1a5f0df5380&#34;,
@@ -379,16 +546,16 @@ blockquote.summary .meta{display:block;color:var(--dim);font-size:12px;margin-bo
     &#34;profile&#34;: &#34;sample-oci-a&#34;
   },
   &#34;targets&#34;: [
-    &#34;69df802eef5151cef8835a1c2b7a7b1a&#34;
+    &#34;aa7a604a1c412c38b320514b81c9e29a&#34;
   ],
   &#34;tz&#34;: &#34;UTC&#34;,
   &#34;cron&#34;: &#34;15 9 * * *&#34;,
   &#34;enabled&#34;: false,
   &#34;catch_up&#34;: false,
   &#34;expected_revision&#34;: 0,
-  &#34;reason&#34;: &#34;Phase 0 seven-day read-only comparison&#34;
+  &#34;reason&#34;: &#34;OCI costs, saved disabled&#34;
 }</pre></details>
-<form class="disk-form" method="post" action="/tenant/schedules/apply"><input type="hidden" name="request" value="{&#34;name&#34;:&#34;oci-cost-sample-oci-a&#34;,&#34;script_id&#34;:&#34;oci-cost-report-v1&#34;,&#34;script_sha256&#34;:&#34;0cb9bc5384fce7c59c592db4b5db72810be30c020eb4cb11610da1a5f0df5380&#34;,&#34;args&#34;:{&#34;profile&#34;:&#34;sample-oci-a&#34;},&#34;targets&#34;:[&#34;69df802eef5151cef8835a1c2b7a7b1a&#34;],&#34;tz&#34;:&#34;UTC&#34;,&#34;cron&#34;:&#34;15 9 * * *&#34;,&#34;enabled&#34;:false,&#34;catch_up&#34;:false,&#34;expected_revision&#34;:0,&#34;reason&#34;:&#34;Phase 0 seven-day read-only comparison&#34;}"><input type="hidden" name="operation" value="upsert"><input type="hidden" name="preview_digest" value="sha256:0141ec6589f3d3151b14564772141e8aa7751c5afd849ac8cf06145838f389c8"><input type="hidden" name="idempotency_key" value="web-check-schedule-a141c1aa78a23f52fbb75c132bc73a54"><input type="hidden" name="expected_revision" value="0"><input type="hidden" name="confirm" value="yes"><div class="command-bar"><button>Save disabled schedule / 儲存停用排程</button></div></form></section><section class="panel"><h2>oci-cost-sample-oci-b</h2><p><span class="st grey">Disabled / 已停用</span> · 20 9 * * * UTC</p><details><summary>Review schedule body / 檢視排程內容</summary><pre class="copy">{
+<form class="disk-form" method="post" action="/tenant/schedules/apply"><input type="hidden" name="request" value="{&#34;name&#34;:&#34;oci-cost-sample-oci-a&#34;,&#34;script_id&#34;:&#34;oci-cost-report-v1&#34;,&#34;script_sha256&#34;:&#34;0cb9bc5384fce7c59c592db4b5db72810be30c020eb4cb11610da1a5f0df5380&#34;,&#34;args&#34;:{&#34;profile&#34;:&#34;sample-oci-a&#34;},&#34;targets&#34;:[&#34;aa7a604a1c412c38b320514b81c9e29a&#34;],&#34;tz&#34;:&#34;UTC&#34;,&#34;cron&#34;:&#34;15 9 * * *&#34;,&#34;enabled&#34;:false,&#34;catch_up&#34;:false,&#34;expected_revision&#34;:0,&#34;reason&#34;:&#34;OCI costs, saved disabled&#34;}"><input type="hidden" name="operation" value="upsert"><input type="hidden" name="preview_digest" value="sha256:e35920d2c6200118f50459d54c3a886ad0c18379c97947cf1e05b6f9ae1f06bf"><input type="hidden" name="idempotency_key" value="web-check-schedule-9d8c8780962b36508e274d70b013b1e3"><input type="hidden" name="expected_revision" value="0"><input type="hidden" name="confirm" value="yes"><div class="command-bar"><button>Save disabled schedule</button></div></form></section><section class="panel"><h2>oci-cost-sample-oci-b</h2><p><span class="st grey">Disabled</span> · <code>20 9 * * *</code> · UTC</p><details><summary>Review schedule definition</summary><pre class="copy">{
   &#34;name&#34;: &#34;oci-cost-sample-oci-b&#34;,
   &#34;script_id&#34;: &#34;oci-cost-report-v1&#34;,
   &#34;script_sha256&#34;: &#34;0cb9bc5384fce7c59c592db4b5db72810be30c020eb4cb11610da1a5f0df5380&#34;,
@@ -396,16 +563,16 @@ blockquote.summary .meta{display:block;color:var(--dim);font-size:12px;margin-bo
     &#34;profile&#34;: &#34;sample-oci-b&#34;
   },
   &#34;targets&#34;: [
-    &#34;69df802eef5151cef8835a1c2b7a7b1a&#34;
+    &#34;aa7a604a1c412c38b320514b81c9e29a&#34;
   ],
   &#34;tz&#34;: &#34;UTC&#34;,
   &#34;cron&#34;: &#34;20 9 * * *&#34;,
   &#34;enabled&#34;: false,
   &#34;catch_up&#34;: false,
   &#34;expected_revision&#34;: 0,
-  &#34;reason&#34;: &#34;Phase 0 seven-day read-only comparison&#34;
+  &#34;reason&#34;: &#34;OCI costs, saved disabled&#34;
 }</pre></details>
-<form class="disk-form" method="post" action="/tenant/schedules/apply"><input type="hidden" name="request" value="{&#34;name&#34;:&#34;oci-cost-sample-oci-b&#34;,&#34;script_id&#34;:&#34;oci-cost-report-v1&#34;,&#34;script_sha256&#34;:&#34;0cb9bc5384fce7c59c592db4b5db72810be30c020eb4cb11610da1a5f0df5380&#34;,&#34;args&#34;:{&#34;profile&#34;:&#34;sample-oci-b&#34;},&#34;targets&#34;:[&#34;69df802eef5151cef8835a1c2b7a7b1a&#34;],&#34;tz&#34;:&#34;UTC&#34;,&#34;cron&#34;:&#34;20 9 * * *&#34;,&#34;enabled&#34;:false,&#34;catch_up&#34;:false,&#34;expected_revision&#34;:0,&#34;reason&#34;:&#34;Phase 0 seven-day read-only comparison&#34;}"><input type="hidden" name="operation" value="upsert"><input type="hidden" name="preview_digest" value="sha256:6ef0042b69d4a020672ac1d734ff75c97205bcc666a18b850ae0ea0efa45c849"><input type="hidden" name="idempotency_key" value="web-check-schedule-2a60efc6ec4371f30029910be6ec8008"><input type="hidden" name="expected_revision" value="0"><input type="hidden" name="confirm" value="yes"><div class="command-bar"><button>Save disabled schedule / 儲存停用排程</button></div></form></section><section class="panel"><h2>network-watch</h2><p><span class="st grey">Disabled / 已停用</span> · 17 */6 * * * UTC</p><details><summary>Review schedule body / 檢視排程內容</summary><pre class="copy">{
+<form class="disk-form" method="post" action="/tenant/schedules/apply"><input type="hidden" name="request" value="{&#34;name&#34;:&#34;oci-cost-sample-oci-b&#34;,&#34;script_id&#34;:&#34;oci-cost-report-v1&#34;,&#34;script_sha256&#34;:&#34;0cb9bc5384fce7c59c592db4b5db72810be30c020eb4cb11610da1a5f0df5380&#34;,&#34;args&#34;:{&#34;profile&#34;:&#34;sample-oci-b&#34;},&#34;targets&#34;:[&#34;aa7a604a1c412c38b320514b81c9e29a&#34;],&#34;tz&#34;:&#34;UTC&#34;,&#34;cron&#34;:&#34;20 9 * * *&#34;,&#34;enabled&#34;:false,&#34;catch_up&#34;:false,&#34;expected_revision&#34;:0,&#34;reason&#34;:&#34;OCI costs, saved disabled&#34;}"><input type="hidden" name="operation" value="upsert"><input type="hidden" name="preview_digest" value="sha256:1f1562dcb2ad4046f237dd3feb431af28806c28a6903618c36b8574036656e82"><input type="hidden" name="idempotency_key" value="web-check-schedule-9fc7d385b8ec7e4bed507520e41699d8"><input type="hidden" name="expected_revision" value="0"><input type="hidden" name="confirm" value="yes"><div class="command-bar"><button>Save disabled schedule</button></div></form></section><section class="panel"><h2>network-watch</h2><p><span class="st grey">Disabled</span> · <code>17 */6 * * *</code> · UTC</p><details><summary>Review schedule definition</summary><pre class="copy">{
   &#34;name&#34;: &#34;network-watch&#34;,
   &#34;script_id&#34;: &#34;network-watch-v1&#34;,
   &#34;script_sha256&#34;: &#34;3f6a22ab6fd65b9a399643a2ccccba66bbfcae6906d3588be03ac347e1f0cf6a&#34;,
@@ -416,16 +583,16 @@ blockquote.summary .meta{display:block;color:var(--dim);font-size:12px;margin-bo
     &#34;mode&#34;: &#34;watch&#34;
   },
   &#34;targets&#34;: [
-    &#34;69df802eef5151cef8835a1c2b7a7b1a&#34;
+    &#34;aa7a604a1c412c38b320514b81c9e29a&#34;
   ],
   &#34;tz&#34;: &#34;UTC&#34;,
   &#34;cron&#34;: &#34;17 */6 * * *&#34;,
   &#34;enabled&#34;: false,
   &#34;catch_up&#34;: false,
   &#34;expected_revision&#34;: 0,
-  &#34;reason&#34;: &#34;Phase 0 seven-day read-only comparison&#34;
+  &#34;reason&#34;: &#34;Network, saved disabled&#34;
 }</pre></details>
-<form class="disk-form" method="post" action="/tenant/schedules/apply"><input type="hidden" name="request" value="{&#34;name&#34;:&#34;network-watch&#34;,&#34;script_id&#34;:&#34;network-watch-v1&#34;,&#34;script_sha256&#34;:&#34;3f6a22ab6fd65b9a399643a2ccccba66bbfcae6906d3588be03ac347e1f0cf6a&#34;,&#34;args&#34;:{&#34;expected_peers&#34;:[&#34;sample-peer&#34;],&#34;mode&#34;:&#34;watch&#34;},&#34;targets&#34;:[&#34;69df802eef5151cef8835a1c2b7a7b1a&#34;],&#34;tz&#34;:&#34;UTC&#34;,&#34;cron&#34;:&#34;17 */6 * * *&#34;,&#34;enabled&#34;:false,&#34;catch_up&#34;:false,&#34;expected_revision&#34;:0,&#34;reason&#34;:&#34;Phase 0 seven-day read-only comparison&#34;}"><input type="hidden" name="operation" value="upsert"><input type="hidden" name="preview_digest" value="sha256:08d29ba03fde408d68f152df8b7cafe6e66a2268c0fb5b650390860c6d3775a4"><input type="hidden" name="idempotency_key" value="web-check-schedule-c4dfb76dd3db9c8bcb9f46136354c9b4"><input type="hidden" name="expected_revision" value="0"><input type="hidden" name="confirm" value="yes"><div class="command-bar"><button>Save disabled schedule / 儲存停用排程</button></div></form></section><section class="panel"><h2>network-security-study</h2><p><span class="st grey">Disabled / 已停用</span> · 45 3 * * * UTC</p><details><summary>Review schedule body / 檢視排程內容</summary><pre class="copy">{
+<form class="disk-form" method="post" action="/tenant/schedules/apply"><input type="hidden" name="request" value="{&#34;name&#34;:&#34;network-watch&#34;,&#34;script_id&#34;:&#34;network-watch-v1&#34;,&#34;script_sha256&#34;:&#34;3f6a22ab6fd65b9a399643a2ccccba66bbfcae6906d3588be03ac347e1f0cf6a&#34;,&#34;args&#34;:{&#34;expected_peers&#34;:[&#34;sample-peer&#34;],&#34;mode&#34;:&#34;watch&#34;},&#34;targets&#34;:[&#34;aa7a604a1c412c38b320514b81c9e29a&#34;],&#34;tz&#34;:&#34;UTC&#34;,&#34;cron&#34;:&#34;17 */6 * * *&#34;,&#34;enabled&#34;:false,&#34;catch_up&#34;:false,&#34;expected_revision&#34;:0,&#34;reason&#34;:&#34;Network, saved disabled&#34;}"><input type="hidden" name="operation" value="upsert"><input type="hidden" name="preview_digest" value="sha256:0f9c3a65d96a8c2dd860e287f843155798e12cea5df44002b4af127835ab0e0b"><input type="hidden" name="idempotency_key" value="web-check-schedule-a4bcdf0ab155d09fcfd573e2541c228e"><input type="hidden" name="expected_revision" value="0"><input type="hidden" name="confirm" value="yes"><div class="command-bar"><button>Save disabled schedule</button></div></form></section><section class="panel"><h2>network-security-study</h2><p><span class="st grey">Disabled</span> · <code>45 3 * * *</code> · UTC</p><details><summary>Review schedule definition</summary><pre class="copy">{
   &#34;name&#34;: &#34;network-security-study&#34;,
   &#34;script_id&#34;: &#34;network-watch-v1&#34;,
   &#34;script_sha256&#34;: &#34;3f6a22ab6fd65b9a399643a2ccccba66bbfcae6906d3588be03ac347e1f0cf6a&#34;,
@@ -436,37 +603,90 @@ blockquote.summary .meta{display:block;color:var(--dim);font-size:12px;margin-bo
     &#34;mode&#34;: &#34;daily&#34;
   },
   &#34;targets&#34;: [
-    &#34;69df802eef5151cef8835a1c2b7a7b1a&#34;
+    &#34;aa7a604a1c412c38b320514b81c9e29a&#34;
   ],
   &#34;tz&#34;: &#34;UTC&#34;,
   &#34;cron&#34;: &#34;45 3 * * *&#34;,
   &#34;enabled&#34;: false,
   &#34;catch_up&#34;: false,
   &#34;expected_revision&#34;: 0,
-  &#34;reason&#34;: &#34;Phase 0 seven-day read-only comparison&#34;
+  &#34;reason&#34;: &#34;Network, saved disabled&#34;
 }</pre></details>
-<form class="disk-form" method="post" action="/tenant/schedules/apply"><input type="hidden" name="request" value="{&#34;name&#34;:&#34;network-security-study&#34;,&#34;script_id&#34;:&#34;network-watch-v1&#34;,&#34;script_sha256&#34;:&#34;3f6a22ab6fd65b9a399643a2ccccba66bbfcae6906d3588be03ac347e1f0cf6a&#34;,&#34;args&#34;:{&#34;expected_peers&#34;:[&#34;sample-peer&#34;],&#34;mode&#34;:&#34;daily&#34;},&#34;targets&#34;:[&#34;69df802eef5151cef8835a1c2b7a7b1a&#34;],&#34;tz&#34;:&#34;UTC&#34;,&#34;cron&#34;:&#34;45 3 * * *&#34;,&#34;enabled&#34;:false,&#34;catch_up&#34;:false,&#34;expected_revision&#34;:0,&#34;reason&#34;:&#34;Phase 0 seven-day read-only comparison&#34;}"><input type="hidden" name="operation" value="upsert"><input type="hidden" name="preview_digest" value="sha256:50a02184a0929d6c0be7d4a3aa5e64f1bba9bcc02976b1cf16ca6c822df12dd8"><input type="hidden" name="idempotency_key" value="web-check-schedule-5b3185f5f6aea70033e1681fcb18560a"><input type="hidden" name="expected_revision" value="0"><input type="hidden" name="confirm" value="yes"><div class="command-bar"><button>Save disabled schedule / 儲存停用排程</button></div></form></section><section class="panel"><h2>bat-release-check</h2><p><span class="st grey">Disabled / 已停用</span> · 0 10 * * * UTC</p><details><summary>Review schedule body / 檢視排程內容</summary><pre class="copy">{
+<form class="disk-form" method="post" action="/tenant/schedules/apply"><input type="hidden" name="request" value="{&#34;name&#34;:&#34;network-security-study&#34;,&#34;script_id&#34;:&#34;network-watch-v1&#34;,&#34;script_sha256&#34;:&#34;3f6a22ab6fd65b9a399643a2ccccba66bbfcae6906d3588be03ac347e1f0cf6a&#34;,&#34;args&#34;:{&#34;expected_peers&#34;:[&#34;sample-peer&#34;],&#34;mode&#34;:&#34;daily&#34;},&#34;targets&#34;:[&#34;aa7a604a1c412c38b320514b81c9e29a&#34;],&#34;tz&#34;:&#34;UTC&#34;,&#34;cron&#34;:&#34;45 3 * * *&#34;,&#34;enabled&#34;:false,&#34;catch_up&#34;:false,&#34;expected_revision&#34;:0,&#34;reason&#34;:&#34;Network, saved disabled&#34;}"><input type="hidden" name="operation" value="upsert"><input type="hidden" name="preview_digest" value="sha256:508113caab9c7d98a442c9ab7334c445df8871489e67b1a425f5b5a490def104"><input type="hidden" name="idempotency_key" value="web-check-schedule-d4467fc29abd11a4066fc008d53dca78"><input type="hidden" name="expected_revision" value="0"><input type="hidden" name="confirm" value="yes"><div class="command-bar"><button>Save disabled schedule</button></div></form></section><section class="panel"><h2>bat-release-check</h2><p><span class="st grey">Disabled</span> · <code>0 10 * * *</code> · UTC</p><details><summary>Review schedule definition</summary><pre class="copy">{
   &#34;name&#34;: &#34;bat-release-check&#34;,
   &#34;script_id&#34;: &#34;bat-release-check-v1&#34;,
   &#34;script_sha256&#34;: &#34;bc8ac19f948a4b107650e746d1e2826bb21741ee33296035bcf2505677735ffb&#34;,
   &#34;args&#34;: {},
   &#34;targets&#34;: [
-    &#34;69df802eef5151cef8835a1c2b7a7b1a&#34;
+    &#34;aa7a604a1c412c38b320514b81c9e29a&#34;
   ],
   &#34;tz&#34;: &#34;UTC&#34;,
   &#34;cron&#34;: &#34;0 10 * * *&#34;,
   &#34;enabled&#34;: false,
   &#34;catch_up&#34;: false,
   &#34;expected_revision&#34;: 0,
-  &#34;reason&#34;: &#34;Phase 0 seven-day read-only comparison&#34;
+  &#34;reason&#34;: &#34;BAT updates, saved disabled&#34;
 }</pre></details>
-<form class="disk-form" method="post" action="/tenant/schedules/apply"><input type="hidden" name="request" value="{&#34;name&#34;:&#34;bat-release-check&#34;,&#34;script_id&#34;:&#34;bat-release-check-v1&#34;,&#34;script_sha256&#34;:&#34;bc8ac19f948a4b107650e746d1e2826bb21741ee33296035bcf2505677735ffb&#34;,&#34;args&#34;:{},&#34;targets&#34;:[&#34;69df802eef5151cef8835a1c2b7a7b1a&#34;],&#34;tz&#34;:&#34;UTC&#34;,&#34;cron&#34;:&#34;0 10 * * *&#34;,&#34;enabled&#34;:false,&#34;catch_up&#34;:false,&#34;expected_revision&#34;:0,&#34;reason&#34;:&#34;Phase 0 seven-day read-only comparison&#34;}"><input type="hidden" name="operation" value="upsert"><input type="hidden" name="preview_digest" value="sha256:e296c2124e90debdf45ef1d7863b8a3a5eea2078d040598252a05c44ac3b4c3e"><input type="hidden" name="idempotency_key" value="web-check-schedule-0843ed0b60c1567a9b6082e21e2e79ef"><input type="hidden" name="expected_revision" value="0"><input type="hidden" name="confirm" value="yes"><div class="command-bar"><button>Save disabled schedule / 儲存停用排程</button></div></form></section>
-<p><a href="/tenant/schedules">View saved schedules / 檢視已儲存排程</a> · <a href="/checks">Back to checks / 返回檢查</a></p>
+<form class="disk-form" method="post" action="/tenant/schedules/apply"><input type="hidden" name="request" value="{&#34;name&#34;:&#34;bat-release-check&#34;,&#34;script_id&#34;:&#34;bat-release-check-v1&#34;,&#34;script_sha256&#34;:&#34;bc8ac19f948a4b107650e746d1e2826bb21741ee33296035bcf2505677735ffb&#34;,&#34;args&#34;:{},&#34;targets&#34;:[&#34;aa7a604a1c412c38b320514b81c9e29a&#34;],&#34;tz&#34;:&#34;UTC&#34;,&#34;cron&#34;:&#34;0 10 * * *&#34;,&#34;enabled&#34;:false,&#34;catch_up&#34;:false,&#34;expected_revision&#34;:0,&#34;reason&#34;:&#34;BAT updates, saved disabled&#34;}"><input type="hidden" name="operation" value="upsert"><input type="hidden" name="preview_digest" value="sha256:7bd3692ce1b6f97ffad504abc9732d468ee9ab62c405afaaa94139b6ed5a37c7"><input type="hidden" name="idempotency_key" value="web-check-schedule-bff2c6ddf8071ec13219808cf192b75d"><input type="hidden" name="expected_revision" value="0"><input type="hidden" name="confirm" value="yes"><div class="command-bar"><button>Save disabled schedule</button></div></form></section>
+<p><a href="/tenant/schedules">View saved schedules</a> · <a href="/checks">Back to checks</a></p>
 
       </div>
     </main>
   </div>
 </div>
-<script data-audit-reason>document.querySelectorAll('input[name="reason"]:not([type="hidden"]),textarea[name="reason"]').forEach(function(input){input.removeAttribute('maxlength');var counter=document.createElement('small');counter.setAttribute('aria-live','polite');input.after(counter);var key='audit-reason:'+location.pathname+':'+(input.form?input.form.action:'');try{if(!input.value)input.value=sessionStorage.getItem(key)||'';}catch(e){}function update(){var n=Array.from(input.value).length;counter.textContent=n+'/500 · max 500 characters';input.setCustomValidity(n>500?'reason is '+n+' characters; maximum is 500':'');try{sessionStorage.setItem(key,input.value);}catch(e){}}input.addEventListener('input',update);update();});</script>
+<script data-audit-reason>(function(){
+  var prefix = 'audit-reason:';
+  if (document.querySelector('[data-reason-saved]')) {
+    try {
+      Object.keys(sessionStorage).forEach(function(key){
+        if (key.startsWith(prefix)) sessionStorage.removeItem(key);
+      });
+    } catch(e) {}
+  }
+  var chinese = document.documentElement.lang === 'zh-Hant';
+  function counterFor(input){
+    var counter = document.createElement('small');
+    counter.setAttribute('aria-live','polite');
+    input.after(counter);
+    return counter;
+  }
+  document.querySelectorAll('input[data-byte-limit]').forEach(function(input){
+    var max = Number(input.getAttribute('data-byte-limit'));
+    var counter = counterFor(input);
+    var unit = chinese ? '位元組' : 'bytes';
+    var message = chinese ? '請將裝置名稱縮短到 %d 位元組以內。' : 'Shorten the device name to %d bytes.';
+    function update(){
+      var value = input.value;
+      var n = new TextEncoder().encode(value).length;
+      counter.textContent = n + '/' + max + ' ' + unit;
+      input.setCustomValidity(n > max ? message.replace('%d', max) : '');
+    }
+    input.addEventListener('input', update);
+    update();
+  });
+  var message = chinese ? '請將理由縮短到 %d 個字元以內。' : 'Shorten the reason to %d characters.';
+  document.querySelectorAll('input[name="reason"]:not([type="hidden"]),textarea[name="reason"]').forEach(function(input){
+    var max = Number(input.getAttribute('maxlength') || 500);
+    input.removeAttribute('maxlength');
+    var counter = counterFor(input);
+    var scope = input.getAttribute('data-reason-scope') || '';
+    // A control named "action" shadows form.action; the attribute is the URL.
+    var key = prefix + ((input.form && input.form.getAttribute('action')) || '') + ':' + scope;
+    try {
+      if (!input.value) input.value = sessionStorage.getItem(key) || '';
+    } catch(e) {}
+    function update(){
+      var n = Array.from(input.hasAttribute('data-trim-reason') ? input.value.trim() : input.value).length;
+      counter.textContent = n + '/' + max;
+      input.setCustomValidity(n > max ? message.replace('%d', max) : '');
+      try {
+        if (input.value) sessionStorage.setItem(key, input.value);
+        else sessionStorage.removeItem(key);
+      } catch(e) {}
+    }
+    input.addEventListener('input', update);
+    update();
+  });
+})();</script>
 </body>
 </html>

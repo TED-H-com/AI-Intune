@@ -437,7 +437,7 @@ domain service is in `internal/operator/`.
 | 331 | `POST /readiness` | HTML | Yes | Human Admin; configure machine targets or audited fleet defaults; key, revision and audit row on each |
 | 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP; `clawctl-hub machine readiness` prints it in the page's sections or, with `--json`, as the same document. Groups with `saved_signin_issue` count toward `needs` even when the CLI is absent. |
 | 333 | `GET /v1/operator/machines/{id}/safe` | JSON | Read | `view`; opt-in service-token route and MCP `machine_safe_detail`; recursive secret-shape/high-entropy scrub with counts and flags; machine detail Bot view renders the same projection; excluded from Hermes defaults |
-| 334 | `GET /machines/join` | HTML | Read | View approval state, last installer contact and both Linux join commands |
+| 334 | `GET /machines/join` | HTML | Read | View approval state, last installer contact and both Linux join commands when space is available, or the next expiry when full |
 | 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA. Approval requires installer contact within 30 seconds. Reject without a name. Each decision uses a key, reviewed digest and audit row |
 | 336 | `GET /v1/operator/joins` | JSON | Read | View request metadata including `last_contact_at` and `installer_waiting` via MCP `join_requests_list` or `clawctl-hub joins --json` |
 | 337 | `GET /machines/host-profile` | HTML | Read | View; Linux host setup profile and status |
@@ -453,7 +453,7 @@ domain service is in `internal/operator/`.
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |
 | 348 | `POST /signins/notifications` | HTML form | Yes | Admin + fresh MFA + CSRF; optional channel notification; key and revision |
 | 349 | `GET /checks` | HTML | Read | `view`; read-only fleet check results |
-| 350 | `POST /checks/schedules/preview` | HTML form | Preview | `operate`; five disabled schedules |
+| 350 | `POST /checks/schedules/preview` | HTML form | Preview | `operate`; target name and short ID, five disabled schedules with localized reasons |
 | 351 | `GET /v1/operator/offline-alert-settings` | JSON | Read | `view`; No-store threshold and revision |
 | 352 | `POST /v1/operator/offline-alert-settings/preview` | JSON | Yes | `admin`; Read-only threshold preview and digest |
 | 353 | `POST /v1/operator/offline-alert-settings` | JSON | Yes | `admin`; Revision, digest, confirmation, idempotency and audit |
@@ -570,7 +570,7 @@ The dashboard, Checks (including the Target menu) and the enrollment report show
 
 `clawctl-hub findings list` shows clearing and last report times in UTC when known, and explains when an identity conflict pauses evaluation. Every row in the text list shows the first eight characters of the device ID beside the name, for example `Dune · a1b2c3d4`. This includes single-item pages. Previews and receipts show the full ID for names shared by multiple devices in that output, for example `Dune (machine sample-device-a)`. The CLI checks `--status` before sending the request. The API identifies the invalid filter or cursor in a 400 `BAD_REQUEST` response.
 
-For a decision or reopen preview or apply, 400 `FINDING_NOT_OPEN`, 400 `FINDING_NOT_QUIET` and 412 `PRECONDITION_FAILED` include [the selected items’ current states](API-SURFACE.md#finding-decision-errors) in request order. The CLI prints the states and exits with an error. Run `clawctl-hub findings list` and preview the eligible items again.
+For a decision or reopen preview or apply, 400 `FINDING_NOT_OPEN`, 400 `FINDING_NOT_QUIET` and 412 `PRECONDITION_FAILED` include [the selected items’ current states](API-SURFACE.md#finding-decision-errors) in request order. The CLI exits with an error. At preview, the CLI and Attention name unavailable IDs or identify items that still need action. Only acknowledged or deferred items can be reopened. List them with `clawctl-hub findings list --status quiet`. A stale confirmation shows each selected item’s current state.
 
 ## Workload / submenu parity matrix
 
@@ -1109,9 +1109,12 @@ commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The page always
-shows this command and the root form for a host without sudo. Tap a command
-to select all of it. As root, use
+non-root agent account, then match its code at `/machines/join`. The page shows both
+Linux commands while a slot is free. When all 20 slots are taken, the page
+replaces the commands with the earliest expiry time in UTC. Both the page and
+`clawctl-hub joins` tell you to approve or reject a waiting device or wait
+for expiry. An approved request holds its slot until collection or expiry.
+Tap a command to select all of it. As root, use
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
 with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`

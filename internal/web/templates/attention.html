@@ -127,6 +127,7 @@
 
 {{define "attention-controls"}}
 {{with .Alert}}<p role="alert">{{$.Locale.Text .}}</p>{{end}}
+{{if .ShowList}}{{if .Quiet}}<a href="/attention#quiet">{{.Locale.T "attention.quiet"}}</a>{{else}}<a href="/attention">{{.Locale.T "nav.attention"}}</a>{{end}}{{end}}
 {{if .Visible}}
 <p class="small dim">{{.Locale.T "attention.limit" .Limit}}</p>
 <form class="action-form" id="{{if .Quiet}}choose-quiet{{else}}choose{{end}}" method="post" action="{{if .Quiet}}/attention/reopen-preview{{else}}/attention/decision-preview{{end}}">

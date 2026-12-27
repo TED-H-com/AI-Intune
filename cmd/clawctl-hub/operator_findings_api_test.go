@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -269,6 +270,7 @@ func TestFindingsAPIStale(t *testing.T) {
 			}
 			first, last := preview.Items[1], preview.Items[0]
 			want := []map[string]any{row(first, "needs-action"), row(last, "needs-action")}
+			message := "Nothing changed. Some selected items changed since the preview. List findings and preview again."
 			check := func(route string, status int, code string, request store.FindingRequest) {
 				t.Helper()
 				rec := post(route, "retry", request)
@@ -277,7 +279,6 @@ func TestFindingsAPIStale(t *testing.T) {
 					Message string           `json:"message"`
 					Items   []map[string]any `json:"items"`
 				}
-				const message = "Nothing changed. Some selected items changed since the preview. List findings and preview again."
 				if json.Unmarshal(rec.Body.Bytes(), &refusal) != nil || refusal.Message != message ||
 					!reflect.DeepEqual(refusal.Items, want) || rec.Header().Get("Cache-Control") != "no-store" {
 					t.Errorf("%s: got %q, items %+v, want %q, items %+v with no-store", route, refusal.Message, refusal.Items, message, want)
@@ -295,9 +296,11 @@ func TestFindingsAPIStale(t *testing.T) {
 				want[0]["current_state"] = scenario
 				check("decisions", 400, "FINDING_NOT_OPEN", req)
 				req.PreviewDigest = ""
+				message = "Nothing changed. Item 3 is unavailable. Run clawctl-hub findings list to see current items."
 				check("decision-preview", 400, "FINDING_NOT_OPEN", req)
 				req.ItemIDs = append(req.ItemIDs, 99)
 				want = append(want, map[string]any{"item_id": float64(99), "machine_id": "", "display_name": "", "code": "", "current_state": "unavailable"})
+				message = "Nothing changed. Items 3, 99 are unavailable. Run clawctl-hub findings list to see current items."
 				check("decision-preview", 400, "FINDING_NOT_OPEN", req)
 			case "decision changed":
 				for i, decision := range []string{"deferred", "acknowledged"} {
@@ -314,6 +317,7 @@ func TestFindingsAPIStale(t *testing.T) {
 				success("reopens", "resume", reopen)
 				check("reopens", 400, "FINDING_NOT_QUIET", reopen)
 				reopen.PreviewDigest = ""
+				message = "Nothing changed. Only acknowledged or deferred items can be reopened. Items 3, 1 need action. Run clawctl-hub findings list --status quiet."
 				check("reopen-preview", 400, "FINDING_NOT_QUIET", reopen)
 			}
 		})
@@ -486,4 +490,24 @@ func TestFindingsConfirmingAPI(t *testing.T) {
 	check("?machine="+f.machine.id, 1, 2)
 	check("?machine=sample-host-2&status=resolved", 1, 2)
 	check("?code=disk.space", 0, 2)
+}
+
+func TestFindingsAPIPreviewRefusals(t *testing.T) {
+	f := findingsHub(t)
+	for _, tc := range []struct {
+		route, body, code, message, state string
+		id                                int64
+	}{
+		{"decision-preview", `{"item_ids":[999999],"decision":"acknowledged","for_seconds":3600,"reason":"audit"}`, "FINDING_NOT_OPEN",
+			"Nothing changed. Item 999999 is unavailable. Run clawctl-hub findings list to see current items.", "unavailable", 999999},
+		{"reopen-preview", `{"item_ids":[2],"reason":"audit"}`, "FINDING_NOT_QUIET",
+			"Nothing changed. Only acknowledged or deferred items can be reopened. Item 2 needs action. Run clawctl-hub findings list --status quiet.", "needs-action", 2},
+	} {
+		rec := operatorRequest(t, f.mux, "POST", "/v1/operator/findings/"+tc.route, "", tc.body)
+		assertAPIError(t, rec, 400, tc.code)
+		var refusal operator.FindingStateError
+		if json.Unmarshal(rec.Body.Bytes(), &refusal) != nil || refusal.Message != tc.message || len(refusal.Items) != 1 || refusal.Items[0].ItemID != tc.id || refusal.Items[0].CurrentState != tc.state || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: message %q, items %+v", tc.route, refusal.Message, refusal.Items)
+		}
+	}
 }

@@ -83,7 +83,7 @@ func TestJoinQueueRetryAfter(t *testing.T) {
 			if err := start(0, 0); err != nil {
 				t.Fatal(err)
 			}
-			for i := 1; i <= 20; i++ {
+			for i := 1; i <= JoinQueueCapacity; i++ {
 				if err := start(i, tc.lifetime+i-1); err != nil {
 					t.Fatal(err)
 				}
@@ -91,13 +91,17 @@ func TestJoinQueueRetryAfter(t *testing.T) {
 			if err := st.TransitionJoin("ABCD-0001", "pending", "approved", nil); err != nil {
 				t.Fatal(err)
 			}
-			err = start(21, 900)
+			rows, err := st.ListJoins(now)
+			if err != nil || len(rows) != JoinQueueCapacity {
+				t.Fatalf("listed %d active requests: %v", len(rows), err)
+			}
+			err = start(JoinQueueCapacity+1, 900)
 			var full *JoinQueueFullError
 			if !errors.Is(err, ErrJoinFull) || !errors.As(err, &full) || full.RetryAfter != tc.want {
 				t.Fatalf("expected full queue with %d second retry, got %v", tc.want, err)
 			}
 			now = now.Add(time.Duration(tc.lifetime) * time.Second)
-			if err := start(22, 900); err != nil {
+			if err := start(JoinQueueCapacity+2, 900); err != nil {
 				t.Fatal(err)
 			}
 		})

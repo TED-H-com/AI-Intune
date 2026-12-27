@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/docs/runbooks"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -95,6 +96,7 @@ var forbiddenInterfaceCopy = []string{
 	"Changes reader is busy",
 	"變更讀取正忙",
 	"符合 filter",
+	"Phase 0",
 	"temporary guard",
 	"temporary explanation",
 	"暫時設定",
@@ -184,6 +186,10 @@ func TestTemplatesExcludeDefensiveInterfaceCopy(t *testing.T) {
 		}
 		assertInterfaceCopy(t, path, string(raw))
 	}
+}
+
+func TestScheduleExamplesExcludeDefensiveInterfaceCopy(t *testing.T) {
+	assertInterfaceCopy(t, "embedded schedule examples", string(runbooks.Phase0Schedules))
 }
 
 func TestProductionGoStringsExcludeDefensiveInterfaceCopy(t *testing.T) {

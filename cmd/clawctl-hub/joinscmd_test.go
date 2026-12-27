@@ -189,3 +189,23 @@ func TestJoinsCLILastRequestAndDecision(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinsCLIQueueFull(t *testing.T) {
+	now := time.Date(2026, 1, 1, 9, 0, 0, 0, time.FixedZone("east", 3600))
+	rows := make([]store.JoinRequest, store.JoinQueueCapacity)
+	for i := range rows {
+		rows[i].ExpiresAt = now.Add(10 * time.Minute)
+	}
+	rows[4].ExpiresAt = now.Add(3 * time.Minute)
+	const notice = "All 20 join slots are taken. Approve or reject a waiting device below, or wait until 08:03 UTC, when the oldest request expires."
+	for _, n := range []int{19, 20} {
+		var out bytes.Buffer
+		if err := writeJoins(&out, rows[:n], now); err != nil {
+			t.Fatal(err)
+		}
+		text := out.String()
+		if n == 19 && strings.Contains(text, "join slots") || n == 20 && strings.Index(text, notice) <= strings.LastIndex(text, "in 10 min") {
+			t.Errorf("wrong queue notice for %d requests", n)
+		}
+	}
+}

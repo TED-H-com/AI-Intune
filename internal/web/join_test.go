@@ -593,7 +593,7 @@ func TestJoinStartRefusals(t *testing.T) {
 		code  string
 	}{
 		{"address", 5, "Too Many Requests"},
-		{"queue", 20, "JOIN_QUEUE_FULL"},
+		{"queue", store.JoinQueueCapacity, "JOIN_QUEUE_FULL"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, _ := configuredAgentBundleServer(t)
@@ -637,5 +637,41 @@ func TestJoinStartRefusals(t *testing.T) {
 				t.Fatal("refusal changed queue", len(rows), err)
 			}
 		})
+	}
+}
+
+func TestJoinQueueCommandsAndExpiry(t *testing.T) {
+	s, st := newServer(t)
+	s.SetHubBase("https://hub.example.com")
+	now := time.Now().UTC()
+	first := now.Add(4 * time.Minute)
+	for i := range store.JoinQueueCapacity {
+		j := store.JoinRequest{Code: fmt.Sprintf("ABCD-%04d", i), CreatedAt: now, ExpiresAt: now.Add(12 * time.Minute)}
+		if i == 3 {
+			j.ExpiresAt = first
+		}
+		if err := st.StartJoin(j, []byte(strings.Repeat(string(rune('a'+i)), 32))); err != nil {
+			t.Fatal(err)
+		}
+		if i+1 < store.JoinQueueCapacity-1 {
+			continue
+		}
+		for lang, format := range map[string]string{
+			"en":      "All 20 join slots are taken. Approve or reject a waiting device below, or wait until %s UTC, when the oldest request expires.",
+			"zh-Hant": "全部 20 個加入名額都已用完。請在下方核准或拒絕一台等待加入的裝置，或等到 %s UTC，最早的請求就會到期。",
+		} {
+			w := settingsWriteRequest(t, s, "GET", "/machines/join", nil, diskWebPrincipal(true, false, ""), lang)
+			body := w.Body.String()
+			commands := strings.Count(body, `<pre class="copy wrap">`)
+			notice := strings.Contains(body, fmt.Sprintf(format, first.Format("15:04")))
+			full := i+1 == store.JoinQueueCapacity
+			wantCommands := 2
+			if full {
+				wantCommands = 0
+			}
+			if w.Code != 200 || commands != wantCommands || notice != full || strings.Count(body, "/join.sh") != wantCommands {
+				t.Errorf("%s, %d requests: HTTP %d, %d commands, full notice %t", lang, i+1, w.Code, commands, notice)
+			}
+		}
 	}
 }

@@ -770,6 +770,9 @@ additive metrics.
 
 Human Operate `POST /checks/schedules/preview` accepts one `target` and previews
 all five embedded example bodies through the existing schedule upsert contract.
+The preview shows the target name and first eight ID characters above the
+save controls. Each request includes the check name and “saved disabled”
+in the page language as its reason before the preview digest is calculated.
 It shares schedule admission, authorization and audit behavior. Each confirmation
 posts to the existing `/tenant/schedules/apply`, preserving revision, digest,
 idempotency, MFA and CSRF checks. Every helper body has `enabled:false`,
@@ -1338,9 +1341,14 @@ For a cleared item, `resolved_at` records the first observed absence and `change
 
 Send each positive `item_ids` value once. HTTP 400 `FINDING_ITEMS_INVALID` returns `Select items by their positive item IDs.` for zero or negative IDs and `Select each open item once.` for duplicates.
 
-When previewing or applying a decision or reopening items, HTTP 400 `FINDING_NOT_OPEN` means an item is no longer open on an active device. HTTP 400 `FINDING_NOT_QUIET` means a decision to reopen is no longer active. HTTP 412 `PRECONDITION_FAILED` means the submission no longer matches the preview. All three return `Cache-Control: no-store` and the message `Nothing changed. Some selected items changed since the preview. List findings and preview again.`
+A refused preview names the items that prevent the decision.
 
-The error’s `items` array follows request order. Each entry includes `item_id`, `machine_id`, `display_name`, `code` and `current_state`. The state is `needs-action`, `acknowledged`, `deferred`, `cleared`, `retired` or `unavailable`. Only `acknowledged` and `deferred` include the RFC 3339 deadline `until`. An unavailable item retains its ID with empty device and code fields. The CLI exits with an error and shows each item’s current state. Run `clawctl-hub findings list` and preview the remaining eligible items.
+- HTTP 400 `FINDING_NOT_OPEN` covers missing or cleared items and items on retired devices. For example, `Nothing changed. Item 999999 is unavailable. Run clawctl-hub findings list to see current items.`
+- HTTP 400 `FINDING_NOT_QUIET` means an item selected for reopening has no active decision. For example, `Nothing changed. Only acknowledged or deferred items can be reopened. Item 2 needs action. Run clawctl-hub findings list --status quiet.`
+
+When applying a reviewed preview, either code or HTTP 412 `PRECONDITION_FAILED` indicates that the submission no longer matches the preview. The message is `Nothing changed. Some selected items changed since the preview. List findings and preview again.` All these responses include `Cache-Control: no-store`.
+
+The error’s `items` array follows request order. Each entry includes `item_id`, `machine_id`, `display_name`, `code` and `current_state`. The state is `needs-action`, `acknowledged`, `deferred`, `cleared`, `retired` or `unavailable`. Only `acknowledged` and `deferred` include the RFC 3339 deadline `until`. An unavailable item retains its ID with empty device and code fields. The CLI exits with an error. It shows the preview refusal or, for a stale confirmation, a table of all selected items and their current states.
 
 ## Loop episodes (UI first)
 
@@ -1596,9 +1604,12 @@ commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The page always
-shows this command and the root form for a host without sudo. Tap a command
-to select all of it. As root, use
+non-root agent account, then match its code at `/machines/join`. The page shows both
+Linux commands while a slot is free. When all 20 slots are taken, the page
+replaces the commands with the earliest expiry time in UTC. Both the page and
+`clawctl-hub joins` tell you to approve or reject a waiting device or wait
+for expiry. An approved request holds its slot until collection or expiry.
+Tap a command to select all of it. As root, use
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
 with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`

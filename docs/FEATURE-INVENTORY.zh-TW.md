@@ -436,7 +436,7 @@ domain service 見 `internal/operator/`。
 | 331 | `POST /readiness` | HTML | Yes | Human Admin; configure machine targets or audited fleet defaults |
 | 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP |
 | 333 | `GET /v1/operator/machines/{id}/safe` | JSON | Read | `view`; opt-in service-token route and MCP `machine_safe_detail`; recursive secret-shape/high-entropy scrub with counts and flags; machine detail Bot view renders the same projection; excluded from Hermes defaults |
-| 334 | `GET /machines/join` | HTML | 讀取 | 檢視核准狀態、安裝程式最後聯絡時間與兩種 Linux 加入指令 |
+| 334 | `GET /machines/join` | HTML | 讀取 | 檢視核准狀態、安裝程式最後聯絡時間與兩種 Linux 加入指令，額滿時改顯示最早到期時間 |
 | 335 | `POST /machines/join/decide` | HTML form | 是 | 人類管理員須通過近期 MFA 驗證。只核准安裝程式在最近 30 秒內曾聯絡的請求，可拒絕未填名稱的請求 |
 | 336 | `GET /v1/operator/joins` | JSON | 讀取 | 檢視 `last_contact_at` 和 `installer_waiting`，也可用 MCP `join_requests_list` 或 `clawctl-hub joins --json` |
 | 337 | `GET /machines/host-profile` | HTML | Read | View; Linux host setup profile and status |
@@ -452,7 +452,7 @@ domain service 見 `internal/operator/`。
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |
 | 348 | `POST /signins/notifications` | HTML form | Yes | Admin + fresh MFA + CSRF; optional channel notification |
 | 349 | `GET /checks` | HTML | 讀取 | `view`；機隊唯讀檢查結果 |
-| 350 | `POST /checks/schedules/preview` | HTML form | 預覽 | `operate`；五個停用排程 |
+| 350 | `POST /checks/schedules/preview` | HTML form | 預覽 | `operate`；目標裝置名稱與短識別碼、五個停用排程和以頁面語言顯示的原因 |
 | 351 | `GET /v1/operator/offline-alert-settings` | JSON | Read | `view`; No-store threshold and revision |
 | 352 | `POST /v1/operator/offline-alert-settings/preview` | JSON | Yes | `admin`; Read-only threshold preview and digest |
 | 353 | `POST /v1/operator/offline-alert-settings` | JSON | Yes | `admin`; Revision, digest, confirmation, idempotency and audit |
@@ -956,7 +956,7 @@ status API and path-digested MCP disk status expose the same evidence.
 
 `clawctl-hub findings list` 會在時間已知時以 UTC 顯示問題首次消失、最早可清除或裝置最近一次回報的時間，也會說明身分衝突造成的暫停評估。文字清單每一列都會在名稱後顯示裝置 ID 的前八個字元，例如 `Dune · a1b2c3d4`，即使該頁只有一筆也一樣。同一份預覽或收據中有多台同名裝置時，會顯示完整的裝置 ID，例如 `Dune (machine sample-device-a)`。CLI 會先檢查 `--status` 再送出要求。篩選條件或游標無效時，API 會以 400 `BAD_REQUEST` 指出需要修正的欄位。
 
-預覽或套用決定、重新開啟項目時，400 `FINDING_NOT_OPEN`、400 `FINDING_NOT_QUIET` 和 412 `PRECONDITION_FAILED` 會依要求中的順序列出[各項目的目前狀態](API-SURFACE.zh-TW.md#問題處理決定的錯誤)。CLI 會顯示這些狀態，並以非零狀態碼結束。請執行 `clawctl-hub findings list`，再為仍可處理的項目重新預覽。
+預覽或套用決定、重新開啟項目時，400 `FINDING_NOT_OPEN`、400 `FINDING_NOT_QUIET` 和 412 `PRECONDITION_FAILED` 會依要求中的順序列出[各項目的目前狀態](API-SURFACE.zh-TW.md#問題處理決定的錯誤)。CLI 會以非零狀態碼結束。預覽時，CLI 和「待處理事項」會列出無法取得或仍需要處理的項目識別碼。只有已確認或延後處理的項目才能重新開啟。請執行 `clawctl-hub findings list --status quiet` 查看這些項目。確認時若狀態與預覽不符，會列出各項目的目前狀態。
 
 ## Agent no-progress loop episodes
 
@@ -1055,7 +1055,9 @@ at server dispatch and claim even when jobs are enabled. See the Windows
 commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
-`/machines/join` 隨時顯示兩種 Linux 加入指令。輕點指令即可選取整段指令。以 agent 帳號執行
+有空位時，`/machines/join` 會顯示兩種 Linux 加入指令。20 個加入名額都用完時，頁面改為顯示最早的到期時間（UTC）。
+頁面和 `clawctl-hub joins` 都會提示你核准或拒絕等待中的裝置，或等到請求到期。核准後，安裝程式領取核准或請求到期才會釋出名額。
+輕點指令即可選取整段指令。以 agent 帳號執行
 `curl -fsSL https://hub.example.com/join.sh | sudo bash`。若主機沒有 sudo，請以 root 執行
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`，
 把 `sample-agent` 換成現有的非 root 帳號。公開的 `GET /join.sh` 使用已驗證的

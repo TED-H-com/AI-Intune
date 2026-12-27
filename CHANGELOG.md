@@ -97,6 +97,9 @@ The release workflow reads that section as the release notes, so keep the headin
 - Each identity acceptance records every reported identity with its first and last UTC report times and report count, with the kept identity marked, on the device timeline (console, `clawctl-hub machine timeline`, CSV export) and in the audit log (console and `clawctl-hub audit list`).
 - When several devices share a name, the CLI replies "Multiple devices share the name Late. Run the command again with one of these device IDs in place of the name: …", which works both for commands that take the device as an argument and for commands that take `--machine`.
 - Every console table sits in a labelled scroll region that takes keyboard focus, so a keyboard user reaches the region first and can scroll a wide table before entering its rows.
+- While all 20 join slots are taken, Join devices replaces the install commands with "All 20 join slots are taken. Approve or reject a waiting device below, or wait until HH:MM UTC, when the oldest request expires."; `clawctl-hub joins` prints the same sentence after the list.
+- The Checks preview names the target device (name and short ID), and each disabled schedule's reason names the check in the page language.
+- A refused decision preview names the unavailable items, or says that only acknowledged or deferred items can be reopened. The API and CLI add the list command to run; the console links to the list. A confirmation whose reviewed preview no longer matches keeps its "changed since the preview" message.
 
 ### Performance
 

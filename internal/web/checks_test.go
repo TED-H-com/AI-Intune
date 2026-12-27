@@ -357,3 +357,43 @@ func recordReadReport(t *testing.T, st *store.Store, machine, script, raw string
 		t.Fatal(err)
 	}
 }
+
+func TestChecksPreviewTargetAndReasons(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "Sample machine")
+	enabled := true
+	now := time.Now().UTC()
+	if err := st.RecordCheckin(id, model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: now, JobsEnabled: &enabled, ScriptV1: true}, now); err != nil {
+		t.Fatal(err)
+	}
+	digests := make(map[string]string)
+	for _, tc := range []struct {
+		lang, label string
+		reasons     []string
+	}{
+		{"en", "Target device: ", []string{"OCI costs, saved disabled", "OCI costs, saved disabled", "Network, saved disabled", "Network, saved disabled", "BAT updates, saved disabled"}},
+		{"zh-Hant", "目標裝置：", []string{"雲端費用，以停用狀態儲存", "雲端費用，以停用狀態儲存", "網路，以停用狀態儲存", "網路，以停用狀態儲存", "BAT 版本更新，以停用狀態儲存"}},
+	} {
+		w := settingsWriteRequest(t, s, "POST", "/checks/schedules/preview", url.Values{"target": {id}}, scheduleWebPrincipal(), tc.lang)
+		body := w.Body.String()
+		parts := strings.Split(body, `<section class="panel">`)
+		if w.Code != 200 || len(parts) != 6 || !strings.Contains(parts[0], tc.label+"Sample machine · "+id[:8]) || strings.Contains(body, "Phase 0") {
+			t.Fatalf("%s: HTTP %d, expected target before five previews", tc.lang, w.Code)
+		}
+		for i, part := range parts[1:] {
+			form := diskWebHidden(t, part, "request", "preview_digest")
+			var req store.ScheduleRequest
+			if err := json.Unmarshal([]byte(form.Get("request")), &req); err != nil {
+				t.Fatal(err)
+			}
+			digest := form.Get("preview_digest")
+			if digest == "" || digest == digests[req.Name] {
+				t.Errorf("%s: expected a distinct digest for the localized reason", req.Name)
+			}
+			digests[req.Name] = digest
+			if req.Reason != tc.reasons[i] || !strings.Contains(part, tc.reasons[i]) {
+				t.Errorf("%s preview %d: reason %q, want %q", tc.lang, i, req.Reason, tc.reasons[i])
+			}
+		}
+	}
+}

@@ -1273,7 +1273,9 @@ at server dispatch and claim even when jobs are enabled. See the Windows
 commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
-`/machines/join` 隨時顯示兩種 Linux 加入指令。輕點指令即可選取整段指令。以 agent 帳號執行
+有空位時，`/machines/join` 會顯示兩種 Linux 加入指令。20 個加入名額都用完時，頁面改為顯示最早的到期時間（UTC）。
+頁面和 `clawctl-hub joins` 都會提示你核准或拒絕等待中的裝置，或等到請求到期。核准後，安裝程式領取核准或請求到期才會釋出名額。
+輕點指令即可選取整段指令。以 agent 帳號執行
 `curl -fsSL https://hub.example.com/join.sh | sudo bash`。若主機沒有 sudo，請以 root 執行
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`，
 把 `sample-agent` 換成現有的非 root 帳號。公開的 `GET /join.sh` 使用已驗證的

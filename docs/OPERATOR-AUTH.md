@@ -675,9 +675,12 @@ commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The page always
-shows this command and the root form for a host without sudo. Tap a command
-to select all of it. As root, use
+non-root agent account, then match its code at `/machines/join`. The page shows both
+Linux commands while a slot is free. When all 20 slots are taken, the page
+replaces the commands with the earliest expiry time in UTC. Both the page and
+`clawctl-hub joins` tell you to approve or reject a waiting device or wait
+for expiry. An approved request holds its slot until collection or expiry.
+Tap a command to select all of it. As root, use
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
 with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`

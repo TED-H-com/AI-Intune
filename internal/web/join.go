@@ -240,6 +240,7 @@ func (r joinRow) InstallerStatus() localizedText {
 
 type joinView struct {
 	Rows        []joinRow
+	FullNotice  displayText
 	Command     string
 	RootCommand string
 	Tailnet     bool
@@ -275,6 +276,9 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 		Command:     download + "sudo bash",
 		RootCommand: download + "bash -s -- --user " + joinExampleAccount,
 		Tailnet:     s.operator.JoinKeysConfigured(),
+	}
+	if expiry, full := store.JoinQueueFullUntil(rows); full {
+		view.FullNotice = localized("flows.join.full", store.JoinQueueCapacity, expiry.Format("15:04"))
 	}
 	admin := accessFromRequest(r).CanAdmin
 	for _, j := range rows {
@@ -315,7 +319,7 @@ func (s *Server) joinDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	ids, names, digests := r.PostForm["join_id"], r.PostForm["display_name"], r.PostForm["preview_digest"]
 	decision := r.PostForm.Get("decision")
-	if len(ids) == 0 || len(ids) > 20 || len(ids) != len(names) || len(digests) > len(ids) || (decision != "approve" && decision != "reject") {
+	if len(ids) == 0 || len(ids) > store.JoinQueueCapacity || len(ids) != len(names) || len(digests) > len(ids) || (decision != "approve" && decision != "reject") {
 		s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/join", localized("flows.join.decision_failed"), localized("flows.join.refusal.selection"))
 		return
 	}

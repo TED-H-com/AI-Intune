@@ -33,7 +33,10 @@ read current state → preview exact impact → confirm typed target
 ## Approve a machine waiting to join
 
 Open **Devices → Waiting to join** (`/machines/join`). The page shows the Linux
-commands for both sudo and a root shell. Tap a command to select all of it.
+commands for both sudo and a root shell when a slot is free. Tap a command to select all of it.
+When all 20 slots are taken, the page hides both commands. The page and
+`clawctl-hub joins` show the earliest expiry in UTC. Reject a waiting device,
+approve one and wait for its installer to collect the approval, or wait for expiry.
 For PowerShell, use the
 [Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 Keep the installer running and match its code. An administrator with fresh
@@ -278,6 +281,8 @@ Only the operator who applied a decision can see its receipt. While the decision
 
 Switching languages on a result or refusal page follows its back link. An Attention preview or refusal returns to the filtered queue when the filter is valid. An invalid filter returns to the whole fleet. On a saved receipt the switch keeps the receipt and device filter.
 
+If a preview names unavailable items, check the current list and select only open items on active devices. To reopen items, use **Acknowledged or deferred**. Items under **Needs action** already receive reminders.
+
 If confirmation fails because an item, decision, reason or deadline changed, check the current state of each selected item. Select **Preview again** to reuse the reason and duration for the items still eligible. Review the new deadline before confirming.
 
 List items with `clawctl-hub findings list --status needs-action`. The list uses the English finding name and subject from Attention. A line below the finding shows when it went absent and when it can clear, when the device last reported, or why evaluation stopped. Times are in UTC. For example, a clearing item can show `Absent since 2026-01-02 12:00 UTC. Clears after 2026-01-02 12:05 UTC if it stays absent.`
@@ -300,7 +305,7 @@ The machine filter matches an exact ID or every registration with that exact nam
 
    Use `defer` for a longer delay. Durations start at one hour. A future RFC 3339 deadline can be closer than an hour. To resume reminders early, run `clawctl-hub findings reopen --item 1 --reason 'Check again' --preview`.
 2. Run the complete `--confirm` command printed by the preview. It carries the absolute deadline (except for reopen), `--preview-digest` and `--idempotency-key`. If the response is lost, repeat that exact command. A replay shows when the decision was already recorded. Both the preview and the receipt label the previous decision with `replaces:` for acknowledgement or deferral and `ends:` for reopening.
-3. Run `clawctl-hub findings list --status quiet` to check an acknowledgement or deferral. After reopening, check `--status needs-action`. If a selected item or decision changed, the command exits with an error and shows the current state of each selection. Review the list and preview only the eligible items.
+3. Run `clawctl-hub findings list --status quiet` to check an acknowledgement or deferral. After reopening, check `--status needs-action`. If a selected item or decision changed after preview, the confirmation command exits with an error and shows the current state of each selection. Review the list and preview only the eligible items.
 
    ```text
    Nothing changed. These items changed since the preview:
@@ -308,6 +313,13 @@ The machine filter matches an exact ID or every registration with that exact nam
    8   Dune    Device unreachable  Device retired
    Run clawctl-hub findings list, then preview again.
    ```
+
+A refused preview names the affected IDs and gives the command for the relevant list. For example, an acknowledgement of a missing item and a request to reopen an item that needs action give these messages, respectively.
+
+```text
+Nothing changed. Item 999999 is unavailable. Run clawctl-hub findings list to see current items.
+Nothing changed. Only acknowledged or deferred items can be reopened. Item 2 needs action. Run clawctl-hub findings list --status quiet.
+```
 
 For scripts, `--preview --json` prints a receipt with `preview_digest`, `idempotency_key` and, for acknowledge or defer, `until`. Pass those values to the corresponding flags with the same items, action and reason.
 

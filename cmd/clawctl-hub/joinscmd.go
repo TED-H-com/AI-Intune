@@ -99,6 +99,11 @@ func writeJoins(out io.Writer, rows []store.JoinRequest, now time.Time) error {
 	if err := tw.Flush(); err != nil {
 		return err
 	}
+	if expiry, full := store.JoinQueueFullUntil(rows); full {
+		if _, err := fmt.Fprintf(out, "\nAll %d join slots are taken. Approve or reject a waiting device below, or wait until %s UTC, when the oldest request expires.\n", store.JoinQueueCapacity, expiry.Format("15:04")); err != nil {
+			return err
+		}
+	}
 	_, err := fmt.Fprintln(out, "\nMatch the code shown on each new device before you approve it. An admin approves or rejects devices on the console's Waiting to join page, and can change the name there first.")
 	return err
 }

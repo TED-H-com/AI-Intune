@@ -236,10 +236,16 @@ func TestFindingsCLIRetired(t *testing.T) {
 		"ID  DEVICE  FINDING             CURRENT STATE\n" +
 		"8   Dune    Device unreachable  Device retired\n" +
 		"Run clawctl-hub findings list, then preview again."
-	for _, request := range [][]string{confirm, args} {
+	for _, tc := range []struct {
+		request []string
+		message string
+	}{
+		{confirm, want},
+		{args, "Nothing changed. Item 8 is unavailable. Run clawctl-hub findings list to see current items."},
+	} {
 		out.Reset()
-		err := runFindingsCommandWithDeps(t.Context(), request, &out, io.Discard, deps)
-		if err == nil || err.Error() != want || strings.Contains(err.Error(), "operator API HTTP") || out.Len() != 0 {
+		err := runFindingsCommandWithDeps(t.Context(), tc.request, &out, io.Discard, deps)
+		if err == nil || err.Error() != tc.message || strings.Contains(err.Error(), "operator API HTTP") || out.Len() != 0 {
 			t.Errorf("retired device: %v, stdout %q", err, out.String())
 		}
 	}
@@ -481,6 +487,25 @@ func TestFindingsConfirmingFooter(t *testing.T) {
 		}
 		if got := out.String(); tc.rows == nil && got != tc.want || !strings.HasSuffix(got, tc.want) {
 			t.Errorf("count %d status %q rows %d: got %q, want it to end with %q", tc.count, tc.status, len(tc.rows), got, tc.want)
+		}
+	}
+}
+
+func TestFindingsCLIPreviewRefusals(t *testing.T) {
+	base, deps := reportCLIServer(t, findingsHub(t))
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"acknowledge", "--item", "999999", "--until", "1h"}, "Nothing changed. Item 999999 is unavailable. Run clawctl-hub findings list to see current items."},
+		{[]string{"reopen", "--item", "2"}, "Nothing changed. Only acknowledged or deferred items can be reopened. Item 2 needs action. Run clawctl-hub findings list --status quiet."},
+		{[]string{"reopen", "--item", "999999,2"}, "Nothing changed. Only acknowledged or deferred items can be reopened. Item 2 needs action. Item 999999 is unavailable. Run clawctl-hub findings list --status quiet."},
+	} {
+		var out bytes.Buffer
+		args := append(tc.args, "--reason", "audit", "--preview", "--hub-url", base)
+		err := runFindingsCommandWithDeps(t.Context(), args, &out, io.Discard, deps)
+		if err == nil || err.Error() != tc.want || out.Len() != 0 {
+			t.Errorf("%v: error %v, stdout %q", tc.args, err, out.String())
 		}
 	}
 }

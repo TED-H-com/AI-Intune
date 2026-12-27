@@ -197,7 +197,7 @@ func TestAttentionRefusedPreview(t *testing.T) {
 		{"many", "decision", "deferred:86400", long, "en", "201 items are selected. Select up to 200.", 201, false, false},
 		{"reason", "decision", "deferred:86400", long, "en", "Enter a reason of 1 to 200 characters, without credentials.", 2, false, true},
 		{"choice", "decision", "invalid", "review", "en", "Select 1 to 200 items and a valid decision.", 1, false, false},
-		{"stale", "decision", "deferred:86400", "review", "en", "The items or deadline changed. Preview again.", 2, false, false},
+		{"unavailable", "decision", "deferred:86400", "review", "en", "Nothing changed. Item 2 is unavailable.", 2, false, false},
 		{"quiet reason", "reopen", "acknowledged:86400", long, "zh-TW", "請輸入 1 到 200 個字元的理由，不要包含憑證。", 1, true, true},
 		{"replace reason", "decision", "acknowledged:86400", "  ", "en", "Enter a reason of 1 to 200 characters, without credentials.", 1, true, true},
 		{"empty replacement", "decision", "acknowledged:86400", "review", "en", "Select at least one item.", 0, true, false},
@@ -214,7 +214,7 @@ func TestAttentionRefusedPreview(t *testing.T) {
 				if i <= tc.n {
 					fields.Add("item_ids", fmt.Sprint(i))
 				}
-				if tc.name == "stale" && i == 2 {
+				if tc.name == "unavailable" && i == 2 {
 					continue
 				}
 				key := fmt.Sprint(i)
@@ -238,7 +238,7 @@ func TestAttentionRefusedPreview(t *testing.T) {
 				section, other = other, section
 			}
 			checked := min(tc.n, store.AttentionLimit)
-			if tc.name == "stale" {
+			if tc.name == "unavailable" {
 				checked--
 			}
 			if strings.Count(section, " checked") != checked || strings.Contains(other, " checked") {
@@ -989,4 +989,27 @@ func TestAttentionEnrollment(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(true)
+}
+
+func TestAttentionPreviewStateRefusals(t *testing.T) {
+	s, _, _ := attentionFixture(t, "sample-a", "sample-b")
+	for _, tc := range []struct{ lang, route, id, want string }{
+		{"en", "decision", "999999", "Nothing changed. Item 999999 is unavailable.</"},
+		{"zh-TW", "decision", "999999", "狀態未變更。項目 999999 無法取得。</"},
+		{"en", "reopen", "2", "Nothing changed. Only acknowledged or deferred items can be reopened. Item 2 needs action.</"},
+		{"zh-TW", "reopen", "2", "狀態未變更。只有已確認或延後處理的項目才能重新開啟。項目 2 需要處理。</"},
+	} {
+		fields := url.Values{"choice": {"acknowledged:3600"}, "reason": {"audit"}, "item_ids": {tc.id}}
+		w := settingsWriteRequest(t, s, "POST", "/attention/"+tc.route+"-preview", fields, diskWebPrincipal(true, true, "sample-operator"), tc.lang)
+		body := w.Body.String()
+		if tc.route == "reopen" && (!strings.Contains(body, `href="/attention#quiet"`) || strings.Contains(body, `id="choose-quiet"`)) {
+			t.Error("expected a link to acknowledged or deferred items and no empty reopen form")
+		}
+		if tc.route == "decision" && !strings.Contains(body, `<a href="/attention">`) || strings.Contains(body, "clawctl-hub findings") {
+			t.Errorf("%s %s: want a link to the list and no CLI command on the console", tc.lang, tc.route)
+		}
+		if w.Code != 400 || !strings.Contains(body, `role="alert">`+tc.want) || strings.Contains(body, "since the preview") || strings.Contains(body, "The items or deadline changed") || strings.Contains(body, "項目或期限已變更") {
+			t.Errorf("%s %s: HTTP %d, want %q without a stale warning", tc.lang, tc.route, w.Code, tc.want)
+		}
+	}
 }

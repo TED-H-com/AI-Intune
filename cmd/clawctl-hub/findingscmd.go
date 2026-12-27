@@ -174,6 +174,9 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 	if err != nil {
 		var api *operatorclient.APIError
 		if errors.As(err, &api) && len(api.Items) > 0 {
+			if preview {
+				return errors.New(web.FindingPreviewRefusalEnglish(api.Code, api.Items))
+			}
 			return findingChangedError(api.Items)
 		}
 		return err

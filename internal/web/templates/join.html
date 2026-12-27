@@ -3,9 +3,11 @@
 {{if not .Join.Tailnet}}<div class="panel"><p>{{$l.T "flows.join.no_tailnet"}}</p></div>{{end}}
 <div class="panel">
 {{if not .Join.Rows}}<h2>{{$l.T "flows.join.empty"}}</h2>{{end}}
+{{if .Join.FullNotice}}<p role="status">{{$l.Text .Join.FullNotice}}</p>{{else}}
 <p class="small dim">{{$l.T "flows.join.select"}}</p>
 <p>{{$l.T "flows.join.run"}}</p><pre class="copy wrap"><code>{{.Join.Command}}</code></pre>
 <p>{{$l.Text .Join.RootInstruction}}</p><pre class="copy wrap"><code>{{.Join.RootCommand}}</code></pre>
+{{end}}
 </div>
 {{if .Join.Rows}}
 <p>{{$l.T "flows.join.naming"}}</p>

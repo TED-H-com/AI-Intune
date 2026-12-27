@@ -16,6 +16,7 @@ type checksMachine struct {
 type checksPage struct {
 	Machines      []checksMachine
 	Targets       []scheduleMachine
+	Target        scheduleMachine
 	Previews      []schedulePage
 	Manage, Admin bool
 }
@@ -87,8 +88,16 @@ func (s *Server) checkSchedulesPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &checksPage{}
 	_, v.Manage, v.Admin = scheduleAccess(r)
+	target := r.PostForm.Get("target")
+	locale := navigationLocaleFromRequest(r)
 	for _, req := range reqs {
-		req.Targets = []string{r.PostForm.Get("target")}
+		reason, err := locale.text("checks.setup.reason", localized(checkNameID(req.ScriptID)))
+		if err != nil {
+			s.fail(w, r, "Schedule reason", err)
+			return
+		}
+		req.Reason = reason
+		req.Targets = []string{target}
 		req.Enabled = false
 		req.CatchUp = false
 		req.TZ = "UTC"
@@ -110,6 +119,12 @@ func (s *Server) checkSchedulesPreview(w http.ResponseWriter, r *http.Request) {
 		canonical, _ := json.MarshalIndent(req, "", "  ")
 		v.Previews = append(v.Previews, schedulePage{Body: string(raw), Canonical: string(canonical), Digest: out.PreviewDigest, Key: key, Edit: req})
 	}
+	machine, err := s.store.GetMachine(target)
+	if err != nil {
+		s.scheduleError(w, r, err)
+		return
+	}
+	v.Target = scheduleMachine{ID: machine.MachineID, Name: machine.DisplayName}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "check_schedules.html", page{ReturnTo: "/checks", TitleText: localized("checks.setup.heading"), Nav: "checks", Checks: v})
 }

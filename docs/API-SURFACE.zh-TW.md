@@ -720,6 +720,8 @@ additive metrics.
 
 Human Operate `POST /checks/schedules/preview` accepts one `target` and previews
 all five embedded example bodies through the existing schedule upsert contract.
+預覽會在儲存按鈕上方顯示目標裝置名稱和識別碼的前八個字元。
+每個請求在計算預覽摘要前，會以頁面語言填入「檢查名稱，以停用狀態儲存」作為原因。
 It shares schedule admission, authorization and audit behavior. Each confirmation
 posts to the existing `/tenant/schedules/apply`, preserving revision, digest,
 idempotency, MFA and CSRF checks. Every helper body has `enabled:false`,
@@ -1291,9 +1293,14 @@ Hub 無法讀取某台裝置的操作時，該裝置的未結案項目會包含 
 
 `item_ids` 中每個正整數只能出現一次。零或負數會收到 HTTP 400 `FINDING_ITEMS_INVALID` 和 `Select items by their positive item IDs.`，重複的識別碼則會收到 `Select each open item once.`。
 
-預覽或套用決定、重新開啟項目時，HTTP 400 `FINDING_NOT_OPEN` 表示問題已清除、裝置已退役或項目已無法取得。HTTP 400 `FINDING_NOT_QUIET` 表示要重新開啟的項目已無生效中的決定。HTTP 412 `PRECONDITION_FAILED` 表示送出的內容或項目狀態與預覽不符。三者都會傳回 `Cache-Control: no-store` 和 `Nothing changed. Some selected items changed since the preview. List findings and preview again.`。
+預覽遭拒時，回應會列出無法套用決定的項目識別碼。
 
-錯誤回應的 `items` 依要求中的順序排列。每筆包含 `item_id`、`machine_id`、`display_name`、`code` 和 `current_state`。狀態為 `needs-action`、`acknowledged`、`deferred`、`cleared`、`retired` 或 `unavailable`。只有 `acknowledged` 和 `deferred` 會提供 RFC 3339 格式的期限 `until`。無法取得的項目保留項目識別碼，裝置與問題代碼欄位留空。CLI 會列出各項目的目前狀態，並以非零狀態碼結束。請執行 `clawctl-hub findings list`，再為仍可處理的項目重新預覽。
+- HTTP 400 `FINDING_NOT_OPEN` 表示問題已清除、裝置已退役或項目已無法取得。例如 `Nothing changed. Item 999999 is unavailable. Run clawctl-hub findings list to see current items.`
+- HTTP 400 `FINDING_NOT_QUIET` 表示選取的項目沒有生效中的決定。只有已確認或延後處理的項目才能重新開啟。例如 `Nothing changed. Only acknowledged or deferred items can be reopened. Item 2 needs action. Run clawctl-hub findings list --status quiet.`
+
+套用時，這兩個錯誤或 HTTP 412 `PRECONDITION_FAILED` 表示送出的內容或項目狀態與預覽不符。回應訊息為 `Nothing changed. Some selected items changed since the preview. List findings and preview again.`。以上回應都包含 `Cache-Control: no-store`。
+
+錯誤回應的 `items` 依要求中的順序排列。每筆包含 `item_id`、`machine_id`、`display_name`、`code` 和 `current_state`。狀態為 `needs-action`、`acknowledged`、`deferred`、`cleared`、`retired` 或 `unavailable`。只有 `acknowledged` 和 `deferred` 會提供 RFC 3339 格式的期限 `until`。無法取得的項目保留項目識別碼，裝置與問題代碼欄位留空。CLI 會以非零狀態碼結束。預覽遭拒時會顯示原因，確認時若狀態與預覽不符，則以表格列出各項目的目前狀態。
 
 ## Loop episodes (UI first)
 
@@ -1522,7 +1529,9 @@ at server dispatch and claim even when jobs are enabled. See the Windows
 commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
-`/machines/join` 隨時顯示兩種 Linux 加入指令。輕點指令即可選取整段指令。以 agent 帳號執行
+有空位時，`/machines/join` 會顯示兩種 Linux 加入指令。20 個加入名額都用完時，頁面改為顯示最早的到期時間（UTC）。
+頁面和 `clawctl-hub joins` 都會提示你核准或拒絕等待中的裝置，或等到請求到期。核准後，安裝程式領取核准或請求到期才會釋出名額。
+輕點指令即可選取整段指令。以 agent 帳號執行
 `curl -fsSL https://hub.example.com/join.sh | sudo bash`。若主機沒有 sudo，請以 root 執行
 `curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`，
 把 `sample-agent` 換成現有的非 root 帳號。公開的 `GET /join.sh` 使用已驗證的

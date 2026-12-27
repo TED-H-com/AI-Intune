@@ -58,6 +58,7 @@ type attentionControls struct {
 	Locale                      navigationLocaleView
 	Machine, Choice, Reason     string
 	Visible, Quiet, FocusReason bool
+	ShowList                    bool
 	Alert                       displayText
 }
 
@@ -67,7 +68,7 @@ func (p *attentionPage) Controls(locale navigationLocaleView, quiet bool) attent
 		c = *p.Refusal
 	}
 	c.Machine, c.Locale = p.Machine, locale
-	c.Visible = c.Alert != nil || quiet && len(p.Quiet) > 0 || !quiet && len(p.Needs) > 0
+	c.Visible = quiet && len(p.Quiet) > 0 || !quiet && len(p.Needs) > 0
 	return c
 }
 
@@ -572,6 +573,51 @@ func (s *Server) attentionForm(w http.ResponseWriter, r *http.Request, apply boo
 	return v
 }
 
+// A refusal includes every selection. Name only the items that block this
+// preview. The console links to the list; the API and CLI name the command.
+func findingPreviewRefusal(code string, items []operator.FindingState) (localizedText, string) {
+	const listCommand = "Run clawctl-hub findings list to see current items."
+	var unavailable, needs localizedList
+	for _, item := range items {
+		switch item.CurrentState {
+		case "unavailable", "cleared", "retired":
+			unavailable = append(unavailable, item.ItemID)
+		case "needs-action":
+			if code == "FINDING_NOT_QUIET" {
+				needs = append(needs, item.ItemID)
+			}
+		}
+	}
+	var detail localizedText
+	if len(unavailable) == 1 {
+		detail = localized("attention.unavailable", unavailable[0])
+	} else if len(unavailable) > 1 {
+		detail = localized("attention.unavailable_many", unavailable)
+	}
+	if len(needs) > 0 {
+		action := localized("attention.needs_many", needs)
+		if len(needs) == 1 {
+			action = localized("attention.needs_one", needs[0])
+		}
+		if len(unavailable) > 0 {
+			action = localized("attention.preview.both", action, detail)
+		}
+		return localized("attention.preview.reopen", action), "Run clawctl-hub findings list --status quiet."
+	}
+	if len(unavailable) > 0 {
+		return localized("attention.preview.unavailable", detail), listCommand
+	}
+	// The selection can become eligible again before its current state is read.
+	return localized("attention.preview.refresh"), listCommand
+}
+
+// FindingPreviewRefusalEnglish is the preview message shared by the API and CLI.
+func FindingPreviewRefusalEnglish(code string, items []operator.FindingState) string {
+	text, next := findingPreviewRefusal(code, items)
+	rendered, _ := text.render(navigationLocaleEnglish)
+	return rendered + " " + next
+}
+
 func (s *Server) attentionError(w http.ResponseWriter, r *http.Request, err error, v *attentionPage, apply bool) {
 	status, code, _ := operator.HTTPError(err)
 	if status >= 500 {
@@ -579,16 +625,21 @@ func (s *Server) attentionError(w http.ResponseWriter, r *http.Request, err erro
 		return
 	}
 	alert := localized("attention.invalid", store.AttentionLimit)
-	switch code {
-	case store.OperatorCodePreconditionFailed, "FINDING_NOT_OPEN", "FINDING_NOT_QUIET", "FINDING_UNTIL_INVALID":
-		if apply {
-			s.staleAttention(w, r, status, v)
+	stateError := operator.IsFindingStateError(code)
+	switch {
+	case apply && (stateError || code == "FINDING_UNTIL_INVALID"):
+		s.staleAttention(w, r, status, v)
+		return
+	case stateError:
+		items, err := s.store.FindingDecisionStates(v.Request.ItemIDs)
+		if err != nil {
+			s.fail(w, r, "Read selected findings", err)
 			return
 		}
+		alert, _ = findingPreviewRefusal(code, operator.FindingStates(items))
+	case code == store.OperatorCodeIdempotencyConflict:
 		alert = localized("attention.stale")
-	case store.OperatorCodeIdempotencyConflict:
-		alert = localized("attention.stale")
-	case store.OperatorCodeReasonRequired:
+	case code == store.OperatorCodeReasonRequired:
 		alert = localized("attention.reason_error")
 	}
 	f := r.PostForm
@@ -604,7 +655,7 @@ func (s *Server) attentionError(w http.ResponseWriter, r *http.Request, err erro
 	}
 	v.Refusal = &attentionControls{
 		Quiet: v.Request.Reopen || f.Get("table") == "quiet", Reason: v.Request.Reason, Choice: f.Get("choice"),
-		Alert: alert, FocusReason: alert.ID == "attention.reason_error",
+		Alert: alert, ShowList: stateError, FocusReason: alert.ID == "attention.reason_error",
 	}
 	s.renderAttention(w, r, status, v)
 }

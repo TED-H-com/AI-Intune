@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+const JoinQueueCapacity = 20
+
 var ErrJoinFull = errors.New("too many waiting machines")
 var ErrJoinState = errors.New("join request is no longer waiting")
 
@@ -42,7 +44,7 @@ func (s *Store) StartJoin(j JoinRequest, hash []byte) error {
 	if err = tx.QueryRow(`SELECT count(*), coalesce(min(expires_at), '') FROM join_requests WHERE state IN ('pending','approved','approval_expired') AND expires_at > ?`, fmtTime(now)).Scan(&count, &first); err != nil {
 		return err
 	}
-	if count >= 20 {
+	if count >= JoinQueueCapacity {
 		return &JoinQueueFullError{RetryAfter: int(min(900, max(1, parseTime(first).Unix()-now.Unix())))}
 	}
 	_, err = tx.Exec(`INSERT INTO join_requests VALUES (?,?,?,?,?,?,?,?,?,'pending')`, j.Code, hash, j.Hostname, j.OS, j.Arch, j.User, j.ClientIP, fmtTime(j.CreatedAt), fmtTime(j.ExpiresAt))
@@ -52,11 +54,26 @@ func (s *Store) StartJoin(j JoinRequest, hash []byte) error {
 	return tx.Commit()
 }
 
+// JoinQueueFullUntil returns the earliest expiry in a full ListJoins result.
+// The list is ordered by creation time, not expiry.
+func JoinQueueFullUntil(rows []JoinRequest) (time.Time, bool) {
+	if len(rows) < JoinQueueCapacity {
+		return time.Time{}, false
+	}
+	first := rows[0].ExpiresAt
+	for _, row := range rows[1:] {
+		if row.ExpiresAt.Before(first) {
+			first = row.ExpiresAt
+		}
+	}
+	return first.UTC(), true
+}
+
 func (s *Store) ListJoins(now time.Time) ([]JoinRequest, error) {
 	if _, err := s.execWrite(context.Background(), "join_prune", `DELETE FROM join_requests WHERE expires_at < ?`, fmtTime(now.Add(-7*24*time.Hour))); err != nil {
 		return nil, err
 	}
-	rows, err := s.rdb.Query(`SELECT code,hostname,os,arch,user,client_ip,created_at,expires_at,state FROM join_requests WHERE state IN ('pending','approved','approval_expired') AND expires_at > ? ORDER BY created_at,code LIMIT 20`, fmtTime(now))
+	rows, err := s.rdb.Query(`SELECT code,hostname,os,arch,user,client_ip,created_at,expires_at,state FROM join_requests WHERE state IN ('pending','approved','approval_expired') AND expires_at > ? ORDER BY created_at,code LIMIT ?`, fmtTime(now), JoinQueueCapacity)
 	if err != nil {
 		return nil, err
 	}

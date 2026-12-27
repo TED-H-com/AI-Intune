@@ -51,6 +51,27 @@ type FindingState struct {
 	Until        *time.Time `json:"until,omitempty"`
 }
 
+// FindingStates describes each selection in request order for a refused decision.
+func FindingStates(states []store.FindingItem) []FindingState {
+	items := make([]FindingState, 0, len(states))
+	for _, item := range states {
+		state := FindingState{
+			ItemID: item.ItemID, MachineID: item.MachineID, DisplayName: item.DisplayName,
+			Code: item.Code, CurrentState: item.Status,
+		}
+		switch {
+		case item.Resolution == "retired":
+			state.CurrentState = "retired"
+		case item.Status == "resolved":
+			state.CurrentState = "cleared"
+		case item.Decision != nil:
+			state.CurrentState, state.Until = item.Decision.Decision, &item.Decision.Until
+		}
+		items = append(items, state)
+	}
+	return items
+}
+
 func IsFindingStateError(code string) bool {
 	return code == "FINDING_NOT_OPEN" || code == "FINDING_NOT_QUIET" || code == store.OperatorCodePreconditionFailed
 }

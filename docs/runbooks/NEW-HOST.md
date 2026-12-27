@@ -6,6 +6,11 @@ Use Debian 13, Ubuntu 22.04, 24.04 or 26.04, or Oracle Linux 9 on amd64 or arm64
 Start with systemd as PID 1, Bash, curl, CA certificates and access to the HTTPS
 Hub. The agent runs under an existing non-root account with a writable home.
 
+Check `/machines/join` before starting. When all 20 slots are taken, the page
+hides both commands. The page and `clawctl-hub joins` show the earliest expiry
+in UTC. Approve or reject a waiting device or wait for expiry. Start the
+installer once a slot is free.
+
 From that account with sudo access, run
 
 ```sh
@@ -32,8 +37,7 @@ If the Hub does not answer the start request, the command reports
 can reach the displayed Hub URL, then run the join command again.
 
 Once the command prints a join code, keep it running.
-Open `/machines/join` with a fresh administrator MFA session. Both commands
-above stay visible while devices wait. Match the code, check that the installer
+Open `/machines/join` with a fresh administrator MFA session. Match the code, check that the installer
 is waiting and choose a name. Check the live UTF-8 byte count. Shorten the name to 256 bytes or fewer before clicking **Approve**. The command verifies the agent bundle,
 optionally connects Tailscale with a Hub-issued key and enrolls the agent.
 

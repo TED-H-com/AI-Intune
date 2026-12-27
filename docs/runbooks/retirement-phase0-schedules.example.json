@@ -13,7 +13,7 @@
     "enabled": false,
     "catch_up": false,
     "expected_revision": 0,
-    "reason": "Phase 0 seven-day read-only comparison"
+    "reason": "Check OCI costs"
   },
   {
     "name": "oci-cost-sample-oci-b",
@@ -29,7 +29,7 @@
     "enabled": false,
     "catch_up": false,
     "expected_revision": 0,
-    "reason": "Phase 0 seven-day read-only comparison"
+    "reason": "Check OCI costs"
   },
   {
     "name": "network-watch",
@@ -48,7 +48,7 @@
     "enabled": false,
     "catch_up": false,
     "expected_revision": 0,
-    "reason": "Phase 0 seven-day read-only comparison"
+    "reason": "Monitor network peers"
   },
   {
     "name": "network-security-study",
@@ -67,7 +67,7 @@
     "enabled": false,
     "catch_up": false,
     "expected_revision": 0,
-    "reason": "Phase 0 seven-day read-only comparison"
+    "reason": "Review network security"
   },
   {
     "name": "bat-release-check",
@@ -81,6 +81,6 @@
     "enabled": false,
     "catch_up": false,
     "expected_revision": 0,
-    "reason": "Phase 0 seven-day read-only comparison"
+    "reason": "Check for BAT updates"
   }
 ]
