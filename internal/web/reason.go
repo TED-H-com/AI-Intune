@@ -53,7 +53,8 @@ const ReasonScript = `(function(){
     input.removeAttribute('maxlength');
     var counter = counterFor(input);
     var scope = input.getAttribute('data-reason-scope') || '';
-    var key = prefix + (input.form ? input.form.action : '') + ':' + scope;
+    // A control named "action" shadows form.action; the attribute is the URL.
+    var key = prefix + ((input.form && input.form.getAttribute('action')) || '') + ':' + scope;
     try {
       if (!input.value) input.value = sessionStorage.getItem(key) || '';
     } catch(e) {}

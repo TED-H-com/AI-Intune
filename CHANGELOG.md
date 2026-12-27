@@ -74,7 +74,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - The daily summary states an identity conflict once and adds a short device ID to names that more than one device shares. `job create` usage asks for a machine ID. First-run setup with `CLAWCTL_SETUP_CODE` asks for that value instead of pointing to the Hub log.
 - Refused console requests (an unknown device, an incomplete join decision, sign-in form or language choice, and the other console forms) answer with a console page that keeps the navigation and links back to the page they came from.
 - The console language switch refuses a return address that would lead off the Hub.
-- An unsent Attention reason stays with the device or fleet view it was written for; a saved decision or reopening clears the drafts of the tab.
+- An unsent reason stays with the form it was written in: the Attention device or fleet view, and the device, package, version, peer or alert row of a repeated form. A saved decision or reopening clears the drafts of the tab.
 - `clawctl-hub machines show` accepts an exact device name as well as an ID, with the same refusals for unknown and shared names as the other device commands.
 - A crash loop after one systemd restart reads "systemd restarted it once".
 - Ticket and join approval forms accept only Monitor only or Managed; any other or missing mode is refused before a ticket or registration is made.

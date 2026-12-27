@@ -163,7 +163,7 @@
         <input type="hidden" name="batch_size" value="1">
         <input type="hidden" name="execution_timeout_seconds" value="600">
         <input type="hidden" name="irreversible" value="false">
-        <label><span class="field-label">{{$.Locale.T "deployment.reason_for_change"}}</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
+        <label><span class="field-label">{{$.Locale.T "deployment.reason_for_change"}}</span><input type="text" name="reason" data-reason-scope="{{$v.Channel}}:{{.Version}}" maxlength="500" autocomplete="off"></label>
         <button type="submit">{{$.Locale.T "deployment.previous.preview" .Version}}</button>
       </form>
       {{else}}

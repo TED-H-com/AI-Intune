@@ -25,7 +25,7 @@ func TestReasonScriptLimitsAndDrafts(t *testing.T) {
 		"Shorten the device name to %d bytes.", "請將裝置名稱縮短到 %d 位元組以內。",
 		"var prefix = 'audit-reason:';", "if (key.startsWith(prefix)) sessionStorage.removeItem(key)",
 		"var scope = input.getAttribute('data-reason-scope') || '';",
-		"var key = prefix + (input.form ? input.form.action : '') + ':' + scope;",
+		"var key = prefix + ((input.form && input.form.getAttribute('action')) || '') + ':' + scope;",
 	} {
 		if !strings.Contains(ReasonScript, want) {
 			t.Errorf("reason script missing %q", want)
@@ -91,9 +91,11 @@ class Storage {
 const sessionStorage = new Storage();
 sessionStorage.setItem('other', 'keep');
 const location = {pathname: '/attention'};
-function render(scope, action, value = '', saved = false) {
+function render(scope, action, value = '', saved = false, shadow = false) {
+  // A control named "action" replaces form.action with the control itself.
+  const form = {action: shadow ? {name: 'action'} : action, getAttribute: key => key === 'action' ? action : null};
   const input = {
-    value, form: {action},
+    value, form,
     getAttribute: key => key === 'data-reason-scope' ? scope : null,
     hasAttribute: () => false,
     removeAttribute() {}, after() {}, setCustomValidity() {}, addEventListener() {}
@@ -116,6 +118,10 @@ render('Birch', decide, 'Birch review');
 render('', reopen, 'Fleet review');
 location.pathname = decide;
 assert.equal(render('Cedar', decide), 'Cedar review');
+render('', '/machines/a/disk/actions', 'Disk A', false, true);
+assert.equal(render('', '/machines/b/disk/actions', '', false, true), '');
+assert.equal(render('', '/disk-reports/r/actions', '', false, true), '');
+assert.equal(render('', '/machines/a/disk/actions', '', false, true), 'Disk A');
 sessionStorage.setItem('audit-reason:/old-path:action', 'previous draft');
 assert.equal(render('Cedar', decide, '', true), '');
 assert.deepEqual(Object.keys(sessionStorage), ['other']);
@@ -132,5 +138,34 @@ func runReasonScript(t *testing.T, harness string) {
 	cmd.Stdin = strings.NewReader(harness)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Errorf("reason script: %v: %s", err, output)
+	}
+}
+
+// Forms repeated per row share an action, so each reason names its row.
+func TestRowReasonDraftScopes(t *testing.T) {
+	for _, tc := range []struct {
+		file, action string
+		forms        int
+	}{
+		{"machine.html", `action="/apps/packages/{{.PackageID}}/removal-preview"`, 1},
+		{"deployment.html", `action="/deployments/preview"`, 1},
+		{"tailnet.html", `action="/settings/tailnet/peer-ignore-preview"`, 2},
+		{"disk_machine.html", `action="/tenant/disk-alerts/ack/preview"`, 1},
+	} {
+		raw, err := templateFS.ReadFile("templates/" + tc.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		forms := strings.Split(string(raw), tc.action)[1:]
+		if len(forms) != tc.forms {
+			t.Fatalf("%s has %d forms posting %s, want %d", tc.file, len(forms), tc.action, tc.forms)
+		}
+		for _, form := range forms {
+			form, _, _ = strings.Cut(form, "</form>")
+			_, input, _ := strings.Cut(form, `name="reason"`)
+			if !strings.HasPrefix(input, ` data-reason-scope="{{`) {
+				t.Errorf("%s reason input for %s has no row scope", tc.file, tc.action)
+			}
+		}
 	}
 }
