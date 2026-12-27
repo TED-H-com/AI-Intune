@@ -391,7 +391,7 @@ func TestTheReportSaysHowManyMachinesHaveNotReportedAnythingAtAll(t *testing.T) 
 	if report.Machines != 4 || report.Reporting != 3 {
 		t.Fatalf("分母 %d、回報過 %d，應該是 4 與 3", report.Machines, report.Reporting)
 	}
-	wantHeadline := fmt.Sprintf("%s counted, %s reporting; %s", pinnedCount(report.Machines, "device"),
+	wantHeadline := fmt.Sprintf("%s counted, tools reported from %s; %s", pinnedCount(report.Machines, "device"),
 		pinnedCount(report.Reporting, "device"), pinnedCount(len(report.Tools), "tool"))
 	if !strings.HasPrefix(report.Headline, wantHeadline) {
 		t.Fatalf("摘要是 %q，期望以前綴 %q 開頭", report.Headline, wantHeadline)

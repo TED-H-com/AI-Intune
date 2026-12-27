@@ -95,7 +95,7 @@ func TestTheSoftwareCLIFirstLineCountsTheMachinesThatReported(t *testing.T) {
 
 	text := runSoftwareCLI(t)
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	wantHeadline := fmt.Sprintf("%s counted, %s reporting; %s",
+	wantHeadline := fmt.Sprintf("%s counted, tools reported from %s; %s",
 		cliCount(report.Machines, "device"), cliCount(report.Reporting, "device"),
 		cliCount(len(report.Tools), "tool"))
 	if len(lines) == 0 || !strings.HasPrefix(lines[0], wantHeadline) {

@@ -652,7 +652,7 @@ func SoftwareReportHeadline(report SoftwareReport) string {
 	if len(report.Tools) == 0 {
 		return fmt.Sprintf("%s counted; none has reported any tools yet.", reportCount(report.Machines, "device"))
 	}
-	headline := fmt.Sprintf("%s counted, %s reporting; %s", reportCount(report.Machines, "device"),
+	headline := fmt.Sprintf("%s counted, tools reported from %s; %s", reportCount(report.Machines, "device"),
 		reportCount(report.Reporting, "device"), reportCount(len(report.Tools), "tool"))
 	missing := report.ToolsWithoutVersion()
 	switch {

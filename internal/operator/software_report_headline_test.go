@@ -119,15 +119,15 @@ func TestTheSoftwareReportHeadlineSaysTheseExactWords(t *testing.T) {
 		{"名冊沒有機器", SoftwareReport{Machines: 0}, "No devices on the roster, so there is nothing to inventory."},
 		{"沒有任何工具", SoftwareReport{Machines: 5, Tools: []SoftwareTool{}}, "5 devices counted; none has reported any tools yet."},
 		{"consistent", SoftwareReport{Machines: 2, Reporting: 2, Tools: []SoftwareTool{one, one}},
-			"2 devices counted, 2 devices reporting; 2 tools, each on one version across the fleet."},
+			"2 devices counted, tools reported from 2 devices; 2 tools, each on one version across the fleet."},
 		{"drifted", SoftwareReport{Machines: 2, Reporting: 2, Drifted: 1, Tools: []SoftwareTool{one, many}},
-			"2 devices counted, 2 devices reporting; 2 tools, 1 of them on more than one version across the fleet."},
+			"2 devices counted, tools reported from 2 devices; 2 tools, 1 of them on more than one version across the fleet."},
 		{"none", SoftwareReport{Machines: 2, Reporting: 2, Tools: []SoftwareTool{absent, unknown}},
-			"2 devices counted, 2 devices reporting; 2 tools, none with a reported version."},
+			"2 devices counted, tools reported from 2 devices; 2 tools, none with a reported version."},
 		{"consistent and missing", SoftwareReport{Machines: 2, Reporting: 2, Tools: []SoftwareTool{one, one, one, one, unknown, absent}},
-			"2 devices counted, 2 devices reporting; 6 tools, 4 on one version across the fleet, 2 with no reported version."},
+			"2 devices counted, tools reported from 2 devices; 6 tools, 4 on one version across the fleet, 2 with no reported version."},
 		{"drifted and missing", SoftwareReport{Machines: 2, Reporting: 2, Drifted: 2, Tools: []SoftwareTool{many, many, one, one, absent, unknown}},
-			"2 devices counted, 2 devices reporting; 6 tools, 2 of them on more than one version across the fleet, 2 with no reported version."},
+			"2 devices counted, tools reported from 2 devices; 6 tools, 2 of them on more than one version across the fleet, 2 with no reported version."},
 	}
 
 	for _, tt := range tests {

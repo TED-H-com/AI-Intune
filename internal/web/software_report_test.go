@@ -523,13 +523,13 @@ func TestSoftwareReportVersionCoverage(t *testing.T) {
 		}
 	}
 	observe("Ash", model.CLITool{Name: "gemini"}, model.CLITool{Name: "codex"})
-	check("2 devices counted, 1 device reporting; 2 tools, none with a reported version.",
+	check("2 devices counted, tools reported from 1 device; 2 tools, none with a reported version.",
 		"分母 2 台，1 台回報過；2 個工具都沒有回報版本。")
 	observe("Elm", model.CLITool{Name: "claude", Present: true, VersionReported: "1.0"},
 		model.CLITool{Name: "codex", Present: true})
-	check("3 devices counted, 2 devices reporting; 3 tools, 1 on one version across the fleet, 2 with no reported version.",
+	check("3 devices counted, tools reported from 2 devices; 3 tools, 1 on one version across the fleet, 2 with no reported version.",
 		"分母 3 台，2 台回報過；3 個工具裡有 1 個的版號在機隊上一致、2 個沒有回報版本。")
 	observe("Oak", model.CLITool{Name: "claude", Present: true, VersionReported: "2.0"})
-	check("4 devices counted, 3 devices reporting; 3 tools, 1 of them on more than one version across the fleet, 2 with no reported version.",
+	check("4 devices counted, tools reported from 3 devices; 3 tools, 1 of them on more than one version across the fleet, 2 with no reported version.",
 		"分母 4 台，3 台回報過；3 個工具裡有 1 個的版號在機隊上不一致、2 個沒有回報版本。")
 }

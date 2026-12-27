@@ -544,7 +544,7 @@ func TestJoinInstallerRows(t *testing.T) {
 					at := time.Date(2026, 1, 2, 15, 4, 5, 0, time.Local).In(time.FixedZone("sample", 7*3600))
 					row.LastContactAt = &at
 				}
-				s.render(w, r, "join.html", page{TitleText: localized("flows.join.page"), Nav: "machines-join", Join: &joinView{Rows: []joinRow{{JoinRequest: row}}}})
+				s.render(w, r, "join.html", page{TitleText: localized("flows.join.page"), Nav: "machines-join", Join: &joinView{Rows: []joinRow{{JoinRequest: row, Expires: joinExpires(5 * time.Minute)}}}})
 				body := w.Body.String()
 				if w.Code != 200 || strings.Count(body, want) != 1 {
 					t.Errorf("missing installer message %q", want)
@@ -671,6 +671,29 @@ func TestJoinQueueCommandsAndExpiry(t *testing.T) {
 			}
 			if w.Code != 200 || commands != wantCommands || notice != full || strings.Count(body, "/join.sh") != wantCommands {
 				t.Errorf("%s, %d requests: HTTP %d, %d commands, full notice %t", lang, i+1, w.Code, commands, notice)
+			}
+		}
+	}
+}
+
+// The time left on a join code is never rounded up: in its last minute the
+// page says so, so the operator knows whether there is time to approve.
+func TestJoinExpiresNeverRoundsUp(t *testing.T) {
+	for _, tc := range []struct {
+		left   time.Duration
+		en, zh string
+	}{
+		{time.Second, "in under a minute", "1 分鐘內"},
+		{59 * time.Second, "in under a minute", "1 分鐘內"},
+		{time.Minute, "in 1 min", "1 分鐘後"},
+		{2*time.Minute + time.Second, "in 2 min", "2 分鐘後"},
+		{5 * time.Minute, "in 5 min", "5 分鐘後"},
+	} {
+		text := joinExpires(tc.left)
+		for locale, want := range map[navigationLocale]string{navigationLocaleEnglish: tc.en, navigationLocaleTraditionalChinese: tc.zh} {
+			got, err := text.render(locale)
+			if err != nil || got != want {
+				t.Errorf("%v left in %v = %q, %v; want %q", tc.left, locale, got, err, want)
 			}
 		}
 	}

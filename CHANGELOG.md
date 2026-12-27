@@ -37,6 +37,8 @@ The release workflow reads that section as the release notes, so keep the headin
 ### Fixed
 
 - `clawctl-hub report software` replaces control and formatting characters in device-reported versions, so a version cannot move the cursor, clear the screen or retitle the terminal.
+- The join page and `clawctl-hub joins` give the time left on a join code in whole minutes without rounding up, and say "in under a minute" in its last minute.
+- The English software report headline says "tools reported from N devices" instead of "N devices reporting", which read as the devices checking in now.
 - The Linux join command runs its Python steps in isolated mode, so it never loads modules from the folder it is run from.
 - The Windows agent and every program it starts run without console windows. Upgrading closes the console windows an earlier agent left open and stops leftover commands. The installer checks the new agent before switching and restores the previous installation if the upgrade fails. Background mode keeps running after sign-out. Use `--task-mode signed-in` for CLI sign-ins in Windows Credential Manager.
 - On Windows, cancelling a command stops its process tree. Ending the agent also ends its descendants and leaves the separately scheduled OpenClaw gateway running.

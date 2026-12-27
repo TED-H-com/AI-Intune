@@ -69,7 +69,7 @@ func TestJoinsCLIListsTheDevicesTheConsoleShows(t *testing.T) {
 		"CODE", "NAME IF APPROVED", "LAST CONTACT", "STATE", "The installer has not asked since the Hub started.",
 		`"AB12-CD34"`, `"lab-gpu-01"`, `"Lab-Gpu-01"`, `"linux/amd64"`, `"ops"`, `"100.64.0.21"`, "Waiting for approval",
 		`"EF56-GH78"`, `"Studio-Mac"`, "Approval expired",
-		"in 10 min",
+		"in 9 min",
 		"Match the code shown on each new device before you approve it.",
 	} {
 		if !strings.Contains(text, want) {
@@ -138,8 +138,8 @@ func TestJoinsCLIStatesExpiryAndHidesTerminalEscapes(t *testing.T) {
 	for _, want := range []string{
 		"Approval expired. Approve again to create a new registration.",
 		"Approved. The installer has not collected the approval.",
-		"in 1 min", "2026-12-17T12:00:00Z",
-		"in 6 min",
+		"in under a minute", "2026-12-17T12:00:00Z",
+		"in 5 min",
 		"expired",
 		`\x1b`,
 	} {
@@ -206,6 +206,23 @@ func TestJoinsCLIQueueFull(t *testing.T) {
 		text := out.String()
 		if n == 19 && strings.Contains(text, "join slots") || n == 20 && strings.Index(text, notice) <= strings.LastIndex(text, "in 10 min") {
 			t.Errorf("wrong queue notice for %d requests", n)
+		}
+	}
+}
+
+// The time left on a join code is never rounded up, the same as on the page.
+func TestJoinExpiresTextNeverRoundsUp(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	for left, want := range map[time.Duration]string{
+		0:                              "expired",
+		time.Second:                    "in under a minute",
+		59 * time.Second:               "in under a minute",
+		time.Minute:                    "in 1 min",
+		2*time.Minute + time.Second:    "in 2 min",
+		9*time.Minute + 59*time.Second: "in 9 min",
+	} {
+		if got := joinExpiresText(now.Add(left), now); got != want {
+			t.Errorf("%v left = %q, want %q", left, got, want)
 		}
 	}
 }

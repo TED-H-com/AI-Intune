@@ -140,8 +140,9 @@ func joinStateText(j store.JoinRequest) string {
 	return state
 }
 
-// joinExpiresText counts minutes the way the console does, rounding up so a
-// request with seconds left still reads "in 1 min".
+// joinExpiresText states the time left the way the console does: whole
+// minutes, never rounded up, and "in under a minute" in the last minute, so
+// the operator knows whether there is time to compare the code and approve.
 func joinExpiresText(expires, now time.Time) string {
 	if expires.IsZero() {
 		return "-"
@@ -150,5 +151,8 @@ func joinExpiresText(expires, now time.Time) string {
 	if left <= 0 {
 		return "expired"
 	}
-	return fmt.Sprintf("in %d min", int(left.Minutes())+1)
+	if left < time.Minute {
+		return "in under a minute"
+	}
+	return fmt.Sprintf("in %d min", int(left/time.Minute))
 }

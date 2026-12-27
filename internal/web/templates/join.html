@@ -15,7 +15,7 @@
 <div class="panel">
 <h2><code>{{.Code}}</code> · {{.Hostname}}</h2>
 <p>{{$l.T "flows.join.suggested" .DisplayName}}</p>
-<p>{{$l.T "flows.join.facts" .OS .Arch .User .ClientIP .Minutes}}</p>
+<p>{{$l.T "flows.join.facts" .OS .Arch .User .ClientIP .Expires}}</p>
 <p{{if eq .State "approval_expired"}} role="alert"{{end}}>{{$l.Text .InstallerStatus}}</p>
 {{if $.Access.CanAdmin}}
 <form method="post" action="/machines/join/decide">

@@ -196,10 +196,20 @@ func (s *Server) joinBundle(w http.ResponseWriter, r *http.Request) {
 type joinRow struct {
 	store.JoinRequest
 	DisplayName string
-	Minutes     int
+	Expires     localizedText
 	// Key is the one-time key of this machine's own form. Only an
 	// administrator's page draws keys.
 	Key string
+}
+
+// joinExpires states the time left in whole minutes, never rounded up, and
+// "in under a minute" in the last minute, so the operator knows whether there
+// is time to compare the code and approve.
+func joinExpires(left time.Duration) localizedText {
+	if left < time.Minute {
+		return localized("flows.join.expires_under_minute")
+	}
+	return localized("flows.join.expires_minutes", int(left/time.Minute))
 }
 
 func (r joinRow) CanApprove() bool {
@@ -287,7 +297,7 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, "Waiting machines unavailable", err)
 			return
 		}
-		row := joinRow{j, operator.JoinDisplayName(j.Hostname), int(time.Until(j.ExpiresAt).Minutes()) + 1, key}
+		row := joinRow{j, operator.JoinDisplayName(j.Hostname), joinExpires(time.Until(j.ExpiresAt)), key}
 		view.Rows = append(view.Rows, row)
 		if row.CanApprove() {
 			view.Approvable++
