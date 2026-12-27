@@ -356,7 +356,9 @@ func TestSigninsExpiredWithoutCLI(t *testing.T) {
 
 // A queued sign-in names the device it waits for and when that device's next
 // check-in is due: the last check-in received plus the device's own check-in
-// interval, here a 600 s policy.
+// interval and a fifth of it for the agent's jitter, here a 600 s policy.
+// Past the due time it names only the device; past the device's deadline it
+// says since when the device has not checked in.
 func TestSigninQueuedSaysWhoseCheckInItWaitsFor(t *testing.T) {
 	s, st := newServer(t)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -388,25 +390,41 @@ func TestSigninQueuedSaysWhoseCheckInItWaitsFor(t *testing.T) {
 	if err := st.RecordCheckin(seen, checkin(received), received); err != nil {
 		t.Fatal(err)
 	}
+	// Default two-minute interval: due by 144 s, unreachable at 210 s.
+	late := enroll(t, st, "Example-late", now.Add(-time.Hour))
+	lateReceived := now.Add(-177 * time.Second)
+	if err := st.RecordCheckin(late, checkin(lateReceived), lateReceived); err != nil {
+		t.Fatal(err)
+	}
+	silent := enroll(t, st, "Example-old", now.Add(-50*time.Hour))
+	silentReceived := now.Add(-46 * time.Hour)
+	if err := st.RecordCheckin(silent, checkin(silentReceived), silentReceived); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.UpsertMachine(store.Machine{MachineID: "queued-new", DisplayName: "Example-ubu", OS: "linux", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	for _, machine := range []string{seen, "queued-new"} {
+	for _, machine := range []string{seen, late, silent, "queued-new"} {
 		if _, err := st.StartSignin(context.Background(), machine, "agy", 1, store.AuditEntry{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	due := received.Add(10 * time.Minute).Local().Format("15:04:05")
+	due := received.Add(12 * time.Minute).Local().Format("15:04:05")
+	since := silentReceived.Local().Format("2006-01-02 15:04")
 	for _, tc := range []struct {
 		language string
 		want     []string
 	}{
 		{"", []string{
 			"<p>Queued: waiting for Example-deb's next check-in, due by " + due + ".</p>",
+			"<p>Queued: waiting for Example-late's next check-in.</p>",
+			"<p>Queued: Example-old has not checked in since " + since + ".</p>",
 			"<p>Queued: waiting for Example-ubu's next check-in.</p>",
 		}},
 		{"zh-TW", []string{
 			"<p>已排入：等待 Example-deb 下次報到（預計 " + due + " 前）。</p>",
+			"<p>已排入：等待 Example-late 下次報到。</p>",
+			"<p>已排入：Example-old 自 " + since + " 起沒有報到。</p>",
 			"<p>已排入：等待 Example-ubu 下次報到。</p>",
 		}},
 	} {

@@ -1,8 +1,6 @@
 package store
 
 import (
-	"database/sql"
-	"errors"
 	"testing"
 	"time"
 )
@@ -16,9 +14,16 @@ func recordHubStart(t *testing.T, s *Store, listeningSince, downFrom time.Time) 
 
 func wantNoHubStop(t *testing.T, d Detail) {
 	t.Helper()
-	if !d.Facts.HubDownFrom.IsZero() || !d.Facts.HubListeningSince.IsZero() {
-		t.Fatalf("hub stop window = %s to %s, want none",
-			d.Facts.HubDownFrom.Format(time.RFC3339), d.Facts.HubListeningSince.Format(time.RFC3339))
+	if len(d.Facts.HubStops) != 0 {
+		t.Fatalf("hub stops = %+v, want none", d.Facts.HubStops)
+	}
+}
+
+func insertHubStop(t *testing.T, s *Store, listeningSince, downFrom string) {
+	t.Helper()
+	if _, err := s.DB().Exec(`INSERT INTO hub_stops (listening_since, down_from) VALUES (?, ?)`,
+		listeningSince, downFrom); err != nil {
+		t.Fatalf("insert hub stop: %v", err)
 	}
 }
 
@@ -34,10 +39,9 @@ func TestADeviceThatCouldNotCheckInWhileTheHubWasDownIsNotUnreachable(t *testing
 
 	back := detailAt(t, s, id, checkin.Add(17*time.Minute))
 	wantReachable(t, back)
-	if !back.Facts.HubDownFrom.Equal(checkin.Add(time.Minute)) ||
-		!back.Facts.HubListeningSince.Equal(checkin.Add(16*time.Minute)) {
-		t.Fatalf("hub stop window = %s to %s, want %s to %s",
-			back.Facts.HubDownFrom.Format(time.RFC3339), back.Facts.HubListeningSince.Format(time.RFC3339),
+	if len(back.Facts.HubStops) != 1 || !back.Facts.HubStops[0].DownFrom.Equal(checkin.Add(time.Minute)) ||
+		!back.Facts.HubStops[0].ListeningSince.Equal(checkin.Add(16*time.Minute)) {
+		t.Fatalf("hub stops = %+v, want one from %s to %s", back.Facts.HubStops,
 			checkin.Add(time.Minute).Format(time.RFC3339), checkin.Add(16*time.Minute).Format(time.RFC3339))
 	}
 	wantReachable(t, detailAt(t, s, id, checkin.Add(16*time.Minute+3*time.Minute+30*time.Second)))
@@ -78,12 +82,13 @@ func TestAHubStopCountsOnlyWithBothEndsInOrder(t *testing.T) {
 			recordHubStart(t, s, checkin.Add(16*time.Minute), checkin.Add(16*time.Minute))
 		}, 17 * time.Minute},
 		{"unreadable stop", func(t *testing.T, s *Store) {
-			recordHubStart(t, s, checkin.Add(16*time.Minute), checkin.Add(time.Minute))
-			setMeta(t, s, hubDownFromKey, "yesterday")
+			insertHubStop(t, s, "2026-12-27T18:03:10Z", "yesterday")
 		}, 17 * time.Minute},
 		{"unreadable restart", func(t *testing.T, s *Store) {
-			recordHubStart(t, s, checkin.Add(16*time.Minute), checkin.Add(time.Minute))
-			setMeta(t, s, hubListeningSinceKey, "soon")
+			insertHubStop(t, s, "soon", "2026-12-27T17:48:10Z")
+		}, 17 * time.Minute},
+		{"stored stop after its restart", func(t *testing.T, s *Store) {
+			insertHubStop(t, s, "2026-12-27T18:03:10Z", "2026-12-27T18:05:10Z")
 		}, 17 * time.Minute},
 		{"judged before the restart", func(t *testing.T, s *Store) {
 			recordHubStart(t, s, checkin.Add(16*time.Minute), checkin.Add(time.Minute))
@@ -102,44 +107,49 @@ func TestAHubStopCountsOnlyWithBothEndsInOrder(t *testing.T) {
 	}
 }
 
-func setMeta(t *testing.T, s *Store, key, value string) {
+func hubStopRows(t *testing.T, s *Store) []string {
 	t.Helper()
-	if _, err := s.DB().Exec(`UPDATE schema_meta SET value=? WHERE key=?`, value, key); err != nil {
-		t.Fatalf("set %s: %v", key, err)
-	}
-}
-
-func readMeta(t *testing.T, s *Store, key string) (string, bool) {
-	t.Helper()
-	var value string
-	err := s.DB().QueryRow(`SELECT value FROM schema_meta WHERE key=?`, key).Scan(&value)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", false
-	}
+	rows, err := s.DB().Query(`SELECT down_from || ' ' || listening_since FROM hub_stops ORDER BY listening_since`)
 	if err != nil {
-		t.Fatalf("read %s: %v", key, err)
+		t.Fatalf("read hub stops: %v", err)
 	}
-	return value, true
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var row string
+		if err := rows.Scan(&row); err != nil {
+			t.Fatalf("read hub stop: %v", err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read hub stops: %v", err)
+	}
+	return out
 }
 
-// RecordHubStart writes both ends, and a start with no earlier run removes the
-// stop an older run left.
-func TestRecordHubStartReplacesBothEnds(t *testing.T) {
+// RecordHubStart adds one stop per start that follows an earlier run, and
+// keeps only the newest hubStopsKept stops.
+func TestRecordHubStartKeepsTheNewestStops(t *testing.T) {
 	s := newTestStore(t)
 	start := time.Date(2026, 12, 27, 18, 3, 10, 0, time.UTC)
 	recordHubStart(t, s, start, start.Add(-15*time.Minute))
-	if v, ok := readMeta(t, s, hubListeningSinceKey); !ok || v != "2026-12-27T18:03:10Z" {
-		t.Fatalf("hub_listening_since = %q, %v", v, ok)
-	}
-	if v, ok := readMeta(t, s, hubDownFromKey); !ok || v != "2026-12-27T17:48:10Z" {
-		t.Fatalf("hub_down_from = %q, %v", v, ok)
+	recordHubStart(t, s, start.Add(time.Hour), time.Time{})
+	recordHubStart(t, s, start.Add(2*time.Hour), start.Add(2*time.Hour))
+	if got := hubStopRows(t, s); len(got) != 1 || got[0] != "2026-12-27T17:48:10Z 2026-12-27T18:03:10Z" {
+		t.Fatalf("hub stops = %q, want only the stop before 18:03:10", got)
 	}
 
-	recordHubStart(t, s, start.Add(time.Hour), time.Time{})
-	if v, ok := readMeta(t, s, hubListeningSinceKey); !ok || v != "2026-12-27T19:03:10Z" {
-		t.Fatalf("hub_listening_since = %q, %v", v, ok)
+	for i := 1; i <= hubStopsKept+4; i++ {
+		at := start.Add(time.Duration(i) * 10 * time.Minute)
+		recordHubStart(t, s, at, at.Add(-time.Minute))
 	}
-	if v, ok := readMeta(t, s, hubDownFromKey); ok {
-		t.Fatalf("hub_down_from = %q after a start with no earlier run", v)
+	got := hubStopRows(t, s)
+	if len(got) != hubStopsKept {
+		t.Fatalf("kept %d hub stops, want %d", len(got), hubStopsKept)
+	}
+	oldest := start.Add(5 * 10 * time.Minute)
+	if want := fmtTime(oldest.Add(-time.Minute)) + " " + fmtTime(oldest); got[0] != want {
+		t.Fatalf("oldest kept stop = %q, want %q", got[0], want)
 	}
 }

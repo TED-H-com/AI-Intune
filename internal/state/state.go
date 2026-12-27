@@ -28,7 +28,8 @@ const (
 	// CheckinInterval：心跳每 2 分鐘。
 	CheckinInterval = 2 * time.Minute
 
-	// UnreachableGrace：超過「下次應到 + 90s」才算失聯。
+	// UnreachableGrace：預設間隔超過「下次應到 + 90s」才算失聯。間隔更長的
+	// 機器，agent 的抖動也更大，寬限照 CheckinGrace 跟著放寬。
 	//
 	// ⚠ 心跳間隔 = 失聯門檻會製造假紅。5 分鐘心跳配 5 分鐘門檻，
 	// 任何一次網路抖動都會亮紅燈，然後第一週人就把通知關掉了。
@@ -313,14 +314,11 @@ type Facts struct {
 	CheckinInterval     time.Duration
 	ObservationInterval time.Duration
 
-	// HubDownFrom / HubListeningSince bound the Hub's own latest stop: the
-	// last moment its previous run was alive and the moment this run started
-	// listening. Both are zero when no earlier run is on record. A machine
-	// cannot check in while the Hub is down, so CheckinDeadline gives a
-	// deadline that runs out after HubDownFrom a full interval and grace
-	// from HubListeningSince.
-	HubDownFrom       time.Time
-	HubListeningSince time.Time
+	// HubStops are the Hub's own recorded stops, oldest first. A machine
+	// cannot check in while the Hub is down, so CheckinDeadline restarts a
+	// deadline that had not run out when a stop began from the moment the
+	// Hub listened again.
+	HubStops []HubStop
 
 	ClockSkew time.Duration
 
@@ -679,7 +677,7 @@ func Derive(f Facts) Judgement {
 			Findings: found}
 	}
 
-	// --- 2. 失聯：下次應到 + 90s
+	// --- 2. 失聯：下次應到 + CheckinGrace（預設間隔是 90s）
 	silence := f.Now.Sub(f.LastCheckinReceived)
 
 	if deadline := CheckinDeadline(f); f.Now.After(deadline) {
@@ -923,26 +921,69 @@ func Derive(f Facts) Judgement {
 	return Judgement{State: Online, Reason: say(parts...), Findings: found}
 }
 
-// CheckinDeadline is the authoritative liveness boundary shared by state
-// derivation and operator-facing rollups. A check-in is still current exactly
-// at this instant; it becomes unreachable only strictly after the deadline.
-//
-// A deadline that runs out after the Hub went down gets a full interval and
-// grace from the moment the Hub listened again, because the machine had no
-// Hub to check in with. A deadline that ran out before the Hub went down
-// stays where it was.
-func CheckinDeadline(f Facts) time.Time {
-	interval := f.CheckinInterval
-	if interval <= 0 {
-		interval = CheckinInterval
+// HubStop is one stop of the Hub itself: the last moment a run was alive and
+// the moment the next run started listening.
+type HubStop struct {
+	DownFrom       time.Time
+	ListeningSince time.Time
+}
+
+// CheckinGrace is how long past a machine's check-in interval the Hub waits
+// before it calls the machine unreachable. The agent waits its interval plus
+// or minus model.CheckinJitterSpan, so the grace is UnreachableGrace plus how
+// much further that jitter reaches than on the default interval: every
+// interval keeps the default interval's margin over the latest jittered
+// check-in.
+func CheckinGrace(interval time.Duration) time.Duration {
+	return UnreachableGrace + max(0, model.CheckinJitterSpan(interval)-model.CheckinJitterSpan(CheckinInterval))
+}
+
+func checkinIntervalOf(f Facts) time.Duration {
+	if f.CheckinInterval > 0 {
+		return f.CheckinInterval
 	}
-	d := f.LastCheckinReceived.Add(interval).Add(UnreachableGrace)
-	if !f.HubDownFrom.IsZero() && !f.HubListeningSince.IsZero() && d.After(f.HubDownFrom) {
-		if floor := f.HubListeningSince.Add(interval).Add(UnreachableGrace); floor.After(d) {
-			return floor
+	return CheckinInterval
+}
+
+// CheckinDeadline is the authoritative liveness boundary shared by state
+// derivation and operator-facing rollups: the last receipt plus the interval
+// and CheckinGrace. A check-in is still current exactly at this instant; it
+// becomes unreachable only strictly after the deadline.
+//
+// A deadline that had not run out when the Hub went down restarts from the
+// moment the Hub listened again, because the machine had no Hub to check in
+// with. Stops apply oldest first, so a deadline carried past one stop is
+// carried past the next stop that began before it ran out. A deadline that
+// ran out before a stop began stays where it was.
+func CheckinDeadline(f Facts) time.Time {
+	interval := checkinIntervalOf(f)
+	wait := interval + CheckinGrace(interval)
+	d := f.LastCheckinReceived.Add(wait)
+	for _, stop := range f.HubStops {
+		if stop.DownFrom.IsZero() || !stop.DownFrom.Before(stop.ListeningSince) || !d.After(stop.DownFrom) {
+			continue
+		}
+		if restarted := stop.ListeningSince.Add(wait); restarted.After(d) {
+			d = restarted
 		}
 	}
 	return d
+}
+
+// CheckinDueBy is the latest moment a machine that keeps its interval checks
+// in again: the latest jittered check-in, before the margin CheckinGrace
+// leaves for network delays.
+func CheckinDueBy(f Facts) time.Time {
+	return CheckinDueByDeadline(CheckinDeadline(f), checkinIntervalOf(f))
+}
+
+// CheckinDueByDeadline gives CheckinDueBy from a deadline already computed
+// for a machine on interval; zero means the default interval.
+func CheckinDueByDeadline(deadline time.Time, interval time.Duration) time.Time {
+	if interval <= 0 {
+		interval = CheckinInterval
+	}
+	return deadline.Add(model.CheckinJitterSpan(interval) - CheckinGrace(interval))
 }
 
 // IsReportingAt says whether the Hub has a current heartbeat from this

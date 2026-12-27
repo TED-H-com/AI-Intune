@@ -298,22 +298,23 @@ func identityAcceptanceDetail(p OperatorMachineIdentityPreviewResult) string {
 
 // checkinReportingAt says whether a check-in received at last is still current
 // at now, by the deadline the device's verdict uses: the intervals the Hub
-// holds it to and the Hub's latest stop.
+// holds it to and the Hub's recorded stops.
 func checkinReportingAt(tx dbTx, machineID string, last, now time.Time) (bool, error) {
-	var digest sql.NullString
-	if err := tx.QueryRow(`SELECT settings_digest FROM machine_checkins
- WHERE machine_id=? AND received_at<=? ORDER BY received_at DESC, rowid DESC LIMIT 1`,
-		machineID, fmtTime(now)).Scan(&digest); err != nil {
-		return false, fmt.Errorf("store: latest check-in settings: %w", err)
-	}
-	intervals, err := effectiveMachineIntervals(tx, machineID, digest.String)
+	_, reported, answered, ok, err := latestCheckinSettings(tx, machineID, now)
 	if err != nil {
 		return false, err
 	}
-	downFrom, since, err := hubStopWindow(tx, now)
+	if !ok {
+		return false, fmt.Errorf("store: latest check-in settings: %w", sql.ErrNoRows)
+	}
+	intervals, err := effectiveMachineIntervals(tx, machineID, reported, answered)
+	if err != nil {
+		return false, err
+	}
+	stops, err := hubStops(tx, now)
 	if err != nil {
 		return false, err
 	}
 	return state.IsReportingAt(state.Facts{EverCheckedIn: true, LastCheckinReceived: last,
-		CheckinInterval: intervals.checkin, HubDownFrom: downFrom, HubListeningSince: since}, now), nil
+		CheckinInterval: intervals.checkin, HubStops: stops}, now), nil
 }

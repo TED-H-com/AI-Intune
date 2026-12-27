@@ -19,10 +19,16 @@ func TestIdentityPreviewHoldsTheDeviceToItsOwnCheckinInterval(t *testing.T) {
 	if err != nil || p.UnreachableAfter {
 		t.Fatalf("600 s device that reported 5 minutes ago: unreachable_after=%t, %v", p.UnreachableAfter, err)
 	}
-	s.nowFn = func() time.Time { return now.Add(7 * time.Minute) }
+	// 600 s plus a grace that covers its 120 s of jitter: 13m06s.
+	s.nowFn = func() time.Time { return now.Add(8*time.Minute + 6*time.Second) }
+	p, err = s.PreviewOperatorMachineIdentity(id, "")
+	if err != nil || p.UnreachableAfter {
+		t.Fatalf("600 s device quiet for 13m06s: unreachable_after=%t, %v", p.UnreachableAfter, err)
+	}
+	s.nowFn = func() time.Time { return now.Add(8*time.Minute + 7*time.Second) }
 	p, err = s.PreviewOperatorMachineIdentity(id, "")
 	if err != nil || !p.UnreachableAfter {
-		t.Fatalf("600 s device quiet for 12 minutes: unreachable_after=%t, %v", p.UnreachableAfter, err)
+		t.Fatalf("600 s device quiet for 13m07s: unreachable_after=%t, %v", p.UnreachableAfter, err)
 	}
 }
 

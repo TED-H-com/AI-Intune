@@ -170,12 +170,18 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "signins.html", page{Title: "Sign-ins", TitleText: localized("signins.title"), Nav: "signins", Signins: view})
 }
 
-// signinQueued says whose check-in a queued sign-in waits for and when that
-// check-in is due, by the schedule the device page shows.
+// signinQueued says whose check-in a queued sign-in waits for: when that
+// check-in is due, or since when the device has been silent once it is
+// unreachable, by the schedule the device page shows.
 func (s *Server) signinQueued(machine, name string, now time.Time) *localizedText {
 	text := localized("signins.queued", name)
-	if due, ok, err := s.store.NextCheckinDue(machine, now); err == nil && ok {
-		text = localized("signins.queued.due", name, due.Local().Format("15:04:05"))
+	schedule, ok, err := s.store.NextCheckin(machine, now)
+	switch {
+	case err != nil || !ok:
+	case !now.After(schedule.DueBy):
+		text = localized("signins.queued.due", name, schedule.DueBy.Local().Format("15:04:05"))
+	case now.After(schedule.Deadline):
+		text = localized("signins.queued.silent", name, schedule.Last.Local().Format("2006-01-02 15:04"))
 	}
 	return &text
 }

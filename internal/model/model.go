@@ -74,6 +74,14 @@ type CallActivity struct {
 // Checkin 是每 2 分鐘一次的心跳。它必須很小、很快、而且跟 observation 分開 ——
 // observation 連續失敗時心跳仍要能送達，否則 Hub 分不出「機器死了」與
 // 「只是狀態檔過期」。
+// CheckinJitterSpan is how far an agent moves each wait away from its
+// check-in interval, either way: it waits interval ± CheckinJitterSpan, so
+// machines that restart together do not stay in step. The Hub's check-in
+// deadline covers the late side (state.CheckinGrace).
+func CheckinJitterSpan(interval time.Duration) time.Duration {
+	return interval / 5
+}
+
 type Checkin struct {
 	MonitorOnlySupported bool             `json:"monitor_only_supported,omitempty"`
 	ExecutionPolicyV1    bool             `json:"execution_policy_v1,omitempty"`

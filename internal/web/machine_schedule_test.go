@@ -18,11 +18,22 @@ func TestScheduleCountsDownToTheMonitorsUnreachableTime(t *testing.T) {
 	monitor := operator.MachineMonitor{EverCheckedIn: true, LastCheckinReceivedAt: &last,
 		CheckinIntervalSeconds: 120, UnreachableAt: &unreachable}
 
+	// The latest a check-in can arrive is the deadline less the grace (90 s)
+	// plus the agent's jitter (a fifth of two minutes).
+	due := unreachable.Add(-66 * time.Second)
+
 	before := scheduleOfMachineMonitor(monitor, last.Add(17*time.Minute))
-	want := Schedule{Known: true, DueAt: last.Add(2 * time.Minute), Overdue: true, UnreachableAt: unreachable,
+	want := Schedule{Known: true, DueAt: due, UnreachableAt: unreachable,
 		Countdown: localized("machine.checkin.countdown", durationText(2*time.Minute+30*time.Second))}
 	if !reflect.DeepEqual(before, want) {
-		t.Fatalf("schedule before the deadline = %+v, want %+v", before, want)
+		t.Fatalf("schedule before the due time = %+v, want %+v", before, want)
+	}
+
+	late := scheduleOfMachineMonitor(monitor, due.Add(36*time.Second))
+	want.Overdue = true
+	want.Countdown = localized("machine.checkin.countdown", durationText(30*time.Second))
+	if !reflect.DeepEqual(late, want) {
+		t.Fatalf("schedule past the due time = %+v, want %+v", late, want)
 	}
 
 	after := scheduleOfMachineMonitor(monitor, unreachable.Add(30*time.Second))

@@ -5,6 +5,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/channels"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -225,45 +226,55 @@ func testSigninChannel() channels.Config {
 	return channels.Config{ID: "example", Kind: "webhook", URLRef: "env://EXAMPLE_WEBHOOK", SecretRef: "env://EXAMPLE_SECRET"}
 }
 
-// A queued sign-in's next check-in is due at the latest check-in the Hub has
-// received by now plus the check-in interval the device's verdict uses: the
-// default two minutes, or 600 s once the device is assigned a slower policy.
-func TestNextCheckinDueUsesTheDevicesOwnInterval(t *testing.T) {
+// A queued sign-in's next check-in is due by the latest jittered check-in of
+// the device: its latest check-in received by now plus the interval its
+// verdict uses and a fifth of it. That interval comes from the settings the
+// Hub answered the check-in with and the settings it reported, so an
+// assignment made after the check-in moves nothing until the next one.
+func TestNextCheckinUsesTheDevicesAnsweredInterval(t *testing.T) {
 	s, m := signinFixture(t)
 	now := time.Now().UTC().Truncate(time.Second)
-	if _, ok, err := s.NextCheckinDue(m, now); err != nil || ok {
+	if _, ok, err := s.NextCheckin(m, now); err != nil || ok {
 		t.Fatalf("never checked in: ok=%v err=%v", ok, err)
 	}
-	for _, at := range []time.Time{now.Add(-3 * time.Minute), now.Add(-40 * time.Second), now.Add(-2 * time.Minute), now.Add(time.Minute)} {
+	// A check-in received after now does not count; the Hub records check-ins
+	// as they arrive, so the one it judges carries the latest answer.
+	for _, at := range []time.Time{now.Add(time.Minute), now.Add(-3 * time.Minute), now.Add(-2 * time.Minute), now.Add(-40 * time.Second)} {
 		if err := s.RecordCheckin(m, healthyCheckin(at), at); err != nil {
 			t.Fatal(err)
 		}
 	}
-	last := now.Add(-40 * time.Second)
-	due, ok, err := s.NextCheckinDue(m, now)
-	if err != nil || !ok || !due.Equal(last.Add(2*time.Minute)) {
-		t.Fatalf("default policy: due = %v ok=%v err=%v", due, ok, err)
+	want := func(label string, last time.Time, dueBy, deadline time.Duration) {
+		t.Helper()
+		got, ok, err := s.NextCheckin(m, now)
+		if err != nil || !ok || !got.Last.Equal(last) || !got.DueBy.Equal(last.Add(dueBy)) || !got.Deadline.Equal(last.Add(deadline)) {
+			t.Fatalf("%s: schedule = %+v ok=%v err=%v, want last %s due by +%s unreachable after +%s",
+				label, got, ok, err, last.Format(time.RFC3339), dueBy, deadline)
+		}
+		facts, err := s.Facts(m, now)
+		if err != nil || !state.CheckinDueBy(facts).Equal(got.DueBy) || !state.CheckinDeadline(facts).Equal(got.Deadline) {
+			t.Fatalf("%s: Facts give due by %s and deadline %s, sign-ins %s and %s (%v)", label,
+				state.CheckinDueBy(facts), state.CheckinDeadline(facts), got.DueBy, got.Deadline, err)
+		}
 	}
+	last := now.Add(-40 * time.Second)
+	want("default policy", last, 144*time.Second, 210*time.Second)
+
 	slow := publishSetting(t, s, "slow", 0, settingsAt(600, 1800), "p1")
 	assignSetting(t, s, settingpolicy.ScopeMachine, m, "slow", slow.Revision, "a1")
-	due, ok, err = s.NextCheckinDue(m, now)
-	if err != nil || !ok || !due.Equal(last.Add(10*time.Minute)) {
-		t.Fatalf("600 s policy: due = %v ok=%v err=%v", due, ok, err)
-	}
-	facts, err := s.Facts(m, now)
-	if err != nil || !facts.LastCheckinReceived.Add(facts.CheckinInterval).Equal(due) {
-		t.Fatalf("Facts read %v + %v, sign-ins read %v (%v)", facts.LastCheckinReceived, facts.CheckinInterval, due, err)
-	}
-	// Reassigned to a two-minute policy, a device whose latest check-in still
-	// reports the 600 s settings keeps the later due time.
+	want("assigned after the check-in", last, 144*time.Second, 210*time.Second)
+
+	last = now.Add(-30 * time.Second)
+	checkinWithSettings(t, s, m, settingpolicy.MustDigest(settingpolicy.Defaults()), last)
+	want("answered the 600 s policy", last, 12*time.Minute, 10*time.Minute+186*time.Second)
+
 	fast := publishSetting(t, s, "fast", 0, settingsAt(120, 600), "p2")
 	assignSetting(t, s, settingpolicy.ScopeMachine, m, "fast", fast.Revision, "a2")
+	want("reassigned after the answer", last, 12*time.Minute, 10*time.Minute+186*time.Second)
+
 	last = now.Add(-20 * time.Second)
 	checkinWithSettings(t, s, m, slow.Digest, last)
-	due, ok, err = s.NextCheckinDue(m, now)
-	if err != nil || !ok || !due.Equal(last.Add(10*time.Minute)) {
-		t.Fatalf("device still reporting 600 s: due = %v ok=%v err=%v", due, ok, err)
-	}
+	want("answered two minutes, still reporting 600 s", last, 12*time.Minute, 10*time.Minute+186*time.Second)
 }
 
 // A sign-in whose CLI exit failed it keeps the exit status the agent sent.

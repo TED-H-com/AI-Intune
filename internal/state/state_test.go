@@ -1167,9 +1167,10 @@ func TestIsReportingAtUsesExactLivenessBoundary(t *testing.T) {
 		interval time.Duration
 		want     time.Duration
 	}{
-		{name: "default interval fallback", interval: 0, want: CheckinInterval},
-		{name: "negative interval fallback", interval: -time.Second, want: CheckinInterval},
-		{name: "custom interval", interval: 7 * time.Minute, want: 7 * time.Minute},
+		{name: "default interval fallback", interval: 0, want: CheckinInterval + UnreachableGrace},
+		{name: "negative interval fallback", interval: -time.Second, want: CheckinInterval + UnreachableGrace},
+		// 7 minutes jitter up to 84 seconds, 60 more than the default interval.
+		{name: "custom interval", interval: 7 * time.Minute, want: 7*time.Minute + UnreachableGrace + 60*time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := Facts{
@@ -1177,7 +1178,7 @@ func TestIsReportingAtUsesExactLivenessBoundary(t *testing.T) {
 				LastCheckinReceived: received,
 				CheckinInterval:     tc.interval,
 			}
-			deadline := received.Add(tc.want).Add(UnreachableGrace)
+			deadline := received.Add(tc.want)
 			if got := CheckinDeadline(f); !got.Equal(deadline) {
 				t.Fatalf("CheckinDeadline=%s, want %s", got, deadline)
 			}

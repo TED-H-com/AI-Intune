@@ -848,7 +848,8 @@ const (
 	observationNudged
 )
 
-// jitter 加 ±20% 的抖動。
+// jitter 加 ±model.CheckinJitterSpan（20%）的抖動。Hub 的失聯期限照同一個
+// 幅度放寬（state.CheckinGrace），兩邊只能從那一個函式拿數字。
 //
 // ⚠ 沒有這個，全機隊會在整分鐘同時打 Hub，而且重啟後會永遠對齊。
 // 5 台還好，但這是那種你不做、之後就永遠不會想起來要做的事。
@@ -856,7 +857,10 @@ func jitter(d time.Duration) time.Duration {
 	if d <= 0 {
 		return time.Minute
 	}
-	span := int64(d) * 2 / 10 // ±20%
+	span := int64(model.CheckinJitterSpan(d))
+	if span <= 0 {
+		return d
+	}
 	n, err := rand.Int(rand.Reader, big.NewInt(span*2))
 	if err != nil {
 		return d

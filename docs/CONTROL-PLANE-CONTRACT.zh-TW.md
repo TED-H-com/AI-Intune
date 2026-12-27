@@ -586,7 +586,7 @@ error text。所有文字使用共用 scrub/truncation metadata，完成回合�
 資料揭露由 `/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
 `GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
 `clawctl-hub machine data` 共用同一份目錄。它回答的是「這個 Hub 手上有這台機器的什麼」：
-20 類資料涵蓋 70 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。
+20 類資料涵蓋 71 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。
 每類列出來源、內容、自由文字、保留期、退役後的影響和查看頁面。
 目錄涵蓋兩個資料庫，包含從屬與共用資料。每張表只計一次，用量核准和磁碟核准只計入各自的類別。
 

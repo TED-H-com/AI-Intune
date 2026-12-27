@@ -46,7 +46,8 @@ func wantUnreachable(t *testing.T, d Detail, reason string) {
 }
 
 // Defect: a device assigned a 600 s check-in was Unreachable 3.5 minutes after
-// every check-in. It is now held to its own interval plus the grace.
+// every check-in. It is now held to its own interval plus the grace, which
+// covers its 120 s of jitter: 186 s.
 func TestAnAssigned600SecondCheckinIsUnreachableOnlyAfterItsOwnInterval(t *testing.T) {
 	s := newTestStore(t)
 	checkin := time.Date(2026, 12, 27, 17, 47, 10, 0, time.UTC)
@@ -58,13 +59,13 @@ func TestAnAssigned600SecondCheckinIsUnreachableOnlyAfterItsOwnInterval(t *testi
 	quiet := detailAt(t, s, id, checkin.Add(9*time.Minute))
 	wantIntervals(t, quiet, 10*time.Minute, 30*time.Minute)
 	wantReachable(t, quiet)
-	deadline := checkin.Add(11*time.Minute + 30*time.Second)
+	deadline := checkin.Add(13*time.Minute + 6*time.Second)
 	if got := state.CheckinDeadline(quiet.Facts); !got.Equal(deadline) {
 		t.Fatalf("CheckinDeadline = %s, want %s", got.Format(time.RFC3339), deadline.Format(time.RFC3339))
 	}
 	wantReachable(t, detailAt(t, s, id, deadline))
-	wantUnreachable(t, detailAt(t, s, id, checkin.Add(11*time.Minute+31*time.Second)),
-		"No check-in since 17:47 UTC; unreachable since 17:58 UTC")
+	wantUnreachable(t, detailAt(t, s, id, deadline.Add(time.Second)),
+		"No check-in since 17:47 UTC; unreachable since 18:00 UTC")
 }
 
 // The Hub has assigned 600 s, but the device's latest check-in still reports
@@ -189,9 +190,10 @@ func TestAnObservationTrustsACheckinThatIsFreshForTheDevicesOwnInterval(t *testi
 		trusted bool
 	}{
 		{"9 min", 9 * time.Minute, true},
-		{"at the deadline", 11*time.Minute + 30*time.Second, true},
-		{"one second past the deadline", 11*time.Minute + 31*time.Second, false},
-		{"12 min", 12 * time.Minute, false},
+		{"12 min", 12 * time.Minute, true},
+		{"at the deadline", 13*time.Minute + 6*time.Second, true},
+		{"one second past the deadline", 13*time.Minute + 7*time.Second, false},
+		{"14 min", 14 * time.Minute, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tx, err := s.beginWrite(context.Background(), "test_trusted_checkin")

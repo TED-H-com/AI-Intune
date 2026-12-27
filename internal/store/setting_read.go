@@ -192,21 +192,77 @@ type machineIntervals struct {
 	checkin, observation time.Duration
 }
 
-// effectiveMachineIntervals gives the intervals the Hub judges one machine by.
-// Each is the larger of the value in the settings the Hub assigns the machine
-// now and the value in the settings whose digest its latest check-in
-// reported. A machine that switches settings keeps the interval it runs until
-// its next check-in, so the larger of the two never marks a machine that
-// follows either the old or the new settings. A reported digest the Hub does
-// not know, or an empty one, contributes nothing.
-func effectiveMachineIntervals(q settingsQueryer, machineID, reportedDigest string) (machineIntervals, error) {
-	assigned, err := resolveMachineSettings(q, machineID)
+// AgentSettingsAnswer is the settings the Hub answers an agent with.
+type AgentSettingsAnswer struct {
+	Settings settingpolicy.Settings
+	Digest   string
+	// ResolveErr says why the answer is the product defaults instead of the
+	// settings assigned to the machine.
+	ResolveErr error
+}
+
+// AnswerAgentSettings resolves the settings one machine must run under. When
+// they cannot be resolved it answers the product defaults and says why:
+// refusing a check-in over a settings problem would report "settings
+// unreadable" as "machine down".
+func (s *Store) AnswerAgentSettings(machineID string) AgentSettingsAnswer {
+	effective, err := resolveMachineSettings(s.rdb, machineID)
+	if err != nil {
+		effective = settingpolicy.Effective{Settings: settingpolicy.Defaults(),
+			Source: settingpolicy.SourceDefault}
+	}
+	digest := effective.Digest
+	if digest == "" {
+		digest = settingpolicy.MustDigest(effective.Settings)
+	}
+	return AgentSettingsAnswer{Settings: effective.Settings, Digest: digest, ResolveErr: err}
+}
+
+// latestCheckinSettings reads the machine's latest check-in received by now:
+// when it arrived, the settings digest it reported, and the digest the Hub
+// answered it with ("" when that answer is not recorded). ok is false when
+// the machine has no such check-in.
+func latestCheckinSettings(q settingsQueryer, machineID string, now time.Time) (received time.Time, reported, answered string, ok bool, err error) {
+	var at, rep, ans sql.NullString
+	err = q.QueryRow(`SELECT c.received_at, c.settings_digest, a.settings_digest
+  FROM machine_checkins c
+  LEFT JOIN machine_checkin_answer a ON a.machine_id = c.machine_id AND a.sent_at = c.sent_at
+ WHERE c.machine_id = ? AND c.received_at <= ?
+ ORDER BY c.received_at DESC, c.rowid DESC LIMIT 1`, machineID, fmtTime(now)).Scan(&at, &rep, &ans)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, "", "", false, nil
+	}
+	if err != nil {
+		return time.Time{}, "", "", false, fmt.Errorf("store: latest check-in settings: %w", err)
+	}
+	received = parseTimeNull(at)
+	return received, rep.String, ans.String, !received.IsZero(), nil
+}
+
+// effectiveMachineIntervals gives the intervals the Hub judges one machine by,
+// from its latest check-in. Each is the larger of the value in the settings
+// the Hub answered that check-in with and the value in the settings the
+// check-in reported running. The agent adopts the answer before it waits, and
+// keeps the reported settings when the answer does not reach it, so the
+// larger of the two never marks a machine that follows either. A check-in
+// whose answer is not recorded, or names settings the Hub does not know, uses
+// the settings the Hub assigns now in place of the answer. A reported digest
+// the Hub does not know, or an empty one, contributes nothing.
+func effectiveMachineIntervals(q settingsQueryer, machineID, reportedDigest, answeredDigest string) (machineIntervals, error) {
+	base, ok, err := settingsWithDigest(q, answeredDigest)
 	if err != nil {
 		return machineIntervals{}, err
 	}
+	if !ok {
+		assigned, err := resolveMachineSettings(q, machineID)
+		if err != nil {
+			return machineIntervals{}, err
+		}
+		base = assigned.Settings
+	}
 	out := machineIntervals{
-		checkin:     time.Duration(assigned.Settings.CheckinIntervalSeconds) * time.Second,
-		observation: time.Duration(assigned.Settings.ObservationIntervalSeconds) * time.Second,
+		checkin:     time.Duration(base.CheckinIntervalSeconds) * time.Second,
+		observation: time.Duration(base.ObservationIntervalSeconds) * time.Second,
 	}
 	reported, ok, err := settingsWithDigest(q, reportedDigest)
 	if err != nil {

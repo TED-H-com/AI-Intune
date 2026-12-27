@@ -603,7 +603,7 @@ scheduling eligibility is false. The web console, JSON, terminal, and spreadshee
 Data disclosure is shared by `/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`,
 `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and
 `clawctl-hub machine data` through one catalog. It answers "what does this Hub hold about this device".
-20 data categories cover 70 tables with device data. In 10 categories, some or all rows expire by age.
+20 data categories cover 71 tables with device data. In 10 categories, some or all rows expire by age.
 The catalogue lists source, contents, free text, retention, effect of retirement and a page for each category.
 It covers both databases, including dependent and shared data. Each table counts once. Usage approvals and disk approvals count only in their own category.
 

@@ -271,9 +271,9 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 	},
 	DataCategoryCheckins: {
 		title:  "Check-ins",
-		holds:  "One every two minutes: agent version, boot ID, sequence number, uptime, free and total disk, observation age, clock skew, configuration digest, and the fixed job primitives that check-in declares.",
+		holds:  "One every two minutes: agent version, boot ID, sequence number, uptime, free and total disk, observation age, clock skew, configuration digest, and the fixed job primitives that check-in declares. For the latest check-in, the configuration digest the Hub answered with.",
 		source: DataSourceMachine,
-		tables: []string{"machine_checkins", "machine_job_capabilities"},
+		tables: []string{"machine_checkins", "machine_job_capabilities", "machine_checkin_answer"},
 		path:   "/machines",
 	},
 	DataCategoryObservations: {

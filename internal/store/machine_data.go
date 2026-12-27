@@ -50,6 +50,8 @@ var machineDataTables = []MachineDataTable{
 	{Table: "loop_episodes", TimeCol: "last_seen_at"},
 	// capability 沒有自己的 Hub 時刻；它跟 exact check-in 同生同滅，保留期由 FK cascade 繼承。
 	{Table: "machine_job_capabilities", TimeCol: ""},
+	// 每台一列：Hub 回覆最近一次報到的設定摘要，每次報到換掉；received_at 是 Hub 收到那次報到的時刻。
+	{Table: "machine_checkin_answer", TimeCol: "received_at"},
 	{Table: "observed_state", TimeCol: "received_at"},
 	{Table: "observed_latest", TimeCol: "received_at"},
 	{Table: "ticket_occupancy_observation", TimeCol: "received_at"},

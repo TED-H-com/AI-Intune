@@ -203,8 +203,10 @@ func applyMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Clien
 		ConfirmDisplayName: inputs.ConfirmName, PreviewDigest: digest, Reason: inputs.Reason,
 	})
 	if err != nil {
+		// No answer, or a Hub failure other than busy: the change may have
+		// been applied, so the same request key asks again.
 		var api *operatorclient.APIError
-		if !errors.As(err, &api) {
+		if !errors.As(err, &api) || (api.StatusCode >= 500 && api.Code != model.ErrHubBusy) {
 			return lifecycleUnanswered(inputs, revision, digest, key, err)
 		}
 		if lifecycleReplayedError(err) {
@@ -221,7 +223,14 @@ func applyMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Clien
 		return lifecycleRefusal(inputs.DesiredState, err)
 	}
 	if !inputs.JSON {
-		return writeLifecycleResult(out, result.MachineID, result.DisplayName, result.State, result.Changed)
+		if !result.Replayed {
+			return writeLifecycleResult(out, result.MachineID, result.DisplayName, result.State, result.Changed)
+		}
+		current, err := client.MachineLifecycle(ctx, inputs.Machine)
+		if err != nil {
+			return fmt.Errorf("failed to read machine lifecycle (HTTP operator API): %w", err)
+		}
+		return writeLifecycleReplay(out, inputs, result.MachineID, result.DisplayName, result.State, result.Changed, current.State)
 	}
 	var current *operatorclient.MachineLifecycleReadResponse
 	if result.Replayed {
@@ -324,7 +333,14 @@ func runMachineLifecycleDirect(ctx context.Context, dbPath string, inputs machin
 			return lifecycleRefusal(inputs.DesiredState, err)
 		}
 		if !inputs.JSON {
-			return writeLifecycleResult(out, result.MachineID, result.DisplayName, result.State, result.Changed)
+			if !result.Replayed {
+				return writeLifecycleResult(out, result.MachineID, result.DisplayName, result.State, result.Changed)
+			}
+			current, err := service.MachineLifecycle(machine.MachineID)
+			if err != nil {
+				return fmt.Errorf("failed to read machine lifecycle (direct DB operator service): %w", err)
+			}
+			return writeLifecycleReplay(out, inputs, result.MachineID, result.DisplayName, result.State, result.Changed, current.State)
 		}
 		var current *operator.MachineLifecycleReadResult
 		if result.Replayed {
@@ -518,13 +534,48 @@ func lifecycleRefusal(desired store.MachineLifecycleState, err error) error {
 	verb := lifecycleVerb(desired)
 	var api *operatorclient.APIError
 	var rejection *store.OperatorRequestError
-	switch {
-	case errors.As(err, &api) && api.StatusCode >= 500 && api.Code != model.ErrHubBusy:
-		return fmt.Errorf("%s unconfirmed. %w", verb, err)
-	case api == nil && !errors.As(err, &rejection):
+	if !errors.As(err, &api) && !errors.As(err, &rejection) {
 		return fmt.Errorf("%s failed. %w", verb, err)
 	}
 	return fmt.Errorf("%s refused%s. Nothing changed. %w", verb, operatorRejectionReplayNote(err), err)
+}
+
+// writeLifecycleReplay states the outcome a retried request recorded. When
+// the device has changed since, it says what the device is now and gives the
+// command that applies the requested state again.
+func writeLifecycleReplay(out io.Writer, inputs machineLifecycleInputs, machineID, displayName string,
+	recorded store.MachineLifecycleState, changed bool, current store.MachineLifecycleState,
+) error {
+	if current == recorded {
+		return writeLifecycleResult(out, machineID, displayName, recorded, changed)
+	}
+	name, id := findingText(displayName), findingText(machineID)
+	now := "in service"
+	if current == store.MachineLifecycleRetired {
+		now = "retired"
+	}
+	var line string
+	switch {
+	case changed && recorded == store.MachineLifecycleRetired:
+		line = fmt.Sprintf("This request retired %s (%s) earlier; it is %s now.", name, id, now)
+	case changed:
+		line = fmt.Sprintf("This request restored %s (%s) earlier; it is %s now.", name, id, now)
+	case recorded == store.MachineLifecycleRetired:
+		line = fmt.Sprintf("This request found %s (%s) already retired; it is %s now.", name, id, now)
+	default:
+		line = fmt.Sprintf("This request found %s (%s) already in service; it is %s now.", name, id, now)
+	}
+	values := []string{inputs.Machine, inputs.Reason, inputs.ConfirmName}
+	if inputs.TransportFlag != "" {
+		values = append(values, inputs.TransportValue)
+	}
+	if words, ok := identityShellWords(values...); ok {
+		line += fmt.Sprintf("\n%s again: clawctl-hub machine lifecycle --machine %s --set %s --reason %s --confirm-name %s",
+			lifecycleVerb(inputs.DesiredState), words[0], inputs.DesiredState, words[1], words[2]) +
+			lifecycleTransportWords(inputs.TransportFlag, words[3:])
+	}
+	_, err := fmt.Fprintln(out, line)
+	return err
 }
 
 // writeLifecycleResult states the outcome of an apply in one sentence.

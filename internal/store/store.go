@@ -1721,7 +1721,27 @@ func withoutRawOccupancy(oc model.OpenClaw) model.OpenClaw {
 
 // ---------------------------------------------------------------- 心跳
 
-// RecordCheckin 記一次心跳。⚠ UPSERT-only，PK = (machine_id, sent_at)。
+// RecordCheckin records one check-in and the settings the Hub answers it with,
+// for callers that do not send the answer on (see RecordCheckinAnswer).
+func (s *Store) RecordCheckin(machineID string, c model.Checkin, receivedAt time.Time) error {
+	_, err := s.RecordCheckinAnswer(machineID, c, receivedAt)
+	return err
+}
+
+// RecordCheckinAnswer records one check-in together with the settings the Hub
+// answers it with, and returns that answer. The agent adopts the answer
+// before it waits for its next check-in, so the Hub judges the machine by the
+// answered and the reported settings (effectiveMachineIntervals), never by an
+// assignment made after the check-in.
+func (s *Store) RecordCheckinAnswer(machineID string, c model.Checkin, receivedAt time.Time) (AgentSettingsAnswer, error) {
+	answer := s.AnswerAgentSettings(machineID)
+	if err := s.recordCheckin(machineID, c, receivedAt, answer.Digest); err != nil {
+		return AgentSettingsAnswer{}, err
+	}
+	return answer, nil
+}
+
+// recordCheckin 記一次心跳。⚠ UPSERT-only，PK = (machine_id, sent_at)。
 //
 // 30 台帶 jitter 打進來、回應在網路抖動時掉了、Agent 重試 —— 任何非冪等的
 // 實作都會在第一次抖動時長出重複列，然後 BootIDChanges1h 這種「數不同值」的
@@ -1730,7 +1750,7 @@ func withoutRawOccupancy(oc model.OpenClaw) model.OpenClaw {
 // ⚠ received_at 與 clock_skew_seconds 不在 DO UPDATE 裡：第一次收到的時間才是
 // 真的量測值。重試把它改成「現在」會讓時鐘偏移的量測失真，而那是我們用來判斷
 // 「這台回報的時間可不可信」的唯一依據。
-func (s *Store) RecordCheckin(machineID string, c model.Checkin, receivedAt time.Time) error {
+func (s *Store) recordCheckin(machineID string, c model.Checkin, receivedAt time.Time, answeredDigest string) error {
 	if err := ValidateLoopActivity(c.CallActivity); err != nil {
 		return err
 	}
@@ -1778,6 +1798,13 @@ ON CONFLICT(machine_id, sent_at) DO UPDATE SET
 			return fmt.Errorf("store: checkin from %q: %w", machineID, ErrNotFound)
 		}
 		return fmt.Errorf("store: record checkin: %w", err)
+	}
+	if _, err := tx.Exec(`INSERT INTO machine_checkin_answer (machine_id, sent_at, received_at, settings_digest)
+VALUES (?,?,?,?)
+ON CONFLICT(machine_id) DO UPDATE SET sent_at = excluded.sent_at, received_at = excluded.received_at,
+  settings_digest = excluded.settings_digest`,
+		machineID, fmtTime(c.SentAt), fmtTime(receivedAt), answeredDigest); err != nil {
+		return fmt.Errorf("store: record checkin answer: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities
 	 WHERE machine_id=? AND sent_at=? AND capability=?`, machineID, fmtTime(c.SentAt), model.DeviceSyncJobKind); err != nil {
@@ -2745,11 +2772,13 @@ func recordWorkloadObservationEvidenceTx(tx dbTx, machineID, verdict string, rec
 // 新鮮與否用這台的有效心跳間隔判斷，跟狀態判決同一個間隔。
 func latestTrustedCheckinTx(tx dbTx, machineID string, now time.Time) (time.Duration, bool, error) {
 	now = now.UTC().Truncate(time.Second)
-	var receivedAt, settingsDigest sql.NullString
+	var receivedAt, settingsDigest, answeredDigest sql.NullString
 	var clockSkew sql.NullInt64
-	err := tx.QueryRow(`SELECT received_at,clock_skew_seconds,settings_digest FROM machine_checkins
-	 WHERE machine_id=? AND received_at<=?
-	 ORDER BY received_at DESC,rowid DESC LIMIT 1`, machineID, fmtTime(now)).Scan(&receivedAt, &clockSkew, &settingsDigest)
+	err := tx.QueryRow(`SELECT c.received_at,c.clock_skew_seconds,c.settings_digest,a.settings_digest
+	 FROM machine_checkins c
+	 LEFT JOIN machine_checkin_answer a ON a.machine_id=c.machine_id AND a.sent_at=c.sent_at
+	 WHERE c.machine_id=? AND c.received_at<=?
+	 ORDER BY c.received_at DESC,c.rowid DESC LIMIT 1`, machineID, fmtTime(now)).Scan(&receivedAt, &clockSkew, &settingsDigest, &answeredDigest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -2760,11 +2789,16 @@ func latestTrustedCheckinTx(tx dbTx, machineID string, now time.Time) (time.Dura
 	if lastCheckin.IsZero() {
 		return 0, false, nil
 	}
-	intervals, err := effectiveMachineIntervals(tx, machineID, settingsDigest.String)
+	intervals, err := effectiveMachineIntervals(tx, machineID, settingsDigest.String, answeredDigest.String)
 	if err != nil {
 		return 0, false, err
 	}
-	if now.After(lastCheckin.Add(intervals.checkin).Add(state.UnreachableGrace)) {
+	stops, err := hubStops(tx, now)
+	if err != nil {
+		return 0, false, err
+	}
+	if !state.IsReportingAt(state.Facts{EverCheckedIn: true, LastCheckinReceived: lastCheckin,
+		CheckinInterval: intervals.checkin, HubStops: stops}, now) {
 		return 0, false, nil
 	}
 	skewLimit := int64(state.ClockSkewTolerance / time.Second)
@@ -3336,15 +3370,17 @@ func (s *Store) factsWithIdentities(m Machine, now time.Time, refresh credRefres
 	}
 
 	// --- 心跳。⚠ 存活一律看 received_at。
-	var sentAt, recvAt, agentVer, settingsDigest sql.NullString
+	var sentAt, recvAt, agentVer, settingsDigest, answeredDigest sql.NullString
 	var skew sql.NullInt64
 	var diskFree, diskTotal sql.NullInt64
 	err = s.rdb.QueryRow(`
-SELECT sent_at, received_at, clock_skew_seconds, disk_free_bytes, disk_total_bytes, agent_version,
-       settings_digest
-  FROM machine_checkins WHERE machine_id = ? AND received_at <= ?
- ORDER BY received_at DESC, rowid DESC LIMIT 1`, machineID, fmtTime(now)).
-		Scan(&sentAt, &recvAt, &skew, &diskFree, &diskTotal, &agentVer, &settingsDigest)
+SELECT c.sent_at, c.received_at, c.clock_skew_seconds, c.disk_free_bytes, c.disk_total_bytes, c.agent_version,
+       c.settings_digest, a.settings_digest
+  FROM machine_checkins c
+  LEFT JOIN machine_checkin_answer a ON a.machine_id = c.machine_id AND a.sent_at = c.sent_at
+ WHERE c.machine_id = ? AND c.received_at <= ?
+ ORDER BY c.received_at DESC, c.rowid DESC LIMIT 1`, machineID, fmtTime(now)).
+		Scan(&sentAt, &recvAt, &skew, &diskFree, &diskTotal, &agentVer, &settingsDigest, &answeredDigest)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		// 從來沒報到過。⚠ 這不是錯誤，這是最重要的一種事實。
@@ -3368,13 +3404,13 @@ SELECT sent_at, received_at, clock_skew_seconds, disk_free_bytes, disk_total_byt
 		// 而空字串在指標那層會讓整行不出現 —— 「不知道」要長得像不知道。
 		f.AgentVersion = agentVer.String
 	}
-	intervals, err := effectiveMachineIntervals(s.rdb, machineID, settingsDigest.String)
+	intervals, err := effectiveMachineIntervals(s.rdb, machineID, settingsDigest.String, answeredDigest.String)
 	if err != nil {
 		return state.Facts{}, err
 	}
 	f.CheckinInterval, f.ObservationInterval = intervals.checkin, intervals.observation
-	// Hub 自己停機的那一段：期限落在裡面的心跳不算機器的錯。
-	if f.HubDownFrom, f.HubListeningSince, err = hubStopWindow(s.rdb, now); err != nil {
+	// Hub 自己停機的那幾段：期限落在裡面的心跳不算機器的錯。
+	if f.HubStops, err = hubStops(s.rdb, now); err != nil {
 		return state.Facts{}, err
 	}
 

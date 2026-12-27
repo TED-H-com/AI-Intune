@@ -244,6 +244,22 @@ CREATE TABLE IF NOT EXISTS machine_job_capabilities (
   FOREIGN KEY (machine_id, sent_at) REFERENCES machine_checkins(machine_id, sent_at) ON DELETE CASCADE
 );
 
+-- The settings digest the Hub answered each machine's latest check-in with,
+-- and when the Hub received that check-in. The agent adopts the answer before
+-- it waits for its next check-in, so the Hub judges the machine by these
+-- settings as well as the ones the check-in reported. The answer belongs only
+-- to the check-in whose sent_at it names and goes when retention removes that
+-- check-in; a later check-in recorded without one falls back to the settings
+-- the Hub assigns now. One row per machine; a separate optional table keeps a
+-- Hub rollback compatible.
+CREATE TABLE IF NOT EXISTS machine_checkin_answer (
+  machine_id      TEXT PRIMARY KEY,
+  sent_at         TEXT NOT NULL,
+  received_at     TEXT NOT NULL,
+  settings_digest TEXT NOT NULL,
+  FOREIGN KEY (machine_id, sent_at) REFERENCES machine_checkins(machine_id, sent_at) ON DELETE CASCADE
+);
+
 -- Rotation and revocation state of a machine's Agent credential. The current
 -- credential's hash stays in machine_registry.agent_token_hash; a machine
 -- with no row here has the credential it enrolled with. Only hashes are
@@ -1468,6 +1484,15 @@ CREATE TABLE IF NOT EXISTS hub_events (
   detail   TEXT NOT NULL    -- 人看得懂的一句話
 );
 CREATE INDEX IF NOT EXISTS ix_hub_events_at ON hub_events(at DESC);
+
+-- The Hub's own stops, newest 64 kept: the last moment a run was alive and the
+-- moment the next run started listening. A machine cannot check in while the
+-- Hub is down, so a check-in deadline that had not run out when a stop began
+-- restarts from listening_since (state.CheckinDeadline).
+CREATE TABLE IF NOT EXISTS hub_stops (
+  listening_since TEXT PRIMARY KEY,
+  down_from       TEXT NOT NULL
+);
 
 -- 設定原則是不可變的：發佈一次就釘死一個 (policy_id, policy_revision)。
 -- 改值等於發佈下一個 revision，舊的留著，因為機器可能還在跑它。

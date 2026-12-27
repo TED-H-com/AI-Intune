@@ -220,9 +220,12 @@ expire after 15 minutes, with at most four concurrent logins per Linux host.
 
 A sign-in for a device without a live agent connection starts at that device's
 next check-in. Until then its panel reads **Queued: waiting for <device>'s next
-check-in, due by <time>.** The due time is the last check-in received plus the
-check-in interval, as on the device page; a device that never checked in reads
-**Queued: waiting for <device>'s next check-in.**
+check-in, due by <time>.** The due time is the latest the next check-in can
+arrive: the last check-in received plus the check-in interval and a fifth of it,
+as on the device page. Past that time, and for a device that never checked in,
+it reads **Queued: waiting for <device>'s next check-in.** Once the device is
+unreachable it reads **Queued: <device> has not checked in since <date and
+time>.**
 
 When the CLI's exit fails the sign-in, the panel names the command it ran and
 the status it exited with: **Could not sign in: claude setup-token exited with

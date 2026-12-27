@@ -182,7 +182,8 @@ func RetentionClassOf(table string) (RetentionClass, bool) {
 	case "error_records", "error_ingest_limits":
 		// pruneErrors runs separately on the error database.
 		return RetentionErrorRecords, true
-	case "machine_job_capabilities":
+	case "machine_job_capabilities", "machine_checkin_answer":
+		// Both cascade from the check-in row they belong to.
 		return RetentionCheckins, true
 	}
 	return "", false

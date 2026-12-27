@@ -13,6 +13,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/signin"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/google/uuid"
 )
 
@@ -115,34 +116,42 @@ func (s *Store) SigninSessions() ([]SigninSession, error) {
 	return out, rows.Err()
 }
 
-// NextCheckinDue is when machine's next check-in is due: the latest check-in
-// the Hub has received by now plus the check-in interval the Hub judges the
-// machine by. ok is false when it never checked in.
-func (s *Store) NextCheckinDue(machine string, now time.Time) (due time.Time, ok bool, err error) {
+// CheckinSchedule is when a machine last checked in and when it checks in
+// next, by the intervals and Hub stops its verdict uses.
+type CheckinSchedule struct {
+	Last time.Time
+	// DueBy is the latest moment the machine checks in again if it keeps its
+	// interval (state.CheckinDueBy).
+	DueBy time.Time
+	// Deadline is the moment after which it is unreachable
+	// (state.CheckinDeadline).
+	Deadline time.Time
+}
+
+// NextCheckin reads machine's check-in schedule at now. ok is false when it
+// never checked in.
+func (s *Store) NextCheckin(machine string, now time.Time) (CheckinSchedule, bool, error) {
+	now = now.UTC()
 	tx, err := s.rdb.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return time.Time{}, false, err
+		return CheckinSchedule{}, false, err
 	}
 	defer tx.Rollback()
-	var received string
-	var digest sql.NullString
-	err = tx.QueryRow(`SELECT received_at, settings_digest FROM machine_checkins WHERE machine_id = ? AND received_at <= ?
- ORDER BY received_at DESC, rowid DESC LIMIT 1`, machine, fmtTime(now.UTC())).Scan(&received, &digest)
-	if errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, false, nil
+	last, reported, answered, ok, err := latestCheckinSettings(tx, machine, now)
+	if err != nil || !ok {
+		return CheckinSchedule{}, false, err
 	}
+	intervals, err := effectiveMachineIntervals(tx, machine, reported, answered)
 	if err != nil {
-		return time.Time{}, false, err
+		return CheckinSchedule{}, false, err
 	}
-	at := parseTime(received)
-	if at.IsZero() {
-		return time.Time{}, false, nil
-	}
-	intervals, err := effectiveMachineIntervals(tx, machine, digest.String)
+	stops, err := hubStops(tx, now)
 	if err != nil {
-		return time.Time{}, false, err
+		return CheckinSchedule{}, false, err
 	}
-	return at.Add(intervals.checkin), true, nil
+	f := state.Facts{EverCheckedIn: true, LastCheckinReceived: last,
+		CheckinInterval: intervals.checkin, HubStops: stops}
+	return CheckinSchedule{Last: last, DueBy: state.CheckinDueBy(f), Deadline: state.CheckinDeadline(f)}, true, nil
 }
 
 func (s *Store) StartSignin(ctx context.Context, machine, cli string, slot int, a AuditEntry) (SigninSession, error) {

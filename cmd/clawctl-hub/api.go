@@ -29,17 +29,15 @@ import (
 // ⚠ 解析失敗時回產品預設值，不是回錯誤。心跳是判生死用的；因為一個設定問題
 // 而拒收心跳，會把「設定讀不到」誤報成「機器死了」。
 func (h *hub) resolveAgentSettings(machineID string) (settingpolicy.Settings, string) {
-	effective, err := h.store.ResolveMachineSettings(machineID)
-	if err != nil {
-		log.Printf("failed to resolve settings machine=%s: %v", machineID, err)
-		effective = settingpolicy.Effective{Settings: settingpolicy.Defaults(),
-			Source: settingpolicy.SourceDefault}
+	answer := h.store.AnswerAgentSettings(machineID)
+	logSettingsFallback(machineID, answer)
+	return answer.Settings, answer.Digest
+}
+
+func logSettingsFallback(machineID string, answer store.AgentSettingsAnswer) {
+	if answer.ResolveErr != nil {
+		log.Printf("failed to resolve settings machine=%s: %v", machineID, answer.ResolveErr)
 	}
-	digest := effective.Digest
-	if digest == "" {
-		digest = settingpolicy.MustDigest(effective.Settings)
-	}
-	return effective.Settings, digest
 }
 
 // machineAndPublicRoutes registers the machine plane and the public liveness
@@ -214,10 +212,14 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 	// 生死判斷一律用這個 —— 機器時鐘快兩天不能讓它看起來永遠新鮮。
 	received := h.store.Now().UTC()
 
-	if err := h.store.RecordCheckin(machineID, c, received); err != nil {
+	// The answer is recorded with the check-in: the Hub judges the machine by
+	// the settings it was answered with until its next check-in.
+	answer, err := h.store.RecordCheckinAnswer(machineID, c, received)
+	if err != nil {
 		h.writeStoreError(w, "record check-in", machineID, err)
 		return
 	}
+	logSettingsFallback(machineID, answer)
 	// ⚠ 期望是按**顯示名稱**宣告的（人寫設定檔時想的是 "sampleagent2"，
 	// 不是 machine_id 那串十六進位）。查不到名字就不下發 —— 寧可什麼都不量，
 	// 也不要因為名字對不上而把 A 機器的期望套到 B 機器上。
@@ -247,7 +249,6 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 		h.writeStoreError(w, "disk timer transitions", machineID, err)
 		return
 	}
-	settings, settingsDigest := h.resolveAgentSettings(machineID)
 	readinessConfig, err := h.store.EffectiveReadinessConfig(machineID)
 	if err != nil {
 		h.writeStoreError(w, "readiness config", machineID, err)
@@ -297,9 +298,9 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 		ReadinessConfig:             readinessConfig,
 		DiskTimerTransitions:        transitions,
 		ReceivedAt:                  received,
-		CheckinIntervalSeconds:      settings.CheckinIntervalSeconds,
-		ObservationIntervalSeconds:  settings.ObservationIntervalSeconds,
-		SettingsDigest:              settingsDigest,
+		CheckinIntervalSeconds:      answer.Settings.CheckinIntervalSeconds,
+		ObservationIntervalSeconds:  answer.Settings.ObservationIntervalSeconds,
+		SettingsDigest:              answer.Digest,
 		Expectations:                exps,
 		WorkloadPolicyToken:         policyToken,
 		CredentialRotationRequested: rotateCredential,

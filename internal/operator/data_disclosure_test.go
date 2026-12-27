@@ -209,8 +209,9 @@ func TestMachineDataCountsWhatThisHubActuallyHolds(t *testing.T) {
 	if registry.Rows != 1 {
 		t.Errorf("名冊 rows=%d, want 1", registry.Rows)
 	}
+	// 報到過一次是兩列：那次報到，加上 Hub 回覆它的設定摘要。
 	checkins := measuredCategory(t, result, DataCategoryCheckins)
-	if checkins.Rows != 1 || checkins.Newest == nil {
+	if checkins.Rows != 2 || checkins.Undated != 0 || checkins.Newest == nil {
 		t.Errorf("報到=%+v, 這台剛剛報到過一次", checkins)
 	}
 	health := measuredCategory(t, result, DataCategoryState)

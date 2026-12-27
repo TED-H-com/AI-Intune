@@ -903,7 +903,7 @@ func buildDashboardStats(ov store.Overview, deployments []store.DeploymentView, 
 type Schedule struct {
 	// Known 為 false 代表這台從來沒報到過，沒有「下一次」可言。
 	Known bool
-	// DueAt 是下一次心跳的預定時間；Overdue 代表它已經遲到了。
+	// DueAt 是下一次心跳最晚該到的時間（含 agent 的抖動）；Overdue 代表它已經遲到了。
 	DueAt   time.Time
 	Overdue bool
 	// UnreachableAt 是「再沒消息就判失聯」的那一刻。
@@ -922,8 +922,8 @@ func scheduleOfMachineMonitor(m operator.MachineMonitor, now time.Time) Schedule
 	if interval <= 0 {
 		interval = state.CheckinInterval
 	}
-	due := m.LastCheckinReceivedAt.Add(interval)
 	deadline := *m.UnreachableAt
+	due := state.CheckinDueByDeadline(deadline, interval)
 
 	s := Schedule{Known: true, DueAt: due, UnreachableAt: deadline, Overdue: now.After(due)}
 	switch {

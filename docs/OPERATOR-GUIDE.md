@@ -224,7 +224,7 @@ clawctl-hub settings assign --scope channel --scope-id canary \
 
 Publishing the same values again keeps the current revision. Check-in intervals accept 30s to 1h, and observation intervals accept 1m to 24h. An observation interval cannot be shorter than its check-in interval.
 
-The Hub judges each machine by the longer of each assigned interval and the same interval in the settings the machine last reported, so a machine that has not picked up new settings yet is never judged by the faster one. The machine is unreachable 90 seconds after its check-in interval runs out, and its state data is stale after twice its observation interval, never less than 20 minutes.
+The Hub judges each machine by the longer of each interval it answered the machine's latest check-in with and the same interval in the settings that check-in reported, so a machine that has not picked up new settings yet is never judged by the faster one. A faster assignment counts from the machine's next check-in. The machine is unreachable when its check-in interval and a grace period run out: 90 seconds at the default 2 minutes, more for longer intervals so the agent's ±20% jitter is covered, for example 186 seconds at 10 minutes. Its state data is stale after twice its observation interval, never less than 20 minutes.
 
 ## Judge the fleet against a compliance policy
 
@@ -251,7 +251,7 @@ The same rules in any order are the same rule set and keep the current revision.
 
 ## Read a device's status
 
-“No check-in since 15:04 UTC; unreachable since 15:07 UTC” shows when the Hub last heard from the device and when the next check-in's grace period ended. The deadline includes the device's check-in interval and 90 seconds of grace. Until the device reports the settings assigned to it, its check-in interval is the longer of the assigned one and the one it last reported. When the Hub itself was down, a device whose deadline ran out after the Hub stopped gets its interval and grace again from the moment the Hub listened again, so a Hub restart alone does not mark devices unreachable. The reason shows minutes. For the exact deadline, open **Check-ins** on the device page and read **Marked unreachable at**.
+“No check-in since 15:04 UTC; unreachable since 15:07 UTC” shows when the Hub last heard from the device and when the next check-in's grace period ended. The deadline includes the device's check-in interval and a grace period: 90 seconds at the default interval, more for longer intervals. Until the device reports the settings the Hub answered it with, its check-in interval is the longer of the answered one and the one it last reported. When the Hub itself was down, a device whose deadline ran out after the Hub stopped gets its interval and grace again from the moment the Hub listened again, so a Hub restart alone, or several quick ones, does not mark devices unreachable. The reason shows minutes. For the exact deadline, open **Check-ins** on the device page and read **Marked unreachable at**.
 
 The Hub can record the change later, for example after a restart. When the daily report groups devices, it shows their last known check-ins separately from when the Hub marked them unreachable. If only some came back, it names both sets. Check each device still unreachable even if the Hub restarted.
 
@@ -389,7 +389,7 @@ Its history is kept.
 Apply: clawctl-hub machine lifecycle --machine '<id>' --set retired --reason REASON --confirm-name 'sample-host-1'
 ```
 
-Replace `REASON` with a quoted reason and run the `Apply:` command. It prints `Retired sample-host-1 (<id>).` To restore the device, preview with `--set active`; its apply prints `Restored sample-host-1 (<id>).` A device already in the chosen state prints `No change: sample-host-1 is already retired.` or `No change: sample-host-1 is already in service.` If the Hub's answer does not arrive, run the `Retry:` command printed with the error.
+Replace `REASON` with a quoted reason and run the `Apply:` command. It prints `Retired sample-host-1 (<id>).` To restore the device, preview with `--set active`; its apply prints `Restored sample-host-1 (<id>).` A device already in the chosen state prints `No change: sample-host-1 is already retired.` or `No change: sample-host-1 is already in service.` If the Hub's answer does not arrive, or the Hub answers with an error other than busy, run the `Retry:` command printed with the error. It prints the outcome of the original request. If the device has changed since, it says so, for example `This request retired sample-host-1 (<id>) earlier; it is in service now.`, followed by a `Retire again:` or `Restore again:` command.
 
 ## Review Tailnet inventory
 
@@ -528,7 +528,7 @@ If an apply or a run fails partway, the command prints the idempotency key, revi
 
 ## See what the Hub keeps about a machine
 
-Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. 20 data categories cover 70 tables with device data. In 10 categories, some or all rows expire by age. Each entry describes the records, who produced them, any free text and what survives retirement. A machine’s **Data** page includes the row count and oldest and newest times. It shows a cutoff when a single period applies.
+Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. 20 data categories cover 71 tables with device data. In 10 categories, some or all rows expire by age. Each entry describes the records, who produced them, any free text and what survives retirement. A machine’s **Data** page includes the row count and oldest and newest times. It shows a cutoff when a single period applies.
 
 The Hub keeps observation text as each device sends it. Follow the **Observations** link to **Changes** to see differences between observations.
 

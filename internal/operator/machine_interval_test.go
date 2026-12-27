@@ -101,7 +101,7 @@ func TestMachineDetailMonitorCarriesTheUnreachableTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := checkin.Add(11*time.Minute + 30*time.Second)
+	want := checkin.Add(13*time.Minute + 6*time.Second)
 	if got := result.Monitor.UnreachableAt; got == nil || !got.Equal(want) {
 		t.Fatalf("monitor unreachable_at = %v, want %s", got, want.Format(time.RFC3339))
 	}
@@ -109,7 +109,7 @@ func TestMachineDetailMonitorCarriesTheUnreachableTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(raw, []byte(`"unreachable_at":"2026-12-27T17:58:40Z"`)) {
+	if !bytes.Contains(raw, []byte(`"unreachable_at":"2026-12-27T18:00:16Z"`)) {
 		t.Fatalf("monitor JSON = %s", raw)
 	}
 
@@ -121,7 +121,7 @@ func TestMachineDetailMonitorCarriesTheUnreachableTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = checkin.Add(20*time.Minute + 11*time.Minute + 30*time.Second)
+	want = checkin.Add(20*time.Minute + 13*time.Minute + 6*time.Second)
 	if got := result.Monitor.UnreachableAt; got == nil || !got.Equal(want) {
 		t.Fatalf("monitor unreachable_at after a Hub stop = %v, want %s", got, want.Format(time.RFC3339))
 	}
