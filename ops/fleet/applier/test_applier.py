@@ -1,6 +1,9 @@
 import errno
 import importlib.machinery
+import io
+import runpy
 import sys
+from contextlib import ExitStack
 from unittest.mock import Mock, patch
 import hashlib
 import json
@@ -194,6 +197,37 @@ p.write_text(json.dumps(s))
         for policy in [None, {}, {'mode':'unknown','revision':2}, {'mode':'managed','revision':0}]:
             self.agent_config.write_text(json.dumps({'execution_policy': policy}))
             self.run_apply(False)
+
+    def test_installer_reports_inactive_units(self):
+        timer, path = 'clawctl-fleet-apply.timer', 'clawctl-fleet-apply.path'
+        (self.bin / 'systemctl').write_text('''#!/bin/sh
+case "$1" in
+  daemon-reload) exit 0 ;;
+  enable) echo "systemctl diagnostic" >&2; exit 1 ;;
+  is-active) [ "$2" = --quiet ] && [ "$3" = "$ACTIVE" ] ;;
+  *) exit 1 ;;
+esac
+''')
+        # Exercise the live systemctl branch while keeping all writes in the fixture.
+        sandbox = applier.Applier(Mock(root_prefix=str(self.root), dry_run=False))
+        user = Mock(pw_uid=self.uid, pw_dir='/home/agent')
+        installer = str(BASE / 'installer.py')
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(importlib.machinery.SourceFileLoader, 'load_module', return_value=applier))
+            stack.enter_context(patch.object(applier, 'Applier', return_value=sandbox))
+            stack.enter_context(patch('os.geteuid', return_value=0))
+            stack.enter_context(patch('pwd.getpwnam', return_value=user))
+            stack.enter_context(patch.object(sys, 'argv', [installer, '--agent-user', 'agent']))
+            stack.enter_context(patch.dict(os.environ, PATH=str(self.bin)))
+            for active, inactive in [(timer, [path]), (path, [timer]), ('', [timer, path])]:
+                with self.subTest(active=active), patch('sys.stderr', new_callable=io.StringIO) as stderr:
+                    os.environ['ACTIVE'] = active
+                    with self.assertRaises(SystemExit) as exited:
+                        runpy.run_path(installer)
+                    self.assertEqual(exited.exception.code, 1)
+                    self.assertEqual(stderr.getvalue().splitlines(), [
+                        f'{unit} did not start. Check: systemctl status {unit}' for unit in inactive
+                    ])
 
     def test_apply_idempotence_and_drift(self):
         p = dict(lid_ignore=True, disable_sleep=True, power_profile='performance', wifi_power_save_off=True, journald_max_mb=500, unattended_upgrades=True, scoped_sudoers=True, linger=True, root_disk_clean_timer=True)

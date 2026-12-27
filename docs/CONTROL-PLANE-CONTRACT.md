@@ -1360,6 +1360,10 @@ Both installers count from receipt of that response, including download time.
 They retry unanswered polls, HTTP 429 and 5xx every five seconds until expiry.
 A 410 with `approval_expired` keeps the installer polling for a new approval.
 
+If the Linux installer cannot reach the Hub on start, it reports
+`No join code was received.` and exits with status 1. Check the connection
+to the displayed Hub URL, then run the join command again.
+
 HTTP 429 on start creates no code. The per-address limit returns
 `{"error":"Too Many Requests"}` with `Retry-After: 60`. A full queue returns
 `{"error":"JOIN_QUEUE_FULL"}` with `Retry-After` set to the seconds until the
@@ -1372,6 +1376,11 @@ that authority. Secrets stay out of URLs, argv, logs and operator reads.
 Windows bundle keys are `windows-amd64` and `windows-arm64`; `linux-amd64`
 and `linux-arm64` select Linux, as do the legacy `amd64` and `arm64` keys.
 Approval selects the digest by OS and architecture; cross-OS downloads fail.
+
+If the fleet applier fails to start after Linux enrollment, the command exits
+with status 1. Check `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer`
+and run the command again. A [repeat join](AUTOPILOT.md#join-a-linux-machine-over-https)
+starts stopped applier units without requesting a new code.
 
 Enrollment tickets use the canonical operator service, are single-use and
 last 600 seconds. Optional Hub-issued Tailscale keys for Linux joins are single-use,

@@ -57,6 +57,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - `ops/upgrade-hub.sh` prints its errors again after it has checked the staged binary. Closing that check's file handle also discarded everything the script wrote to standard error for the rest of the upgrade.
 - Device history and the event timeline now describe what happened without showing elapsed times or countdowns frozen at the start of a state. The console shows recognized reasons in English or Traditional Chinese, including older entries. The Hub CLI shows them in English. JSON and CSV keep the stored text.
 - The daily report now says a new device started reporting and gives its current state without implying it was in that state at its first check-in.
+- When the fleet applier fails to start, the Linux join command names both units and shows the command to check them instead of printing a Python traceback. Running the join command again restarts a stopped applier.
+- When the Linux join command cannot reach the Hub at startup, it says no join code was received and asks you to check the connection, then run the command again.
 
 ### Performance
 

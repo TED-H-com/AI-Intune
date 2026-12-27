@@ -189,6 +189,7 @@ fi
 if [[ -f $work/already-joined ]]; then
   action=''
   if [[ -f $work/agent-started ]]; then action=' The agent service was started.'; fi
+  if [[ -f $work/applier-started ]]; then action+=' The fleet applier was started.'; fi
   printf 'Already joined to %s.%s Check %s/readiness\n' "$hub" "$action" "$hub"
   exit 0
 fi
@@ -221,7 +222,7 @@ request() {
     -H 'Content-Type: application/json' --data-binary "@$work/$1" \
     -D "$work/response-headers" -o "$work/response.json" -w '%{http_code}' "$hub/v1/join/$2" 2>>"$log_file"
 }
-status=$(request start.json start) || join_failed
+status=$(request start.json start) || wait_outcome "The Hub at $hub did not answer. No join code was received. Check that this machine can reach $hub, then run the join command again." 1
 received=$SECONDS
 if [[ $status != 200 ]]; then
   message=$(python3 -I - "$work" "$status" "$hub" <<'PY'
@@ -374,6 +375,7 @@ logged bash "$work/bundle/install-agent.sh" --user "$agent_user" --hub "$hub" \
   --token-file "$work/token" --no-tailscale
 if [[ $(<"$work/monitor-only") != true && -f $work/bundle/fleet-apply/install.sh ]]; then
   begin_step 'installing fleet applier' 'Installing the fleet applier.'
-  logged bash "$work/bundle/fleet-apply/install.sh" --agent-user "$agent_user"
+  logged bash "$work/bundle/fleet-apply/install.sh" --agent-user "$agent_user" ||
+    wait_outcome "Joined as $(<"$work/name"). The fleet applier did not start, so approved changes are not applied on this machine. Check: systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer, then run the join command again." 1
 fi
 printf 'Joined as %s. Progress is on %s/readiness\n' "$(<"$work/name")" "$hub"

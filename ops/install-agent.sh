@@ -690,6 +690,22 @@ PY
       fi
       : >"$SCRIPT_DIR/agent-started"
     fi
+    if [[ -f "$SYSTEM_UNIT_DIR/clawctl-fleet-apply.path" ]]; then
+      failed_unit=''
+      for unit in clawctl-fleet-apply.timer clawctl-fleet-apply.path; do
+        if systemctl is-active --quiet "$unit"; then continue; fi
+        as_root systemctl reset-failed "$unit" 2>/dev/null || true
+        as_root systemctl start "$unit" || true
+        if systemctl is-active --quiet "$unit"; then
+          : >"$SCRIPT_DIR/applier-started"
+        else
+          failed_unit=$unit
+        fi
+      done
+      if [[ -n $failed_unit ]]; then
+        fail "$failed_unit did not start. Check: systemctl status $failed_unit"
+      fi
+    fi
     : >"$SCRIPT_DIR/already-joined"
     exit 0
   fi

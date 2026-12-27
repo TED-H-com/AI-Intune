@@ -22,6 +22,11 @@ cat >"$TEST_DIR/stage/fleet-apply/install.sh" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $# == 2 && $1 == --agent-user && $2 == operator ]]
+if [[ $JOIN_TEST_MODE == applier-failure ]]; then
+  echo 'Traceback (most recent call last):' >&2
+  echo 'clawctl-fleet-apply.path did not start. Check: systemctl status clawctl-fleet-apply.path' >&2
+  exit 1
+fi
 echo applied >"$JOIN_TEST_DIR/applied"
 SH
 tar -czf "$TEST_DIR/bundle.tar.gz" -C "$TEST_DIR/stage" install-agent.sh fleet-apply
@@ -43,8 +48,13 @@ case "${0##*/}" in
       daemon-reload) [[ $JOIN_TEST_MODE != reload-failure ]] ;;
       --user) [[ $* == '--user is-active --quiet clawctl-agent.service' && $JOIN_TEST_MODE == already-legacy ]] ;;
       is-active)
-        [[ $JOIN_TEST_MODE == active-agent || $JOIN_TEST_MODE == already-system ||
+        if [[ $3 == clawctl-fleet-apply.* ]]; then
+          [[ -f $JOIN_TEST_DIR/$3.active ]]
+          exit
+        fi
+        [[ $JOIN_TEST_MODE == active-agent || $JOIN_TEST_MODE == already-system || $JOIN_TEST_MODE == already-applier* ||
            ( -e $JOIN_TEST_DIR/restarted && $JOIN_TEST_MODE != already-inactive ) ]] ;;
+      reset-failed) : >"$JOIN_TEST_DIR/$2.reset" ;;
       restart)
         [[ $JOIN_TEST_MODE != already-restart-failed ]] || exit 1
         : >"$JOIN_TEST_DIR/restarted" ;;
@@ -54,7 +64,17 @@ case "${0##*/}" in
           interrupt-*) kill -s "${JOIN_TEST_MODE#interrupt-}" "$PPID" ;;
           *) [[ $JOIN_TEST_MODE != ssh-failure && $JOIN_TEST_MODE != already-enable-failed ]] ;;
         esac ;;
-      start) [[ $JOIN_TEST_MODE != manager-failure ]] ;;
+      start)
+        [[ $JOIN_TEST_MODE != manager-failure ]] || exit 1
+        if [[ $2 == clawctl-fleet-apply.* ]]; then
+          [[ -f $JOIN_TEST_DIR/$2.reset ]] || exit 1
+          if [[ $JOIN_TEST_MODE == already-applier-failed && $2 == clawctl-fleet-apply.path ]]; then
+            echo 'systemctl diagnostic' >&2
+            exit 1
+          fi
+          if [[ $JOIN_TEST_MODE == already-applier-inactive && $2 == clawctl-fleet-apply.timer ]]; then exit 0; fi
+          : >"$JOIN_TEST_DIR/$2.active"
+        fi ;;
     esac ;;
   getent) printf 'operator:x:%s:1001::%s/home:/bin/bash\n' "$(/usr/bin/id -u)" "$JOIN_TEST_DIR" ;;
   date) printf '2026-01-01T00:00:00Z\n' ;;
@@ -103,6 +123,7 @@ case "${0##*/}" in
         if [[ $JOIN_TEST_MODE == start-* ]]; then
           code='Too Many Requests' status=429 wait=45
           case $JOIN_TEST_MODE in
+            start-transport) echo 'curl: (7) Connection refused' >&2; printf 000; exit 7 ;;
             start-full) code=JOIN_QUEUE_FULL wait=661 ;;
             start-minutes) wait=120 ;;
             start-seconds) wait=119 ;;
@@ -239,6 +260,9 @@ trial() (
           fi ;;
         already-*)
           touch "$CLAWCTL_SYSTEM_UNIT_DIR/clawctl-agent.service"
+          if [[ $mode == already-applier* || $mode == already-both ]]; then
+            touch "$CLAWCTL_SYSTEM_UNIT_DIR"/clawctl-fleet-apply.{timer,path}
+          fi
           ln -s "$TEST_DIR/bin/stub" "$CLAWCTL_SYSTEM_BIN_DIR/clawctl-agent" ;;
       esac ;;
     missing-value) : ;;
@@ -306,6 +330,9 @@ OUT
         start-missing|start-invalid) wait='60 seconds' ;;
       esac
       case $mode in
+        start-transport)
+          grep -Fqx 'curl: (7) Connection refused' "$log"
+          echo "The Hub at $hub did not answer. No join code was received. Check that this machine can reach $hub, then run the join command again." ;;
         start-full) echo "The Hub's join queue is full. No join code was created. Approve or reject waiting requests at $hub/machines/join, or run the join command again in 12 minutes." ;;
         start-other|start-status|start-malformed) echo 'The Hub did not start this join. No join code was created. Run the join command again.' ;;
         *) echo "The Hub is receiving too many join requests from this address. No join code was created. Run the join command again in $wait." ;;
@@ -329,14 +356,22 @@ OUT
         printf '%s\n' 'Approval expired. Ask the administrator to approve this code again.' | cmp - "$dir/stderr" ;;
     esac
     case "$mode" in
-      approved|no-tailscale|transport|unavailable|limited|reapprove)
-        [[ $rc == 0 && -f $dir/installed && -f $dir/applied ]]
-        [[ $mode == reapprove || ! -s $dir/stderr ]]
+      approved|no-tailscale|transport|unavailable|limited|reapprove|applier-failure)
+        [[ -f $dir/installed ]]
         echo 'Checking the approved agent.' >>"$dir/want"
         if [[ $mode != no-tailscale ]]; then echo 'Configuring Tailscale.' >>"$dir/want"; fi
         echo 'Installing the agent.' >>"$dir/want"
         echo 'Installing the fleet applier.' >>"$dir/want"
-        echo 'Joined as Host-B. Progress is on https://hub.example.com/readiness' >>"$dir/want" ;;
+        if [[ $mode == applier-failure ]]; then
+          [[ $rc == 1 && ! -f $dir/applied && $(wc -l <"$dir/stderr") == 1 ]]
+          grep -Fqx 'clawctl-fleet-apply.path did not start. Check: systemctl status clawctl-fleet-apply.path' "$log"
+          echo 'Joined as Host-B. The fleet applier did not start, so approved changes are not applied on this machine. Check: systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer, then run the join command again.' >>"$dir/want"
+          [[ $(tail -n 1 "$log") == "$(tail -n 1 "$dir/want")" ]]
+        else
+          [[ $rc == 0 && -f $dir/applied ]]
+          [[ $mode == reapprove || ! -s $dir/stderr ]]
+          echo 'Joined as Host-B. Progress is on https://hub.example.com/readiness' >>"$dir/want"
+        fi ;;
       monitor-only) [[ $rc == 0 && -f $dir/installed && ! -f $dir/applied ]] ;;
       no-fleet) [[ $rc == 0 && -f $dir/installed && ! -f $dir/applied ]] ;;
       rejected)
@@ -386,7 +421,7 @@ OUT
   else
     if grep -q '^curl ' "$dir/argv"; then echo "$mode reached the Hub" >&2; return 1; fi
     case $mode in
-      already-system|already-legacy|already-start) [[ $rc == 0 ]] || return 1 ;;
+      already-system|already-legacy|already-start|already-applier|already-both) [[ $rc == 0 ]] || return 1 ;;
       usage|missing-value|invalid-url) [[ $rc == 2 ]] || return 1 ;;
       interrupt-INT) [[ $rc == 130 ]] || return 1 ;;
       interrupt-TERM) [[ $rc == 143 ]] || return 1 ;;
@@ -395,6 +430,8 @@ OUT
     case $mode in
       already-system|already-legacy|already-no-unit|already-stopped-legacy)
         if grep -Eq '^systemctl (reset-failed|enable|restart)|^clawctl-agent verify' "$dir/argv"; then return 1; fi ;;
+      already-applier|already-both)
+        [[ -f $dir/clawctl-fleet-apply.timer.active && -f $dir/clawctl-fleet-apply.path.active ]] || return 1 ;;
       already-start|already-verify-failed)
         grep -E '^(systemctl (reset-failed|enable|restart)|date |clawctl-agent verify)' "$dir/argv" | sed 's/ $//' | cmp -s - <(cat <<'ORDER'
 systemctl reset-failed clawctl-agent.service
@@ -487,6 +524,10 @@ bad-path home
 already-system Already joined to https://hub.example.com. Check https://hub.example.com/readiness
 already-legacy Already joined to https://hub.example.com. Check https://hub.example.com/readiness
 already-start Already joined to https://hub.example.com. The agent service was started. Check https://hub.example.com/readiness
+already-applier Already joined to https://hub.example.com. The fleet applier was started. Check https://hub.example.com/readiness
+already-both Already joined to https://hub.example.com. The agent service was started. The fleet applier was started. Check https://hub.example.com/readiness
+already-applier-failed clawctl-fleet-apply.path did not start. Check: systemctl status clawctl-fleet-apply.path
+already-applier-inactive clawctl-fleet-apply.timer did not start. Check: systemctl status clawctl-fleet-apply.timer
 already-enable-failed The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service
 already-restart-failed The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service
 already-inactive The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service
@@ -498,7 +539,7 @@ invalid-config config
 CASES
 (( failed == 0 )) || exit 1
 printf 'join preflight: Debian without sudo, SSH units, packages, account, runtime and repeat join passed\n'
-for mode in start-address start-full start-seconds start-minutes start-one start-missing start-invalid start-other start-status start-malformed approved monitor-only no-tailscale no-fleet transport unavailable limited offline slow-download missing reapprove rejected expired bad-duration zero-duration long-duration download-failure checksum-failure installer-failure installer-status-3 installer-status-4 installer-status-5; do
+for mode in start-transport start-address start-full start-seconds start-minutes start-one start-missing start-invalid start-other start-status start-malformed approved monitor-only no-tailscale no-fleet transport unavailable limited offline slow-download missing reapprove rejected expired bad-duration zero-duration long-duration download-failure checksum-failure installer-failure applier-failure installer-status-3 installer-status-4 installer-status-5; do
   trial "$mode" flow
 done
 printf 'join script: approval, optional installer, private files, argv/output secrecy, rejection, expiry and failure cleanup passed\n'

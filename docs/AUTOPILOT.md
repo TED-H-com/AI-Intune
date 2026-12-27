@@ -87,13 +87,18 @@ curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent
 
 Before requesting a code, the script uses apt or dnf to install missing packages, prepares the account directories and subordinate IDs, enables linger, verifies rootless Podman and starts OpenSSH. These changes remain if the request expires or is rejected. If a prerequisite fails, follow the package or service instruction and retry.
 
-Keep the command running through a short Hub outage. It retries until the code expires. As an administrator, match the displayed code at `/machines/join`, check that the installer contacted the Hub within 30 seconds, choose a name and approve. After a Hub restart, reload the page in a few seconds. If the installer still has not asked, rerun the command and approve the new code. Each approval creates a registration that stays on the roster until retired.
+If the Hub does not answer the start request, the command reports `No join code was received.` and exits with status 1. Check that this machine can reach the displayed Hub URL, then run the join command again.
+
+Once a code appears, keep the command running through a short Hub outage. It retries until the code expires. As an administrator, match the displayed code at `/machines/join`, check that the installer contacted the Hub within 30 seconds, choose a name and approve. After a Hub restart, reload the page in a few seconds. If the installer still has not asked, rerun the command and approve the new code. Each approval creates a registration that stays on the roster until retired.
+
+If the command reports `Joined as <name>. The fleet applier did not start`, the agent is enrolled but approved changes are not applied on this machine. Run `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer`, correct the problem, then run the join command again.
 
 Confirm a fresh check-in at `/readiness`. For the same account and Hub, a repeat join keeps the existing registration and requests no code.
 
-- An active system service or legacy user service reports `Already joined`.
+- An active system service or legacy user service stays running.
 - If the installed system service is inactive, the command enables and restarts it, then waits up to two minutes for Hub readiness. If that fails, check `systemctl status clawctl-agent.service`.
 - If the system unit is missing and the legacy user service is inactive or absent, retire the device in the Hub, remove the indicated `agent.json` file, then run the join command again.
+- If the fleet applier path unit is installed, the command starts any stopped applier timer or path unit. On success, `Already joined` includes `The fleet applier was started.` if either needed starting. If a unit stays inactive, the command exits with status 1 and prints `<unit> did not start. Check: systemctl status <unit>`.
 
 If the system bus is unavailable, check `systemctl status dbus.socket systemd-logind.service` before retrying. To move to a different Hub, follow [Move agents](MOVE-AGENTS.md). See the [new host runbook](runbooks/NEW-HOST.md) for package requirements and diagnostics.
 
@@ -104,7 +109,7 @@ For Linux, use the exit status of `join.sh` (the Bash command in the pipeline).
 | Status | Result |
 | --- | --- |
 | 0 | Joined or already joined. Check `/readiness`. |
-| 1 | Other failure, including a Hub address refused by the installer. Follow the final instruction. |
+| 1 | Failures include an unanswered start request, a Hub address refused by the installer, and a fleet applier that did not start after enrollment or on retry. Follow the final instruction. |
 | 2 | Invalid arguments or a Hub address refused by `join.sh` itself. Check the command and the public HTTPS URL. |
 | 3 | The Hub rejected the request. Run the command again to request approval. |
 | 4 | The join code expired. Run the command again for a new code. |

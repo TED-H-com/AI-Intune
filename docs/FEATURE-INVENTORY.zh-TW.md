@@ -1062,6 +1062,10 @@ Hub 透過受信任的代理伺服器設定判斷來源 IP。代碼和 256 位�
 5xx 時，每五秒重試一次，直到到期。收到 410 `approval_expired` 時會繼續輪詢。
 核准內容只交付一次，Hub 同時將請求標為已領取。所有回應都使用 `no-store`。
 
+若 Linux 安裝程式在送出開始請求時無法連上 Hub，會顯示
+`No join code was received.`（未收到加入代碼），並以狀態碼 1 結束。
+請確認這台機器能連上畫面中的 Hub 網址，再重新執行加入指令。
+
 開始請求收到 HTTP 429 時不會建立加入代碼。來源 IP 超過上限時，
 回應為 `{"error":"Too Many Requests"}` 和 `Retry-After: 60`。佇列已滿時，
 回應為 `{"error":"JOIN_QUEUE_FULL"}`，`Retry-After` 為最早到期的請求
@@ -1074,6 +1078,11 @@ that authority. Secrets stay out of URLs, argv, logs and operator reads.
 Windows bundle keys are `windows-amd64` and `windows-arm64`; `linux-amd64`
 and `linux-arm64` select Linux, as do the legacy `amd64` and `arm64` keys.
 Approval selects the digest by OS and architecture; cross-OS downloads fail.
+
+若 Linux 裝置註冊後無法啟動 fleet applier，加入指令會以狀態碼 1 結束。
+請執行 `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer` 檢查原因，
+排除問題後[重新執行加入指令](AUTOPILOT.md#join-a-linux-machine-over-https)。
+指令會啟動已停止的 applier 單元，不會要求新的加入代碼。
 
 Enrollment tickets use the canonical operator service, are single-use and
 last 600 seconds. Optional Hub-issued Tailscale keys for Linux joins are single-use,

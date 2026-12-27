@@ -27,17 +27,15 @@ If a check fails, install the named package or correct the service and retry.
 If the system bus does not answer, check `systemctl status dbus.socket systemd-logind.service`.
 See `/var/log/clawctl-join.log` for details.
 
-Keep the command running. It prints each installation step and a join code.
+If the Hub does not answer the start request, the command reports
+`No join code was received.` and exits with status 1. Check that the machine
+can reach the displayed Hub URL, then run the join command again.
+
+Once the command prints a join code, keep it running.
 Open `/machines/join` with a fresh administrator MFA session. Both commands
 above stay visible while devices wait. Match the code, check that the installer
 is waiting, choose a name and click **Approve**. The command verifies the agent bundle,
 optionally connects Tailscale with a Hub-issued key and enrolls the agent.
-A repeat for the same account and Hub requests no code. An active system or
-legacy user service reports `Already joined`. Join restarts an inactive system
-service and verifies a fresh check-in. Without a system unit or active user
-service, retire the device in the Hub, remove the indicated configuration
-file, then run the command again. Use [Move agents](../MOVE-AGENTS.md)
-to change Hubs.
 
 Requests last 15 minutes, including the bundle download. While waiting for
 approval, the installer retries unanswered polls every five seconds until expiry.
@@ -58,6 +56,24 @@ The earlier registration stays on the roster until you retire it.
 
 Temporary credential files are private and shredded on exit. For managed joins,
 the installer runs the bundled `fleet-apply/install.sh` when present.
+If you see `Joined as <name>. The fleet applier did not start`, the agent is
+enrolled but approved changes are not applied on this machine. The command
+exits with status 1. Run `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer`,
+correct the problem, then run the join command again.
+
+A repeat for the same account and Hub requests no code. Join leaves an active
+system or legacy user service running. It restarts an inactive system service
+and verifies a fresh check-in. Without a system unit or active user service,
+retire the device in the Hub, remove the indicated configuration file, then
+run the command again. Use [Move agents](../MOVE-AGENTS.md) to change Hubs.
+
+If `/etc/systemd/system/clawctl-fleet-apply.path` exists, repeat join also checks
+the applier timer and path. It starts any inactive unit and adds
+`The fleet applier was started.` to the `Already joined` line on recovery.
+If a unit stays inactive, the command exits with status 1 and prints
+`<unit> did not start. Check: systemctl status <unit>`. Run the indicated
+command, correct the problem and retry.
+
 Check `/readiness` after joining, or
 run `clawctl-hub machine readiness --machine <id>`.
 
