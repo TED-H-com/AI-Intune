@@ -364,7 +364,22 @@ func TestMachineLifecycleCLIPreviewStatesEachEffect(t *testing.T) {
 			},
 			want: func(id, base string) string {
 				return "Device cnode-operator (" + id + ")\nIt returns to the device total.\nIts agent can sign in again.\n" +
-					"Its history is kept.\n" + apply(id, "active", "cnode-operator", base)
+					"Its history is kept.\n" + "Current findings return as new Attention items after five minutes.\n" + apply(id, "active", "cnode-operator", base)
+			},
+		},
+		{
+			name: "retire with Attention items", desired: store.MachineLifecycleRetired,
+			prepare: func(t *testing.T, f *jobsFixture) target {
+				until := time.Now().UTC().Add(time.Hour)
+				insertLifecycleCLIAttentionItem(t, f.store, f.machine.id, "open", "", until)
+				insertLifecycleCLIAttentionItem(t, f.store, f.machine.id, "deferred", "deferred", until)
+				insertLifecycleCLIAttentionItem(t, f.store, f.machine.id, "acknowledged", "acknowledged", until)
+				return target{f.machine.id, "cnode-operator"}
+			},
+			want: func(id, base string) string {
+				return "Device cnode-operator (" + id + ")\nIt leaves the device total.\nIts agent can no longer sign in.\n" +
+					"Its history is kept.\nCloses 3 Attention items (1 needing action, 2 acknowledged or deferred).\n" +
+					apply(id, "retired", "cnode-operator", base)
 			},
 		},
 		{
@@ -380,7 +395,8 @@ func TestMachineLifecycleCLIPreviewStatesEachEffect(t *testing.T) {
 			prepare: func(t *testing.T, f *jobsFixture) target { return ticketDevice(t, f, true) },
 			want: func(id, base string) string {
 				return "Device sample-host-2 (" + id + ")\nIt returns to the device total.\nIts history is kept.\n" +
-					"Its pending enrollment ticket can be used again.\n" + apply(id, "active", "sample-host-2", base)
+					"Its pending enrollment ticket can be used again.\n" + "Current findings return as new Attention items after five minutes.\n" +
+					apply(id, "active", "sample-host-2", base)
 			},
 		},
 		{
@@ -1149,6 +1165,7 @@ func TestMachineLifecycleCLIExplicitDirectDBIsFencedAndAudited(t *testing.T) {
 		t.Fatal(err)
 	}
 	insertMachineLifecycleCLIOpenSession(t, seed, machineID, "direct-cli-open")
+	insertLifecycleCLIAttentionItem(t, seed, machineID, "direct-open", "", time.Time{})
 	if err := seed.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -1201,6 +1218,7 @@ func TestMachineLifecycleCLIExplicitDirectDBIsFencedAndAudited(t *testing.T) {
 		"Its history is kept.\n" +
 		"Its pending enrollment ticket cannot be used while it is retired.\n" +
 		"Its open terminal session ends.\n" +
+		"Closes 1 Attention item (1 needing action, 0 acknowledged or deferred).\n" +
 		"Apply: clawctl-hub machine lifecycle --machine '" + machineID + "' --set retired --reason REASON --confirm-name 'direct-machine' --db '" + dbPath + "'\n"
 	if previewOut.String() != wantPreview || previewErr.Len() != 0 {
 		t.Fatalf("direct lifecycle preview=%q stderr=%q, want %q", previewOut.String(), previewErr.String(), wantPreview)
@@ -1428,7 +1446,7 @@ func TestWriteLifecyclePreviewStatesCountsAndQuotes(t *testing.T) {
 		{
 			name: "restore on a discovered Hub", review: restore,
 			want: "Device sample-host-1 (" + id + ")\nIt returns to the device total.\nIts agent can sign in again.\n" +
-				"Its history is kept.\nIts pending enrollment ticket can be used again.\n" +
+				"Its history is kept.\nIts pending enrollment ticket can be used again.\n" + "Current findings return as new Attention items after five minutes.\n" +
 				"Apply: clawctl-hub machine lifecycle --machine '" + id + "' --set active --reason REASON --confirm-name 'sample-host-1'\n",
 		},
 		{
@@ -1437,8 +1455,19 @@ func TestWriteLifecyclePreviewStatesCountsAndQuotes(t *testing.T) {
 				r.HistoryPreserved, r.AuthAfter, r.RedemptionAfter = false, false, false
 				return r
 			},
-			want: "Device sample-host-1 (" + id + ")\nIt returns to the device total.\n" +
+			want: "Device sample-host-1 (" + id + ")\nIt returns to the device total.\n" + "Current findings return as new Attention items after five minutes.\n" +
 				"Apply: clawctl-hub machine lifecycle --machine '" + id + "' --set active --reason REASON --confirm-name 'sample-host-1'\n",
+		},
+		{
+			name: "one Attention item", review: func() lifecycleReview {
+				r := retire()
+				r.Pending, r.PendingExpired, r.RedemptionBefore, r.OpenSessions = 0, 0, false, 0
+				r.AttentionClosed, r.AttentionQuiet = 1, 1
+				return r
+			},
+			want: "Device sample-host-1 (" + id + ")\nIt leaves the device total.\nIts agent can no longer sign in.\n" +
+				"Its history is kept.\nCloses 1 Attention item (0 needing action, 1 acknowledged or deferred).\n" +
+				"Apply: clawctl-hub machine lifecycle --machine '" + id + "' --set retired --reason REASON --confirm-name 'sample-host-1'\n",
 		},
 		{
 			name: "unknown blocker", review: func() lifecycleReview {
@@ -1563,5 +1592,21 @@ func TestWriteLifecycleReplayStatesTheCurrentState(t *testing.T) {
 	}
 	if want := "This request retired sample-host-1 (" + id + ") earlier; it is in service now.\n"; out.String() != want {
 		t.Fatalf("replay with an unsafe name=%q, want %q", out.String(), want)
+	}
+}
+
+func insertLifecycleCLIAttentionItem(t *testing.T, st *store.Store, machineID, key, decision string, until time.Time) {
+	t.Helper()
+	at := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	if _, err := st.DB().Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?,?,'credential','credential.health',?,?,2,?)`, machineID, key, key, at, at); err != nil {
+		t.Fatal(err)
+	}
+	if decision == "" {
+		return
+	}
+	if _, err := st.DB().Exec(`INSERT INTO finding_decisions(machine_id,finding_key,decision,reason,actor,decided_at,until,severity_at_decision)
+ VALUES(?,?,?,'review','sample-operator',?,?,2)`, machineID, key, decision, at, until.UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
 	}
 }

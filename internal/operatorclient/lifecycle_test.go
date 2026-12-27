@@ -163,6 +163,26 @@ func TestMachineLifecycleClientReadPreviewApplyAndReplay(t *testing.T) {
 	}
 }
 
+func TestDecodeMachineLifecyclePreviewReadsAttentionCounts(t *testing.T) {
+	preview := lifecycleClientTestPreview()
+	preview.AttentionItemsClosed, preview.AttentionItemsQuiet = 3, 1
+	canonical := lifecycleClientJSON(t, preview)
+	decoded, err := decodeMachineLifecyclePreview(canonical)
+	if err != nil || decoded.AttentionItemsClosed != 3 || decoded.AttentionItemsQuiet != 1 {
+		t.Fatalf("decode lifecycle preview=%+v err=%v", decoded, err)
+	}
+	for _, field := range []string{"attention_items_closed", "attention_items_quiet"} {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(canonical, &fields); err != nil {
+			t.Fatal(err)
+		}
+		delete(fields, field)
+		if _, err := decodeMachineLifecyclePreview(lifecycleClientJSON(t, fields)); err == nil {
+			t.Fatalf("lifecycle preview decoder accepted missing %s", field)
+		}
+	}
+}
+
 func TestDecodeMachineLifecyclePreviewRequiresOpenAgentSessionCount(t *testing.T) {
 	canonical := lifecycleClientJSON(t, lifecycleClientTestPreview())
 	decoded, err := decodeMachineLifecyclePreview(canonical)

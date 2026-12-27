@@ -351,7 +351,10 @@ credential and a pending ticket are kept, and whether verification and redemptio
 The preview binds these impacts, the exact revision, and the number of non-terminal jobs. It also returns
 `open_agent_session_count`, which only means the number of terminal sessions open on this device at preview time. That number never enters the
 impact, the preview digest, the apply response, or the immutable receipt, so a device being retired cannot make the
-preview stale by opening and closing sessions. active→retired is refused with the `nonterminal_jobs` blocker when any non-terminal job exists,
+preview stale by opening and closing sessions. A retire preview also returns `attention_items_closed`, the device's open
+Attention items at preview time, and `attention_items_quiet`, those of them acknowledged or deferred; neither enters the digest or receipt.
+Retirement closes every open item and ends its decisions in the same transaction, and a restore reopens none: a finding still present opens a
+new item after five minutes. active→retired is refused with the `nonterminal_jobs` blocker when any non-terminal job exists,
 because the agent loses authentication as soon as the device is retired.
 
 Retire blocks machine bearer authentication and redemption of an unexpired pending enrollment ticket, and it ends the

@@ -391,6 +391,8 @@ Its history is kept.
 Apply: clawctl-hub machine lifecycle --machine '<id>' --set retired --reason REASON --confirm-name 'sample-host-1'
 ```
 
+When the device has open Attention items, the retire preview in the console and the CLI adds a line such as `Closes 3 Attention items (2 needing action, 1 acknowledged or deferred).` The restore preview adds `Current findings return as new Attention items after five minutes.`
+
 Replace `REASON` with a quoted reason and run the `Apply:` command. It prints `Retired sample-host-1 (<id>).` To restore the device, preview with `--set active`; its apply prints `Restored sample-host-1 (<id>).` A device already in the chosen state prints `No change: sample-host-1 is already retired.` or `No change: sample-host-1 is already in service.` If the Hub's answer does not arrive, or the Hub answers with a server error (HTTP 5xx) other than busy, run the `Retry:` command printed with the error. A refusal prints `Retire refused. Nothing changed.` with the reason. It prints the outcome of the original request. If the device has changed since, it says so, for example `This request retired sample-host-1 (<id>) earlier; it is in service now.`, followed by a `Retire again:` or `Restore again:` command that names the device by ID and confirms the name it has now.
 
 ## Review Tailnet inventory

@@ -10192,6 +10192,12 @@
           "agent_credential_present": {
             "type": "boolean"
           },
+          "attention_items_closed": {
+            "type": "integer"
+          },
+          "attention_items_quiet": {
+            "type": "integer"
+          },
           "blockers": {
             "items": {
               "type": "string"
@@ -10271,6 +10277,8 @@
           "lifecycle_revision",
           "previewed_at",
           "open_agent_session_count",
+          "attention_items_closed",
+          "attention_items_quiet",
           "in_denominator_before",
           "in_denominator_after",
           "denominator_delta",

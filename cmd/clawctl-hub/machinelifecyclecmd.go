@@ -178,6 +178,7 @@ func runMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Client,
 		Pending: preview.PendingEnrollmentTokenCount, PendingExpired: preview.PendingEnrollmentTokenExpiredCount,
 		RedemptionBefore: preview.PendingEnrollmentRedemptionBefore, RedemptionAfter: preview.PendingEnrollmentRedemptionAfter,
 		OpenSessions: preview.OpenAgentSessionCount, Blockers: preview.Blockers,
+		AttentionClosed: preview.AttentionItemsClosed, AttentionQuiet: preview.AttentionItemsQuiet,
 	}
 	if inputs.Preview {
 		if inputs.JSON {
@@ -294,6 +295,7 @@ func runMachineLifecycleDirect(ctx context.Context, dbPath string, inputs machin
 				Pending: preview.PendingEnrollmentTokenCount, PendingExpired: preview.PendingEnrollmentTokenExpiredCount,
 				RedemptionBefore: preview.PendingEnrollmentRedemptionBefore, RedemptionAfter: preview.PendingEnrollmentRedemptionAfter,
 				OpenSessions: preview.OpenAgentSessionCount, Blockers: blockers,
+				AttentionClosed: preview.AttentionItemsClosed, AttentionQuiet: preview.AttentionItemsQuiet,
 			}
 			if inputs.Preview {
 				if inputs.JSON {
@@ -411,6 +413,7 @@ type lifecycleReview struct {
 	Pending, PendingExpired           int64
 	RedemptionBefore, RedemptionAfter bool
 	OpenSessions                      int64
+	AttentionClosed, AttentionQuiet   int64
 	Blockers                          []string
 }
 
@@ -476,6 +479,17 @@ func writeLifecyclePreview(out io.Writer, r lifecycleReview, transportFlag, tran
 		b.WriteString("Its open terminal session ends.\n")
 	} else if r.Desired == store.MachineLifecycleRetired && r.OpenSessions > 1 {
 		fmt.Fprintf(&b, "Its %d open terminal sessions end.\n", r.OpenSessions)
+	}
+	if r.Desired == store.MachineLifecycleRetired && r.AttentionClosed > 0 {
+		items := "Attention items"
+		if r.AttentionClosed == 1 {
+			items = "Attention item"
+		}
+		fmt.Fprintf(&b, "Closes %d %s (%d needing action, %d acknowledged or deferred).\n",
+			r.AttentionClosed, items, r.AttentionClosed-r.AttentionQuiet, r.AttentionQuiet)
+	}
+	if r.Desired == store.MachineLifecycleActive {
+		b.WriteString("Current findings return as new Attention items after five minutes.\n")
 	}
 	for _, blocker := range r.Blockers {
 		b.WriteString(lifecycleBlockerText(blocker) + "\n")

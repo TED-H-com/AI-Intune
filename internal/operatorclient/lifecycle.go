@@ -67,6 +67,8 @@ type MachineLifecyclePreviewResponse struct {
 	LifecycleRevision     int64                       `json:"lifecycle_revision"`
 	PreviewedAt           time.Time                   `json:"previewed_at"`
 	OpenAgentSessionCount int64                       `json:"open_agent_session_count"`
+	AttentionItemsClosed  int64                       `json:"attention_items_closed"`
+	AttentionItemsQuiet   int64                       `json:"attention_items_quiet"`
 	MachineLifecycleImpact
 	PreviewDigest string `json:"preview_digest"`
 }
@@ -304,12 +306,14 @@ func decodeMachineLifecyclePreview(raw []byte) (MachineLifecyclePreviewResponse,
 	fields["current_state"], fields["desired_state"] = &result.CurrentState, &result.DesiredState
 	fields["lifecycle_revision"], fields["previewed_at"] = &result.LifecycleRevision, &result.PreviewedAt
 	fields["open_agent_session_count"] = &result.OpenAgentSessionCount
+	fields["attention_items_closed"], fields["attention_items_quiet"] = &result.AttentionItemsClosed, &result.AttentionItemsQuiet
 	fields["preview_digest"] = &result.PreviewDigest
 	seen, err := decodeExactJSONObject(raw, "machine lifecycle preview", fields)
 	if err != nil {
 		return result, err
 	}
-	required := append([]string{"machine_id", "display_name", "current_state", "desired_state", "lifecycle_revision", "previewed_at", "open_agent_session_count", "preview_digest"}, lifecycleImpactRequired...)
+	required := append([]string{"machine_id", "display_name", "current_state", "desired_state", "lifecycle_revision", "previewed_at", "open_agent_session_count",
+		"attention_items_closed", "attention_items_quiet", "preview_digest"}, lifecycleImpactRequired...)
 	if err := requireResponseFields("machine lifecycle preview", seen, required...); err != nil {
 		return result, err
 	}

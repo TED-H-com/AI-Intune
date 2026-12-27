@@ -90,6 +90,11 @@ type OperatorMachineLifecyclePreviewResult struct {
 	LifecycleRevision     int64                 `json:"lifecycle_revision"`
 	PreviewedAt           time.Time             `json:"previewed_at"`
 	OpenAgentSessionCount int64                 `json:"open_agent_session_count"`
+	// AttentionItemsClosed counts the open Attention items a retirement
+	// closes; AttentionItemsQuiet counts those of them that are acknowledged
+	// or deferred. Both are zero for a restore.
+	AttentionItemsClosed int64 `json:"attention_items_closed"`
+	AttentionItemsQuiet  int64 `json:"attention_items_quiet"`
 	OperatorMachineLifecycleImpact
 	PreviewDigest string `json:"preview_digest"`
 }
@@ -212,7 +217,42 @@ func (s *Store) PreviewOperatorMachineLifecycle(req OperatorMachineLifecyclePrev
 		return OperatorMachineLifecyclePreviewResult{}, operatorError(OperatorCodeLifecycleRevisionLimit,
 			"The lifecycle revision cannot be raised safely, so this change cannot be previewed.")
 	}
-	return operatorMachineLifecyclePreview(snapshot, req.DesiredState, now), nil
+	preview := operatorMachineLifecyclePreview(snapshot, req.DesiredState, now)
+	if snapshot.State == MachineLifecycleActive && req.DesiredState == MachineLifecycleRetired {
+		if preview.AttentionItemsClosed, preview.AttentionItemsQuiet, err = s.retireAttentionCounts(req.MachineID, now); err != nil {
+			return OperatorMachineLifecyclePreviewResult{}, err
+		}
+	}
+	return preview, nil
+}
+
+// retireAttentionCounts counts the device's open Attention items, which a
+// retirement closes, and those of them the Attention page lists as
+// acknowledged or deferred at now.
+func (s *Store) retireAttentionCounts(machineID string, now time.Time) (closed, quiet int64, err error) {
+	rows, err := s.rdb.Query(`SELECT i.severity,d.until,d.severity_at_decision FROM finding_items i
+ LEFT JOIN finding_decisions d ON d.machine_id=i.machine_id AND d.finding_key=i.finding_key AND d.ended_at IS NULL
+ WHERE i.machine_id=? AND i.resolved_at IS NULL`, machineID)
+	if err != nil {
+		return 0, 0, fmt.Errorf("store: count attention items for retirement: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var severity int
+		var until sql.NullString
+		var atDecision sql.NullInt64
+		if err := rows.Scan(&severity, &until, &atDecision); err != nil {
+			return 0, 0, fmt.Errorf("store: count attention items for retirement: %w", err)
+		}
+		closed++
+		if until.Valid && decisionEnd(now, parseTime(until.String), severity, int(atDecision.Int64), false) == "" {
+			quiet++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, fmt.Errorf("store: count attention items for retirement: %w", err)
+	}
+	return closed, quiet, nil
 }
 
 func operatorMachineLifecyclePreview(snapshot operatorMachineLifecycleSnapshot, desired MachineLifecycleState, now time.Time) OperatorMachineLifecyclePreviewResult {

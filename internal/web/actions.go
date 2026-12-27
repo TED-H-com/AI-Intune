@@ -961,6 +961,25 @@ type lifecyclePreviewView struct {
 	PendingEnrollmentRedemptionBefore, PendingEnrollmentRedemptionAfter bool
 	ActiveJobCount, OpenAgentSessionCount                               int64
 	Blockers                                                            []localizedText
+	Attention                                                           []localizedText
+}
+
+// lifecycleAttentionTexts says what the change does to the device's
+// Attention items.
+func lifecycleAttentionTexts(preview operator.MachineLifecyclePreviewResult) []localizedText {
+	switch {
+	case preview.CurrentState == preview.DesiredState:
+		return nil
+	case preview.DesiredState == store.MachineLifecycleActive:
+		return []localizedText{localized("flows.lifecycle_preview.restore_attention")}
+	case preview.AttentionItemsClosed == 1:
+		return []localizedText{localized("flows.lifecycle_preview.retire_attention_one",
+			preview.AttentionItemsClosed-preview.AttentionItemsQuiet, preview.AttentionItemsQuiet)}
+	case preview.AttentionItemsClosed > 1:
+		return []localizedText{localized("flows.lifecycle_preview.retire_attention", preview.AttentionItemsClosed,
+			preview.AttentionItemsClosed-preview.AttentionItemsQuiet, preview.AttentionItemsQuiet)}
+	}
+	return nil
 }
 
 // lifecycleBlockerTexts says why a lifecycle change cannot be applied yet.
@@ -1031,6 +1050,7 @@ func (s *Server) previewMachineLifecycle(w http.ResponseWriter, r *http.Request)
 			ActiveJobCount:                     preview.ActiveJobCount,
 			OpenAgentSessionCount:              preview.OpenAgentSessionCount,
 			Blockers:                           lifecycleBlockerTexts(preview.Blockers),
+			Attention:                          lifecycleAttentionTexts(preview),
 		},
 	})
 }
