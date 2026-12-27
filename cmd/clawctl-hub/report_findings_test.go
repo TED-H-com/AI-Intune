@@ -46,6 +46,41 @@ func TestUnknownAgentRestartsInFindingsAndReport(t *testing.T) {
 	}
 }
 
+func TestSystemdRestartCountInDailyReport(t *testing.T) {
+	f := newJobsFixture(t, "sample-device")
+	h := &hub{store: f.store}
+	now := f.store.Now().UTC().Truncate(time.Second)
+	for i := range 3 {
+		at := now.Add(time.Duration(i-2) * time.Minute)
+		c := model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: at, AgentStartedAt: at, AgentSeq: 1}
+		if err := f.store.RecordCheckin(f.machine.id, c, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		count int
+		want  string
+	}{
+		{1, "The agent restarted 3 times in an hour; crash-loop (systemd restarted it once)"},
+		{2, "The agent restarted 3 times in an hour; crash-loop (systemd restarted it 2 times)"},
+	} {
+		at := now.Add(time.Duration(tt.count-2) * time.Minute)
+		if err := f.store.RecordObservation(f.machine.id, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: at,
+			Systemd: []model.Unit{{Name: "clawctl-agent.service", Present: true, Measured: true, NRestarts: tt.count}},
+		}, at); err != nil {
+			t.Fatal(err)
+		}
+		report, err := h.buildReport(now, now.Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(report, tt.want) {
+			t.Errorf("daily report missing %q", tt.want)
+		}
+	}
+}
+
 func TestBuildReportFindings(t *testing.T) {
 	for _, kind := range []string{"workload", "credential", "unreachable"} {
 		t.Run(kind, func(t *testing.T) {

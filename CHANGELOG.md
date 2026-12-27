@@ -75,6 +75,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - Refused console requests (an unknown device, an incomplete join decision, sign-in form or language choice, and the other console forms) answer with a console page that keeps the navigation and links back to the page they came from.
 - The console language switch refuses a return address that would lead off the Hub.
 - An unsent Attention reason stays with the device or fleet view it was written for; a saved decision or reopening clears the drafts of the tab.
+- `clawctl-hub machines show` accepts an exact device name as well as an ID, with the same refusals for unknown and shared names as the other device commands.
+- A crash loop after one systemd restart reads "systemd restarted it once".
 
 ### Performance
 

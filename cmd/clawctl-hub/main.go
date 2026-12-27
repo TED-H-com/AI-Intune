@@ -463,7 +463,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"enroll-token", "create or revoke a machine enrollment token"},
 	{"enrollment-limit", "show or set the enrollment limit"},
 	{"joins", "list the devices waiting to join this Hub"},
-	{"machines", "list machines or show one machine"},
+	{"machines", "list machines or show one by exact device name or ID"},
 	{"machine", "read or change one machine: readiness, timeline, lifecycle, identity, channel, name, notes"},
 	{"retire", "retire a machine"},
 	{"tailnet", "list tailnet peers, or ignore or unignore one"},

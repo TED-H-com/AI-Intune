@@ -73,7 +73,7 @@ func dispatchMachineCommand(ctx context.Context, argv []string, out, errOut io.W
 	printUsage := func() {
 		fmt.Fprintln(errOut, "Usage: clawctl-hub machine assigned-user --machine <name|id> --user <user_id|none> --confirm-name <display_name> [--hub-url URL | --db PATH]")
 		fmt.Fprintln(errOut, "Usage: clawctl-hub machine channel --machine <name|id> --set canary|stable|none --confirm-name <display_name> [--hub-url URL | --db PATH]")
-		fmt.Fprintln(errOut, "       clawctl-hub machine show [--json] [--hub-url URL | --db PATH] <machine-id>")
+		fmt.Fprintln(errOut, "       clawctl-hub machine show [--json] [--hub-url URL | --db PATH] <name|id>")
 		fmt.Fprintln(errOut, "       "+machineIdentityUsage)
 		fmt.Fprintln(errOut, "       clawctl-hub machine lifecycle --machine <name|id> [--set active|retired (--preview | --reason REASON --confirm-name NAME)] [--json] [--hub-url URL | --db PATH]")
 		fmt.Fprintln(errOut, "       clawctl-hub machine retire-stale --db PATH [--apply [--container-stopped]] [--reason REASON] [--json]")

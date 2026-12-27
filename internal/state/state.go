@@ -697,7 +697,11 @@ func Derive(f Facts) Judgement {
 	if f.AgentRestarts1h >= CrashLoopRestarts {
 		switch {
 		case f.AgentUnitSeen && f.AgentNRestarts > 0:
-			m := say(phrase.P(sayAgentCrashLoop, f.AgentRestarts1h), phrase.P(sayAgentSystemdRestart, f.AgentNRestarts))
+			restarts := phrase.P(sayAgentSystemdRestart, f.AgentNRestarts)
+			if f.AgentNRestarts == 1 {
+				restarts = phrase.P(sayAgentSystemdOnce)
+			}
+			m := say(phrase.P(sayAgentCrashLoop, f.AgentRestarts1h), restarts)
 			add("agent", "agent.restart-loop", "", 4, false, m)
 			promote(4, m)
 		case f.AgentUnitSeen && f.AgentNRestarts == 0:

@@ -810,7 +810,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 （`add-admin`、`bootstrap-admin`、`reset-admin-password`、`regenerate-recovery-codes`、`set-email`、`rename-user`、`disable-user`、`enable-user`）
 以 `openExisting` 直接開 writable Store，見 `cmd/clawctl-hub/local_accounts.go`。各命令的現況如下：
 
-所有使用 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。同名時請選用列出的 ID。查無裝置時請執行 `clawctl-hub machines list`。
+`clawctl-hub machines show <name-or-id>` 和所有使用 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。同名時請選用列出的 ID。查無裝置時請執行 `clawctl-hub machines list`。
 
 | CLI | 現有能力 | 應收斂到的 submenu/API |
 |---|---|---|

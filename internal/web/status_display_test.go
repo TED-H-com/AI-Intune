@@ -137,6 +137,39 @@ func TestUnknownAgentRestartsOnDeviceAndAttention(t *testing.T) {
 	}
 }
 
+func TestSystemdRestartCountOnDevice(t *testing.T) {
+	s, st := newServer(t)
+	now := st.Now().UTC().Truncate(time.Second)
+	id := enroll(t, st, "sample-device", now.Add(-time.Hour))
+	for i := range 3 {
+		at := now.Add(time.Duration(i-2) * time.Minute)
+		c := checkin(at)
+		c.AgentStartedAt = at
+		if err := st.RecordCheckin(id, c, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		count  int
+		en, zh string
+	}{
+		{1, "The agent restarted 3 times in an hour; crash-loop (systemd restarted it once)", "Agent 一小時內重啟 3 次；crash-loop（systemd 已經替它重新拉起來 1 次）"},
+		{2, "The agent restarted 3 times in an hour; crash-loop (systemd restarted it 2 times)", "Agent 一小時內重啟 3 次；crash-loop（systemd 已經替它重新拉起來 2 次）"},
+	} {
+		at := now.Add(time.Duration(tt.count-2) * time.Minute)
+		b := batch(at)
+		b.Systemd = append(b.Systemd, model.Unit{Name: "clawctl-agent.service", Present: true, Measured: true, NRestarts: tt.count})
+		if err := st.RecordObservation(id, b, at); err != nil {
+			t.Fatal(err)
+		}
+		for lang, want := range map[string]string{"en": tt.en, "zh-Hant": tt.zh} {
+			if body := getInLanguage(t, s, "/machines/"+id, lang); !strings.Contains(body, want) {
+				t.Errorf("%s device page missing %q", lang, want)
+			}
+		}
+	}
+}
+
 func TestAttentionReasonsBoundAndDeduplicate(t *testing.T) {
 	findings := []state.Finding{{Kind: "workload", Advisory: true}, {Kind: "workload", Advisory: true}, {Kind: "disk", Severity: 2}, {Kind: "agent", Severity: 3}}
 	credentials := []state.CredFact{{Provider: "grok", Status: "expired"}}

@@ -1325,6 +1325,7 @@ func TestSystemdPickingUpTheBodyIsACrashLoop(t *testing.T) {
 
 func TestAgentRestartEvidence(t *testing.T) {
 	const unknown = "The agent restarted 6 times in an hour; restart cause unknown"
+	const once = "The agent restarted 6 times in an hour; crash-loop (systemd restarted it once)"
 	const crash = "The agent restarted 6 times in an hour; crash-loop (systemd restarted it 2 times)"
 	const manual = "The agent restarted 6 times in an hour; systemd restart count=0"
 	for _, tt := range []struct {
@@ -1338,6 +1339,7 @@ func TestAgentRestartEvidence(t *testing.T) {
 		reason    string
 	}{
 		{"unseen", false, 0, 3, false, unknown, Degraded, unknown},
+		{"once", true, 1, 4, false, once, Degraded, once},
 		{"automatic", true, 2, 4, false, crash, Degraded, crash},
 		{"manual", true, 0, 1, true, manual, Online, "Checked in 30s ago; the last task finished 10m ago"},
 	} {

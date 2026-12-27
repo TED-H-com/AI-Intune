@@ -55,6 +55,7 @@ const (
 	sayAgentRestartsManual  phrase.Code = "agent_restarts_manual"
 	sayAgentRestartsUnknown phrase.Code = "agent_restarts_unknown"
 	sayAgentCrashLoop       phrase.Code = "agent_crash_loop"
+	sayAgentSystemdOnce     phrase.Code = "agent_systemd_once"
 	sayAgentSystemdRestart  phrase.Code = "agent_systemd_restarts"
 	sayMachineReboots       phrase.Code = "machine_reboots"
 	sayObservationStale     phrase.Code = "observation_stale"
@@ -149,6 +150,7 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayAgentRestartsManual:  "The agent restarted %d times in an hour; systemd restart count=0",
 	sayAgentRestartsUnknown: "The agent restarted %d times in an hour; restart cause unknown",
 	sayAgentCrashLoop:       "The agent restarted %d times in an hour; crash-loop",
+	sayAgentSystemdOnce:     " (systemd restarted it once)",
 	sayAgentSystemdRestart:  " (systemd restarted it %d times)",
 	sayMachineReboots:       "This device rebooted %d times in an hour",
 	sayObservationStale:     "The agent is online, but its state data has not been updated for %v",
@@ -208,15 +210,17 @@ var sentenceShapes = judgeShapes(true)
 
 func judgeShapes(current bool) []phrase.Shape {
 	unreachable := []phrase.Code{sayUnreachable}
+	restarts := []phrase.Code{sayAgentSystemdRestart}
 	renewals := []phrase.Code{sayCredentialStopped, sayCredentialNeverRenewed}
 	if current {
 		unreachable = append(unreachable, sayUnreachableAt, historyUnreachable)
+		restarts = append(restarts, sayAgentSystemdOnce)
 		renewals = append(renewals, historyCredentialStopped, historyCredentialNeverRenewed)
 	}
 	shapes := []phrase.Shape{
 		{{Codes: []phrase.Code{sayEventsUndeclared}}, {Optional: true, Codes: []phrase.Code{sayEventsUndeclaredMore}}},
 		{{Codes: unreachable}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
-		{{Codes: []phrase.Code{sayAgentCrashLoop}}, {Optional: true, Codes: []phrase.Code{sayAgentSystemdRestart}}},
+		{{Codes: []phrase.Code{sayAgentCrashLoop}}, {Optional: true, Codes: restarts}},
 		{{Codes: []phrase.Code{sayCredentialGrace}}, {Optional: true, Codes: []phrase.Code{sayCredentialGraceWatched}}},
 		{
 			{Codes: []phrase.Code{sayCredentialExpired, sayCredentialExpiredAgo}},

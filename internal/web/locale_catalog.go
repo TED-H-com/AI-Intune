@@ -1634,6 +1634,7 @@ var messages = map[string]message{
 	"judge.agent_crash_loop":                 {"The agent restarted %d times in an hour; crash-loop", "Agent 一小時內重啟 %d 次；crash-loop"},
 	"judge.agent_restarts_manual":            {"The agent restarted %d times in an hour; systemd restart count=0", "Agent 一小時內重啟 %d 次；systemd 重啟次數為 0"},
 	"judge.agent_restarts_unknown":           {"The agent restarted %d times in an hour; restart cause unknown", "Agent 一小時內重啟 %d 次；重啟原因不明"},
+	"judge.agent_systemd_once":               {" (systemd restarted it once)", "（systemd 已經替它重新拉起來 1 次）"},
 	"judge.agent_systemd_restarts":           {" (systemd restarted it %d times)", "（systemd 已經替它重新拉起來 %d 次）"},
 	"judge.artifact_ahead":                   {"%s artifact %s is dated %v ahead of now", "%s 的產出物 %s 的更新時間比現在晚 %v"},
 	"judge.artifact_fresh":                   {"%s artifact %s was updated %v ago", "%s 的產出物 %s 在 %v前更新"},

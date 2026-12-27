@@ -324,7 +324,7 @@ pointers 與 normalized Hub authority 寫入 private canonical recovery receipt�
 systemd fence。`job create --kind noop` 已使用 canonical diagnostic preview/apply operator service；
 正常模式走 deterministic discovery HTTP，明示 `--db` 才進同一 stopped-service fence。
 
-`clawctl-hub machine` 的 `--machine` 接受裝置 ID 或完全相符的顯示名稱。透過 HTTP 查名稱只需要 `view` 權限。直接使用註冊時取得的 ID 則只需要該動作的權限。
+`clawctl-hub machines show <name-or-id>` 和 `clawctl-hub machine` 的 `--machine` 都接受裝置 ID 或完全相符的顯示名稱。透過 HTTP 查名稱只需要 `view` 權限。直接使用註冊時取得的 ID 則只需要該動作的權限。
 
 `clawctl-hub machine lifecycle` 正常模式同樣只走 deterministic discovery HTTP；read、
 `--set active|retired --preview` 與 apply 都使用同一個 strict client。Apply 不會自動把 GET

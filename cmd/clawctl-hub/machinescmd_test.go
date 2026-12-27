@@ -18,6 +18,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -76,6 +77,68 @@ func TestMachinesCLIUsesDiscoveredOperatorAPIAndNeverTouchesDB(t *testing.T) {
 	wantDetail := "GET /v1/operator/machines/" + f.machine.id
 	if len(gotCalls) != 2 || gotCalls[0] != "GET /v1/operator/machines" || gotCalls[1] != wantDetail {
 		t.Fatalf("machine read calls=%v", gotCalls)
+	}
+}
+
+func TestMachinesShowTarget(t *testing.T) {
+	for _, mode := range []string{"http", "db"} {
+		t.Run(mode, func(t *testing.T) {
+			path, id := directDBFixture(t)
+			publishMachineReadTestPolicy(t, path)
+			st, err := openExisting(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC()
+			for _, sharedID := range []string{"sample-b", "sample-a"} {
+				if err := st.UpsertMachine(store.Machine{MachineID: sharedID, DisplayName: "shared", OS: "linux", CreatedAt: now}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := st.RetireMachine("sample-a", now); err != nil {
+				t.Fatal(err)
+			}
+			deps := productionMachineCommandDeps()
+			args := []string{"show", "--db", path}
+			if mode == "db" {
+				if err := st.Close(); err != nil {
+					t.Fatal(err)
+				}
+				deps.verifyHubStopped = func(context.Context, string) error { return nil }
+			} else {
+				defer st.Close()
+				mux := http.NewServeMux()
+				(&hub{store: st}).operatorRoutes(mux)
+				const base = "http://100.64.0.1:8787"
+				client, _ := operatorClientForMuxWithoutListener(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					mux.ServeHTTP(w, verifiedOperatorRequest(r, operatorauth.View))
+				}), base)
+				deps.newOperatorClient = func(string) (*operatorclient.Client, error) { return client, nil }
+				args = []string{"show", "--hub-url", base}
+			}
+			for _, target := range []string{id, "direct-machine"} {
+				var out bytes.Buffer
+				if err := runMachinesCommandWithDeps(t.Context(), append(args, target), &out, &out, deps); err != nil {
+					t.Errorf("show %q: %v", target, err)
+					continue
+				}
+				for _, want := range []string{"\n" + terminalSafe("direct-machine") + "  ", "\nmachine_id: " + terminalSafe(id) + "\n", "assigned user: unassigned (revision 0)"} {
+					if !strings.Contains(out.String(), want) {
+						t.Errorf("show %q missing %q", target, want)
+					}
+				}
+			}
+			for target, want := range map[string]string{
+				"Direct-machine": `Device "Direct-machine" not found. Run clawctl-hub machines list.`,
+				"shared":         `Multiple devices share the name "shared". Set --machine to one of these IDs: "sample-a", "sample-b".`,
+			} {
+				var out, stderr bytes.Buffer
+				err := runMachinesCommandWithDeps(t.Context(), append(args, target), &out, &stderr, deps)
+				if err == nil || err.Error() != want || out.Len() != 0 {
+					t.Errorf("show %q: got %v and %d output bytes, want %q and no output", target, err, out.Len(), want)
+				}
+			}
+		})
 	}
 }
 

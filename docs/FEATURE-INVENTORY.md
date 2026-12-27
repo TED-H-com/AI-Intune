@@ -882,7 +882,7 @@ the `artifact fetch list/show` operation status),
 (`add-admin`, `add-user`, `bootstrap-admin`, `reset-admin-password`, `regenerate-recovery-codes`, `set-email`, `rename-user`, `disable-user`, `enable-user`, `set-role`)
 open a writable Store directly with `openExisting`, see `cmd/clawctl-hub/local_accounts.go`. The status of each command:
 
-Every `clawctl-hub machine` subcommand with `--machine` accepts an ID or an exact display name. For a shared name, choose one of the listed IDs. For an unknown name, run `clawctl-hub machines list`.
+`clawctl-hub machines show <name-or-id>` and every `clawctl-hub machine` subcommand with `--machine` accept an ID or an exact display name. For a shared name, choose one of the listed IDs. For an unknown name, run `clawctl-hub machines list`.
 
 | CLI | Current capability | Submenu/API it should converge on |
 |---|---|---|

@@ -233,7 +233,7 @@ After an ambiguous response, only the complete original set of canonical inputs 
 Before the apply, the four deployment HTTP mutations write the exact request, key, private reason, CAS pointers, and normalized Hub authority to a private canonical recovery receipt. By default the directory is `0700` and the file is `0600`, and the receipt is fsynced and revalidated before sending. The same action can replay it exactly with `--recovery-file`. The file gets an inode-checked cleanup only after the complete result is written, and the private reason never appears in the terminal.
 Only an explicit `--db <absolute-canonical-existing-ledger>` enters the stopped-service lifecycle, writer, and systemd fence. `job create --kind noop` uses the canonical diagnostic preview/apply operator service. In normal mode it uses deterministic discovery over HTTP, and only an explicit `--db` enters the same stopped-service fence.
 
-All `clawctl-hub machine` commands with `--machine` accept a device ID or an exact display name. Name lookup over HTTP requires only `view`. Using an enrolled ID directly requires only the permissions for the operation.
+`clawctl-hub machines show <name-or-id>` and all `clawctl-hub machine` commands with `--machine` accept a device ID or an exact display name. Name lookup over HTTP requires only `view`. Using an enrolled ID directly requires only the permissions for the operation.
 
 `clawctl-hub machine identity` uses discovery HTTP by default.
 Web and JSON identity preview and acceptance require exact `admin` on locked routes ineligible for service tokens.

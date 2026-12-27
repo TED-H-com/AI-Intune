@@ -23,6 +23,8 @@ var forbiddenInterfaceCopy = []string{
 	"preview kind=collect-diagnostics machine=",
 	"job create blocked: %v",
 	"job create --kind noop|device-sync|collect-diagnostics --machine <name|id>",
+	"machines show: must provide a machine-id",
+	"failed to read machine detail (HTTP operator API)",
 	"joins Needs action at ",
 	"將於 %s 列入「需要處理」",
 	"The installer is waiting.",
