@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,6 +48,53 @@ func TestMachineCommandsResolveExactNames(t *testing.T) {
 				t.Errorf("device route not reached: %v", err)
 			}
 		})
+	}
+}
+
+func TestMachineTargetValidation(t *testing.T) {
+	const invalid = "--machine takes a device ID or exact device name of at most 256 bytes. Run clawctl-hub machines list to find the ID."
+	var requests atomic.Int32
+	limit := strings.Repeat("a", 256)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/operator/machines" || r.URL.Query().Get("machine_id") != limit {
+			t.Errorf("unexpected lookup: %s %s", r.Method, r.URL)
+		}
+		writeErr(w, http.StatusConflict, "TARGET_CHECK", "Target checked.")
+	}))
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	run := func(target string, flags ...string) error {
+		args := []string{"identity", "--hub-url", base, "--machine", target}
+		return runMachineCommandWithDeps(t.Context(), append(args, flags...), io.Discard, io.Discard, deps)
+	}
+	for _, tc := range []struct{ name, target, want string }{
+		{"empty", "", "--machine is required"},
+		{"257 bytes", limit + "a", invalid},
+		{"multibyte", strings.Repeat("名", 86), invalid},
+		{"invalid UTF-8", "a\xff", invalid},
+		{"leading space", " a", invalid},
+		{"trailing space", "a\u3000", invalid},
+		{"control", "a\nb", invalid},
+		{"format", "a\u200bb", invalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := run(tc.target, "--preview"); err == nil || err.Error() != tc.want {
+				t.Errorf("got %v, want %q", err, tc.want)
+			}
+			if n := requests.Load(); n != 0 {
+				t.Errorf("invalid target sent %d requests", n)
+			}
+		})
+	}
+	err := run("a\u200bb", "--keep", "bbbbbbbbbbbb", "--reason", "Rebuilt", "--confirm-name", "Alpha", "--preview-digest", "sha256:"+strings.Repeat("a", 64))
+	if err == nil || err.Error() != invalid || requests.Load() != 0 {
+		t.Fatalf("replay: %v, requests=%d", err, requests.Load())
+	}
+	err = run(limit, "--preview")
+	var api *operatorclient.APIError
+	if !errors.As(err, &api) || api.Code != "TARGET_CHECK" || requests.Load() != 1 {
+		t.Fatalf("256-byte lookup: %v, requests=%d", err, requests.Load())
 	}
 }
 

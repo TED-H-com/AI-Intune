@@ -292,7 +292,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 212 | `GET /v1/operator/daily-report` | JSON | 讀取 | `view`；`schema_version=1`；running Hub 以自己的 expectations、public URL 與還原演練章產生 exact notification body；1 秒至 30 天，預設 24 小時；不送出、不寫 notification receipt；`clawctl-hub report` 正常模式只走這條 API，明示 `--db` 才進 stopped-service fence
 | 213 | `POST /preferences/navigation-language` | HTML form | 瀏覽器偏好 | `view` · 在 `en` 與 `zh-Hant` 間切換。同源表單各送出一個 `locale` 和長度受限的同站 `return_to`。GET 和 HEAD 頁面保留原網址。在預覽頁面切換語言會以 GET 返回原表單。操作結果或拒絕頁面會回到返回連結指向的頁面。切換要求無效時回傳 400，保留導覽並提供連結，返回通過驗證的頁面或 `/`。跨站 POST 回傳 `CROSS_ORIGIN_REQUEST`。選擇存於 HttpOnly、SameSite=Lax 的 cookie，不寫入資料庫或稽核記錄。沒有 cookie 時依 `Accept-Language` 選擇，預設為英文。 |
 | 214 | `GET /v1/operator/machines/{id}/assigned-user` | JSON | 讀取 | `view`；使用者識別碼、登入名稱、版本與 `ETag` |
-| 215 | `PUT /v1/operator/machines/{id}/assigned-user` | JSON | 是 | `admin`；核對 Tailnet 使用者名冊、名稱確認、版本檢查、請求重放與稽核；`none` 取消指派 |
+| 215 | `PUT /v1/operator/machines/{id}/assigned-user` | JSON | 是 | `admin`；核對 Tailnet 使用者名冊或啟用中的本機帳號、名稱確認、版本檢查、請求重放與稽核；`none` 取消指派 |
 | 216 | `POST /machines/{id}/assigned-user-preview` | HTML form | 讀取／預覽 | `admin`；顯示目前與目標使用者，保留預期版本；要求輸入機器名稱 |
 | 217 | `POST /machines/{id}/assigned-user` | HTML form | 是 | `admin`；套用指派或取消指派後回機器明細；來源不可用與空名冊分別顯示 |
 | 218 | `GET /machines/{id}/terminals/{session}` | HTML | 讀取／輸入 | `operate`；這位操作員在這台機器上已開啟的終端，到達時顯示輸出並接受輸入。機器頁的「開啟終端」貼到列 204 |
@@ -519,7 +519,7 @@ domain service 見 `internal/operator/`。
 | Machine list / status | `operator.Service.ListMachinesPage`；`internal/operator` | ✅ canonical filters/paging | ✅ `GET /v1/operator/machines` schema v2 | ✅ `machines` HTTP | 讀取 | machine/display/state/lifecycle/reporting/channel filters；creation-ceiling live keyset；received-at evidence cutoff；restore/VACUUM 後重開 traversal，不宣稱 atomic snapshot |
 | Machine detail | `operator.Service.MachineDetail`＋`MachineEvidence`＋`MachineSafe`；`internal/operator` | ✅ typed human detail/evidence and auditable Bot view | ✅ human detail/evidence unchanged; opt-in `GET /v1/operator/machines/{id}/safe` recursively scrubs every string and reports redaction count/flags | ✅ `machines show`＋`machines evidence`; MCP `machine_safe_detail` | 讀取 | Human DTOs retain their existing bounded display text. Bot view uses a detached combined detail/evidence JSON tree and the reusable `internal/scrubguard` heuristic for credential assignments, authorization values, provider prefixes, private-key PEM, credential URLs, JWTs and high-entropy strings. The service-token editor labels it “scrubbed machine detail”; it is not in Hermes defaults. Heuristics can false-positive on long diverse path components and cannot prove all secrets absent. |
 | Registry display-name rename | `ApplyOperatorMachineRename`；display-name preview + `PUT` | ✅ 單機動作 preview/confirm | ✅ | ✅ `machine rename` HTTP only | 是 | 唯一名稱、typed current-name confirmation、stale preview、idempotent replay 與 atomic registry/pending-ticket-label/receipt/audit；名稱型 expectations 改用新名稱，machine ID、agent、hostname、channel 與 lifecycle 不變 |
-| 機器指派使用者 | `MachineAssignedUser/ChangeMachineAssignedUser` | ✅ 明細、Devices 欄位與預覽／確認 | ✅ `GET/PUT assigned-user` | ✅ `machine assigned-user` HTTP／資料庫；`machines show` | 是 | Tailnet 使用者識別碼或 `none`；名稱確認、版本檢查、請求重放與稽核 |
+| 機器指派使用者 | `MachineAssignedUser/ChangeMachineAssignedUser` | ✅ 明細、Devices 欄位與預覽／確認 | ✅ `GET/PUT assigned-user` | ✅ `machine assigned-user` HTTP／資料庫；`machines show` | 是 | 使用 Tailnet 使用者識別碼或本機帳號的 `local:<UUID>`，以 `none` 取消指派。CLI 顯示已儲存的登入名稱或 `unassigned` 以及版本。支援名稱確認、版本檢查、請求重放與稽核 |
 | Registry notes | `ApplyOperatorMachineNotes`；notes preview + `PUT` | ✅ 單機動作 preview/confirm | ✅ | ✅ `machine notes` HTTP only | 是 | 空字串清除、typed current-name confirmation、舊備註 CAS、stale preview、idempotent replay 與 atomic registry/receipt/audit；receipt/audit 只記錄有無與動作，不複製 free text；機器設定與 agent 不變 |
 | Actual-state history | checkins/observations；`internal/store/store.go` | ✅ bounded recent history | ✅ detail v5 | ✅ `machines show` | 讀取 | 已有 source provenance、兩個 clocks 與 truthful limit/truncated；後續若需要任意 range 再另加 keyset endpoint，不把 24h/20 段冒稱完整歷史 |
 
@@ -810,7 +810,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 （`add-admin`、`bootstrap-admin`、`reset-admin-password`、`regenerate-recovery-codes`、`set-email`、`rename-user`、`disable-user`、`enable-user`）
 以 `openExisting` 直接開 writable Store，見 `cmd/clawctl-hub/local_accounts.go`。各命令的現況如下：
 
-`clawctl-hub machines show <name-or-id>` 和所有使用 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。同名時請以列出的其中一個 ID 取代名稱，再執行原指令。查無裝置時請執行 `clawctl-hub machines list`。
+`clawctl-hub machines show <name-or-id>` 和所有使用 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。透過 HTTP 查詢時，ID 或名稱以 UTF-8 編碼計算最多 256 位元組，前後不得有空白，也不得含控制字元或格式字元。同名時請以列出的其中一個 ID 取代名稱，再執行原指令。查無裝置時請執行 `clawctl-hub machines list`。
 
 | CLI | 現有能力 | 應收斂到的 submenu/API |
 |---|---|---|
@@ -956,7 +956,7 @@ status API and path-digested MCP disk status expose the same evidence.
 
 未結案項目會顯示該裝置最近一次的同步，除非該次同步在 Hub 首次發現問題之前就已結束。
 
-`clawctl-hub findings list` 會在時間已知時以 UTC 顯示問題首次消失、最早可清除或裝置最近一次回報的時間，也會說明身分衝突造成的暫停評估。文字清單每一列都會在名稱後顯示裝置 ID 的前八個字元，例如 `Dune · a1b2c3d4`，即使該頁只有一筆也一樣。同一份預覽或收據中有多台同名裝置時，會顯示完整的裝置 ID，例如 `Dune (machine sample-device-a)`。CLI 會先檢查 `--status` 再送出要求。篩選條件或游標無效時，API 會以 400 `BAD_REQUEST` 指出需要修正的欄位。
+`clawctl-hub findings list` 可用 `--machine ID|NAME` 指定裝置 ID 或完全相符的名稱。同名時會包含所有同名裝置。清單會在時間已知時以 UTC 顯示問題首次消失、最早可清除或裝置最近一次回報的時間，也會說明身分衝突造成的暫停評估。文字清單每一列都會在名稱後顯示裝置 ID 的前八個字元，例如 `Dune · a1b2c3d4`，即使該頁只有一筆也一樣。同一份預覽或收據中有多台同名裝置時，會顯示完整的裝置 ID，例如 `Dune (machine sample-device-a)`。CLI 會先檢查 `--status` 再送出要求。篩選條件或游標無效時，API 會以 400 `BAD_REQUEST` 指出需要修正的欄位。
 
 預覽或套用決定、重新開啟項目時，400 `FINDING_NOT_OPEN`、400 `FINDING_NOT_QUIET` 和 412 `PRECONDITION_FAILED` 會依要求中的順序列出[各項目的目前狀態](API-SURFACE.zh-TW.md#問題處理決定的錯誤)。CLI 會以非零狀態碼結束。預覽時，CLI 和「待處理事項」會列出無法取得或仍需要處理的項目識別碼。只有已確認或延後處理的項目才能重新開啟。請執行 `clawctl-hub findings list --status quiet` 查看這些項目。確認時若狀態與預覽不符，會列出各項目的目前狀態。
 

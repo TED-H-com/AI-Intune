@@ -40,7 +40,10 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 	}
 	seen := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { seen[f.Name] = true })
-	if fs.NArg() != 0 || strings.TrimSpace(*machine) == "" || *preview && seen["keep"] && strings.TrimSpace(*keep) == "" {
+	if strings.TrimSpace(*machine) == "" {
+		return errors.New("--machine is required")
+	}
+	if fs.NArg() != 0 || *preview && seen["keep"] && strings.TrimSpace(*keep) == "" {
 		return errors.New("Usage: " + machineIdentityUsage)
 	}
 	if hubURL.set && dbPath.set || hubURL.set && strings.TrimSpace(hubURL.value) == "" || dbPath.set && strings.TrimSpace(dbPath.value) == "" {

@@ -169,7 +169,7 @@ func (s *Store) ApplyOperatorMachineAssignedUser(req OperatorMachineAssignedUser
 	case "":
 		return reject(OperatorCodeBadAssignedUser, "The assigned user must be an operator user ID or none.")
 	default:
-		if !canonicalAssignedUserID(req.UserID) || requestedLogin == "" || len(requestedLogin) > 320 || strings.ContainsAny(requestedLogin, "\r\n") {
+		if !CanonicalAssignedUserID(req.UserID) || requestedLogin == "" || len(requestedLogin) > 320 || strings.ContainsAny(requestedLogin, "\r\n") {
 			return reject(OperatorCodeBadAssignedUser, "The assigned user must be an operator user ID or none.")
 		}
 		targetID, targetLogin = req.UserID, requestedLogin
@@ -280,7 +280,9 @@ func requestedAssignedUser(req OperatorMachineAssignedUserRequest) (id, login st
 
 var localAssignedUserID = regexp.MustCompile(`^local:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
-func canonicalAssignedUserID(id string) bool {
+// CanonicalAssignedUserID accepts a positive decimal Tailnet ID or a local
+// account ID with a lowercase UUIDv4. AssignedUserNone is a command, not an ID.
+func CanonicalAssignedUserID(id string) bool {
 	if localAssignedUserID.MatchString(id) {
 		return true
 	}

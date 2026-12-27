@@ -342,14 +342,24 @@ func TestFindingsCLIUsage(t *testing.T) {
 }
 
 func TestFindingsCLIListAndHelp(t *testing.T) {
+	const machineHelp = "--machine takes a device ID or exact name; a name shared by several devices includes all of them."
 	var out bytes.Buffer
 	if err := runFindingsCommand(t.Context(), []string{"--help"}, io.Discard, &out); !errors.Is(err, flag.ErrHelp) {
 		t.Fatal(err)
 	}
-	for _, part := range []string{"[--code CODE] [--limit 1-100] [--cursor TOKEN] [--json]", "--preview-digest", "--idempotency-key", "acknowledge: --until DURATION from 1h to 7d, or a future RFC 3339 deadline within 7 days", "defer: --until DURATION from 1h to 30d, or a future RFC 3339 deadline within 30 days"} {
+	for _, part := range []string{
+		"clawctl-hub findings list [--status needs-action|quiet|resolved] [--machine ID|NAME] [--code CODE] [--limit 1-100] [--cursor TOKEN] [--json] [--hub-url URL]",
+		machineHelp, "--preview-digest", "--idempotency-key",
+		"acknowledge: --until DURATION from 1h to 7d, or a future RFC 3339 deadline within 7 days",
+		"defer: --until DURATION from 1h to 30d, or a future RFC 3339 deadline within 30 days",
+	} {
 		if !strings.Contains(out.String(), part) {
 			t.Error("missing usage", part)
 		}
+	}
+	out.Reset()
+	if err := runFindingsCommand(t.Context(), []string{"list", "--help"}, io.Discard, &out); !errors.Is(err, flag.ErrHelp) || !strings.Contains(out.String(), machineHelp) {
+		t.Fatalf("findings list help: %v, %s", err, out.String())
 	}
 	f := findingsHub(t)
 	base, deps := reportCLIServer(t, f)

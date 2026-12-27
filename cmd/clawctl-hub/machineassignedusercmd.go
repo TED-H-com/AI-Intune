@@ -21,7 +21,7 @@ func runMachineAssignedUserSubcommand(ctx context.Context, argv []string, out, e
 		fs.PrintDefaults()
 	}
 	machine := fs.String("machine", "", machineTargetHelp)
-	user := fs.String("user", "", "Tailnet user ID; none to unassign")
+	user := fs.String("user", "", "Tailnet user ID, local:<UUID> for a local account, or none to unassign")
 	confirm := fs.String("confirm-name", "", "machine name to confirm assignment")
 	key := fs.String("idempotency-key", "", "original request key when retrying")
 	revision := fs.Int64("expected-revision", 0, "original assignment revision when retrying; provide with request key")

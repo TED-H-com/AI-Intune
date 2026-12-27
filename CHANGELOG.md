@@ -108,6 +108,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - Version columns and rows on the dashboard, the software report and `clawctl-hub report software` name each device as "name · 8 ID characters".
 - The device timeline and ticket usage period pickers include a requested period outside the fixed options (for example `?days=2`), so Apply keeps the viewed and exported period. A one-day timeline summary reads "Last day:".
 - When the device timeline lists only part of a period's operator actions, the console links "Read every operator action for this period in Audit" to Audit filtered to that device and period, `clawctl-hub machine timeline` prints the matching `clawctl-hub audit list --machine … --from … --to … --denials all` command, and the CSV export adds an `incomplete` row for each incomplete source. At the shortest period, other incomplete sources say which rows are shown, for example "Showing the newest 100 state changes of this period."
+- A `--machine` value longer than 256 bytes, or with surrounding whitespace, control characters or invalid UTF-8, is refused before any request: "--machine takes a device ID or exact device name of at most 256 bytes. Run clawctl-hub machines list to find the ID." `clawctl-hub findings --help` shows `[--machine ID|NAME]` and says a name shared by several devices includes all of them.
+- `clawctl-hub machine assigned-user` assigns, shows and clears a local user (`--user local:<UUID>`, `--user none`) and prints the saved user and revision.
 
 ### Performance
 

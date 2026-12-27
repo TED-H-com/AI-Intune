@@ -14,7 +14,9 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-const machineTargetHelp = "Exact device name or machine_id"
+const machineTargetHelp = "Device ID or exact device name (up to 256 bytes)"
+
+var errInvalidMachineTarget = errors.New("--machine takes a device ID or exact device name of at most 256 bytes. Run clawctl-hub machines list to find the ID.")
 
 type ambiguousMachine string
 
@@ -93,9 +95,13 @@ func lookupMachineTarget(ctx context.Context, client *operatorclient.Client, tar
 	if strings.TrimSpace(target) == "" {
 		return "", errors.New("--machine is required")
 	}
-	// Imported IDs can fall outside the enrollment format. Give them the
-	// same precedence over a conflicting display name as the local registry.
+	// The read and replay shortcuts accept only 32 hex digits. All other
+	// targets reach this point before the first request.
 	if !enrolledMachineID(target) {
+		if !validOperatorChangeQueryText(target, 256) {
+			return "", errInvalidMachineTarget
+		}
+		// Imported IDs also take precedence over a conflicting display name.
 		byID, err := client.ListMachines(ctx, operator.MachineListRequest{MachineID: target, Limit: 1})
 		if err != nil {
 			return "", err

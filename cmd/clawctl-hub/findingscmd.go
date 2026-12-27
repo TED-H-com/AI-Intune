@@ -18,6 +18,8 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
+const findingsMachineHelp = "--machine takes a device ID or exact name; a name shared by several devices includes all of them."
+
 func runFindingsCommand(ctx context.Context, args []string, out, errOut io.Writer) error {
 	return runFindingsCommandWithDeps(ctx, args, out, errOut, productionMachineCommandDeps())
 }
@@ -28,7 +30,8 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 	}
 	if args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprintln(errOut, `Usage
-  clawctl-hub findings list [--status needs-action|quiet|resolved] [--machine ID] [--code CODE] [--limit 1-100] [--cursor TOKEN] [--json] [--hub-url URL]
+  clawctl-hub findings list [--status needs-action|quiet|resolved] [--machine ID|NAME] [--code CODE] [--limit 1-100] [--cursor TOKEN] [--json] [--hub-url URL]
+  `+findingsMachineHelp+`
 
 1. Preview the decision
   clawctl-hub findings acknowledge|defer --item ID[,ID...] --until DURATION|RFC3339 --reason TEXT --preview
@@ -55,7 +58,7 @@ func runFindingsCommandWithDeps(ctx context.Context, args []string, out, errOut 
 	switch verb {
 	case "list":
 		fs.StringVar(&q.Status, "status", "", "Filter by needs-action, quiet or resolved")
-		fs.StringVar(&q.Machine, "machine", "", "Device ID or name")
+		fs.StringVar(&q.Machine, "machine", "", findingsMachineHelp)
 		fs.StringVar(&q.Code, "code", "", "Finding code")
 		fs.StringVar(&q.Cursor, "cursor", "", "Continue from a previous page")
 		fs.IntVar(&q.Limit, "limit", 50, "Items per page (1 to 100)")
