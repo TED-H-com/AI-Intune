@@ -40,6 +40,16 @@ The release workflow reads that section as the release notes, so keep the headin
 - The device page and the Disk page round disk use the same way.
 - The dashboard marks a version behind the newest as "1.2.3 · behind 1.2.4" and names up to three drifting tools with the devices behind, with a link to **Software inventory**. The registry column reads "Last workload run", or "None reported".
 - Disk pages show times in the console format, give the count of ignored undeclared mounts as a sentence and say how to proceed when the canary comparison has not finished.
+- Starting, continuing or cancelling a CLI sign-in after the authenticator check has lapsed asks for the password and authenticator code on a console page with the Sign-ins navigation, in the page language.
+- A queued sign-in reads "Queued: waiting for <device>'s next check-in, due by <time>.", where the time is the device's last check-in plus its own check-in interval, as on the device page.
+- When a CLI's exit fails a sign-in, Sign-ins names the command, its exit status and where to run it, for example "Could not sign in: claude setup-token exited with status 1. Run claude setup-token on <device> to see its message, then sign in again." The agent reports only the status (`exit_status`, 1 to 255), never the CLI's output.
+- The dashboard, Sign-ins and its navigation count, Apps, `clawctl-hub signins` and the operator API (`needs_signin` on each host, `needs` counting devices) use one rule for a device that needs a sign-in: signed out, saved sign-in invalid, last request failed, or expired beyond the renewal grace or unreadable for agy. A sign-in that expires soon or renews on its next use is not counted.
+- The status summary on the dashboard, the device list and the device page reads "claude sign-in expired" and "<provider> saved sign-in invalid: <reason>", the words of the device's finding.
+- The status summary names the first device that still has a finding without a decision, by its most severe such finding. When every device that needs attention has its findings acknowledged or deferred, it says how many there are. All current findings shows each decision and when it ends.
+- Attention's introduction mentions acknowledging and deferring only to operators who can do both. The Chinese console uses 延後處理 for deferring throughout, and history shows a successful action as 成功.
+- `clawctl-hub machine lifecycle` previews state each effect in one sentence and end with the exact Apply command. Apply prints one sentence (`Retired <name> (<id>).`, `Restored <name> (<id>).` or `No change: …`). A refusal says nothing changed, and an apply whose answer is lost prints the exact Retry command.
+- The Chinese dashboard and error records say 裝置 like the rest of the console, and the monitor-only profile says "This device".
+- `clawctl-hub fleet-health` prints "none found." for an empty section. The device page reads "No run summaries reported." and "No recent OOM kills reported." and shows the memory-limit step next to OOM kills. Disk pages give the unit and the scan threshold without estimate caveats.
 
 ### Fixed
 
@@ -125,6 +135,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - The agent keeps running when the Hub lengthens its check-in interval. Its systemd watchdog follows the interval the agent runs.
 - The agent starts when `~/.openclaw` or the OpenClaw gateway drop-in folder is missing.
 - Linux join and `install-agent.sh --user` name an account that does not exist on the device and how to continue.
+- Finding decision refusals name the field to fix: "Choose a duration or an end time, not both." or "Enter the reason on one line without control characters."
+- After a retire or restore, the device page no longer fills the other lifecycle form with the reason just used.
 
 ### Performance
 
