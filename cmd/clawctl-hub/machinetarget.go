@@ -16,18 +16,44 @@ import (
 
 const machineTargetHelp = "Device ID or exact device name (up to 256 bytes)"
 
-var errInvalidMachineTarget = errors.New("--machine takes a device ID or exact device name of at most 256 bytes. Run clawctl-hub machines list to find the ID.")
-
 type ambiguousMachine string
 
 func (e ambiguousMachine) Error() string { return string(e) }
 
-// The resolution message already quotes its arguments and gives the next step.
-func exitOnAmbiguousMachine(err error) {
-	if message, ok := errors.AsType[ambiguousMachine](err); ok {
-		fmt.Fprintln(os.Stderr, message)
-		os.Exit(1)
+// invalidMachineTarget refuses a device argument before any request.
+type invalidMachineTarget string
+
+func (e invalidMachineTarget) Error() string { return string(e) }
+
+const machineTargetNext = " Give the device ID or its exact name. Run clawctl-hub machines list to find the ID."
+
+// machineTargetProblem names what is wrong with a device argument the Hub
+// would refuse, or returns nil when the argument can be looked up.
+func machineTargetProblem(target string) error {
+	trimmed := strings.TrimSpace(target)
+	switch {
+	case validOperatorChangeQueryText(target, 256):
+		return nil
+	case trimmed != target && validOperatorChangeQueryText(trimmed, 256):
+		return invalidMachineTarget("Device " + terminalSafe(target) + " has leading or trailing spaces." + machineTargetNext)
+	case len(target) > 256:
+		return invalidMachineTarget("Device IDs and names have at most 256 bytes." + machineTargetNext)
 	}
+	return invalidMachineTarget("Device IDs and names contain only printable text." + machineTargetNext)
+}
+
+// Resolution and target messages already quote their arguments and give the next step.
+func exitOnAmbiguousMachine(err error) {
+	message := ""
+	if m, ok := errors.AsType[ambiguousMachine](err); ok {
+		message = string(m)
+	} else if m, ok := errors.AsType[invalidMachineTarget](err); ok {
+		message = string(m)
+	} else {
+		return
+	}
+	fmt.Fprintln(os.Stderr, message)
+	os.Exit(1)
 }
 
 // A retired registration can share the name of its replacement. Require
@@ -98,8 +124,8 @@ func lookupMachineTarget(ctx context.Context, client *operatorclient.Client, tar
 	// The read and replay shortcuts accept only 32 hex digits. All other
 	// targets reach this point before the first request.
 	if !enrolledMachineID(target) {
-		if !validOperatorChangeQueryText(target, 256) {
-			return "", errInvalidMachineTarget
+		if err := machineTargetProblem(target); err != nil {
+			return "", err
 		}
 		// Imported IDs also take precedence over a conflicting display name.
 		byID, err := client.ListMachines(ctx, operator.MachineListRequest{MachineID: target, Limit: 1})

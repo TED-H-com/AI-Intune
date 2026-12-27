@@ -183,6 +183,57 @@ func TestBlinkAfterHubRestart(t *testing.T) {
 	}
 }
 
+// A device that came back after the Hub stopped listening and later went
+// quiet by itself is not still down from the Hub's stop: the blink says it
+// came back, and its own outage, or its own recovery, has its own line.
+func TestALaterOutageIsNotBlamedOnAnEarlierBlink(t *testing.T) {
+	at := func(hour, minute, second int) time.Time {
+		return time.Date(2026, 12, 27, hour, minute, second, 0, time.UTC)
+	}
+	blink := at(14, 53, 39)
+	in := Input{
+		Now: at(15, 26, 0), Since: at(0, 0, 0), Expected: 4,
+		Machines: []Machine{
+			{ID: "a", DisplayName: "Ash", State: state.Online,
+				Changed: true, PreviousState: state.Unreachable, StateSince: at(14, 54, 0),
+				Outages: []Outage{{EnteredAt: blink, LastCheckin: at(14, 47, 40)}}},
+			{ID: "l", DisplayName: "Lime", State: state.Unreachable,
+				Reason:  "No check-in since 15:21 UTC; unreachable since 15:25 UTC",
+				Changed: true, PreviousState: state.Online, StateSince: at(15, 25, 2),
+				Outages: []Outage{
+					{EnteredAt: at(15, 25, 2), LastCheckin: at(15, 21, 32)},
+					{EnteredAt: blink, LastCheckin: at(14, 48, 0)},
+				}},
+			{ID: "o", DisplayName: "Oak", State: state.Online,
+				Changed: true, PreviousState: state.Unreachable, StateSince: at(15, 10, 0),
+				Outages: []Outage{
+					{EnteredAt: blink, LastCheckin: at(14, 48, 10)},
+					{EnteredAt: at(15, 5, 0), LastCheckin: at(15, 1, 0)},
+				}},
+			{ID: "r", DisplayName: "Reed", State: state.Unreachable,
+				Changed: true, PreviousState: state.Online, StateSince: blink,
+				Outages: []Outage{{EnteredAt: blink, LastCheckin: at(14, 48, 5)}}},
+		},
+		HubEvents: []HubEvent{
+			{At: at(14, 48, 29), Kind: "stopping", Detail: "received stop signal"},
+			{At: at(14, 53, 38), Kind: "started", Detail: "v0.2.0 started; gap=5m"},
+		},
+	}
+	got := Render(in)
+	const want = "Ash, Lime, Oak, Reed last checked in between 14:47 and 14:48; the Hub marked them unreachable at 14:53; Ash, Lime, Oak came back; Reed still unreachable — the Hub itself was not listening: 14:53 v0.2.0 started; gap=5m"
+	if first := firstReportLine(got); first != want {
+		t.Errorf("got %q, want %q", first, want)
+	}
+	for _, line := range []string{
+		"\nLime online → unreachable: No check-in since 15:21 UTC; unreachable since 15:25 UTC\n",
+		"\nOak recovered (was unreachable)\n",
+	} {
+		if !strings.Contains(got, line) {
+			t.Errorf("missing %q in\n%s", strings.TrimSpace(line), got)
+		}
+	}
+}
+
 func firstReportLine(report string) string {
 	_, body, _ := strings.Cut(report, "\n")
 	line, _, _ := strings.Cut(body, "\n")

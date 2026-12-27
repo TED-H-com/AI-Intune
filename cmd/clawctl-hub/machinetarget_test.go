@@ -52,7 +52,9 @@ func TestMachineCommandsResolveExactNames(t *testing.T) {
 }
 
 func TestMachineTargetValidation(t *testing.T) {
-	const invalid = "--machine takes a device ID or exact device name of at most 256 bytes. Run clawctl-hub machines list to find the ID."
+	const next = " Give the device ID or its exact name. Run clawctl-hub machines list to find the ID."
+	const long = "Device IDs and names have at most 256 bytes." + next
+	const unprintable = "Device IDs and names contain only printable text." + next
 	var requests atomic.Int32
 	limit := strings.Repeat("a", 256)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,13 +72,14 @@ func TestMachineTargetValidation(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, target, want string }{
 		{"empty", "", "--machine is required"},
-		{"257 bytes", limit + "a", invalid},
-		{"multibyte", strings.Repeat("名", 86), invalid},
-		{"invalid UTF-8", "a\xff", invalid},
-		{"leading space", " a", invalid},
-		{"trailing space", "a\u3000", invalid},
-		{"control", "a\nb", invalid},
-		{"format", "a\u200bb", invalid},
+		{"257 bytes", limit + "a", long},
+		{"multibyte", strings.Repeat("名", 86), long},
+		{"invalid UTF-8", "a\xff", unprintable},
+		{"leading space", " a", `Device " a" has leading or trailing spaces.` + next},
+		{"trailing space", "a\u3000", "Device \"a\u3000\" has leading or trailing spaces." + next},
+		{"spaces around the longest name", " " + limit + " ", `Device " ` + limit + ` " has leading or trailing spaces.` + next},
+		{"control", "a\nb", unprintable},
+		{"format", "a\u200bb", unprintable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := run(tc.target, "--preview"); err == nil || err.Error() != tc.want {
@@ -88,13 +91,31 @@ func TestMachineTargetValidation(t *testing.T) {
 		})
 	}
 	err := run("a\u200bb", "--keep", "bbbbbbbbbbbb", "--reason", "Rebuilt", "--confirm-name", "Alpha", "--preview-digest", "sha256:"+strings.Repeat("a", 64))
-	if err == nil || err.Error() != invalid || requests.Load() != 0 {
+	if err == nil || err.Error() != unprintable || requests.Load() != 0 {
 		t.Fatalf("replay: %v, requests=%d", err, requests.Load())
 	}
 	err = run(limit, "--preview")
 	var api *operatorclient.APIError
 	if !errors.As(err, &api) || api.Code != "TARGET_CHECK" || requests.Load() != 1 {
 		t.Fatalf("256-byte lookup: %v, requests=%d", err, requests.Load())
+	}
+}
+
+// machines show takes the device as an argument, so its refusal names the
+// value the operator typed rather than a flag, and prints without a log prefix.
+func TestMachinesShowNamesSurroundingSpaces(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+	}))
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	err := runMachinesCommandWithDeps(t.Context(), []string{"show", "--hub-url", base, " Ash "}, io.Discard, io.Discard, deps)
+	const want = `Device " Ash " has leading or trailing spaces. Give the device ID or its exact name. Run clawctl-hub machines list to find the ID.`
+	if err == nil || err.Error() != want {
+		t.Fatalf("got %v, want %q", err, want)
+	}
+	if _, ok := errors.AsType[invalidMachineTarget](err); !ok {
+		t.Errorf("refusal %T is not printed as a plain message", err)
 	}
 }
 

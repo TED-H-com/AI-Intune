@@ -333,6 +333,7 @@ type blink struct {
 	at                             time.Time
 	span                           time.Duration
 	names, ids                     []string
+	entered                        []time.Time // Each device's entry into unreachable in this blink, by index.
 	missingCheckin                 []string
 }
 
@@ -440,6 +441,7 @@ func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
 		for _, o := range grp {
 			b.names = append(b.names, o.name)
 			b.ids = append(b.ids, o.id)
+			b.entered = append(b.entered, o.EnteredAt)
 			if o.LastCheckin.IsZero() {
 				b.missingCheckin = append(b.missingCheckin, o.name)
 				continue
@@ -643,10 +645,24 @@ func collect(in Input) []line {
 			nowUnreachable[m.ID] = true
 		}
 	}
+	// A device that became unreachable again after a blink came back from it.
+	// Its current state is its own, so its line is not folded into the blink.
+	lastOutage := map[string]time.Time{}
+	for _, m := range in.Machines {
+		for _, o := range m.Outages {
+			if o.EnteredAt.After(lastOutage[m.ID]) {
+				lastOutage[m.ID] = o.EnteredAt
+			}
+		}
+	}
 	blinked := map[string]bool{}
 	for bi, b := range hubProbablyBlinked(in.Machines, rosterSize) {
 		var back, stillDown []string
 		for i, id := range b.ids {
+			if lastOutage[id].After(b.entered[i]) {
+				back = append(back, b.names[i])
+				continue
+			}
 			blinked[id] = true
 			if nowUnreachable[id] {
 				stillDown = append(stillDown, b.names[i])

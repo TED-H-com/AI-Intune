@@ -63,8 +63,8 @@ func productionMachineCommandDeps() machineCommandDeps {
 
 func runMachineCommandWithDeps(ctx context.Context, argv []string, out, errOut io.Writer, deps machineCommandDeps) error {
 	err := dispatchMachineCommand(ctx, argv, out, errOut, deps)
-	if errors.Is(err, errInvalidMachineTarget) {
-		return errInvalidMachineTarget
+	if message, ok := errors.AsType[invalidMachineTarget](err); ok {
+		return message
 	}
 	if message, ok := errors.AsType[ambiguousMachine](err); ok {
 		return message
