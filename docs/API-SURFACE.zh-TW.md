@@ -95,6 +95,7 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 ### Operator
 
 所有接受 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。ID 優先。透過 HTTP 查名稱需要 `view` 權限。同名時會列出所有相符的 ID（含已退場的裝置），請指定其中一個 ID。查無裝置時，請執行 `clawctl-hub machines list`。確認身分時，`machine identity` 先顯示結果，只有可以重試的失敗才會顯示重試指示。
+若裝置沒有身分衝突，預覽與套用的 API 都會傳回 HTTP 409 `IDENTITY_NO_CONFLICT`。CLI 顯示 `<裝置名稱> has no identity conflict. Nothing changed.`。若無法取得名稱，則顯示 `--machine` 指定的值。
 
 | Method | Route | UI | CLI transport | 現況 |
 |---|---|---|---|---|
@@ -151,7 +152,7 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `PUT` | `/v1/operator/machines/{id}/lifecycle` | 原 `retire` / `unretire` Web routes 皆改為 canonical apply adapter | `machine lifecycle --set ... --confirm-name ... --reason ...`；`--db` 僅 stopped-service break-glass | `admin`；兩方向都要 exact display-name、reason、preview digest、expected lifecycle revision 與 `Idempotency-Key`；退役會結束套用時仍開啟的終端工作階段；projection＋transition event＋immutable receipt＋audit 同 transaction，fresh/replay 均回 `200`，apply response／receipt 不帶 preview-time session count |
 | `POST` | `/v1/operator/machines/{id}/diagnostic-noop-preview` | Devices > Diagnostics → confirmation | `job create --kind noop --machine <id> --preview` 或 apply 前自動預覽 | `operate`；固定 noop spec，綁 machine lifecycle、最新 heartbeat 的 `jobs_enabled`、active-job occupancy、OpenClaw revision、timeout 與 preview digest；unknown/false 不建立工作單 |
 | `POST` | `/v1/operator/machines/{id}/diagnostic-noop-jobs` | typed machine-name confirm；成功後導向 job detail | `job create --kind noop --machine <id> --confirm-name ... --reason ...`；`--db` 僅 stopped-service break-glass | `operate`；fresh `201`／replay `200`，desired state、job、idempotency receipt 與 audit 同 transaction；回 job Location 與 revision ETag |
-| `POST` | `/v1/operator/enrollment-tokens/preview` | Machines > Enrollment 的 review 頁 | `enroll-token` create 前或 `--preview` | 純 preview；驗 display name 與 60..86400 秒 TTL，回到期時間、分母影響與 policy-bound `preview_digest`，不建 machine/token/idempotency state |
+| `POST` | `/v1/operator/enrollment-tokens/preview` | Machines > Enrollment 的 review 頁 | `enroll-token` create 前或 `--preview` | 檢查裝置名稱及 60 至 86400 整秒的有效期。傳回預計到期時間、尚未退役的裝置數、上限狀態及綁定原則的 `preview_digest`。預覽不會建立裝置、權杖或收據 |
 | `POST` | `/v1/operator/enrollment-tokens` | review confirm | `enroll-token` 正常模式由 discovery 走 HTTP；`--db` 僅 stopped-service break-glass | 要求 preview digest 與 `Idempotency-Key`；fresh `201` 只在該 response 回一次明文，replay `200` 只回 redacted receipt；復原必須撤原票、退役原本未報到的名冊列，再建立新列與票，沒有原 machine reissue |
 | `GET` | `/v1/operator/machines/{id}/enrollment-token` | machine detail 的 pending-ticket 狀態 | —；revoke CLI 直接取較完整的 revocation preview | 只回這台 machine 唯一一張尚未兌換的 enrollment ticket 與到期狀態；不存在、已用、已撤銷或多張歧義狀態都不冒充 active credential／成功結果 |
 | `POST` | `/v1/operator/machines/{id}/enrollment-token/revocation-preview` | revoke review | `enroll-token revoke --preview` 或 mutation 前自動呼叫 | exact `{}` 純讀 preview；digest 綁 ticket identity 與固定影響：registry 保留、分母變化 0、active agent credential 不受影響 |
@@ -422,13 +423,18 @@ audit 在同一個 writer transaction commit；no-op 也會留 receipt/audit，�
 不建 transition event。相同 key/body 只回放原判決，不以今日狀態重新解釋。
 
 預覽或建立註冊票、核准加入及重新命名時，裝置名稱須為有效的 UTF-8，長度為 1 至 256 位元組。
+建立註冊票、從 Tailnet 選取裝置、核准加入和重新命名時，名稱欄位會即時顯示位元組數。超過 256 位元組時，請縮短名稱後再送出。
 名稱首尾不可有空白，也不可含控制字元或 Unicode 格式字元。名稱無效時，操作員 API 會傳回
 HTTP 400，註冊票的錯誤碼為 `BAD_DISPLAY_NAME`，重新命名則為 `MACHINE_RENAME_INVALID`。
 重新命名或編輯備註時，即使原名超過 256 位元組，也須用預覽顯示的完整原名確認。
 註冊票建立後，權杖只會顯示一次，請當場儲存。
 
-Enroll create 的 preview digest 綁住 exact display name、整數秒 TTL 與目前 policy；Web 固定預覽
-2 小時，CLI 預設預覽 24 小時。Machine registry row、token hash、redacted idempotency receipt 與
+主控台建立的註冊票有效期為 2 小時。CLI 預設為 24 小時，送出請求前會檢查 `--ttl` 是否為 `1m` 到 `24h` 之間的整秒數。
+`enroll-token --preview` 顯示確認前後的裝置總數、預計到期時間（UTC）及建立註冊票的指令。
+請將 `REASON` 換成加上引號的理由。指令包含新的 `--idempotency-key`，以及綁定名稱、有效期、監控模式與原則的 `--preview-digest`。
+達到上限時，CLI 會顯示尚未退役的裝置數與上限，不提供建立指令。請將不再使用的裝置退役或提高上限，再重新預覽。
+
+Machine registry row、token hash、redacted idempotency receipt 與
 structured audit 在同一個 transaction commit；DB、audit 與 response cache 都沒有 token 明文。
 Fresh response 若在網路上變成 ambiguous，資訊上不可能同時做到「Hub 不保存／不重顯明文」與
 「client 無損取回」。因此相同 key/body 的 retry 不另開票，只回原 machine receipt，client 必須
@@ -1302,6 +1308,7 @@ and opt-in tool coverage mean missing episodes are never proof of health.
 Human workflow: **Tenant → Certificates** (`/tenant/certificates`). Viewers can
 inspect all evidence; human administrators can add, edit, remove, and request a
 probe using the server-rendered forms. Empty inventory links to the add form.
+若表單遭拒，主控台會保留導覽並提供返回「憑證」的連結。沒有變更權限時傳回 HTTP 403。表單格式錯誤、提醒天數不是整數或無法辨識操作時傳回 HTTP 400。
 The HTML and JSON adapters share the operator service; configuration mutations
 and their actor-attributed audit records commit atomically. Stale revisions are
 rejected. The existing operator boundary enforces authorization, same-origin

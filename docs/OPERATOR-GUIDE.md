@@ -92,8 +92,19 @@ action when readable and the caller's local installation path otherwise. JSON re
 
 Use 1–256 bytes of valid UTF-8 for a ticket, join approval or rename. Omit leading
 and trailing whitespace, control characters and Unicode format characters.
-Preview the impact first. Save the ticket token when you create the ticket.
-It appears only once, after creation.
+The console counts bytes as you type, including in names suggested by Tailnet.
+For example, 100 copies of `機` use 300 bytes. Shorten the name until the counter
+shows at most 256 bytes.
+
+Preview a ticket before creating it.
+
+```sh
+clawctl-hub enroll-token --preview --ttl 2h 'Lab laptop'
+```
+
+1. Check the name, the change in the device total and the estimated UTC expiry. The device counts as soon as you create the ticket. The timer starts then. The CLI accepts whole seconds from `1m` through `24h` and defaults to `24h`.
+2. Under **To create exactly this ticket, run**, replace `REASON` with a quoted reason such as `'New lab device'` and run the whole command. Keep the printed `--idempotency-key`, `--preview-digest`, validity period, monitoring mode and Hub selection together.
+3. Save the token immediately. Repeating that command returns the same registration without showing the token again. If you lost an unused token, revoke the ticket, retire the unused registration and preview a new ticket.
 
 To rename a device or edit its notes, select it by ID in the console or use
 `clawctl-hub machine rename` or `clawctl-hub machine notes` with `--machine ID`.
@@ -101,9 +112,9 @@ Confirm the full current name shown in the preview, even if it exceeds 256 bytes
 
 ## Limit enrollment
 
-An enrollment limit caps how many machines this Hub takes. It counts the machines on the register that are not retired, which is the same denominator as **Reports → Enrollment**. Revoking a ticket or letting one expire does not make room. Retiring a machine does.
+The enrollment limit counts every device in the registry except retired devices, just like **Reports → Enrollment**. A revoked or expired ticket still counts. A limit of zero blocks all new enrollments.
 
-At the limit, the Hub refuses to create tickets on every plane. The enrollment page and `enroll-token --preview` say so before you commit. No limit and a limit of zero are different settings: a limit of zero stops every new machine.
+At the limit, `enroll-token --preview` shows the active device count and the limit and omits the creation command. Retire unused devices or raise the limit, then preview again.
 
 Set, change, or remove the limit under **Enrollment limit** on the enrollment page, or from the CLI:
 
@@ -293,6 +304,10 @@ The machine page, `clawctl-hub machine actions`, and `GET /v1/operator/machines/
 - Retire and restore are two directions of one action. Only the direction that changes something is listed.
 - The catalogue lists only actions that the operator's capabilities cover. A view-only operator sees no action section.
 
+To review a conflict, run `clawctl-hub machine identity --machine 'Lab laptop' --preview`.
+If the preview or confirmation says `Lab laptop has no identity conflict. Nothing changed.`, no identity needs to be accepted.
+For a conflict, [verify which identity to keep](operator-playbook.md#resolve-an-identity-conflict).
+
 ## Review Tailnet inventory
 
 This section applies to Hubs that use Tailscale. Open **Endpoint security** to compare the peers Tailscale observes with the managed roster. Ignore rules target the stable node ID, need a reason and an expiry, and are reviewed before you confirm them.
@@ -318,6 +333,11 @@ clawctl-hub prune --apply --reason 'scheduled retention maintenance' \
 
 Use the exact row count that the preceding preview printed. `42` is an example. The preview is read-only. Apply commits the deletions, the retention ledger, the idempotency receipt, and the audit evidence in one transaction.
 
+## Correct a certificate monitor form
+
+If **Tenant administration → Certificates** shows **Certificate monitor not saved**, follow the link back to **Certificates**.
+Use an administrator account to make changes. Reload the form for an unknown field or action. Enter warning days as whole numbers, such as `30 14 7`.
+
 ## Run a backup restore drill
 
 The Hub selects the newest `clawctl-*.sqlite` file by modification time in the
@@ -341,7 +361,7 @@ The worker copies the pinned backup into a private temporary file, validates it 
 
 - **Agents** shows desired-state jobs, leases, event history, and verification evidence.
 - **Reports** lists every report this Hub produces before you open one: what it answers, how far back it can see under the current retention policy, and whether it can be exported whole.
-- **Reports → Enrollment** shows which machines on the register have turned up. Each row states when someone declared the machine, whether its ticket is waiting or expired unused, whether the machine ever reported, how long it has been waited for, and what to do next. Only retirement removes a row from the denominator.
+- **Reports → Enrollment** shows which machines on the register have turned up. Each row states when someone declared the machine, whether its ticket is waiting or expired unused, whether the machine ever reported, how long it has been waited for, and what to do next. Only retirement excludes a device from the total.
   The dashboard, device list and device header show **Waiting to enroll** while a ticket is usable.
   For **Ticket expired unused** or **No usable ticket**, retire that registration. To enroll the device,
   issue a new ticket, which creates a new registration. Restore management only to reuse an existing

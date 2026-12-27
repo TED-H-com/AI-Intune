@@ -121,15 +121,21 @@ func (locale navigationLocale) renderArgs(args []any) ([]any, error) {
 
 // Both translations are compiled into the same CSP-hashed reason script.
 const (
-	reasonLimitEnglish = "Shorten the reason to %d characters."
-	reasonLimitChinese = "請將理由縮短到 %d 個字元以內。"
+	reasonLimitEnglish   = "Shorten the reason to %d characters."
+	reasonLimitChinese   = "請將理由縮短到 %d 個字元以內。"
+	nameByteUnitEnglish  = "bytes"
+	nameByteUnitChinese  = "位元組"
+	nameByteLimitEnglish = "Shorten the device name to %d bytes."
+	nameByteLimitChinese = "請將裝置名稱縮短到 %d 位元組以內。"
 )
 
 // messages is the catalog templates read through navigationLocaleView.T.
 // Keys are stable IDs grouped by page; TestMessageCatalog keeps every key
 // complete in both locales and referenced.
 var messages = map[string]message{
-	reasonLimitID: {reasonLimitEnglish, reasonLimitChinese},
+	reasonLimitID:   {reasonLimitEnglish, reasonLimitChinese},
+	nameByteUnitID:  {nameByteUnitEnglish, nameByteUnitChinese},
+	nameByteLimitID: {nameByteLimitEnglish, nameByteLimitChinese},
 
 	// Schedules and offline alerts: schedules.html, schedule_detail.html,
 	// schedule_form.html, schedule_preview.html, check_schedules.html,
@@ -480,11 +486,11 @@ var messages = map[string]message{
 	"enrollment.preview.validity":          {"Valid for", "有效時間"},
 	"enrollment.preview.expiry":            {"%d hours (expires around %s if you confirm now)", "%d 小時（現在確認的話約在 %s 過期）"},
 	"enrollment.preview.no_reason":         {"Not provided", "沒有填"},
-	"enrollment.preview.joins_registry":    {"After you confirm, %s joins the registry and counts toward the device total immediately.", "確認後，%s 會立刻寫進名冊並算進分母。"},
+	"enrollment.preview.joins_registry":    {"After you confirm, %s joins the registry and counts toward the device total immediately.", "確認後，%s 會立刻寫進名冊並計入裝置總數。"},
 	"enrollment.preview.initial_state":     {"Its initial state is Never reported.", "初始狀態為「從未報到」。"},
 	"enrollment.preview.cannot_create":     {"This ticket cannot create a registry entry.", "不可建立名冊成員。"},
 	"enrollment.preview.token_once":        {"The plaintext token is shown only once after creation.", "明文權杖建立後只顯示一次。"},
-	"enrollment.preview.revocation_impact": {"Revoking invalidates the ticket; the registry, the device total, and credentials stay unchanged. To remove the device from the total, retire it.", "撤銷影響：票證失效；名冊、分母與憑證不變。移出分母：退役機器。"},
+	"enrollment.preview.revocation_impact": {"Revoking invalidates the ticket; the registry, the device total, and credentials stay unchanged. To remove the device from the total, retire it.", "撤銷後，註冊票立即失效，名冊、裝置總數與憑證維持不變。若要從總數中扣除這台裝置，請將它退役。"},
 	"enrollment.preview.confirm":           {"Confirm and create a one-time enrollment ticket", "確認並建立一次性註冊票證"},
 	"enrollment.preview.cancel":            {"Cancel and return to device enrollment", "取消，回機器註冊"},
 
@@ -2542,7 +2548,7 @@ var messages = map[string]message{
 	"reports.kind.tickets.evidence":          {"Ticket occupancy observations reported by agents, totaled by provider.", "Agent 回報的票證佔用觀測，照提供者彙總。"},
 	"reports.kind.enrollment":                {"Enrollment", "註冊"},
 	"reports.kind.enrollment.question":       {"Whether the devices you planned to manage have arrived.", "說好要納管的機器，來了沒有。"},
-	"reports.kind.enrollment.evidence":       {"Each roster row's declaration time, its ticket state, and whether it has checked in.", "名冊上每一列的宣告時刻、票的狀態，以及它報到過沒有。"},
+	"reports.kind.enrollment.evidence":       {"When each device joined the registry, its ticket status and whether it has checked in.", "每台裝置加入名冊的時間、註冊票狀態及是否已報到。"},
 	"reports.kind.software":                  {"Software inventory", "軟體清查"},
 	"reports.kind.software.question":         {"What is installed across the fleet, which version each device has, which devices lack it, and whether that version comes from the running copy.", "機隊上裝了什麼、各是哪一版、哪幾台沒有，以及那個版號講的是不是正在跑的那一份。"},
 	"reports.kind.software.evidence":         {"Each device's latest tool observation, plus the roster devices that have never reported.", "每一台最新一筆工具觀測，加上名冊上一台都還沒回報過的那幾台。"},
@@ -2618,8 +2624,8 @@ var messages = map[string]message{
 	"reports.enrollment.ticket_expires":             {"Expires %s", "%s 到期"},
 	"reports.enrollment.owed.empty":                 {"Every counted device has checked in.", "分母裡的每一台都報到過。"},
 	"reports.enrollment.stages.heading":             {"Every roster stage", "名冊上的每一步"},
-	"reports.enrollment.stages.note":                {"Retirement is the only way to leave the count. A revoked or expired ticket never removes a roster row: a device you planned to manage that never arrived stays on the record.", "離開分母只有一條路：退役。撤票、票過期都不會讓一列名冊消失——「你說要納管、但它沒來」是事實的一部分。"},
-	"reports.enrollment.register.heading":           {"All roster rows: %d", "名冊全部 %d 列"},
+	"reports.enrollment.stages.note":                {"Devices still count after a ticket expires or is revoked, even if they never check in. Retire a device to exclude it from the total.", "註冊票過期或撤銷後，即使裝置從未報到，仍會計入裝置總數。將裝置退役後才會從總數中扣除。"},
+	"reports.enrollment.register.heading":           {"Devices in the registry: %d", "名冊中的裝置共 %d 台"},
 	"reports.enrollment.counted.yes":                {"Yes", "是"},
 	"reports.enrollment.counted.no":                 {"No", "否"},
 	"reports.enrollment.never_checked_in":           {"Never checked in", "從未報到"},
@@ -2639,7 +2645,7 @@ var messages = map[string]message{
 	"reports.enrollment.stage.no_ticket.meaning":    {"The device is on the roster, but it has no unused ticket and has never checked in.", "名冊上有這台，但現在沒有任何還沒用掉的票，它也從來沒有報到過。"},
 	"reports.enrollment.stage.no_ticket.next":       {"This registration can no longer enroll. Retire it. To enroll the device, issue a new ticket, which adds a new registration.", "這筆註冊已無法完成，請將它退役。若要註冊這台裝置，請開新票，系統會新增一筆註冊。"},
 	"reports.enrollment.stage.retired":              {"Retired", "已退役"},
-	"reports.enrollment.stage.retired.meaning":      {"This device is retired and not counted; its roster row and history are kept.", "這台已經退役，不算分母；名冊列與歷史都留著。"},
+	"reports.enrollment.stage.retired.meaning":      {"This retired device stays in the registry with its history and is excluded from the device total.", "這台裝置已退役，仍保留在名冊中並保存歷史記錄，不計入裝置總數。"},
 	"reports.enrollment.stage.retired.next":         {"Restore management to use an existing valid credential or unexpired ticket. If neither is available, issue a new ticket to enroll the device under a new registration.", "恢復管理後即可使用原有的有效憑證或尚未過期的票。若兩者都沒有，請開新票，為這台裝置新增一筆註冊。"},
 
 	"reports.install.heading":                           {"Per-device installation status", "每機安裝狀態"},

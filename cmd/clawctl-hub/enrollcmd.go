@@ -14,7 +14,10 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-const defaultEnrollTokenTTL = 24 * time.Hour
+const (
+	minEnrollTokenTTL = time.Duration(store.OperatorEnrollTokenMinTTLSeconds) * time.Second
+	maxEnrollTokenTTL = time.Duration(store.OperatorEnrollTokenMaxTTLSeconds) * time.Second
+)
 
 func runEnrollTokenCommand(ctx context.Context, argv []string, out, errOut io.Writer) error {
 	return runEnrollTokenCommandWithDeps(ctx, argv, out, errOut, productionMachineCommandDeps())
@@ -32,7 +35,7 @@ func runEnrollTokenCommandWithDeps(ctx context.Context, argv []string, out, errO
 	fs := flag.NewFlagSet("enroll-token", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub enroll-token [--ttl 24h] [--reason REASON] [--preview] [--hub-url URL | --db PATH] <display-name>")
+		fmt.Fprintln(errOut, "Usage: clawctl-hub enroll-token [--ttl 24h] [--preview | [--reason REASON] [--idempotency-key KEY --preview-digest DIGEST]] [--monitor-only] [--hub-url URL | --db PATH] <display-name>")
 		fmt.Fprintln(errOut, "      clawctl-hub enroll-token revoke [--reason REASON] [--preview] [--hub-url URL | --db PATH] <machine-id>")
 		fmt.Fprintln(errOut, "  If display name happens to be revoke, separate explicitly with `clawctl-hub enroll-token [flags] -- revoke`.")
 		fmt.Fprintln(errOut, "  Normal mode uses HTTP operator API: fetch expiry/impact preview first, then create single-use token.")
@@ -43,9 +46,9 @@ func runEnrollTokenCommandWithDeps(ctx context.Context, argv []string, out, errO
 	dbPath := fs.String("db", "", "existing SQLite file location for stopped-service direct DB break-glass")
 	hubURL := fs.String("hub-url", "", "HTTP operator API base URL (auto-discovered if omitted)")
 	monitorOnly := fs.Bool("monitor-only", false, "enroll with observations only; refuse all machine execution")
-	ttl := fs.Duration("ttl", defaultEnrollTokenTTL, "token validity duration (1m to 24h, whole seconds)")
+	ttl := fs.Duration("ttl", maxEnrollTokenTTL, "token validity duration (1m to 24h, whole seconds)")
 	reason := fs.String("reason", "", "enrollment reason (recorded in audit, optional)")
-	previewOnly := fs.Bool("preview", false, "preview expiry and denominator impact without generating token")
+	previewOnly := fs.Bool("preview", false, "preview the device total and token expiry without creating a ticket")
 	idempotencyKey := fs.String("idempotency-key", "", "original request key; must be reused with --preview-digest")
 	previewDigest := fs.String("preview-digest", "", "original preview digest; must be reused with --idempotency-key")
 	if err := fs.Parse(argv); err != nil {
@@ -78,21 +81,25 @@ func runEnrollTokenCommandWithDeps(ctx context.Context, argv []string, out, errO
 	if *previewOnly && (seen["idempotency-key"] || seen["preview-digest"] || seen["reason"]) {
 		return errors.New("enroll-token: --preview does not accept --idempotency-key, --preview-digest, or --reason; it does not create state")
 	}
+	if *ttl < minEnrollTokenTTL || *ttl > maxEnrollTokenTTL {
+		return errors.New("enroll-token: set --ttl to 1m through 24h")
+	}
 	if *ttl%time.Second != 0 {
 		return errors.New("enroll-token: --ttl must be in whole seconds")
 	}
 	inputs := enrollTokenInputs{
+		HubURL: strings.TrimSpace(*hubURL), DBPath: *dbPath,
 		DisplayName: fs.Arg(0), TTLSeconds: int64(*ttl / time.Second),
 		Reason: *reason, IdempotencyKey: strings.TrimSpace(*idempotencyKey),
 		PreviewDigest: strings.TrimSpace(*previewDigest), PreviewOnly: *previewOnly, MonitorOnly: *monitorOnly,
 	}
 	if seen["db"] {
-		return withDirectOperatorStore(ctx, "enroll-token", *dbPath, deps, func(st *store.Store) error {
+		return withDirectOperatorStore(ctx, "enroll-token", inputs.DBPath, deps, func(st *store.Store) error {
 			return runEnrollTokenDirect(st, inputs, out, errOut)
 		})
 	}
 
-	selectedURL := strings.TrimSpace(*hubURL)
+	selectedURL := inputs.HubURL
 	mode := "explicit HTTP operator API"
 	if !seen["hub-url"] {
 		mode = "discovered HTTP operator API"
@@ -116,6 +123,8 @@ func runEnrollTokenCommandWithDeps(ctx context.Context, argv []string, out, errO
 }
 
 type enrollTokenInputs struct {
+	HubURL         string
+	DBPath         string
 	MonitorOnly    bool
 	DisplayName    string
 	TTLSeconds     int64
@@ -136,16 +145,10 @@ func runEnrollTokenHTTP(ctx context.Context, client *operatorclient.Client, hubU
 		if err != nil {
 			return fmt.Errorf("enroll-token preview (HTTP operator API) failed: %w", err)
 		}
-		previewCopy := enrollTokenPreviewCopy{
-			DisplayName: preview.DisplayName, TTLSeconds: preview.TTLSeconds,
-			ExpiresAt: preview.ExpiresAtIfCreatedNow, Digest: preview.PreviewDigest,
-			InDenominator: preview.InDenominator, LimitMaxMachines: preview.LimitMaxMachines,
-			AtLimit: preview.AtLimit, MonitorOnly: preview.MonitorOnly,
-		}
 		if inputs.PreviewOnly {
-			return writeEnrollTokenPreview(out, previewCopy)
+			return writeEnrollTokenPreview(out, operator.EnrollTokenPreviewResult(preview), inputs)
 		}
-		if err := writeEnrollTokenPreview(errOut, previewCopy); err != nil {
+		if err := writeEnrollTokenPreview(errOut, operator.EnrollTokenPreviewResult(preview), inputs); err != nil {
 			return err
 		}
 		digest = preview.PreviewDigest
@@ -164,7 +167,7 @@ func runEnrollTokenHTTP(ctx context.Context, client *operatorclient.Client, hubU
 	}
 	return finishEnrollToken(result.MachineID, result.DisplayName, result.EnrollmentToken,
 		result.SecretAvailable, result.Replayed, result.RecoveryRequired,
-		result.ExpiresAt, key, strings.TrimRight(hubURL, "/"), out, errOut)
+		result.ExpiresAt, key, digest, strings.TrimRight(hubURL, "/"), out, errOut)
 }
 
 func runEnrollTokenDirect(st *store.Store, inputs enrollTokenInputs, out, errOut io.Writer) error {
@@ -177,16 +180,10 @@ func runEnrollTokenDirect(st *store.Store, inputs enrollTokenInputs, out, errOut
 		if err != nil {
 			return fmt.Errorf("enroll-token preview (direct DB operator service) failed: %w", err)
 		}
-		previewCopy := enrollTokenPreviewCopy{
-			DisplayName: preview.DisplayName, TTLSeconds: preview.TTLSeconds,
-			ExpiresAt: preview.ExpiresAtIfCreatedNow, Digest: preview.PreviewDigest,
-			InDenominator: preview.InDenominator, LimitMaxMachines: preview.LimitMaxMachines,
-			AtLimit: preview.AtLimit, MonitorOnly: preview.MonitorOnly,
-		}
 		if inputs.PreviewOnly {
-			return writeEnrollTokenPreview(out, previewCopy)
+			return writeEnrollTokenPreview(out, preview, inputs)
 		}
-		if err := writeEnrollTokenPreview(errOut, previewCopy); err != nil {
+		if err := writeEnrollTokenPreview(errOut, preview, inputs); err != nil {
 			return err
 		}
 		digest = preview.PreviewDigest
@@ -210,7 +207,7 @@ func runEnrollTokenDirect(st *store.Store, inputs enrollTokenInputs, out, errOut
 	}
 	return finishEnrollToken(result.MachineID, result.DisplayName, result.EnrollmentToken,
 		result.SecretAvailable, result.Replayed, result.RecoveryRequired,
-		result.ExpiresAt, key, "", out, errOut)
+		result.ExpiresAt, key, digest, "", out, errOut)
 }
 
 func enrollTokenRequestKey(supplied string) (string, error) {
@@ -220,44 +217,57 @@ func enrollTokenRequestKey(supplied string) (string, error) {
 	return operator.NewIdempotencyKey("cli-enroll-token")
 }
 
-// enrollTokenPreviewCopy 是這一行預覽要講的全部事實，兩個來源（HTTP 與 direct DB）
-// 各自填同一組欄位，才不會只有其中一條路講得出上限。
-type enrollTokenPreviewCopy struct {
-	MonitorOnly      bool
-	DisplayName      string
-	TTLSeconds       int64
-	ExpiresAt        time.Time
-	Digest           string
-	InDenominator    int
-	LimitMaxMachines int
-	AtLimit          bool
-}
-
-// writeEnrollTokenPreview 說出這一張票現在建立會發生什麼。
-//
-// ⚠ 到了註冊上限就不可以再講「會新增一台並立即進分母」。那句話描述的是一個不會發生的
-// 結果——下一個動作就會被擋下來——而一份預告錯結果的預覽，會讓操作的人把那次拒絕當成
-// 偶發失敗去重試。網頁在按鈕旁邊講的是同一件事，terminal 不能少講。
-func writeEnrollTokenPreview(w io.Writer, preview enrollTokenPreviewCopy) error {
+func writeEnrollTokenPreview(w io.Writer, preview operator.EnrollTokenPreviewResult, inputs enrollTokenInputs) error {
 	if preview.MonitorOnly {
-		fmt.Fprintln(w, "Profile: Monitor only; all machine execution is refused.")
+		if _, err := fmt.Fprintln(w, "Profile: Monitor only; all machine execution is refused."); err != nil {
+			return err
+		}
 	}
 	if preview.AtLimit {
-		_, err := fmt.Fprintf(w,
-			"preview: %s cannot be created now: %d machines already on roster (retired excluded), limit %d machines; "+
-				"to enroll more, retire unused machines first or raise the limit; preview-digest=%s\n",
-			preview.DisplayName, preview.InDenominator, preview.LimitMaxMachines, preview.Digest)
+		_, err := fmt.Fprintf(w, "%s cannot be enrolled now: %d active devices of %d allowed. Retire unused devices or raise the limit, then preview again.\n",
+			preview.DisplayName, preview.InDenominator, preview.LimitMaxMachines)
 		return err
 	}
-	_, err := fmt.Fprintf(w,
-		"preview: %s will add one expected machine and enter denominator immediately; if created now, expires in %d seconds (%s); revocation does not remove roster row; preview-digest=%s\n",
-		preview.DisplayName, preview.TTLSeconds, preview.ExpiresAt.UTC().Format(time.RFC3339),
-		preview.Digest)
+	_, err := fmt.Fprintf(w, "%s joins the registry when you confirm and counts toward the device total at once (%d → %d). The token expires %s after creation (around %s if created now).\n",
+		preview.DisplayName, preview.InDenominator, preview.InDenominator+1, fleetHealthSpan(preview.TTLSeconds),
+		preview.ExpiresAtIfCreatedNow.UTC().Format(time.RFC3339))
+	// A create command already proceeds with this preview. Only a standalone
+	// preview needs a new key and a command to create the ticket.
+	if err != nil || !inputs.PreviewOnly {
+		return err
+	}
+	key, err := enrollTokenRequestKey("")
+	if err != nil {
+		return err
+	}
+	d := time.Duration(preview.TTLSeconds) * time.Second
+	ttl := d.String()
+	if d%time.Hour == 0 {
+		ttl = fmt.Sprintf("%dh", d/time.Hour)
+	} else if d%time.Minute == 0 {
+		ttl = fmt.Sprintf("%dm", d/time.Minute)
+	}
+	var b strings.Builder
+	b.WriteString("Replace REASON with your reason in quotes.\nTo create exactly this ticket, run:\n")
+	fmt.Fprintf(&b, "  clawctl-hub enroll-token --ttl %s --reason REASON --idempotency-key %s --preview-digest %s", ttl, key, preview.PreviewDigest)
+	if preview.MonitorOnly {
+		b.WriteString(" --monitor-only")
+	}
+	if inputs.DBPath != "" {
+		b.WriteString(" --db " + findingShellArg(inputs.DBPath))
+	} else if inputs.HubURL != "" {
+		b.WriteString(" --hub-url " + findingShellArg(inputs.HubURL))
+	}
+	if strings.HasPrefix(preview.DisplayName, "-") || preview.DisplayName == "revoke" {
+		b.WriteString(" --")
+	}
+	fmt.Fprintln(&b, " "+findingShellArg(preview.DisplayName))
+	_, err = io.WriteString(w, b.String())
 	return err
 }
 
 func finishEnrollToken(machineID, displayName, token string, secretAvailable, replayed,
-	recoveryRequired bool, expiresAt time.Time, key, hubURL string, out, errOut io.Writer,
+	recoveryRequired bool, expiresAt time.Time, key, digest, hubURL string, out, errOut io.Writer,
 ) error {
 	if replayed || recoveryRequired || !secretAvailable || token == "" {
 		return fmt.Errorf("enroll-token completed; token cannot be redisplayed; machine_id=%s; idempotency-key=%q; revoke: clawctl-hub enroll-token revoke %s",
@@ -279,7 +289,7 @@ func finishEnrollToken(machineID, displayName, token string, secretAvailable, re
 			"./install-agent.sh --hub %s\n"+
 			"./install-agent-macos.sh --hub %s\n"+
 			".\\install-agent-windows.ps1 --hub %s\n"+
-			"request key: %s\n",
-		displayName, machineID, expiresAt.UTC().Format(time.RFC3339), base, base, base, key)
+			"Retry flags: --idempotency-key %s --preview-digest %s\n",
+		displayName, machineID, expiresAt.UTC().Format(time.RFC3339), base, base, base, key, digest)
 	return err
 }

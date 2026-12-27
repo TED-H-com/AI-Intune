@@ -65,6 +65,11 @@ func TestEnrollmentPathRendersInTheRequestLanguage(t *testing.T) {
 					}
 				}
 				assertOneLanguage(t, page.name, body, test.tag)
+				if page.name == "ticket preview" && test.tag == "zh-Hant" {
+					if !strings.Contains(body, "確認後，邊緣節點 會立刻寫進名冊並計入裝置總數。") || strings.Contains(body, "分母") {
+						t.Error("ticket preview must explain when the device counts toward the total")
+					}
+				}
 			}
 
 			match := deviceFilterRE.FindStringSubmatch(filters)

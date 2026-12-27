@@ -37,7 +37,7 @@ func runEnrollmentReportCommandWithDeps(ctx context.Context, argv []string, out,
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
 		fmt.Fprintln(errOut, "Usage: clawctl-hub report enrollment [--json | --csv] [--hub-url URL]")
-		fmt.Fprintln(errOut, "  List what stage each roster row is at: whether tickets were used, whether the machine checked in, and what to do next.")
+		fmt.Fprintln(errOut, "  See whether each device used its ticket, whether it checked in and what to do next.")
 		fmt.Fprintln(errOut, "  discovery: --hub-url, CLAWCTL_HUB_URL, operator.json.")
 		fs.PrintDefaults()
 	}

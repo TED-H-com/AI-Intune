@@ -64,8 +64,8 @@ func TestTheEnrollmentPageLeadsWithTheMachinesThatNeverArrived(t *testing.T) {
 	if strings.Contains(section, "samplehub1") {
 		t.Error("已納管的機器被列進「還沒到」")
 	}
-	if !strings.Contains(body, "離開分母只有一條路：退役") {
-		t.Error("這一頁沒有講出名冊唯一的出口")
+	if !strings.Contains(body, "將裝置退役後才會從總數中扣除。") {
+		t.Error("這一頁沒有說明退役對裝置總數的影響")
 	}
 }
 

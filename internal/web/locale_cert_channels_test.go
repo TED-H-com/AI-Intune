@@ -87,7 +87,7 @@ func TestCertificateAndChannelPagesRenderInTheRequestLanguage(t *testing.T) {
 	})
 }
 
-// TestCertificateAndChannelRefusalsFollowTheRequestLanguage checks the plain
+// TestCertificateAndChannelRefusalsFollowTheRequestLanguage checks the
 // refusals both pages give for a form they cannot take.
 func TestCertificateAndChannelRefusalsFollowTheRequestLanguage(t *testing.T) {
 	s, _ := newServer(t)
@@ -134,8 +134,20 @@ func TestCertificateAndChannelRefusalsFollowTheRequestLanguage(t *testing.T) {
 		for _, c := range cases {
 			rec := post(c.path, c.form, test.acceptLanguage, c.admin, c.origin)
 			want := mustTextOf(t, localized(c.id), navigationLocale(test.tag))
-			if rec.Code != c.status || strings.TrimSpace(html.UnescapeString(rec.Body.String())) != want {
-				t.Errorf("%s, %s = %d %q, want %d %q", test.tag, c.name, rec.Code, rec.Body.String(), c.status, want)
+			body := html.UnescapeString(rec.Body.String())
+			if rec.Code != c.status {
+				t.Errorf("%s, %s = HTTP %d, want %d", test.tag, c.name, rec.Code, c.status)
+			}
+			if c.path == "/tenant/certificates" {
+				headline := mustText(t, navigationLocale(test.tag), "flows.certificates.save_failed")
+				for _, text := range []string{"<nav", "<h1>" + headline + "</h1>", `<p class="status-detail">` + want + "</p>", `<a href="/tenant/certificates">←`} {
+					if !strings.Contains(body, text) {
+						t.Errorf("%s, %s missing %q", test.tag, c.name, text)
+					}
+				}
+				assertOneLanguage(t, c.name, rec.Body.String(), test.tag)
+			} else if strings.TrimSpace(body) != want {
+				t.Errorf("%s, %s expected %q", test.tag, c.name, want)
 			}
 			if got := rec.Header().Get("Content-Language"); got != test.tag {
 				t.Errorf("%s, %s declares Content-Language %q", test.tag, c.name, got)

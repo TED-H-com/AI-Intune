@@ -308,6 +308,7 @@ provider/source 最多列六個 agent 並回 exact total/truncated。最新 Open
 `status_is_outcome=false`、`terminal_outcome_recorded=false`。OpenClaw observation 與 DB section 的
 存在性另以 `observed`／`db_observed` 分開，所有列表回 pre-limit truthful total/truncated。
 
+裝置沒有身分衝突時，預覽及接受身分的 API 都會傳回 HTTP 409 `IDENTITY_NO_CONFLICT`。CLI 會顯示裝置名稱或 `--machine` 指定的值，並說明沒有變更。
 接受裝置身分後，裝置頁收據顯示目前的帳號名稱。找不到帳號時，顯示原先記錄的操作員識別碼。
 稽核與時間軸會顯示操作員、已接受的身分提示（讀取時清理並限制為 256 位元組）及原因。
 `identity-accept` 稽核記錄保留操作員的固定識別碼。
@@ -336,7 +337,8 @@ receipt 與原始 structured audit 同 transaction commit；no-op 只留 receipt
 且不建 event。成功與拒絕 replay 都使用原判決，不重新解釋後來狀態。這份
 契約有 Store/service/API/strict-client/Web/CLI 合約測試，並已由 `c91695b` live 驗收（實機紀錄是私人工作筆記，不在這個公開倉庫）。
 
-Devices 的「重新命名」是 **Hub 名冊顯示名稱** mutation，不是遠端 hostname mutation。
+裝置頁的「重新命名」會變更 **Hub 名冊顯示名稱**，遠端主機名稱維持不變。
+建立註冊票、核准加入和重新命名時，新名稱限 1 至 256 個 UTF-8 位元組。主控台會即時顯示位元組數。確認時仍須輸入完整的原名。
 `POST /v1/operator/machines/{id}/display-name-preview` 與
 `PUT /v1/operator/machines/{id}/display-name` 以 immutable machine ID 鎖定目標；preview digest
 再綁目前名稱、新名稱與固定影響，apply 要操作員逐字確認目前名稱。套用前若目前名稱已變，
@@ -624,6 +626,9 @@ Machines list 舊 schema／回應裡仍存在的 `expected` 欄位不參與判�
 有幾台是機隊隨時在動的事實，把它放進 digest 會讓一份沒有問題的確認在有機器報到時失效。
 過期由 `expected_revision` 這個 precondition 擋，送出時逐字比對。上限本身不擋 preview，只有
 真的開票那一次擋：那一次數發生在開票的同一筆 writer transaction 裡，因為開票會加一列名冊。
+
+`clawctl-hub enroll-token --preview` 顯示確認前後的裝置總數、權杖有效期及預計到期時間（UTC）。
+建立指令會帶入預覽摘要與新的請求金鑰。達到上限時，預覽會列出裝置數與上限，請操作員將不再使用的裝置退役或提高上限後再預覽，不會顯示建立指令。
 
 到上限時開票回 `409 ENROLLMENT_LIMIT_REACHED`，不是 400——那是機隊現在的事實，不是送錯的
 request：同一份 body 在退役一台或把上限調高之後就會成立，回 400 會叫呼叫端去改一個沒有錯的

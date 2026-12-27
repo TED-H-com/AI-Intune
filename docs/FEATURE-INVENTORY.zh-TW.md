@@ -424,7 +424,7 @@ domain service 見 `internal/operator/`。
 | 319 | `POST /attention/loops` | HTML form | 寫入 | `admin`；policy update and acknowledge/resolve actions |
 | 320 | `GET /v1/operator/loops` | JSON | 讀取 | `view`；bounded agent-reported loop evidence; optional machine filter |
 | 321 | `GET /tenant/certificates` | HTML | 是 | View; TLS evidence, empty state and next actions |
-| 322 | `POST /tenant/certificates` | HTML form | 是 | Human Admin; audited add/edit/remove/queued probe |
+| 322 | `POST /tenant/certificates` | HTML form | 是 | Hub 會稽核管理員對憑證監控的變更與探測請求。拒絕時保留導覽，並提供返回「憑證」的連結。權限不足回傳 403，表單、天數或操作錯誤回傳 400 |
 | 323 | `GET /v1/operator/certificates` | JSON | 是 | View; sorted certificate inventory |
 | 324 | `GET /v1/operator/certificates/{id}` | JSON | 是 | View; certificate configuration and latest evidence |
 | 325 | `POST /v1/operator/certificates` | JSON | 是 | Human Admin; create certificate monitor |
@@ -537,7 +537,7 @@ domain service 見 `internal/operator/`。
 
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|
-| Enrollment preview | canonical service；`internal/operator/service.go` | ✅ Enrollment submenu | ✅ | ✅ | 是，安全 preview | 已移入可發現的專頁；Dashboard 保留 CTA |
+| Enrollment preview | canonical service；`internal/operator/service.go` | ✅ Enrollment submenu | ✅ | ✅ | 是，安全 preview | 建立註冊票、選取 Tailnet 裝置、核准加入及重新命名時，表單即時顯示名稱的 UTF-8 位元組數，限 1 至 256 位元組 |
 | Enrollment ticket create | canonical service；`internal/operator/service.go` | ✅ | ✅ | ✅ | 是 | 增加 enrollment list/history read model；不保存明文 token |
 | Agent redeem ticket | `POST /v1/enrollments` | 僅顯示結果 | machine API only | agent `enroll` | **否；agent callback** | 回應是版本化 authority receipt；agent 嚴格拒絕未知／重複／尾隨 JSON，machine/token/interval/settings identity 不完整時不寫設定也不啟用 deploy jobs。缺少、錯誤、已過期票券皆明確失敗；不新增 operator/browser redeem action |
 | Pending ticket get | `OperatorPendingEnrollToken` | ✅ 每台唯一一張；多張 fail closed | ✅ per-machine GET | ✅ revoke preview | 讀取 | 後續再加跨 machine list、expiry/state filters |
@@ -804,6 +804,8 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | CLI | 現有能力 | 應收斂到的 submenu/API |
 |---|---|---|
 | `machines` | machine list / safe detail / typed free-text evidence | Devices > All devices；`machines evidence` 支援逐 section `--limit`；預設以 deterministic discovery 走 HTTP，僅明示 `--db` 進 stopped-service break-glass |
+| `enroll-token --preview` | CLI 先檢查 `--ttl`（`1m` 到 `24h` 的整秒數）。確認裝置總數與到期時間，再將指令中的 `REASON` 換成加上引號的理由。重試時保留原指令的摘要與請求金鑰。達到上限時，請將不再使用的裝置退役或提高上限，再重新預覽。 | 裝置 > 註冊 |
+| `machine identity` | 預覽並接受重建或更換後的裝置身分。若無身分衝突，預覽與套用都會指出裝置並說明沒有變更。 | 裝置動作 > 接受裝置身分 |
 | `machine lifecycle`；`retire` alias | read/preview/apply active/retired | Machine detail > 生命週期；retire preview 顯示當下開啟的終端工作階段數，apply 前若非零會提示套用時仍開啟者會結束；兩方向都要 typed confirm/reason；僅明示 `--db` 進 stopped-service canonical service |
 | `report`, `report changes`, `tickets` | legacy daily preview、typed Changes、typed Ticket usage text/JSON/CSV；`tickets` 預設 discovery HTTP，明示 `--db` 才進 stopped-service fenced break-glass | Reports |
 | `tailnet` | reconcile、stable-ID ignore/unignore；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Endpoint security > Tailnet |

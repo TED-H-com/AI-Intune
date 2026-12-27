@@ -73,7 +73,7 @@
   <form class="enrollment-form" method="post" action="/enrollments/preview">
  <label><span>{{$.Locale.T "enrollment.mode"}}</span>{{template "enrollment-mode-select" $}}</label>
     <label><span class="field-label">{{$.Locale.T "enrollment.ticket.name"}}</span>
-      <input type="text" name="name" maxlength="256" value="{{.EnrollmentName}}" placeholder="{{$.Locale.T "enrollment.ticket.name_placeholder"}}"
+      <input type="text" name="name" data-byte-limit="{{deviceNameMaxBytes}}" maxlength="{{deviceNameMaxBytes}}" value="{{.EnrollmentName}}" placeholder="{{$.Locale.T "enrollment.ticket.name_placeholder"}}"
              autocomplete="off" required aria-required="true">
     </label>
     <label><span class="field-label">{{$.Locale.T "enrollment.ticket.reason"}}</span>
@@ -108,7 +108,7 @@
   <form class="enrollment-form" method="post" action="/enrollments/preview">
  <label><span>{{$.Locale.T "enrollment.mode"}}</span>{{template "enrollment-mode-select" $}}</label>
     <label><span class="sr-only">{{$.Locale.T "enrollment.tailnet.registry_name" .Hostname}}</span>
-      <input type="text" name="name" maxlength="256" value="{{.Hostname}}"
+      <input type="text" name="name" data-byte-limit="{{deviceNameMaxBytes}}" maxlength="{{deviceNameMaxBytes}}" value="{{.Hostname}}"
              autocomplete="off" required aria-required="true">
     </label>
     <label><span class="sr-only">{{$.Locale.T "enrollment.ticket.reason"}}</span>

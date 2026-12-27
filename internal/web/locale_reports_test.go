@@ -116,8 +116,8 @@ func TestReportPagesKeepTheirTraditionalChineseWording(t *testing.T) {
 	}
 	for page, wants := range map[string][]string{
 		"reports":          {"每一份報告算的是什麼、看得回去多遠、能不能把列帶走。", "匯出檔的欄位、時間寫法與試算表防護在每一份報告之間是同一套。"},
-		"enrollment-empty": {"分母裡的每一台都報到過。", "名冊全部 0 列"},
-		"enrollment":       {"離開分母只有一條路：退役。", "已退役 1 台，不算分母"},
+		"enrollment-empty": {"分母裡的每一台都報到過。", "名冊中的裝置共 0 台"},
+		"enrollment":       {"註冊票過期或撤銷後，即使裝置從未報到，仍會計入裝置總數。將裝置退役後才會從總數中扣除。", "已退役 1 台，不算分母"},
 		"install-empty":    {"這份報告比的是 Hub 指派過什麼與 Hub 看到什麼；機器上的東西可以從指派以外的路徑裝上去。", "名冊上沒有機器，沒有東西可以對。"},
 		"install":          {"「A → B」讀作「指派的是 A、看到的是 B」，不是「從 A 升到 B」。其中 2 格看到的版號量的是沒在跑的那一份。"},
 		"software-empty":   {"「最新」指的是這個機隊裡看到的最新版，不是上游發布的最新版。", "名冊上沒有機器，沒有東西可以清查。"},

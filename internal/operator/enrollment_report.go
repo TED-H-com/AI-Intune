@@ -103,7 +103,7 @@ var enrollmentStageShapes = map[EnrollmentStage]enrollmentStageShape{
 	},
 	EnrollmentRetired: {
 		title:    "Retired",
-		meaning:  "This device is retired and not counted; its roster row and history are kept.",
+		meaning:  "This retired device stays in the registry with its history and is excluded from the device total.",
 		nextStep: "Restore management to use an existing valid credential or unexpired ticket. If neither is available, issue a new ticket to enroll the device under a new registration.",
 	},
 }

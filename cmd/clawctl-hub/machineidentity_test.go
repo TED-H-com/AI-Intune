@@ -211,6 +211,38 @@ func TestIdentityAcceptanceDirectCLI(t *testing.T) {
 	}
 }
 
+func TestMachineIdentityNoConflict(t *testing.T) {
+	f := newJobsFixture(t, "sample-host-1")
+	(&hub{store: f.store, artifactsDir: f.artifactsDir}).operatorRoutes(f.mux)
+	base, deps := reportCLIServer(t, f)
+	path, id := directDBFixture(t)
+	deps.verifyHubStopped = func(context.Context, string) error { return nil }
+	apply := []string{"--keep", "aaaaaaaaaaaa", "--reason", "Device rebuilt", "--confirm-name", "sample-host-1"}
+	for _, tc := range []struct {
+		name, target, want string
+		flags              []string
+	}{
+		{"preview", "sample-host-1", "sample-host-1", []string{"--preview"}},
+		{"apply", "sample-host-1", "sample-host-1", apply},
+		{"apply with digest", f.machine.id, f.machine.id, append(apply, "--preview-digest", "sha256:"+strings.Repeat("a", 64))},
+		{"direct preview", id, "direct-machine", []string{"--preview"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := []string{"identity", "--machine", tc.target}
+			if tc.target == id {
+				args = append(args, "--db", path)
+			} else {
+				args = append(args, "--hub-url", base)
+			}
+			var out bytes.Buffer
+			err := runMachineCommandWithDeps(t.Context(), append(args, tc.flags...), &out, &out, deps)
+			if err == nil || err.Error() != tc.want+" has no identity conflict. Nothing changed." || out.Len() != 0 {
+				t.Errorf("unexpected identity refusal: %v, output %q", err, out.String())
+			}
+		})
+	}
+}
+
 func TestIdentityAcceptanceCLIByID(t *testing.T) {
 	f := identityHub(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -298,7 +298,7 @@ To enroll a Windows `amd64` or `arm64` machine with a public HTTPS Hub, open **P
 irm https://hub.example.com/join.ps1 | iex
 ```
 
-Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join` and approve before expiry while the installer is waiting. The Hub requires contact within 30 seconds. After a restart, reload the page in a few seconds. If contact has not resumed, rerun the command and approve the new code. If the approval expires first, approve again while the installer waits. Each approval creates a registration that remains on the roster until retired.
+Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join` and approve before expiry while the installer is waiting. The Hub requires contact within 30 seconds. After a restart, reload the page in a few seconds. If contact has not resumed, rerun the command and approve the new code. If the approval expires first, approve again while the installer waits. Check the live byte count before approval and keep the device name within 256 UTF-8 bytes. Each approval counts toward the device total until you retire the registration.
 
 PowerShell displays the Hub's expiry and counts the remaining seconds from receipt of the code, including the bundle download. It retries unanswered polls, HTTP 429 and 5xx every five seconds until expiry. A rejected or expired request ends the join and leaves the interactive session open. A failed `-File` run returns a nonzero status.
 

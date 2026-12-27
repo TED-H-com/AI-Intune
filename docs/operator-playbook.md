@@ -79,6 +79,7 @@ clawctl-hub machine identity --machine sample-host-1 --keep bbbbbbbbbbbb --reaso
 ```
 
 Use the verified hint from the preview for `--keep`. Supply the exact display name for `--confirm-name` and a one-line `--reason` of up to 500 characters.
+If either command says `sample-host-1 has no identity conflict. Nothing changed.`, stop here. There is no identity to choose. The CLI uses the value of `--machine` when the display name is unavailable.
 The CLI identifies the accepted device and identity or the reason for refusal. If it prints retry parameters, reuse them with the original reason and confirmation.
 Acceptance clears the conflict immediately and records the decision in audit history.
 The other identities remain visible as set aside. A report from any other identity raises the conflict again.

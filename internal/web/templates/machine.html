@@ -783,7 +783,7 @@
   <p class="small dim">{{$.Locale.T "machine.action.rename.effect"}}</p>
   <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/display-name-preview">
     <label><span class="field-label">{{$.Locale.T "machine.rename.name"}}</span>
-      <input type="text" name="display_name" maxlength="256" autocomplete="off" required aria-required="true">
+      <input type="text" name="display_name" data-byte-limit="{{deviceNameMaxBytes}}" maxlength="{{deviceNameMaxBytes}}" autocomplete="off" required aria-required="true">
     </label>
     <label><span class="field-label">{{$.Locale.T "machine.rename.reason"}}</span>
       <input type="text" name="reason" maxlength="500" autocomplete="off" required aria-required="true">

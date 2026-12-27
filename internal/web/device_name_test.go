@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -62,13 +64,19 @@ func TestDeviceNameInputs(t *testing.T) {
 	input := regexp.MustCompile(`<input [^>]*name="(display_name|name)"[^>]*>`)
 	for path, want := range map[string]int{"/machines/enrollment": 2, "/machines/join": 1, "/machines/" + id: 1} {
 		r := adminGetInLanguage(t, s, path, "en")
+		_, script, found := strings.Cut(r.Body.String(), `<script data-audit-reason>`)
+		script, _, closed := strings.Cut(script, "</script>")
+		hash := sha256.Sum256([]byte(script))
+		if !found || !closed || "sha256-"+base64.StdEncoding.EncodeToString(hash[:]) != ReasonScriptHash() {
+			t.Errorf("%s: rendered validation script must match the CSP hash", path)
+		}
 		fields := input.FindAllString(r.Body.String(), -1)
 		if len(fields) != want {
 			t.Errorf("%s: %d name inputs, want %d", path, len(fields), want)
 		}
 		for _, field := range fields {
-			if !strings.Contains(field, `maxlength="256"`) {
-				t.Errorf("%s: name input needs maxlength 256", path)
+			if !strings.Contains(field, `maxlength="256"`) || !strings.Contains(field, `data-byte-limit="256"`) {
+				t.Errorf("%s: name input needs maxlength and byte limit 256", path)
 			}
 		}
 	}

@@ -1452,7 +1452,8 @@ func (h *hub) touchReportStamp(kind string, now time.Time) {
 
 func cmdEnrollToken(argv []string) {
 	if err := runEnrollTokenCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
-		log.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 

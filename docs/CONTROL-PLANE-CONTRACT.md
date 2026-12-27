@@ -314,6 +314,7 @@ is tracked separately with `observed`/`db_observed`, and every list returns a tr
 For an active registration in identity conflict, an administrator previews with
 `POST /v1/operator/machines/{id}/identity-preview` and applies with `PUT /v1/operator/machines/{id}/identity`.
 Device actions and `machine identity` use the same service. A review without a choice proposes the most recently seen hint. Accepting always names the hint to keep.
+Without a conflict, preview and acceptance return HTTP 409 `IDENTITY_NO_CONFLICT`. The CLI names the device or repeats the supplied target and reports that nothing changed.
 The digest binds the device, display name, declaration, choice, all hints and the last report time and count
 of every other hint. Reports from the chosen identity leave the review valid.
 The exact display name, reason, digest and idempotency key authorize one decision, registry update,
@@ -349,7 +350,8 @@ receipt, and the original structured audit in one transaction. A no-op leaves on
 and creates no event. Both successful and refused replays use the original verdict and do not reinterpret later state. This
 contract has Store/service/API/strict-client/Web/CLI contract tests, and `c91695b` passed live acceptance (the real-device record is a private working note and is not in this public repository).
 
-Renaming in Devices is a mutation of the **Hub registry display name**, not of the remote hostname.
+Renaming in Devices changes the **Hub registry display name** and leaves the remote hostname unchanged.
+New names for tickets, join approvals and renames must fit in 1–256 UTF-8 bytes. The console shows the byte count while editing. Confirmations still require the full current name.
 `POST /v1/operator/machines/{id}/display-name-preview` and
 `PUT /v1/operator/machines/{id}/display-name` lock the target by its immutable machine ID. The preview digest
 also binds the current name, the new name, and the fixed impact, and the apply requires the operator to type the current name exactly. If the current name changed before the apply,
@@ -641,7 +643,10 @@ devices there are is a fact the fleet changes at any moment, and putting it in t
 Staleness is blocked by the `expected_revision` precondition, which is compared exactly on submit. The limit itself does not block a preview. Only
 the actual ticket creation is blocked. That count happens in the same writer transaction as the ticket creation, because creating a ticket adds a registry row.
 
-At the limit, creating a ticket returns `409 ENROLLMENT_LIMIT_REACHED`, not 400. It is a fact about the fleet right now, not a malformed
+`clawctl-hub enroll-token --preview` shows the current and projected device totals, token lifetime and estimated UTC expiry.
+The printed command carries the reviewed digest and a fresh request key. At the limit, the preview shows the count and limit and asks the operator to retire unused devices or raise the limit before previewing again. It offers no creation command.
+
+At the limit, creating a ticket returns `409 ENROLLMENT_LIMIT_REACHED`. It is a fact about the fleet right now, not a malformed
 request. The same body succeeds after one device is retired or the limit is raised, and a 400 would tell the caller to change a body that is not
 wrong. A stale preview returns `412 ENROLLMENT_LIMIT_PREVIEW_STALE`. Every limit change and every enrollment that the limit blocks
 leaves an audit record, including those blocked before anything is written to the store.

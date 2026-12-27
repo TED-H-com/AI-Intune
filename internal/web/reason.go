@@ -4,13 +4,19 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"html/template"
+
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-const reasonLimitID = "reason.limit"
+const (
+	reasonLimitID   = "reason.limit"
+	nameByteUnitID  = "device_name.byte_unit"
+	nameByteLimitID = "device_name.byte_limit"
+)
 
-// ReasonScript counts code points like the server and retains only audit reasons
-// in tab-local storage. After saving a decision, mark the returned page with
-// data-reason-saved to clear every draft for this path before restoring fields.
+// ReasonScript counts UTF-8 bytes for device names and code points for reasons.
+// Only reasons are kept in tab-local storage. After saving a decision, mark
+// the page with data-reason-saved to clear drafts before restoring fields.
 const ReasonScript = `(function(){
   var prefix = 'audit-reason:' + location.pathname + ':';
   if (document.querySelector('[data-reason-saved]')) {
@@ -20,14 +26,32 @@ const ReasonScript = `(function(){
       });
     } catch(e) {}
   }
-  var message = document.documentElement.lang === 'zh-Hant'
-    ? '` + reasonLimitChinese + `' : '` + reasonLimitEnglish + `';
-  document.querySelectorAll('input[name="reason"]:not([type="hidden"]),textarea[name="reason"]').forEach(function(input){
-    var max = Number(input.getAttribute('maxlength') || 500);
-    input.removeAttribute('maxlength');
+  var chinese = document.documentElement.lang === 'zh-Hant';
+  function counterFor(input){
     var counter = document.createElement('small');
     counter.setAttribute('aria-live','polite');
     input.after(counter);
+    return counter;
+  }
+  document.querySelectorAll('input[data-byte-limit]').forEach(function(input){
+    var max = Number(input.getAttribute('data-byte-limit'));
+    var counter = counterFor(input);
+    var unit = chinese ? '` + nameByteUnitChinese + `' : '` + nameByteUnitEnglish + `';
+    var message = chinese ? '` + nameByteLimitChinese + `' : '` + nameByteLimitEnglish + `';
+    function update(){
+      var value = input.value;
+      var n = new TextEncoder().encode(value).length;
+      counter.textContent = n + '/' + max + ' ' + unit;
+      input.setCustomValidity(n > max ? message.replace('%d', max) : '');
+    }
+    input.addEventListener('input', update);
+    update();
+  });
+  var message = chinese ? '` + reasonLimitChinese + `' : '` + reasonLimitEnglish + `';
+  document.querySelectorAll('input[name="reason"]:not([type="hidden"]),textarea[name="reason"]').forEach(function(input){
+    var max = Number(input.getAttribute('maxlength') || 500);
+    input.removeAttribute('maxlength');
+    var counter = counterFor(input);
     var key = prefix + (input.form ? input.form.action : '');
     try {
       if (!input.value) input.value = sessionStorage.getItem(key) || '';
@@ -51,4 +75,7 @@ func ReasonScriptHash() string {
 	return "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
 }
 
-func init() { funcs["reasonScript"] = func() template.JS { return template.JS(ReasonScript) } }
+func init() {
+	funcs["reasonScript"] = func() template.JS { return template.JS(ReasonScript) }
+	funcs["deviceNameMaxBytes"] = func() int { return store.OperatorMachineDisplayNameMaxBytes }
+}

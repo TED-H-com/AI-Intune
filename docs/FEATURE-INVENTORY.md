@@ -425,7 +425,7 @@ domain service is in `internal/operator/`.
 | 319 | `POST /attention/loops` | HTML form | Write | `admin`; policy update and acknowledge/resolve actions; key, revision and audit row on each |
 | 320 | `GET /v1/operator/loops` | JSON | Read | `view`; bounded agent-reported loop evidence; optional machine filter |
 | 321 | `GET /tenant/certificates` | HTML | Yes | View; TLS evidence, empty state and next actions |
-| 322 | `POST /tenant/certificates` | HTML form | Yes | Human Admin; audited add/edit/remove/queued probe |
+| 322 | `POST /tenant/certificates` | HTML form | Yes | The Hub audits administrator changes and probe requests. Refusals keep navigation and link back to Certificates (403 for access, 400 for invalid form, days or action) |
 | 323 | `GET /v1/operator/certificates` | JSON | Yes | View; sorted certificate inventory |
 | 324 | `GET /v1/operator/certificates/{id}` | JSON | Yes | View; certificate configuration and latest evidence |
 | 325 | `POST /v1/operator/certificates` | JSON | Yes | Human Admin; create certificate monitor |
@@ -600,7 +600,7 @@ domain service is in `internal/operator/`.
 
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Enrollment preview | canonical service; `internal/operator/service.go` | ✅ Enrollment submenu | ✅ | ✅ | Yes, safe preview | Moved to a page that operators can find; the Dashboard keeps a CTA |
+| Enrollment preview | canonical service; `internal/operator/service.go` | ✅ Enrollment submenu | ✅ | ✅ | Yes, safe preview | Ticket, Tailnet, join approval and rename forms show a live UTF-8 byte count and require a name of 1–256 bytes |
 | Enrollment ticket create | canonical service; `internal/operator/service.go` | ✅ | ✅ | ✅ | Yes | Add an enrollment list/history read model; do not store the plaintext token |
 | Agent redeem ticket | `POST /v1/enrollments` | Shows the result only | machine API only | agent `enroll` | **No; agent callback** | The response is a versioned authority receipt; the agent strictly refuses unknown, duplicate or trailing JSON, and when the machine/token/interval/settings identity is incomplete it writes no settings and does not enable deploy jobs. A missing, wrong or expired ticket fails explicitly; no operator or browser redeem action is added |
 | Pending ticket get | `OperatorPendingEnrollToken` | ✅ One per device; several fail closed | ✅ per-machine GET | ✅ revoke preview | Read | Later, add a cross-machine list and expiry/state filters |
@@ -870,7 +870,8 @@ Every `clawctl-hub machine` subcommand with `--machine` accepts an ID or an exac
 | CLI | Current capability | Submenu/API it should converge on |
 |---|---|---|
 | `machines` | machine list / safe detail / typed free-text evidence | Devices > All devices; `machines evidence` supports a per-section `--limit`; by default it uses deterministic discovery over HTTP, and only an explicit `--db` enters the stopped-service break-glass |
-| `machine identity` | Preview and accept the identity of a rebuilt or replaced device | Device actions > Accept identity |
+| `enroll-token --preview` | Check `--ttl` locally (whole seconds from `1m` to `24h`). Review the device total and expiry. Replace `REASON` with a quoted reason in the printed command. Keep the digest and request key to retry the same ticket. At the limit, retire unused devices or raise the limit and preview again. | Devices > Enrollment |
+| `machine identity` | Preview and accept the identity of a rebuilt or replaced device. If there is no conflict, both commands identify the device and report that nothing changed. | Device actions > Accept identity |
 | `machine lifecycle`; `retire` alias | read/preview/apply active/retired | Machine detail > Lifecycle; the retire preview shows the count of terminal sessions open now, and if it is not zero, apply warns that sessions still open at apply time end; both directions need a typed confirm/reason; only an explicit `--db` enters the stopped-service canonical service |
 | `report`, `report changes`, `tickets` | legacy daily preview, typed Changes, typed Ticket usage text/JSON/CSV; `tickets` uses discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass | Reports |
 | `tailnet` | reconcile, stable-ID ignore/unignore; HTTP by default, and only an explicit `--db` enters the stopped-service canonical service | Endpoint security > Tailnet |

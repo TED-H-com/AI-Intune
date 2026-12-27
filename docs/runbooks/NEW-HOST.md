@@ -34,7 +34,7 @@ can reach the displayed Hub URL, then run the join command again.
 Once the command prints a join code, keep it running.
 Open `/machines/join` with a fresh administrator MFA session. Both commands
 above stay visible while devices wait. Match the code, check that the installer
-is waiting, choose a name and click **Approve**. The command verifies the agent bundle,
+is waiting and choose a name. Check the live UTF-8 byte count. Shorten the name to 256 bytes or fewer before clicking **Approve**. The command verifies the agent bundle,
 optionally connects Tailscale with a Hub-issued key and enrolls the agent.
 
 Requests last 15 minutes, including the bundle download. While waiting for

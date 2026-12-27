@@ -97,6 +97,7 @@ not two special cases. The literal value `hub` is accepted only when the Hub hos
 ### Operator
 
 Every `clawctl-hub machine` subcommand with `--machine` accepts a device ID or an exact display name. IDs take precedence. Name lookup over HTTP requires `view`. If multiple registrations share a name, choose one of the listed IDs, including retired devices. If no device matches, run `clawctl-hub machines list`. When accepting an identity, `machine identity` reports the outcome first and gives retry instructions only for retryable failures.
+When there is no conflict, both identity endpoints return HTTP 409 `IDENTITY_NO_CONFLICT`. The CLI reports `<device> has no identity conflict. Nothing changed.` using the name when available or the supplied `--machine` value.
 
 | Method | Route | UI | CLI transport | Current state |
 |---|---|---|---|---|
@@ -168,7 +169,7 @@ Every `clawctl-hub machine` subcommand with `--machine` accepts a device ID or a
 | `POST` | `/v1/operator/machines/{id}/device-sync-jobs` | typed machine-name confirm; redirects to job detail on success | `job create --kind device-sync --machine <id> --confirm-name ... --reason ...`; `--db` is stopped-service break-glass only | `operate`; fresh `201` / replay `200`; desired state, job, idempotency receipt, and audit in the same transaction; returns the job Location and revision ETag |
 | `POST` | `/v1/operator/machines/{id}/collect-diagnostics-preview` | Devices > Collect diagnostics, then confirmation | `job create --kind collect-diagnostics --machine <id> --preview`, or an automatic preview before apply | `operate`; fixed `collect-diagnostics` spec, binding the machine lifecycle, the latest check-in's `collect_diagnostics_v1` and `jobs_enabled`, active-job occupancy, OpenClaw revision, timeout, and preview digest; an unconfirmed capability, unknown or false execution, or an active job creates no job |
 | `POST` | `/v1/operator/machines/{id}/collect-diagnostics-jobs` | typed machine-name confirm; redirects to the job's diagnostics page on success | `job create --kind collect-diagnostics --machine <id> --confirm-name ... --reason ...`; `--db` is stopped-service break-glass only | `operate`; fresh `201` / replay `200`; desired state, job, idempotency receipt, and audit in the same transaction; returns the job Location and revision ETag |
-| `POST` | `/v1/operator/enrollment-tokens/preview` | The Machines > Enrollment review page | `enroll-token` before create, or `--preview` | preview only; checks the display name and a 60..86400 second TTL, and returns the expiry time, the denominator effect, and a policy-bound `preview_digest`. It creates no machine, token, or idempotency state |
+| `POST` | `/v1/operator/enrollment-tokens/preview` | The Machines > Enrollment review page | `enroll-token` before create, or `--preview` | Checks the name and a lifetime of 60–86400 whole seconds. Returns the estimated expiry, active device count, limit status and policy-bound `preview_digest`. Creates no device, token or receipt |
 | `POST` | `/v1/operator/enrollment-tokens` | review confirm | `enroll-token` in normal mode uses HTTP through discovery; `--db` is stopped-service break-glass only | requires the preview digest and `Idempotency-Key`. A fresh `201` returns the plaintext once, in that response only; a replay `200` returns only the redacted receipt. Recovery must revoke the original ticket and retire the registry row that never reported, then create a new row and ticket; there is no reissue for the original machine |
 | `GET` | `/v1/operator/machines/{id}/enrollment-token` | The pending-ticket state on machine detail | —; the revoke CLI takes the more complete revocation preview directly | returns only the single unredeemed enrollment ticket of this machine and its expiry state. A missing, used, or revoked ticket, or ambiguous multiple tickets, never pass for an active credential or a successful result |
 | `POST` | `/v1/operator/machines/{id}/enrollment-token/revocation-preview` | revoke review | `enroll-token revoke --preview`, or called automatically before the mutation | exact `{}` read-only preview; the digest binds the ticket identity and fixed effects: the registry row stays, the denominator changes by 0, and the active agent credential is unaffected |
@@ -458,13 +459,18 @@ audit in the same writer transaction. A no-op also leaves a receipt and audit, b
 create a transition event. The same key and body only replay the original verdict and do not reinterpret it against today's state.
 
 Ticket preview, ticket creation, join approval and rename require a device name of 1–256 UTF-8 bytes.
+The ticket, Tailnet candidate, join approval and rename fields count bytes as you type and block submission above 256 bytes.
 Leading or trailing whitespace, control characters and Unicode format characters are invalid.
 The operator API returns HTTP 400 with `BAD_DISPLAY_NAME` for tickets or `MACHINE_RENAME_INVALID` for rename.
 For rename and notes, confirm the full stored name from the preview, even when it exceeds 256 bytes.
 Save the ticket token when you create the ticket. It appears only once, after creation.
 
-The enroll create preview digest binds the exact display name, the TTL in whole seconds, and the current policy. The Web always previews
-2 hours; the CLI previews 24 hours by default. The machine registry row, token hash, redacted idempotency receipt, and
+Console tickets last 2 hours. The CLI defaults to 24 hours and checks `--ttl` locally for whole seconds from `1m` through `24h`.
+`enroll-token --preview` shows the change in the device total, the estimated UTC expiry and a creation command.
+Replace `REASON` with a quoted reason. The command carries a new `--idempotency-key` and a `--preview-digest` that binds the exact name, lifetime, monitoring mode and policy.
+At the limit, the CLI shows the active count and limit and omits the command. Retire unused devices or raise the limit, then preview again.
+
+The machine registry row, token hash, redacted idempotency receipt, and
 structured audit commit in the same transaction; the DB, audit, and response cache hold no plaintext token.
 If a fresh response becomes ambiguous on the network, it is impossible, as a matter of information, to have both "the Hub neither keeps nor shows the plaintext again" and
 "the client gets it back without loss". So a retry with the same key and body opens no new ticket and returns only the original machine receipt. The client must
@@ -1353,6 +1359,7 @@ and opt-in tool coverage mean missing episodes are never proof of health.
 Human workflow: **Tenant → Certificates** (`/tenant/certificates`). Viewers can
 inspect all evidence; human administrators can add, edit, remove, and request a
 probe using the server-rendered forms. Empty inventory links to the add form.
+Refused form submissions keep the console navigation and link back to **Certificates**. A denied change returns HTTP 403. An invalid form, noninteger warning days or an unknown action returns HTTP 400.
 The HTML and JSON adapters share the operator service; configuration mutations
 and their actor-attributed audit records commit atomically. Stale revisions are
 rejected. The existing operator boundary enforces authorization, same-origin

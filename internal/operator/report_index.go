@@ -254,7 +254,7 @@ var reportShapes = map[ReportKind]reportShape{
 	ReportEnrollment: {
 		title:    "Enrollment",
 		question: "Whether the devices you planned to manage have arrived.",
-		evidence: "Each roster row's declaration time, its ticket state, and whether it has checked in.",
+		evidence: "When each device joined the registry, its ticket status and whether it has checked in.",
 		scope:    ReportScopeFleet,
 		path:     "/reports/enrollment",
 		// 名冊不按時間清，所以這份報告看得到第一天；它問的也不是一段期間，

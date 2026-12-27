@@ -67,18 +67,18 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 		return errors.New("Identity refused. Nothing changed. Set --preview-digest to the SHA-256 digest from the identity preview.")
 	}
 
-	run := func(id string,
+	run := func(id, name string,
 		review func(string, operator.MachineIdentityPreviewInput) (operator.MachineIdentityPreviewResult, error),
 		apply func(string, string, operator.MachineIdentityInput) (operator.MachineIdentityResult, error),
 	) error {
 		if input.PreviewDigest == "" {
 			p, err := review(id, operator.MachineIdentityPreviewInput{KeptHint: *keep})
+			if p.DisplayName != "" {
+				name = p.DisplayName
+			}
 			if err != nil {
-				if *preview {
-					return err
-				}
-				failure := identityRefusal(err, false)
-				if retryIdentity(err) {
+				failure := identityRefusal(err, name, false)
+				if !*preview && retryIdentity(err) {
 					return fmt.Errorf("%w\nRetry this command.", failure)
 				}
 				return failure
@@ -101,7 +101,7 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 		}
 		result, err := apply(id, requestKey, input)
 		if err != nil {
-			failure := identityRefusal(err, true)
+			failure := identityRefusal(err, name, true)
 			if retryIdentity(err) {
 				if words, ok := identityShellWords(id, input.KeptHint, requestKey); ok {
 					return fmt.Errorf("%w\nRetry with --machine %s --keep %s --idempotency-key %s --preview-digest %s and the same reason and confirmation.", failure, words[0], words[1], words[2], input.PreviewDigest)
@@ -126,7 +126,7 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 				return err
 			}
 			service := operator.New(st)
-			return run(target.MachineID, service.PreviewMachineIdentity, func(id, key string, input operator.MachineIdentityInput) (operator.MachineIdentityResult, error) {
+			return run(target.MachineID, target.DisplayName, service.PreviewMachineIdentity, func(id, key string, input operator.MachineIdentityInput) (operator.MachineIdentityResult, error) {
 				return service.AcceptMachineIdentity(id, key, input, operator.Actor{SourceAddr: "local-cli", WhoUnavailable: "direct-db-cli", UserAgent: "clawctl-hub machine identity", SourceKind: operator.SourceKindDirectDBCLI})
 			})
 		})
@@ -142,7 +142,7 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 			return err
 		}
 	}
-	return run(id, func(target string, input operator.MachineIdentityPreviewInput) (operator.MachineIdentityPreviewResult, error) {
+	return run(id, *machine, func(target string, input operator.MachineIdentityPreviewInput) (operator.MachineIdentityPreviewResult, error) {
 		_, preview, err := readMachineTarget(ctx, client, target, func(ctx context.Context, id string) (operator.MachineIdentityPreviewResult, error) {
 			return client.PreviewMachineIdentity(ctx, id, input)
 		})
@@ -152,7 +152,7 @@ func runMachineIdentitySubcommand(ctx context.Context, argv []string, out, errOu
 	})
 }
 
-func identityRefusal(err error, submitted bool) error {
+func identityRefusal(err error, name string, submitted bool) error {
 	var api *operatorclient.APIError
 	var rejection *store.OperatorRequestError
 	var code string
@@ -165,6 +165,8 @@ func identityRefusal(err error, submitted bool) error {
 		code = model.ErrHubBusy
 	}
 	switch code {
+	case store.OperatorCodeIdentityNoConflict:
+		return fmt.Errorf("%s has no identity conflict. Nothing changed.", findingText(name))
 	case store.OperatorCodeConfirmationMismatch:
 		return errors.New("Identity refused. Nothing changed. Set --confirm-name to the exact device name.")
 	case store.OperatorCodeIdentityHintInvalid:
