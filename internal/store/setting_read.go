@@ -128,6 +128,14 @@ SELECT a.assignment_id, a.scope_type, a.scope_id, a.assignment_revision,
 	return out, rows.Err()
 }
 
+// settingsQueryer is the read surface the settings lookups need. Both s.rdb
+// and a transaction satisfy it, so a judgement made inside a write
+// transaction reads the same settings as one made from the read pool.
+type settingsQueryer interface {
+	QueryRow(query string, args ...any) *sql.Row
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
 // ResolveMachineSettings answers what one machine must run under right now.
 // It is on the check-in path, so it reads only the two scopes that can match.
 //
@@ -135,12 +143,16 @@ SELECT a.assignment_id, a.scope_type, a.scope_id, a.assignment_revision,
 // error: the caller already authenticated it, and refusing to answer would
 // stop its heartbeat over a settings question.
 func (s *Store) ResolveMachineSettings(machineID string) (settingpolicy.Effective, error) {
+	return resolveMachineSettings(s.rdb, machineID)
+}
+
+func resolveMachineSettings(q settingsQueryer, machineID string) (settingpolicy.Effective, error) {
 	var channel sql.NullString
-	if err := s.rdb.QueryRow(`SELECT channel FROM machine_registry WHERE machine_id=?`,
+	if err := q.QueryRow(`SELECT channel FROM machine_registry WHERE machine_id=?`,
 		machineID).Scan(&channel); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return settingpolicy.Effective{}, fmt.Errorf("store: read machine channel for settings: %w", err)
 	}
-	rows, err := s.rdb.Query(`
+	rows, err := q.Query(`
 SELECT a.scope_type, a.scope_id, a.policy_id, a.policy_revision, a.settings_digest,
        a.assigned_at, p.settings_json
   FROM setting_assignments a
@@ -172,6 +184,65 @@ SELECT a.scope_type, a.scope_id, a.policy_id, a.policy_revision, a.settings_dige
 		return settingpolicy.Effective{}, err
 	}
 	return settingpolicy.Resolve(machineID, channel.String, assignments), nil
+}
+
+// machineIntervals are the check-in and observation intervals the Hub holds
+// one machine to.
+type machineIntervals struct {
+	checkin, observation time.Duration
+}
+
+// effectiveMachineIntervals gives the intervals the Hub judges one machine by.
+// Each is the larger of the value in the settings the Hub assigns the machine
+// now and the value in the settings whose digest its latest check-in
+// reported. A machine that switches settings keeps the interval it runs until
+// its next check-in, so the larger of the two never marks a machine that
+// follows either the old or the new settings. A reported digest the Hub does
+// not know, or an empty one, contributes nothing.
+func effectiveMachineIntervals(q settingsQueryer, machineID, reportedDigest string) (machineIntervals, error) {
+	assigned, err := resolveMachineSettings(q, machineID)
+	if err != nil {
+		return machineIntervals{}, err
+	}
+	out := machineIntervals{
+		checkin:     time.Duration(assigned.Settings.CheckinIntervalSeconds) * time.Second,
+		observation: time.Duration(assigned.Settings.ObservationIntervalSeconds) * time.Second,
+	}
+	reported, ok, err := settingsWithDigest(q, reportedDigest)
+	if err != nil {
+		return machineIntervals{}, err
+	}
+	if ok {
+		out.checkin = max(out.checkin, time.Duration(reported.CheckinIntervalSeconds)*time.Second)
+		out.observation = max(out.observation, time.Duration(reported.ObservationIntervalSeconds)*time.Second)
+	}
+	return out, nil
+}
+
+// settingsWithDigest finds the settings a digest names: the product defaults,
+// or any published policy revision, assigned or not. Revisions with the same
+// values share a digest, so any one of them answers.
+func settingsWithDigest(q settingsQueryer, digest string) (settingpolicy.Settings, bool, error) {
+	if digest == "" {
+		return settingpolicy.Settings{}, false, nil
+	}
+	if defaults := settingpolicy.Defaults(); digest == settingpolicy.MustDigest(defaults) {
+		return defaults, true, nil
+	}
+	var raw string
+	err := q.QueryRow(`SELECT settings_json FROM setting_policies WHERE settings_digest=? LIMIT 1`,
+		digest).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return settingpolicy.Settings{}, false, nil
+	}
+	if err != nil {
+		return settingpolicy.Settings{}, false, fmt.Errorf("store: read reported settings: %w", err)
+	}
+	settings, err := settingpolicy.Parse([]byte(raw))
+	if err != nil {
+		return settingpolicy.Settings{}, false, fmt.Errorf("store: stored setting policy %s is unreadable: %w", digest, err)
+	}
+	return settings, true, nil
 }
 
 // MachineSettingState is one row of the applied-state board.

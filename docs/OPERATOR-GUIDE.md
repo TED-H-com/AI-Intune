@@ -218,6 +218,8 @@ clawctl-hub settings assign --scope channel --scope-id canary \
 
 Publishing the same values again keeps the current revision. Check-in intervals accept 30s to 1h, and observation intervals accept 1m to 24h. An observation interval cannot be shorter than its check-in interval.
 
+The Hub judges each machine by the longer of each assigned interval and the same interval in the settings the machine last reported, so a machine that has not picked up new settings yet is never judged by the faster one. The machine is unreachable 90 seconds after its check-in interval runs out, and its state data is stale after twice its observation interval, never less than 20 minutes.
+
 ## Judge the fleet against a compliance policy
 
 Open **Devices → Compliance** to see each machine's verdict beside the rule results it follows from. Publish a rule set and assign it to a machine or a channel. The Hub judges every machine against it on every read. Machine assignments win over channel assignments. A machine with no assignment reads as unevaluated, not compliant. A channel assignment counts for every machine in that channel from the next read, with no Canary wait or batches, so try a rule set that uses `--block-jobs-after` on `canary` first.
@@ -243,7 +245,7 @@ The same rules in any order are the same rule set and keep the current revision.
 
 ## Read a device's status
 
-“No check-in since 15:04 UTC; unreachable since 15:07 UTC” shows when the Hub last heard from the device and when the next check-in's grace period ended. The deadline includes the device's check-in interval and 90 seconds of grace. The reason shows minutes. For the exact deadline, open **Check-ins** on the device page and read **Marked unreachable at**.
+“No check-in since 15:04 UTC; unreachable since 15:07 UTC” shows when the Hub last heard from the device and when the next check-in's grace period ended. The deadline includes the device's check-in interval and 90 seconds of grace. Until the device reports the settings assigned to it, its check-in interval is the longer of the assigned one and the one it last reported. The reason shows minutes. For the exact deadline, open **Check-ins** on the device page and read **Marked unreachable at**.
 
 The Hub can record the change later, for example after a restart. When the daily report groups devices, it shows their last known check-ins separately from when the Hub marked them unreachable. If only some came back, it names both sets. Check each device still unreachable even if the Hub restarted.
 

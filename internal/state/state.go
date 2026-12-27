@@ -303,8 +303,15 @@ type Facts struct {
 	// 到底有沒有落地」可以被**第三方**回答：Ansible 說 changed 不算數，
 	// 機器自己在心跳裡說它現在是哪一版才算。自證不算數那條的另一面 ——
 	// 這裡自證的是 Ansible，不是機器。
-	AgentVersion    string
-	CheckinInterval time.Duration // Hub 指派給這台的間隔
+	AgentVersion string
+
+	// CheckinInterval / ObservationInterval are the intervals the Hub holds
+	// this machine to: each is the larger of the interval the Hub assigns now
+	// and the interval in the settings its latest check-in reported running.
+	// Zero falls back to the product defaults (CheckinInterval and
+	// ObservationStale).
+	CheckinInterval     time.Duration
+	ObservationInterval time.Duration
 
 	ClockSkew time.Duration
 
@@ -1029,5 +1036,7 @@ func humanBytes(b int64) string {
 // ⚠ 用嚴格大於。等於門檻不算過期 —— 一個「剛好卡在門檻上」的觀測，
 // 兩種解讀都說得通，而在說得通的兩種之間，這個專案一律選不吵人的那種。
 func isObservationStale(f Facts) bool {
-	return f.HasObservation && f.Now.Sub(f.LastObservation) > ObservationStale
+	// Two of this machine's measurement intervals, and never below ObservationStale.
+	limit := max(ObservationStale, 2*f.ObservationInterval)
+	return f.HasObservation && f.Now.Sub(f.LastObservation) > limit
 }

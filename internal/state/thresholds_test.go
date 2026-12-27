@@ -104,3 +104,68 @@ func TestAnObservationArrivingALittleLateIsNotCalledStale(t *testing.T) {
 			"那這個門檻等於不存在", ObservationStale+time.Minute)
 	}
 }
+
+// A machine assigned a slower measurement interval is late only after two of
+// its own intervals; a faster one is never held to less than ObservationStale.
+func TestObservationStalenessFollowsTheMachinesMeasurementInterval(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name     string
+		interval time.Duration
+		age      time.Duration
+		stale    bool
+	}{
+		{"3600 s, 25 min", time.Hour, 25 * time.Minute, false},
+		{"3600 s, exactly two intervals", time.Hour, 120 * time.Minute, false},
+		{"3600 s, one second past two intervals", time.Hour, 120*time.Minute + time.Second, true},
+		{"3600 s, 121 min", time.Hour, 121 * time.Minute, true},
+		{"60 s, 19 min", time.Minute, 19 * time.Minute, false},
+		{"60 s, exactly ObservationStale", time.Minute, 20 * time.Minute, false},
+		{"60 s, 21 min", time.Minute, 21 * time.Minute, true},
+		{"zero, exactly ObservationStale", 0, 20 * time.Minute, false},
+		{"zero, one second past ObservationStale", 0, 20*time.Minute + time.Second, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := Facts{
+				Now:                 now,
+				HasObservation:      true,
+				LastObservation:     now.Add(-tc.age),
+				ObservationInterval: tc.interval,
+			}
+			if got := isObservationStale(f); got != tc.stale {
+				t.Fatalf("isObservationStale(interval %v, age %v) = %v, want %v",
+					tc.interval, tc.age, got, tc.stale)
+			}
+		})
+	}
+}
+
+// The verdict a page shows follows the same limit: 25 minutes into a one-hour
+// measurement interval is Online with no agent.observation-stale finding, and
+// 121 minutes is Degraded with one.
+func TestDeriveJudgesObservationAgeByTheMachinesInterval(t *testing.T) {
+	hasStale := func(j Judgement) bool {
+		for _, f := range j.Findings {
+			if f.Code == "agent.observation-stale" {
+				return true
+			}
+		}
+		return false
+	}
+
+	onTime := healthy()
+	onTime.ObservationInterval = time.Hour
+	onTime.LastObservation = now.Add(-25 * time.Minute)
+	if j := Derive(onTime); j.State != Online || hasStale(j) {
+		t.Fatalf("25 min into a 3600 s interval: state %s, findings %+v; want Online without agent.observation-stale",
+			j.State, j.Findings)
+	}
+
+	late := healthy()
+	late.ObservationInterval = time.Hour
+	late.LastObservation = now.Add(-121 * time.Minute)
+	if j := Derive(late); j.State != Degraded || !hasStale(j) {
+		t.Fatalf("121 min into a 3600 s interval: state %s, findings %+v; want Degraded with agent.observation-stale",
+			j.State, j.Findings)
+	}
+}

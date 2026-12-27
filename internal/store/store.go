@@ -2740,13 +2740,14 @@ func recordWorkloadObservationEvidenceTx(tx dbTx, machineID, verdict string, rec
 
 // latestTrustedCheckinTx 取 ingest 當下已存在、仍新鮮且時鐘可信的最新心跳。
 // Observation 的 measured_at 只有配上這個 skew 才能正規化成 Hub 時間。
+// 新鮮與否用這台的有效心跳間隔判斷，跟狀態判決同一個間隔。
 func latestTrustedCheckinTx(tx dbTx, machineID string, now time.Time) (time.Duration, bool, error) {
 	now = now.UTC().Truncate(time.Second)
-	var receivedAt sql.NullString
+	var receivedAt, settingsDigest sql.NullString
 	var clockSkew sql.NullInt64
-	err := tx.QueryRow(`SELECT received_at,clock_skew_seconds FROM machine_checkins
+	err := tx.QueryRow(`SELECT received_at,clock_skew_seconds,settings_digest FROM machine_checkins
 	 WHERE machine_id=? AND received_at<=?
-	 ORDER BY received_at DESC,rowid DESC LIMIT 1`, machineID, fmtTime(now)).Scan(&receivedAt, &clockSkew)
+	 ORDER BY received_at DESC,rowid DESC LIMIT 1`, machineID, fmtTime(now)).Scan(&receivedAt, &clockSkew, &settingsDigest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -2754,7 +2755,14 @@ func latestTrustedCheckinTx(tx dbTx, machineID string, now time.Time) (time.Dura
 		return 0, false, fmt.Errorf("store: trusted observation checkin: %w", err)
 	}
 	lastCheckin := parseTimeNull(receivedAt)
-	if lastCheckin.IsZero() || now.After(lastCheckin.Add(state.CheckinInterval).Add(state.UnreachableGrace)) {
+	if lastCheckin.IsZero() {
+		return 0, false, nil
+	}
+	intervals, err := effectiveMachineIntervals(tx, machineID, settingsDigest.String)
+	if err != nil {
+		return 0, false, err
+	}
+	if now.After(lastCheckin.Add(intervals.checkin).Add(state.UnreachableGrace)) {
 		return 0, false, nil
 	}
 	skewLimit := int64(state.ClockSkewTolerance / time.Second)
@@ -3318,25 +3326,23 @@ func (s *Store) factsWithIdentities(m Machine, now time.Time, refresh credRefres
 	machineID := m.MachineID
 	var err error
 	f := state.Facts{
-		Now:       now,
-		Artifacts: s.artifactFacts(machineID, m.DisplayName, now),
-		Retired:   m.RetiredAt != nil,
-		Conflict:  identities.conflict(),
-		// CheckinInterval 目前是全機隊同一個值。schema 沒有 per-machine 的欄位，
-		// 等到真的要分機器調節奏時再加。
-		CheckinInterval: state.CheckinInterval,
-		LingerEnabled:   m.LingerEnabled,
+		Now:           now,
+		Artifacts:     s.artifactFacts(machineID, m.DisplayName, now),
+		Retired:       m.RetiredAt != nil,
+		Conflict:      identities.conflict(),
+		LingerEnabled: m.LingerEnabled,
 	}
 
 	// --- 心跳。⚠ 存活一律看 received_at。
-	var sentAt, recvAt, agentVer sql.NullString
+	var sentAt, recvAt, agentVer, settingsDigest sql.NullString
 	var skew sql.NullInt64
 	var diskFree, diskTotal sql.NullInt64
 	err = s.rdb.QueryRow(`
-SELECT sent_at, received_at, clock_skew_seconds, disk_free_bytes, disk_total_bytes, agent_version
+SELECT sent_at, received_at, clock_skew_seconds, disk_free_bytes, disk_total_bytes, agent_version,
+       settings_digest
   FROM machine_checkins WHERE machine_id = ? AND received_at <= ?
  ORDER BY received_at DESC, rowid DESC LIMIT 1`, machineID, fmtTime(now)).
-		Scan(&sentAt, &recvAt, &skew, &diskFree, &diskTotal, &agentVer)
+		Scan(&sentAt, &recvAt, &skew, &diskFree, &diskTotal, &agentVer, &settingsDigest)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		// 從來沒報到過。⚠ 這不是錯誤，這是最重要的一種事實。
@@ -3360,6 +3366,11 @@ SELECT sent_at, received_at, clock_skew_seconds, disk_free_bytes, disk_total_byt
 		// 而空字串在指標那層會讓整行不出現 —— 「不知道」要長得像不知道。
 		f.AgentVersion = agentVer.String
 	}
+	intervals, err := effectiveMachineIntervals(s.rdb, machineID, settingsDigest.String)
+	if err != nil {
+		return state.Facts{}, err
+	}
+	f.CheckinInterval, f.ObservationInterval = intervals.checkin, intervals.observation
 
 	// --- 機器重開機：一小時內看到幾個不同的 boot_id。
 	// ⚠ 用 received_at 圈窗，因為時鐘歪掉的機器 sent_at 可能全部落在窗外。
