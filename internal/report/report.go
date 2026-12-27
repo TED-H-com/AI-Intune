@@ -333,7 +333,7 @@ type blink struct {
 	at                             time.Time
 	span                           time.Duration
 	names, ids                     []string
-	entered                        []time.Time // Each device's entry into unreachable in this blink, by index.
+	entered                        []time.Time // Each device's last entry into unreachable that this blink takes, by index.
 	missingCheckin                 []string
 }
 
@@ -429,9 +429,15 @@ func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
 		if len(grp) < 2 || len(grp)*2 < rosterSize {
 			continue
 		}
+		// The blink takes every entry in its window, so a device that entered
+		// unreachable twice in it is down from its last entry, not its first.
+		last := map[string]time.Time{}
 		for j := i; j < len(all); j++ {
 			if all[j].EnteredAt.Sub(all[i].EnteredAt) > SimultaneityWindow {
 				break
+			}
+			if all[j].EnteredAt.After(last[all[j].id]) {
+				last[all[j].id] = all[j].EnteredAt
 			}
 			used[j] = true
 		}
@@ -441,7 +447,7 @@ func hubProbablyBlinked(ms []Machine, rosterSize int) []blink {
 		for _, o := range grp {
 			b.names = append(b.names, o.name)
 			b.ids = append(b.ids, o.id)
-			b.entered = append(b.entered, o.EnteredAt)
+			b.entered = append(b.entered, last[o.id])
 			if o.LastCheckin.IsZero() {
 				b.missingCheckin = append(b.missingCheckin, o.name)
 				continue

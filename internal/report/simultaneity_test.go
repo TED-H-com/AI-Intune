@@ -234,6 +234,47 @@ func TestALaterOutageIsNotBlamedOnAnEarlierBlink(t *testing.T) {
 	}
 }
 
+// A blink takes every entry into unreachable in its window. A device the
+// Hub marked twice in that window is still down from the blink, not back.
+func TestABlinkTakesEveryEntryInItsWindow(t *testing.T) {
+	at := func(minute, second int) time.Time {
+		return time.Date(2026, 12, 27, 14, minute, second, 0, time.UTC)
+	}
+	down := func(name string, outages ...Outage) Machine {
+		return Machine{ID: name, DisplayName: name, State: state.Unreachable,
+			Changed: true, PreviousState: state.Online, StateSince: outages[len(outages)-1].EnteredAt, Outages: outages}
+	}
+	for _, tc := range []struct {
+		name     string
+		machines []Machine
+	}{
+		{"marked again with the others", []Machine{
+			down("Ash", Outage{EnteredAt: at(49, 0), LastCheckin: at(45, 30)}, Outage{EnteredAt: at(53, 39), LastCheckin: at(49, 20)}),
+			down("Lime", Outage{EnteredAt: at(53, 39), LastCheckin: at(48, 0)}),
+			down("Reed", Outage{EnteredAt: at(53, 39), LastCheckin: at(48, 10)}),
+			{ID: "Oak", DisplayName: "Oak", State: state.Online, StateSince: at(0, 0)},
+		}},
+		{"every device marked twice", []Machine{
+			down("Ash", Outage{EnteredAt: at(49, 0), LastCheckin: at(45, 30)}, Outage{EnteredAt: at(53, 39), LastCheckin: at(49, 20)}),
+			down("Lime", Outage{EnteredAt: at(49, 0), LastCheckin: at(45, 40)}, Outage{EnteredAt: at(53, 39), LastCheckin: at(49, 25)}),
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := Input{
+				Now: at(59, 0).Add(27 * time.Minute), Since: at(0, 0), Expected: len(tc.machines), Machines: tc.machines,
+				HubEvents: []HubEvent{
+					{At: at(49, 50), Kind: "stopping", Detail: "received stop signal"},
+					{At: at(53, 38), Kind: "started", Detail: "v0.2.0 started; gap=4m"},
+				},
+			}
+			got := firstReportLine(Render(in))
+			if !strings.Contains(got, "; all still unreachable — the Hub itself was not listening") || strings.Contains(got, "came back") {
+				t.Errorf("devices the blink took are reported as back: %q", got)
+			}
+		})
+	}
+}
+
 func firstReportLine(report string) string {
 	_, body, _ := strings.Cut(report, "\n")
 	line, _, _ := strings.Cut(body, "\n")
