@@ -579,9 +579,13 @@ func runAgent() {
 	// ⚠ 只看心跳迴圈；觀測那條卡住時 unit 不該被打死 ——
 	// 它應該繼續回報「我還在，但我卡在觀測」。
 	if deadline := watchdogFromEnv(); deadline > 0 {
-		// stall：心跳迴圈多久沒轉才算真的卡死。要大於最壞情況的 check-in 週期
-		// （interval +20% 抖動），否則正常運轉會被誤判成卡死。
-		stall := 3 * applied.Load().checkin
+		// stall：心跳迴圈多久沒轉才算真的卡死，每次檢查都用現在採用中的
+		// check-in 週期重算。Hub 的設定可以在執行中改週期（例如 120 秒改成
+		// 600 秒），停在啟動時的值會把改長之後的正常等待判成卡死。
+		// 心跳迴圈先採用新設定、再算這一圈的等待（interval +20% 抖動；
+		// Hub 忙碌時最多 2 倍），所以現行週期的 3 倍一定大於當下這一圈的
+		// 等待，改長改短都成立。
+		stall := func() time.Duration { return 3 * applied.Load().checkin }
 		go feedWatchdog(ctx, watchdogFeedInterval(deadline), stall, lastTurn, notifyWatchdog)
 	}
 
@@ -1197,9 +1201,10 @@ func watchdogFeedInterval(deadline time.Duration) time.Duration {
 	return deadline / 3
 }
 
-// feedWatchdog 每 every 檢查一次心跳迴圈上次轉圈的時間；只要還在 stall 之內就餵。
-// 超過 stall 就閉嘴，讓 systemd 把這個真的卡死的 process 打掉重來。
-func feedWatchdog(ctx context.Context, every, stall time.Duration, lastTurn *atomic.Int64, ping func()) {
+// feedWatchdog 每 every 檢查一次心跳迴圈上次轉圈的時間；只要還在 stall() 之內就餵。
+// stall 每次檢查都重新取值，所以 Hub 改了 check-in 週期之後，下一次檢查就跟上。
+// 超過 stall() 就閉嘴，讓 systemd 把這個真的卡死的 process 打掉重來。
+func feedWatchdog(ctx context.Context, every time.Duration, stall func() time.Duration, lastTurn *atomic.Int64, ping func()) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -1207,7 +1212,7 @@ func feedWatchdog(ctx context.Context, every, stall time.Duration, lastTurn *ato
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if ns := lastTurn.Load(); ns > 0 && time.Since(time.Unix(0, ns)) < stall {
+			if ns := lastTurn.Load(); ns > 0 && time.Since(time.Unix(0, ns)) < stall() {
 				ping()
 			}
 		}
