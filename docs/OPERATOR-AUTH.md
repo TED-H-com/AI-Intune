@@ -713,8 +713,9 @@ contact and approval state, including approvals awaiting collection.
 Add `--json` for the API document. There is no MCP join
 write tool. Each row includes `installer_waiting`, true for 30 seconds after
 the installer starts the request, downloads the bundle or polls. The Hub omits
-`last_contact_at` until the first contact since startup. Neither field affects
-the preview or decision digest. If contact lapses, approval returns HTTP 409
+`last_contact_at` until the first contact since startup. An approved row
+includes `approved_name` until its installer collects the approval. None of
+these fields affects the preview or decision digest. If contact lapses, approval returns HTTP 409
 `JOIN_INSTALLER_NOT_WAITING`. The Hub audits and saves the refusal for that key
 without creating a ticket or registration. Reload the page. If contact has
 not resumed, rerun the join command and approve the new code.

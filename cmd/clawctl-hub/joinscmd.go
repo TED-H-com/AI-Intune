@@ -85,10 +85,15 @@ func writeJoins(out io.Writer, rows []store.JoinRequest, now time.Time) error {
 		if j.LastContactAt != nil {
 			contact = j.LastContactAt.UTC().Format(time.RFC3339)
 		}
+		// An approved request shows the name it was approved with.
+		name := operator.JoinDisplayName(j.Hostname)
+		if j.ApprovedName != "" {
+			name = j.ApprovedName
+		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			terminalSafe(j.Code),
 			terminalSafe(j.Hostname),
-			terminalSafe(operator.JoinDisplayName(j.Hostname)),
+			terminalSafe(name),
 			terminalSafe(j.OS+"/"+j.Arch),
 			terminalSafe(j.User),
 			terminalSafe(j.ClientIP),

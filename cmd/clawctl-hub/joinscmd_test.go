@@ -288,3 +288,21 @@ func TestJoinExpiresTextNeverRoundsUp(t *testing.T) {
 		}
 	}
 }
+
+// An approved request shows the name it was approved with, as the console
+// does; a pending one shows the name it would get.
+func TestJoinsCLINamesTheApproval(t *testing.T) {
+	now := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+	rows := []store.JoinRequest{
+		{Code: "AAAA-0001", Hostname: "sample-host-1", OS: "linux", Arch: "amd64", State: "approved", ApprovedName: "Lab Printer", LastContactAt: &now, InstallerWaiting: true, ExpiresAt: now.Add(10 * time.Minute)},
+		{Code: "AAAA-0002", Hostname: "sample-host-2", OS: "linux", Arch: "amd64", State: "pending", LastContactAt: &now, InstallerWaiting: true, ExpiresAt: now.Add(10 * time.Minute)},
+	}
+	var out bytes.Buffer
+	if err := writeJoins(&out, rows, now); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(out.String(), "\n")
+	if len(lines) < 4 || !strings.Contains(lines[2], `"Lab Printer"`) || strings.Contains(lines[2], `"Sample-Host-1"`) || !strings.Contains(lines[3], `"Sample-Host-2"`) {
+		t.Fatalf("approved and pending names:\n%s", out.String())
+	}
+}

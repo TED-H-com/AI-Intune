@@ -567,8 +567,8 @@ func TestJoinListNamesTheApproval(t *testing.T) {
 		t.Fatalf("approved row: state %s, name %q", row.State, row.ApprovedName)
 	}
 	raw, err := json.Marshal(JoinRequestsResult{Requests: []store.JoinRequest{row}})
-	if err != nil || strings.Contains(string(raw), "Lab Printer") {
-		t.Fatalf("operator document carries the approved name: %s %v", raw, err)
+	if err != nil || !strings.Contains(string(raw), `"approved_name":"Lab Printer"`) {
+		t.Fatalf("operator document lacks the approved name: %s %v", raw, err)
 	}
 	if row := joinOnlyRow(t, New(st)); row.State != "approval_expired" || row.ApprovedName != "" {
 		t.Fatalf("after restart: state %s, name %q", row.State, row.ApprovedName)

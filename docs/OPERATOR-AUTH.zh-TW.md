@@ -890,7 +890,8 @@ HTTPS `CLAWCTL_PUBLIC_URL`，也可指定 `--hub` 與 `--user`。
 主控台和 `clawctl-hub joins` 顯示安裝程式最後聯絡的時間與核准狀態，包括已核准但尚未領取的請求。
 `last_contact_at` 是安裝程式開始加入、下載套件或輪詢時最後一次聯絡 Hub 的時間。
 Hub 重啟後，在安裝程式再次聯絡之前會省略此欄位。`installer_waiting` 表示最近
-30 秒內有聯絡。兩個欄位都不影響 `preview_digest` 或決定的請求摘要。
+30 秒內有聯絡。已核准的列在安裝程式領取核准前會帶 `approved_name`。這些欄位都不影響
+`preview_digest` 或決定的請求摘要。
 
 請比對機器上的代碼。只有通過近期 MFA 驗證的人類管理員可透過
 `POST /machines/join/decide` 核准或拒絕。表單不完整、未選擇裝置或未指定決定時，會回傳 HTTP 400，

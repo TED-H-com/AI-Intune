@@ -5401,6 +5401,9 @@
       },
       "JoinRequest": {
         "properties": {
+          "approved_name": {
+            "type": "string"
+          },
           "arch": {
             "type": "string"
           },

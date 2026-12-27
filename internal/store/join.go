@@ -29,9 +29,8 @@ type JoinRequest struct {
 	// back as preview_digest so it acts only on what the operator reviewed.
 	Digest string `json:"preview_digest"`
 	// ApprovedName is the display name an approved request's installer has
-	// not collected yet. The console shows it; the operator document does not
-	// carry it.
-	ApprovedName string `json:"-"`
+	// not collected yet.
+	ApprovedName string `json:"approved_name,omitempty"`
 }
 
 func (s *Store) StartJoin(j JoinRequest, hash []byte) error {
