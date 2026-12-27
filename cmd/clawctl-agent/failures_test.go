@@ -269,7 +269,8 @@ func TestAgentErrorLogInstallPaths(t *testing.T) {
 				for line := range strings.SplitSeq(string(unitDirectives(t, "../../ops/clawctl-agent.service")), "\n") {
 					if dirs, ok := strings.CutPrefix(line, "ReadWritePaths="); ok {
 						for _, dir := range strings.Fields(dirs) {
-							root := strings.ReplaceAll(dir, "@@CLAWCTL_AGENT_HOME@@", home)
+							// A leading "-" only marks a path the unit may start without.
+							root := strings.ReplaceAll(strings.TrimPrefix(dir, "-"), "@@CLAWCTL_AGENT_HOME@@", home)
 							if rel, err := filepath.Rel(root, path); err == nil && filepath.IsLocal(rel) {
 								writable = true
 							}

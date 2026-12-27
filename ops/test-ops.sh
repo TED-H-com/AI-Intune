@@ -932,6 +932,11 @@ agent_installer_complete_fixture() (
 	[[ ! -e "$home/.config/systemd/user/clawctl-agent.service" ]] || return 98
 	grep -Fq "User=$(id -un)" "$system_unit_dir/clawctl-agent.service" || return 99
 	! grep -Fq 'CLAWCTL_AGENT_' "$system_unit_dir/clawctl-agent.service" || return 100
+	# The rendered unit starts without the two OpenClaw paths; the agent's own stay required.
+	local unit_home
+	unit_home=$(readlink -f "$home")
+	grep -Fxq "ReadWritePaths=$unit_home/.config/clawctl -$unit_home/.config/systemd/user/openclaw-gateway.service.d $unit_home/.cache/clawctl $unit_home/.local/share/clawctl -$unit_home/.openclaw" \
+		"$system_unit_dir/clawctl-agent.service" || return 89
 	[[ -f "$home/.config/systemd/user/clawctl-hermes.service" ]] || return 96
 	[[ -f "$home/.config/systemd/user/openclaw-gateway.service" ]] || return 97
 	[[ -x "$fixture/system-bin/clawctl-agent" ]] || return 92
@@ -1802,8 +1807,8 @@ expect 'upgrade-agent shell syntax valid' 0 is_silent
 run grep -Fq 'build -buildvcs=false -trimpath' "$ROOT/Makefile"
 expect 'release binaries exclude ambient VCS state from reproducible bytes' 0 is_silent
 
-run grep -Fq 'ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl @@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl @@CLAWCTL_AGENT_HOME@@/.openclaw' "$AGENT_UNIT"
-expect 'agent unit grants the exact managed write roots for catalog activation' 0 is_silent
+run grep -Fxq 'ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl -@@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl -@@CLAWCTL_AGENT_HOME@@/.openclaw' "$AGENT_UNIT"
+expect 'agent unit grants the exact managed write roots and starts without the OpenClaw paths' 0 is_silent
 
 run grep -Fq 'User=@@CLAWCTL_AGENT_USER@@' "$AGENT_UNIT"
 expect 'agent unit renders an explicit unprivileged service user' 0 is_silent
@@ -1871,17 +1876,34 @@ home_ancestor_symlink_fixture() {
 		ln -s /usr/share "$fixture/home/.foreign"
 		! probe "$fixture/home/.foreign" 2>/dev/null || return 18
 	fi
-	# ReadWritePaths entries reached through the symlink are rendered canonically.
-	sed -n '/^resolve_unit_rw_paths() {/,/^}/p' "$INSTALL_AGENT" >"$fixture/rw.sh"
-	mkdir -p "$fixture/data/cache/clawctl" "$fixture/home/.config/clawctl"
-	printf '[Service]\nReadWritePaths=%s %s %s\n' "$fixture/home/.config/clawctl" "$fixture/home/.cache/clawctl" "$fixture/home/.absent" >"$fixture/unit"
-	bash -c 'set -euo pipefail; source "$1"; resolve_unit_rw_paths "$2"' _ "$fixture/rw.sh" "$fixture/unit" || return 19
-	grep -Fxq "ReadWritePaths=$(readlink -f "$fixture/home/.config/clawctl") $(readlink -f "$fixture/data/cache/clawctl") $fixture/home/.absent" "$fixture/unit" || return 20
-	grep -Fq 'resolve_unit_rw_paths "$rendered_unit"' "$ROOT/ops/upgrade-agent.sh" || return 21
 	return 0
 }
 run home_ancestor_symlink_fixture
 expect "install-agent accepts a symlinked home ancestor only when its target is a private user-owned directory" 0 true
+
+# ReadWritePaths entries reached through a symlinked home ancestor are rendered
+# canonically. A leading "-" (the unit starts without that path) stays on the
+# entry, whether the path resolves or is missing. Installer and upgrade agree.
+unit_write_paths_fixture() {
+	local fixture script code=19
+	fixture=$(mktemp -d "$TMP/unit-write-paths.XXXXXX")
+	mkdir -p "$fixture/home/.config/clawctl" "$fixture/data/cache/clawctl" "$fixture/data/openclaw"
+	ln -s "$fixture/data/cache" "$fixture/home/.cache"
+	ln -s "$fixture/data/openclaw" "$fixture/home/.openclaw"
+	for script in "$INSTALL_AGENT" "$UPGRADE_AGENT"; do
+		sed -n '/^resolve_unit_rw_paths() {/,/^}/p' "$script" >"$fixture/rw.sh"
+		[[ -s "$fixture/rw.sh" ]] || return 22
+		printf '[Service]\nReadWritePaths=%s %s %s -%s -%s\n' "$fixture/home/.config/clawctl" "$fixture/home/.cache/clawctl" "$fixture/home/.absent" \
+			"$fixture/home/.openclaw" "$fixture/home/.config/systemd/user/openclaw-gateway.service.d" >"$fixture/unit"
+		bash -c 'set -euo pipefail; source "$1"; resolve_unit_rw_paths "$2"' _ "$fixture/rw.sh" "$fixture/unit" || return "$code"
+		grep -Fxq "ReadWritePaths=$(readlink -f "$fixture/home/.config/clawctl") $(readlink -f "$fixture/data/cache/clawctl") $fixture/home/.absent -$(readlink -f "$fixture/data/openclaw") -$fixture/home/.config/systemd/user/openclaw-gateway.service.d" "$fixture/unit" || return "$((code + 1))"
+		code=23
+	done
+	grep -Fq 'resolve_unit_rw_paths "$rendered_unit"' "$ROOT/ops/upgrade-agent.sh" || return 21
+	return 0
+}
+run unit_write_paths_fixture
+expect 'agent install and upgrade render write paths canonically and keep a leading "-" on optional paths' 0 true
 run agent_installer_complete_fixture root
 expect 'root installer drops privileges for enrollment without password prompts' 0 has 'Installed: agent=test-version'
 run agent_installer_complete_fixture
@@ -1928,6 +1950,7 @@ upgrade_agent_sudo_fixture() (
       "systemctl status clawctl-agent.service") return 0 ;;
       "systemctl daemon-reload") [[ $UPGRADE_MODE != reload-failed ]] ;;
       "install -m 0644 $HOME/.local/share/clawctl/clawctl-agent.service.rendered /etc/systemd/system/clawctl-agent.service.new")
+        cp "$HOME/.local/share/clawctl/clawctl-agent.service.rendered" "$UPGRADE_SUDO_LOG.unit"
         [[ $UPGRADE_MODE != identical && $UPGRADE_MODE != disabled && $UPGRADE_MODE != pending-reload && $UPGRADE_MODE != denied ]] ;;
       "mv -f /etc/systemd/system/clawctl-agent.service.new /etc/systemd/system/clawctl-agent.service")
         [[ $UPGRADE_MODE != mv-denied ]] ;;
@@ -1983,6 +2006,11 @@ upgrade_agent_sudo_fixture() (
     grep -Fxq -- '-n systemctl daemon-reload' "$UPGRADE_SUDO_LOG" || return 97
     grep -Fq 'requires sudo authorization' "$fixture/output" || return 98
     appears_before '-n systemctl daemon-reload' '-n install -m 0755 -o root -g root' "$UPGRADE_SUDO_LOG" || return 110
+    # The upgraded unit starts without the two OpenClaw paths; ~/.cache/clawctl is absent here.
+    local unit_home
+    unit_home=$(readlink -f "$HOME")
+    grep -Fxq "ReadWritePaths=$unit_home/.config/clawctl -$unit_home/.config/systemd/user/openclaw-gateway.service.d $HOME/.cache/clawctl $unit_home/.local/share/clawctl -$unit_home/.openclaw" \
+      "$UPGRADE_SUDO_LOG.unit" || return 113
   else
     ! grep -Fq 'install -m 0644' "$UPGRADE_SUDO_LOG" || return 99
     ! grep -Fq '/etc/systemd/system/clawctl-agent.service.new' "$UPGRADE_SUDO_LOG" || return 100
@@ -2069,6 +2097,19 @@ expect 'agent upgrade validates the enrolled service account before transfer' 0 
 
 run grep -Fq 'writable_roots="$(systemctl show clawctl-agent.service -p ReadWritePaths --value)"' "$UPGRADE_AGENT"
 expect 'agent upgrade verifies the live writable-root contract' 0 is_silent
+
+# systemd reports ReadWritePaths as the unit writes them, a leading "-" included.
+upgrade_agent_writable_roots_fixture() (
+	local HOME=/home/sample-agent expected_roots='' reported
+	# Sets openclaw_dropin, which expected_roots names.
+	eval "$(grep -x 'openclaw_dropin=.*' "$UPGRADE_AGENT")"
+	eval "$(grep -x 'expected_roots=.*' "$UPGRADE_AGENT")"
+	reported=$(sed -n 's/^ReadWritePaths=//p' "$AGENT_UNIT")
+	reported=${reported//@@CLAWCTL_AGENT_HOME@@/$HOME}
+	[[ -n "$expected_roots" && "$reported" == "$expected_roots" ]]
+)
+run upgrade_agent_writable_roots_fixture
+expect 'agent upgrade expects the writable roots systemd reports for the agent unit' 0 is_silent
 
 run appears_in_order3 'sudo -n systemctl reset-failed clawctl-agent.service' 'sudo -n systemctl restart clawctl-agent.service' '"$system_bin" verify --since "$started_at" --timeout 2m' "$UPGRADE_AGENT"
 expect 'agent upgrade requires a fresh Hub readiness receipt' 0 is_silent

@@ -16,7 +16,9 @@ func TestAgentUnitMakesManagedRuntimeStateWritable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []byte("ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl @@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl @@CLAWCTL_AGENT_HOME@@/.openclaw")
+	// "-" lets the unit start when an OpenClaw path is absent; the agent's own
+	// three paths stay required.
+	want := []byte("\nReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl -@@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl -@@CLAWCTL_AGENT_HOME@@/.openclaw\n")
 	if !bytes.Contains(raw, want) {
 		t.Fatalf("agent unit missing exact managed runtime write path: %s", want)
 	}
