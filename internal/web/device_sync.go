@@ -74,6 +74,7 @@ func (s *Server) previewDeviceSync(w http.ResponseWriter, r *http.Request) {
 		view.Blockers = append(view.Blockers, deviceSyncBlockerLabel(blocker, preview))
 	}
 	s.render(w, r, "device_sync_preview.html", page{
+		ReturnTo:  machineActionsURL(id),
 		TitleText: localized("machine.device_sync.confirm.heading", preview.DisplayName), Nav: "machines",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), DeviceSyncPreview: view,
 	})

@@ -109,7 +109,7 @@ func (s *Server) diskOwnershipAction(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "key", err)
 		return
 	}
-	s.render(w, r, "disk_machine.html", page{Title: "Confirm disk ownership", TitleText: localized("disk.title.ownership"), Nav: "machines-detail", DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, OwnershipReview: &out, Operation: req.Action, Request: string(raw), Digest: out.PreviewDigest, Key: key}})
+	s.render(w, r, "disk_machine.html", page{ReturnTo: back, Title: "Confirm disk ownership", TitleText: localized("disk.title.ownership"), Nav: "machines-detail", DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, OwnershipReview: &out, Operation: req.Action, Request: string(raw), Digest: out.PreviewDigest, Key: key}})
 }
 
 func (s *Server) diskAlertAck(w http.ResponseWriter, r *http.Request) {
@@ -152,5 +152,5 @@ func (s *Server) diskAlertAck(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "key", e)
 		return
 	}
-	s.render(w, r, "disk_alerts.html", page{Title: "Review acknowledgement", TitleText: localized("disk.alerts.page.ack_heading", out.ID), Nav: "tenant-disk-alerts", DiskAlerts: &diskAlertsPage{Ack: &out, Request: string(raw), Key: key}})
+	s.render(w, r, "disk_alerts.html", page{ReturnTo: back, Title: "Review acknowledgement", TitleText: localized("disk.alerts.page.ack_heading", out.ID), Nav: "tenant-disk-alerts", DiskAlerts: &diskAlertsPage{Ack: &out, Request: string(raw), Key: key}})
 }

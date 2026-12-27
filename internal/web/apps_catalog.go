@@ -259,6 +259,7 @@ func (s *Server) previewCatalogPackage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
+		ReturnTo:  "/apps?view=store",
 		TitleText: localized("apps.package_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{NavItem: "nav.app_catalog"},
 		CatalogPackageReview: &catalogPackageReviewPage{
@@ -359,6 +360,7 @@ func (s *Server) previewCatalogProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
+		ReturnTo:  "/apps?view=profiles",
 		TitleText: localized("apps.profile_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{NavItem: "nav.profiles"},
 		CatalogProfileReview: &catalogProfileReviewPage{
@@ -431,6 +433,7 @@ func (s *Server) previewDefaultProfiles(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
+		ReturnTo:  "/apps?view=profiles",
 		TitleText: localized("apps.default_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{NavItem: "nav.profiles"},
 		CatalogDefaultReview: &catalogDefaultProfilesReviewPage{
@@ -472,6 +475,7 @@ func (s *Server) applyDefaultProfiles(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Idempotency-Replayed", "true")
 	}
 	s.render(w, r, "catalog_review.html", page{
+		ReturnTo:  "/apps?view=profiles",
 		TitleText: localized("apps.default_result.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps:                 &appsSurfacePage{NavItem: "nav.profiles"},
 		CatalogDefaultResult: &catalogDefaultProfilesResultPage{Result: result},
@@ -517,6 +521,7 @@ func (s *Server) previewCatalogAssignment(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
+		ReturnTo:  "/apps?view=assignments",
 		TitleText: localized("apps.assignment_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{NavItem: "nav.assignments"},
 		CatalogAssignmentReview: &catalogAssignmentReviewPage{

@@ -138,7 +138,8 @@ func (s *Server) diskSetup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.render(w, r, "disk_setup_review.html", page{
-			Title: "Review disk setup " + preview.Job.Device, TitleText: localized("flows.disk_setup.review.page", preview.Job.Device),
+			ReturnTo: "/machines/" + url.PathEscape(id),
+			Title:    "Review disk setup " + preview.Job.Device, TitleText: localized("flows.disk_setup.review.page", preview.Job.Device),
 			Nav: "machines-detail", Now: time.Now().Local().Format("2006-01-02 15:04"),
 			DiskSetupReview: &diskSetupReview{Machine: id, Preview: preview, IdempotencyKey: key},
 		})

@@ -78,6 +78,7 @@ func (s *Server) previewCollectDiagnostics(w http.ResponseWriter, r *http.Reques
 		view.Blockers = append(view.Blockers, collectDiagnosticsBlockerLabel(blocker, preview))
 	}
 	s.render(w, r, "collect_diagnostics_preview.html", page{
+		ReturnTo:  machineActionsURL(id),
 		TitleText: localized("machine.collect_diagnostics.confirm.heading", preview.DisplayName), Nav: "machines",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), CollectDiagnosticsPreview: view,
 	})

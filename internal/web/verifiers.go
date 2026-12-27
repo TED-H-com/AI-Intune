@@ -241,6 +241,7 @@ func (s *Server) previewVerifier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "verifier_register_review.html", page{
+		ReturnTo:  verifiersBack,
 		TitleText: localized("verifiers.register_review.heading", preview.DisplayName), Nav: "tenant-verifiers",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		VerifierRegisterReview: &verifierRegisterReview{
@@ -279,6 +280,7 @@ func (s *Server) registerVerifier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "verifier_credential.html", page{
+		ReturnTo:  verifiersBack,
 		TitleText: localized("verifiers.credential.heading", result.DisplayName), Nav: "tenant-verifiers",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		VerifierCredential: &verifierCredentialView{
@@ -338,6 +340,7 @@ func (s *Server) previewVerifierRevocation(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.render(w, r, "verifier_revoke_review.html", page{
+		ReturnTo:  back,
 		TitleText: localized("verifiers.revoke_review.heading", preview.DisplayName), Nav: "tenant-verifiers",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		VerifierRevokeReview: &verifierRevokeReview{

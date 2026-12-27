@@ -53,9 +53,9 @@ func (s *Server) diskReportAction(w http.ResponseWriter, r *http.Request) {
 		s.diskOpsError(w, r, err, "/disk-reports/"+req.ReportID)
 		return
 	}
-	s.diskActionConfirmation(w, r, preview)
+	s.diskActionConfirmation(w, r, preview, "/disk-reports/"+req.ReportID)
 }
-func (s *Server) diskActionConfirmation(w http.ResponseWriter, r *http.Request, preview store.DiskActionPreview) {
+func (s *Server) diskActionConfirmation(w http.ResponseWriter, r *http.Request, preview store.DiskActionPreview, back string) {
 	actor := operator.ActorFromRequest(r, operator.SourceKindWeb)
 	manifest, err := s.operator.DiskManifestHuman(preview.ManifestID, actor)
 	if err != nil {
@@ -77,7 +77,7 @@ func (s *Server) diskActionConfirmation(w http.ResponseWriter, r *http.Request, 
 		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
-	s.render(w, r, "disk_action.html", page{Title: "Confirm disk action", TitleText: diskActionTitle(manifest.Action), Nav: "machines-detail", DiskAction: &diskActionView{Preview: preview, Manifest: manifest, RequestJSON: string(raw), Key: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
+	s.render(w, r, "disk_action.html", page{ReturnTo: back, Title: "Confirm disk action", TitleText: diskActionTitle(manifest.Action), Nav: "machines-detail", DiskAction: &diskActionView{Preview: preview, Manifest: manifest, RequestJSON: string(raw), Key: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
 }
 func (s *Server) diskActionApply(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, "request", "manifest_id", "idempotency_key", "confirm_action", "password", "code") {
@@ -145,5 +145,5 @@ func (s *Server) diskRestoreAction(w http.ResponseWriter, r *http.Request) {
 		s.diskFormError(w, r, "/", store.AuditOpsApproval)
 		return
 	}
-	s.diskActionConfirmation(w, r, preview)
+	s.diskActionConfirmation(w, r, preview, "/machines/"+r.PathValue("id")+"/quarantine")
 }

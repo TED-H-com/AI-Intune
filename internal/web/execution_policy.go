@@ -75,5 +75,5 @@ func (s *Server) executionPolicyChange(w http.ResponseWriter, r *http.Request) {
 		s.renderRefusal(w, r, http.StatusInternalServerError, subject, back, failed, localized("flows.refusal.request_key"))
 		return
 	}
-	s.render(w, r, "execution_policy.html", page{Title: "Review machine profile", TitleText: localized("flows.policy.page"), Nav: "machines-detail", ExecutionPolicy: &executionPolicyPage{MachineID: out.MachineID, Mode: out.Mode, Revision: out.Revision, Reason: req.Reason, Digest: out.PreviewDigest, Key: key, Review: true, MonitorOnly: out.Mode == "monitor_only"}})
+	s.render(w, r, "execution_policy.html", page{ReturnTo: back, Title: "Review machine profile", TitleText: localized("flows.policy.page"), Nav: "machines-detail", ExecutionPolicy: &executionPolicyPage{MachineID: out.MachineID, Mode: out.Mode, Revision: out.Revision, Reason: req.Reason, Digest: out.PreviewDigest, Key: key, Review: true, MonitorOnly: out.Mode == "monitor_only"}})
 }

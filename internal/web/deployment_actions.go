@@ -41,6 +41,10 @@ type deploymentActionReview struct {
 
 const deploymentWebFormMaxBytes int64 = 64 << 10
 
+func deploymentActionsURL(id string) string {
+	return "/deployments/" + url.PathEscape(id) + "?section=deployment-actions"
+}
+
 func (s *Server) previewDeploymentCreate(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	request, reason, err := parseDeploymentCreateForm(w, r, false)
@@ -62,6 +66,10 @@ func (s *Server) previewDeploymentCreate(w http.ResponseWriter, r *http.Request)
 			localized("deployment.refusal.create_preview"), localized("flows.refusal.request_key"))
 		return
 	}
+	back := "/deployments?view=new"
+	if id := r.PostForm.Get("from_deployment"); id != "" && id != "." && id != ".." {
+		back = deploymentActionsURL(id)
+	}
 	review := &deploymentCreateReview{
 		Preview: preview, Reason: reason, IdempotencyKey: key,
 		CapabilityAllowed: accessFromRequest(r).CanAdmin,
@@ -70,7 +78,8 @@ func (s *Server) previewDeploymentCreate(w http.ResponseWriter, r *http.Request)
 		review.CanSkipWait, review.WaitEndsAt = true, until
 	}
 	s.render(w, r, "deployment_create_review.html", page{
-		Title: "確認建立部署", TitleText: localized("deployment.create.page"), Nav: "deployments",
+		ReturnTo: back,
+		Title:    "確認建立部署", TitleText: localized("deployment.create.page"), Nav: "deployments",
 		Now:                    time.Now().Local().Format("2006-01-02 15:04"),
 		DeploymentCreateReview: review,
 	})
@@ -118,7 +127,8 @@ func (s *Server) previewDeploymentExpedite(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.render(w, r, "deployment_create_review.html", page{
-		Title: "略過 Stable 等候", TitleText: localized("deployment.expedite.page"), Nav: "deployments",
+		ReturnTo: "/deployments?view=new",
+		Title:    "略過 Stable 等候", TitleText: localized("deployment.expedite.page"), Nav: "deployments",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		DeploymentCreateReview: &deploymentCreateReview{
 			Preview: preview, Reason: reason, IdempotencyKey: key,
@@ -271,7 +281,8 @@ func (s *Server) previewDeploymentControl(w http.ResponseWriter, r *http.Request
 		review.Title, review.Button = localized("deployment.action.pause.title"), localized("deployment.action.pause.submit")
 	}
 	s.render(w, r, "deployment_action_review.html", page{
-		Title: "確認 " + action + " deployment", TitleText: pageTitle, Nav: "deployments-detail",
+		ReturnTo: deploymentActionsURL(id),
+		Title:    "確認 " + action + " deployment", TitleText: pageTitle, Nav: "deployments-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), DeploymentActionReview: review,
 	})
 }
@@ -441,6 +452,9 @@ func parseDeploymentCreateForm(w http.ResponseWriter, r *http.Request, apply boo
 		"execution_timeout_seconds": true, "irreversible": true, "reason": true,
 	}
 	required := []string{"channel", "version", "artifact_sha256", "batch_size", "execution_timeout_seconds", "irreversible"}
+	if !apply {
+		allowed["from_deployment"] = true
+	}
 	if apply {
 		allowed["preview_digest"], allowed["confirm_channel"], allowed["confirm_version"], allowed["idempotency_key"] = true, true, true, true
 		required = append(required, "preview_digest", "confirm_channel", "confirm_version", "idempotency_key")

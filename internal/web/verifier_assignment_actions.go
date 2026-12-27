@@ -47,7 +47,8 @@ func (s *Server) previewVerifierAssignment(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.render(w, r, "verifier_assignment_review.html", page{
-		Title: "確認派工", TitleText: localized("flows.verifier_assignment.page"), Nav: "jobs-detail",
+		ReturnTo: back,
+		Title:    "確認派工", TitleText: localized("flows.verifier_assignment.page"), Nav: "jobs-detail",
 		Now:                       time.Now().Local().Format("2006-01-02 15:04"),
 		VerifierAssignmentPreview: &verifierAssignmentPreviewView{preview, verifierKind(preview.VerifierKind), reason},
 		IdempotencyKey:            key,

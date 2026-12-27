@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -92,7 +93,14 @@ func (s *Server) scheduleAllowed(w http.ResponseWriter, r *http.Request, manage 
 func (s *Server) scheduleRender(w http.ResponseWriter, r *http.Request, status int, name string, v *schedulePage) {
 	w.Header().Set("Cache-Control", "no-store")
 	_, v.Manage, v.Admin = scheduleAccess(r)
-	s.renderStatus(w, r, status, name, page{TitleText: localized("schedules.heading"), Nav: "tenant-schedules", Schedules: v})
+	back := schedulesBack + "/new"
+	if v.Edit.ID != "" {
+		back = schedulesBack + "/" + url.PathEscape(v.Edit.ID)
+		if !v.RunNow && (v.Operation == "upsert" || v.Error != nil) {
+			back += "/edit"
+		}
+	}
+	s.renderStatus(w, r, status, name, page{ReturnTo: back, TitleText: localized("schedules.heading"), Nav: "tenant-schedules", Schedules: v})
 }
 func (s *Server) scheduleError(w http.ResponseWriter, r *http.Request, err error) {
 	status, result := scheduleRefusal(localized("schedules.refusal.failed"), err)

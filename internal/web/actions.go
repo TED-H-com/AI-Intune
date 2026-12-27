@@ -5,6 +5,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -187,6 +188,10 @@ func (s *Server) previewReason(w http.ResponseWriter, r *http.Request, raw, subj
 	return reason, true
 }
 
+func machineActionsURL(id string) string {
+	return "/machines/" + url.PathEscape(id) + "?section=actions"
+}
+
 func (s *Server) previewMachineNotes(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	failed := localized("flows.notes.preview_failed")
@@ -213,7 +218,8 @@ func (s *Server) previewMachineNotes(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "machine_notes_review.html", page{
-		Title: "確認名冊備註 " + preview.DisplayName, TitleText: localized("flows.notes.page", preview.DisplayName), Nav: "machines-detail",
+		ReturnTo: machineActionsURL(id),
+		Title:    "確認名冊備註 " + preview.DisplayName, TitleText: localized("flows.notes.page", preview.DisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), MachineNotesPreview: &preview,
 		MachineNotesReason: reason, IdempotencyKey: key,
 	})
@@ -261,7 +267,8 @@ func (s *Server) previewMachineRename(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "machine_rename_review.html", page{
-		Title: "確認重新命名 " + preview.CurrentDisplayName, TitleText: localized("flows.rename.page", preview.CurrentDisplayName), Nav: "machines-detail",
+		ReturnTo: machineActionsURL(id),
+		Title:    "確認重新命名 " + preview.CurrentDisplayName, TitleText: localized("flows.rename.page", preview.CurrentDisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), MachineRenamePreview: &preview,
 		MachineRenameReason: reason, IdempotencyKey: key,
 	})
@@ -303,7 +310,8 @@ func (s *Server) previewRestoreDrill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "maintenance_restore_drill_review.html", page{
-		Title: "確認還原演練", TitleText: localized("maintenance.drill_review.heading"), Nav: "tenant-maintenance",
+		ReturnTo: maintenanceBack,
+		Title:    "確認還原演練", TitleText: localized("maintenance.drill_review.heading"), Nav: "tenant-maintenance",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), RestoreDrillPreview: &preview,
 		RestoreDrillReason: reason, IdempotencyKey: key,
 	})
@@ -360,7 +368,8 @@ func (s *Server) previewRetentionPrune(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "maintenance_prune_review.html", page{
-		Title: "確認永久清理", TitleText: localized("maintenance.prune_review.heading"), Nav: "tenant-maintenance",
+		ReturnTo: maintenanceBack,
+		Title:    "確認永久清理", TitleText: localized("maintenance.prune_review.heading"), Nav: "tenant-maintenance",
 		Now: now.Local().Format("2006-01-02 15:04"), RetentionPrunePreview: &preview,
 		RetentionPruneReason: reason, IdempotencyKey: key,
 	})
@@ -456,7 +465,8 @@ func (s *Server) previewTailnetPeerIgnore(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.render(w, r, "tailnet_ignore_review.html", page{
-		Title: "確認 Tailnet 規則", TitleText: localized("flows.tailnet_review.page"), Nav: "tailnet", Now: now.Local().Format("2006-01-02 15:04"),
+		ReturnTo: "/settings/tailnet",
+		Title:    "確認 Tailnet 規則", TitleText: localized("flows.tailnet_review.page"), Nav: "tailnet", Now: now.Local().Format("2006-01-02 15:04"),
 		TailnetIgnorePreview: &preview, IdempotencyKey: key,
 	})
 }
@@ -592,6 +602,7 @@ func (s *Server) previewEnrollToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, r, "enrollment_preview.html", page{
+		ReturnTo:  enrollmentBack,
 		TitleText: localized("enrollment.preview.heading", preview.DisplayName), Nav: "machines-enrollment",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		EnrollPreview: &enrollPreviewResult{
@@ -681,6 +692,7 @@ func (s *Server) doEnrollToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, r, "token.html", page{
+		ReturnTo:  enrollmentBack,
 		TitleText: localized("token.heading", result.DisplayName), Nav: "machines-enrollment",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Token: &tokenResult{
@@ -758,6 +770,7 @@ func (s *Server) previewRevokeToken(w http.ResponseWriter, r *http.Request) {
 	// old operator decision.
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "revoke_token_preview.html", page{
+		ReturnTo:  machineActionsURL(id),
 		TitleText: localized("revoke.heading", preview.DisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		EnrollTokenRevocationPreview: &enrollTokenRevocationPreviewResult{
@@ -996,7 +1009,8 @@ func (s *Server) previewMachineLifecycle(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.render(w, r, "lifecycle_preview.html", page{
-		Title: "確認 " + preview.DisplayName + " 的生命週期變更", TitleText: localized("flows.lifecycle_preview.page", preview.DisplayName), Nav: "machines-detail",
+		ReturnTo: machineActionsURL(id),
+		Title:    "確認 " + preview.DisplayName + " 的生命週期變更", TitleText: localized("flows.lifecycle_preview.page", preview.DisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		LifecyclePreview: &lifecyclePreviewView{
 			MachineID: preview.MachineID, DisplayName: preview.DisplayName,
@@ -1063,17 +1077,17 @@ func (s *Server) applyMachineLifecycle(w http.ResponseWriter, r *http.Request, d
 // renderAction writes the page a form submission returns when the handler
 // states the result as catalog text in action.Status.
 func (s *Server) renderAction(w http.ResponseWriter, r *http.Request, status int, action actionResult) {
-	// Switching languages follows a GET. Avoid replaying a refused link
-	// (including a terminal session URL) or returning to a POST-only route.
-	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || (status >= 400 && status < 500) {
-		// A fragment belongs to the browser and cannot be part of return_to.
-		path, _, _ := strings.Cut(action.Back, "#")
+	// A fragment belongs to the browser and cannot be part of return_to.
+	path, _, _ := strings.Cut(action.Back, "#")
+	// Also avoid reopening a refused GET link, including a terminal session URL.
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && status >= 400 && status < 500 {
 		if back, err := navigationReturnTarget(path); err == nil {
 			r = r.Clone(r.Context())
 			r.URL = back
 		}
 	}
 	s.renderStatus(w, r, status, "action.html", page{
+		ReturnTo:  path,
 		TitleText: action.Status.Headline, Nav: actionNav(action.Back),
 		Now:    time.Now().Local().Format("2006-01-02 15:04"),
 		Action: &action,

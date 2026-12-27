@@ -10,7 +10,7 @@ import (
 func (s *Server) previewMachineIdentity(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
-	back := "/machines/" + id + "?section=actions#action-identity"
+	back := machineActionsURL(id) + "#action-identity"
 	failed := localized("machine.identity.preview_failed")
 	reason, err := boundedtext.Reason(r.PostFormValue("reason"))
 	if err != nil {
@@ -28,6 +28,7 @@ func (s *Server) previewMachineIdentity(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.render(w, r, "identity_preview.html", page{
+		ReturnTo:  machineActionsURL(id),
 		TitleText: localized("machine.identity.preview", p.DisplayName), Nav: "machines-detail",
 		Now:             p.PreviewedAt.Local().Format("2006-01-02 15:04"),
 		IdentityPreview: &p, IdentityReason: reason, IdempotencyKey: key,

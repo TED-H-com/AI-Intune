@@ -492,7 +492,10 @@ units；Darwin：`install-agent-macos.sh` 與 LaunchAgent plist）、大小與 S
 route：form 恰好一個 `locale`（`en`／`zh-Hant`）與一個 `return_to`，URL 不帶 query；cross-site
 POST 在 handler 之前以 `403 CROSS_ORIGIN_REQUEST` 拒絕並留下 denial 稽核。成功時
 以 HttpOnly、SameSite=Lax、Path=/ 的 browser cookie 保存管理中心導覽偏好，再以 `303` 返回同站且
-長度受限的 `return_to`。GET 頁面保留路徑與查詢參數，表單操作結果或拒絕頁面則使用同站的返回連結。
+長度受限的 `return_to`。GET 和 HEAD 頁面保留路徑與查詢參數。
+在預覽頁面切換語言會以 GET 開啟原表單。註冊會返回 `/machines/enrollment`，
+裝置動作會返回 `/machines/{id}?section=actions`。操作結果或拒絕頁面使用同站的返回連結。
+若 POST 回應沒有有效的返回頁面，則返回 `/`。
 表單無效或語言不受支援時，會回傳 400，不設定 cookie。返回連結使用通過驗證的 `return_to`，
 若沒有唯一且有效的目標，則返回 `/`。
 「待處理事項」會保留有效的裝置篩選條件。若篩選條件遭拒，則返回所有裝置的佇列。

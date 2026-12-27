@@ -528,7 +528,10 @@ with a link to `/signins`. API responses and file downloads have their own forma
 The form has exactly one `locale` (`en` / `zh-Hant`) and one `return_to`, and the URL has no query. A cross-site
 POST is refused with `403 CROSS_ORIGIN_REQUEST` before the handler, and a denial audit is left. On success it
 saves the console navigation preference in an HttpOnly, SameSite=Lax, Path=/ browser cookie, then returns with `303` to a same-site,
-length-limited `return_to`. A GET page keeps its path and query. A form result or refusal uses the local back page.
+length-limited `return_to`. GET and HEAD pages keep their path and query.
+Switching languages during review opens the original form by GET. Enrollment returns to `/machines/enrollment`
+and device actions return to `/machines/{id}?section=actions`. Results and refusals use the local back page.
+A missing or invalid return page on a POST response defaults to `/`.
 An invalid form or unsupported language returns 400 without setting a cookie. The page links to the validated
 `return_to` or to `/` if there is no single valid target.
 Attention retains a valid device filter and returns to the fleet queue if the filter was refused.

@@ -187,6 +187,7 @@ func (s *Server) previewSettingPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "configuration_policy_review.html", page{
+		ReturnTo:  configurationBack,
 		TitleText: localized("configuration.policy_review.title"), Nav: "machines-configuration",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		SettingPolicyReview: &settingPolicyReviewPage{
@@ -252,6 +253,7 @@ func (s *Server) previewSettingAssignment(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.render(w, r, "configuration_assignment_review.html", page{
+		ReturnTo:  configurationBack,
 		TitleText: localized("configuration.assignment_review.title"), Nav: "machines-configuration",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		SettingAssignmentReview: &settingAssignmentReviewPage{

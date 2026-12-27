@@ -468,6 +468,7 @@ type page struct {
 	Nav                   string
 	Now                   string
 	Locale                navigationLocaleView
+	ReturnTo              string // GET page for the language switch after a form submission.
 	Access                accessView
 	SubNav                subNavigation
 	TailnetSettings       *operator.TailnetOverview
@@ -1769,6 +1770,14 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		}
 	}
 	data.Locale = navigationLocaleFor(r, name, data.Title, data.TitleText)
+	section := r.URL.Query().Get("section")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// After a form the page belongs to the GET page that holds the form.
+		data.Locale.ToggleReturnTo = "/"
+		if target, err := navigationReturnTarget(data.ReturnTo); err == nil {
+			data.Locale.ToggleReturnTo, section = target.RequestURI(), target.Query().Get("section")
+		}
+	}
 	if data.Readiness != nil {
 		data.Readiness.Locale = data.Locale
 	}
@@ -1817,7 +1826,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	errors.As(EnrollmentRefusal(s.hubBase), &data.EnrollmentRefusal)
 	data.AgentInstallers = agentInstallerCommands(s.agentBundles, s.hubBase)
 	data.SubNav = subNavigationFor(data)
-	selectSubNavigationLocation(&data.SubNav, r.URL.Query().Get("section"))
+	selectSubNavigationLocation(&data.SubNav, section)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Language", data.Locale.Tag)
 	w.Header().Add("Vary", "Cookie, Accept-Language")

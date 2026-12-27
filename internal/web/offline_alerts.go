@@ -80,7 +80,7 @@ func (s *Server) offlineAlerts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.render(w, r, "offline_alerts.html", page{TitleText: localized("schedules.offline.heading"), Nav: "tenant-offline-alerts", Now: time.Now().Local().Format("2006-01-02 15:04"), OfflineAlerts: &view})
+	s.render(w, r, "offline_alerts.html", page{ReturnTo: offlineAlertsBack, TitleText: localized("schedules.offline.heading"), Nav: "tenant-offline-alerts", Now: time.Now().Local().Format("2006-01-02 15:04"), OfflineAlerts: &view})
 }
 
 func (s *Server) offlineAlertFormError(w http.ResponseWriter, r *http.Request) {

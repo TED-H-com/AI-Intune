@@ -106,7 +106,12 @@ func (s *Server) previewDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 	for _, blocker := range preview.Blockers {
 		view.Blockers = append(view.Blockers, diagnosticBlockerLabel(blocker, preview.ActiveJobCount))
 	}
+	back := machineActionsURL(id)
+	if r.PostForm.Get("source") == "diagnostics" {
+		back = diagnosticsBack
+	}
 	s.render(w, r, "diagnostic_noop_preview.html", page{
+		ReturnTo:  back,
 		TitleText: localized("jobs.diagnostics.confirm.heading", preview.DisplayName), Nav: "machines-diagnostics",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), DiagnosticPreview: view,
 	})

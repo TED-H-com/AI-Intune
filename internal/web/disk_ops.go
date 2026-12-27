@@ -324,7 +324,11 @@ func (s *Server) previewDiskPolicy(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
-	s.render(w, r, "disk_policy_review.html", page{Title: "Review disk policy", TitleText: localized("disk.policy_review.heading", preview.Policy.ID), Nav: "tenant-disk-policies", DiskPolicyReview: &diskPolicyReviewPage{Preview: preview, Changes: operator.DiskPolicyChanges(preview.PreviousBody, preview.Policy.Body), Body: string(preview.Policy.Body), Reason: req.Reason, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
+	back := diskPoliciesBack
+	if *req.ExpectedRevision > 0 {
+		back += "/" + url.PathEscape(preview.Policy.ID)
+	}
+	s.render(w, r, "disk_policy_review.html", page{ReturnTo: back, Title: "Review disk policy", TitleText: localized("disk.policy_review.heading", preview.Policy.ID), Nav: "tenant-disk-policies", DiskPolicyReview: &diskPolicyReviewPage{Preview: preview, Changes: operator.DiskPolicyChanges(preview.PreviousBody, preview.Policy.Body), Body: string(preview.Policy.Body), Reason: req.Reason, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
 }
 func (s *Server) reauthenticateDiskApply(w http.ResponseWriter, r *http.Request, back string, action store.AuditAction) bool {
 	if p, ok := operatorauth.PrincipalFromContext(r.Context()); ok && p.ActionMFAAuthorized {
@@ -425,7 +429,7 @@ func (s *Server) previewDiskApproval(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Unable to create request key", err)
 		return
 	}
-	s.render(w, r, "disk_approval_review.html", page{Title: "Review approval decision", TitleText: localized("disk.approval_review.heading"), Nav: "tenant-approvals", DiskApprovalReview: &diskApprovalReviewPage{Preview: out, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
+	s.render(w, r, "disk_approval_review.html", page{ReturnTo: diskApprovalsBack, Title: "Review approval decision", TitleText: localized("disk.approval_review.heading"), Nav: "tenant-approvals", DiskApprovalReview: &diskApprovalReviewPage{Preview: out, IdempotencyKey: key, WritesEnabled: s.operator.DiskOpsWritesEnabled()}})
 }
 func (s *Server) applyDiskApproval(w http.ResponseWriter, r *http.Request) {
 	if !diskOpsForm(w, r, "id", "decision", "policy_revision", "policy_digest", "item_digest", "deadline", "reason", "preview_digest", "idempotency_key", "confirm_id", "password", "code") {

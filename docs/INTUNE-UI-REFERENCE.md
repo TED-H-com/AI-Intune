@@ -82,6 +82,9 @@ The product bar keeps a discoverable language preference at the upper right.
 It switches the shared admin-center chrome, workload rail, resource rail,
 breadcrumb and page title between Traditional Chinese and English, persists
 only in the browser, and retains the current path and query on GET pages.
+Switching languages during review opens the original form by GET. For example,
+a rename review returns to Actions on the device page. The same tab restores
+the draft reason. Re-enter other changes and open the review again.
 From an action result or refusal the switch follows the local back link.
 From an Attention preview it returns to the filtered queue. If the device
 filter was refused, it returns to the whole fleet. Evidence-rich page

@@ -86,7 +86,7 @@ func (s *Server) agentCredentialRoutes(mux *http.ServeMux) []string {
 }
 
 func agentCredentialBack(id string) string {
-	return "/machines/" + id + "?section=actions#action-credential"
+	return machineActionsURL(id) + "#action-credential"
 }
 
 func (s *Server) previewAgentCredential(revoke bool) http.HandlerFunc {
@@ -128,7 +128,8 @@ func (s *Server) previewAgentCredential(revoke bool) http.HandlerFunc {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		s.render(w, r, "machine_credential_review.html", page{
-			Title: title, TitleText: titleText, Nav: "machines-detail",
+			ReturnTo: machineActionsURL(id),
+			Title:    title, TitleText: titleText, Nav: "machines-detail",
 			Now: time.Now().Local().Format("2006-01-02 15:04"),
 			AgentCredentialReview: &agentCredentialReview{
 				Revoke: revoke, Preview: result, StateText: agentCredentialStateText(result.Credential.State),

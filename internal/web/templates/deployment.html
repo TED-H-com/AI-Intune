@@ -156,6 +156,7 @@
       <p class="small">{{$.Locale.T "deployment.previous.active"}}<a class="mono" href="/deployments/{{.ActiveDeploymentID}}">{{short .ActiveDeploymentID 8}}</a>{{$.Locale.T "deployment.previous.active_after" .Version}}</p>
       {{else if .ArtifactAvailable}}
       <form class="action-form" method="post" action="/deployments/preview">
+        <input type="hidden" name="from_deployment" value="{{$v.DeploymentID}}">
         <input type="hidden" name="channel" value="{{$v.Channel}}">
         <input type="hidden" name="version" value="{{.Version}}">
         <input type="hidden" name="artifact_sha256" value="{{.ArtifactSHA256}}">

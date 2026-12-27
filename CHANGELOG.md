@@ -82,6 +82,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Error-record pages show receipt times to the second.
 - The data disclosure says the Hub keeps each observation payload as the device sent it and where to review the differences.
 - The daily summary explains devices going quiet together only with a Hub event that happened after the last check-in of every device in the group; otherwise it says the cause is not explained.
+- Switching language on a review, receipt or refusal that answered a form opens the page holding that form in the chosen language; the typed reason is restored.
 
 ### Performance
 

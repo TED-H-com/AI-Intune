@@ -51,6 +51,7 @@ func (s *Server) previewUpdateRingSoak(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "update_ring_soak_review.html", page{
+		ReturnTo:  updateRingBack(ring),
 		TitleText: localized("update_ring.soak.page"), Nav: "updates-ring",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		UpdateRingSoak: &updateRingSoakView{
@@ -96,6 +97,7 @@ func (s *Server) applyUpdateRingSoak(w http.ResponseWriter, r *http.Request) {
 		headline = localized("update_ring.soak.done.replayed")
 	}
 	s.render(w, r, "update_ring_soak_done.html", page{
+		ReturnTo:  updateRingBack(ring),
 		TitleText: headline, Nav: "updates-ring",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		UpdateRingSoak: &updateRingSoakView{

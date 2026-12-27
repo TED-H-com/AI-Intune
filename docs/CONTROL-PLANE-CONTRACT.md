@@ -511,7 +511,8 @@ The current production surface is fixed at
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
 Path=/ cookie. The return location must be a single same-site request URI of bounded length with no control or format characters.
-GET and HEAD pages retain the current path and query. On an action result or refusal, the switch uses the local back link’s path and query.
+GET and HEAD pages retain the current path and query. Switching languages during review returns to the form by GET.
+Action results and refusals use the local back link’s path and query. A POST response without a valid return page uses `/`.
 An Attention preview or refusal returns to the queue with the valid device filter, or to the fleet queue if the filter was refused.
 A malformed form or unsupported language returns HTTP 400 in the current language with console navigation.
 The back link uses the single validated return location or `/` if none is available. The preference stays unchanged.

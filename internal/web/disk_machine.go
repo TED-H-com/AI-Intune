@@ -171,7 +171,7 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, "Request key", err)
 			return
 		}
-		s.render(w, r, "disk_machine.html", page{Nav: "machines-detail", Title: "Review scheduled cleanup", TitleText: localized("disk.title.run_now"), DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, ReadOnly: v.ExecutionMode == "read", Review: localized("disk.op.run_now"), Operation: "run-now", Request: v.ID, Digest: out.PreviewDigest, Key: key}})
+		s.render(w, r, "disk_machine.html", page{ReturnTo: back, Nav: "machines-detail", Title: "Review scheduled cleanup", TitleText: localized("disk.title.run_now"), DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: id, WritesEnabled: s.operator.DiskOpsWritesEnabled()}, ReadOnly: v.ExecutionMode == "read", Review: localized("disk.op.run_now"), Operation: "run-now", Request: v.ID, Digest: out.PreviewDigest, Key: key}})
 		return
 	}
 
@@ -314,7 +314,7 @@ func (s *Server) diskMachineAction(w http.ResponseWriter, r *http.Request) {
 		s.diskFormError(w, r, back, store.AuditOpsApproval)
 		return
 	}
-	s.render(w, r, "disk_machine.html", page{Nav: "machines-detail", Title: "Review disk operation", TitleText: localized("disk.title.review"), DiskMachine: view})
+	s.render(w, r, "disk_machine.html", page{ReturnTo: back, Nav: "machines-detail", Title: "Review disk operation", TitleText: localized("disk.title.review"), DiskMachine: view})
 }
 func diskScheduleTarget(v store.Schedule, id string) bool {
 	return scriptcatalog.IsDisk(v.ScriptID) && len(v.Targets) == 1 && v.Targets[0] == id

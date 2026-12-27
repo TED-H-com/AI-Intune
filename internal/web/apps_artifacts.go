@@ -457,6 +457,7 @@ func (s *Server) previewArtifactFetch(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	s.render(w, r, "artifact_fetch_review.html", page{
+		ReturnTo:  "/apps?view=fetch",
 		TitleText: localized("apps.fetch_review.heading", name, version), Nav: "apps", Now: now.Local().Format("2006-01-02 15:04"),
 		ArtifactFetchReview: &artifactFetchReviewPage{
 			Name: preview.Name, Version: preview.Version, SourceKind: preview.SourceKind,
@@ -699,6 +700,7 @@ func (s *Server) renderAppsRefusal(w http.ResponseWriter, r *http.Request, statu
 	subject, back string, headline localizedText, detail ...displayText,
 ) {
 	s.renderStatus(w, r, status, "action.html", page{
+		ReturnTo:  back,
 		TitleText: headline, Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{NavItem: appsSurfaceNavItemFromBack(back)},
 		Action: &actionResult{

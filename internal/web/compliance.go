@@ -458,6 +458,7 @@ func (s *Server) previewCompliancePolicy(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.render(w, r, "compliance_policy_review.html", page{
+		ReturnTo:  complianceBack,
 		TitleText: localized("compliance.policy_review.title"), Nav: "machines-compliance",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		CompliancePolicyReview: &compliancePolicyReviewPage{
@@ -519,6 +520,7 @@ func (s *Server) previewComplianceAssignment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.render(w, r, "compliance_assignment_review.html", page{
+		ReturnTo:  complianceBack,
 		TitleText: localized("compliance.assignment_review.title"), Nav: "machines-compliance",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		ComplianceAssignmentReview: &complianceAssignmentReviewPage{

@@ -290,7 +290,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 210 | `POST /v1/operator/machines/{id}/notes-preview` | JSON | 是，preview | `admin`；只讀、no-store；空字串表示清除，其餘備註限 1000 bytes UTF-8 且不收邊界空白／digest 綁舊值與新值
 | 211 | `PUT /v1/operator/machines/{id}/notes` | JSON | 是 | `admin`；備註 CAS、immutable receipt 與 audit 同 transaction；receipt/audit 不複製 free text；machine ID、機器設定與 agent 不變；stale preview `412`，preview 缺失／名稱不符 `428`
 | 212 | `GET /v1/operator/daily-report` | JSON | 讀取 | `view`；`schema_version=1`；running Hub 以自己的 expectations、public URL 與還原演練章產生 exact notification body；1 秒至 30 天，預設 24 小時；不送出、不寫 notification receipt；`clawctl-hub report` 正常模式只走這條 API，明示 `--db` 才進 stopped-service fence
-| 213 | `POST /preferences/navigation-language` | HTML form | 瀏覽器偏好 | `view` · 在 `en` 與 `zh-Hant` 間切換。同源表單各送出一個 `locale` 和長度受限的同站 `return_to`。GET 頁面保留原網址。操作結果或拒絕頁面會回到返回連結指向的頁面。切換要求無效時回傳 400，保留導覽並提供連結，返回通過驗證的頁面或 `/`。跨站 POST 回傳 `CROSS_ORIGIN_REQUEST`。選擇存於 HttpOnly、SameSite=Lax 的 cookie，不寫入資料庫或稽核記錄。沒有 cookie 時依 `Accept-Language` 選擇，預設為英文。 |
+| 213 | `POST /preferences/navigation-language` | HTML form | 瀏覽器偏好 | `view` · 在 `en` 與 `zh-Hant` 間切換。同源表單各送出一個 `locale` 和長度受限的同站 `return_to`。GET 和 HEAD 頁面保留原網址。在預覽頁面切換語言會以 GET 返回原表單。操作結果或拒絕頁面會回到返回連結指向的頁面。切換要求無效時回傳 400，保留導覽並提供連結，返回通過驗證的頁面或 `/`。跨站 POST 回傳 `CROSS_ORIGIN_REQUEST`。選擇存於 HttpOnly、SameSite=Lax 的 cookie，不寫入資料庫或稽核記錄。沒有 cookie 時依 `Accept-Language` 選擇，預設為英文。 |
 | 214 | `GET /v1/operator/machines/{id}/assigned-user` | JSON | 讀取 | `view`；使用者識別碼、登入名稱、版本與 `ETag` |
 | 215 | `PUT /v1/operator/machines/{id}/assigned-user` | JSON | 是 | `admin`；核對 Tailnet 使用者名冊、名稱確認、版本檢查、請求重放與稽核；`none` 取消指派 |
 | 216 | `POST /machines/{id}/assigned-user-preview` | HTML form | 讀取／預覽 | `admin`；顯示目前與目標使用者，保留預期版本；要求輸入機器名稱 |
