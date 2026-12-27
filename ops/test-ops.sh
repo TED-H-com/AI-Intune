@@ -1333,6 +1333,26 @@ linux_installer_names_macos_fixture() {
 		"$INSTALL_AGENT" --hub http://100.64.0.1:8787
 }
 
+# Root install with --user ACCOUNT: absent-agent does not exist, root does.
+install_agent_user_account_fixture() {
+	local account=$1 fixture="$TMP/install-agent-user-$1" mock install_agent
+	mock="$fixture/mock"
+	install_agent="$fixture/install-agent.sh"
+	mkdir -p "$mock"
+	# Exercise the root path without running as root.
+	sed 's/\[\[ $EUID == 0 \&\&/[[ 0 == 0 \&\&/' "$INSTALL_AGENT" >"$install_agent"
+	chmod 0755 "$install_agent"
+	printf '%s\n' '#!/usr/bin/env bash' \
+		'case ${!#} in' \
+		"  absent-agent) echo \"id: 'absent-agent': no such user\" >&2; exit 1 ;;" \
+		'  root) echo 0 ;;' \
+		'  *) exit 95 ;;' \
+		'esac' >"$mock/id"
+	chmod 0755 "$mock/id"
+	HOME="$fixture/home" USER="fixture-user" PATH="$mock:$PATH" \
+		"$install_agent" --user "$account" --hub http://100.64.0.1:8787
+}
+
 # Write the smallest agent binary whose header the publisher accepts for OS/ARCH.
 write_agent_stub() {
 	local os=$1 arch=$2 out=$3 payload=${4:-one} machine
@@ -1920,6 +1940,12 @@ expect 'macOS install script indicates which script to run on Linux' 1 has 'On L
 
 run linux_installer_names_macos_fixture
 expect 'Linux install script indicates which script to run on macOS' 1 has 'ops/install-agent-macos.sh'
+
+run install_agent_user_account_fixture absent-agent
+expect 'root install names a --user account that does not exist and how to continue' 1 \
+	test "$output" = 'Account absent-agent does not exist on this host. Create it, or run the command again with --user and an existing account.'
+run install_agent_user_account_fixture root
+expect 'root install refuses root as the --user account' 1 test "$output" = 'Choose a non-root agent account'
 
 upgrade_agent_sudo_fixture() (
   local mode=$1 fixture="$TMP/upgrade-sudo-$1" script

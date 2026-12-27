@@ -40,7 +40,10 @@ printf '%s ' "${0##*/}" "$@" >>"$JOIN_TEST_DIR/argv"
 printf '\n' >>"$JOIN_TEST_DIR/argv"
 case "${0##*/}" in
   uname) if [[ $1 == -s ]]; then echo Linux; else echo x86_64; fi ;;
-  id) if [[ $# == 1 ]]; then echo 0; else /usr/bin/id -u; fi ;;
+  id)
+    if [[ $# == 1 ]]; then echo 0
+    elif [[ $JOIN_TEST_MODE == no-account ]]; then echo "id: '${!#}': no such user" >&2; exit 1
+    else /usr/bin/id -u; fi ;;
   hostname) if [[ $JOIN_TEST_MODE == bad-hostname ]]; then echo 'bad host'; else echo host-b; fi ;;
   env) if [[ $1 != TARGET_USER=* ]]; then exec /usr/bin/env "$@"; fi ;;
   systemctl)
@@ -276,6 +279,7 @@ trial() (
   : >"$dir/argv"
   local args=("$dir/join/join.sh") user=operator
   if [[ $mode == bad-user ]]; then user=0invalid; fi
+  if [[ $mode == no-account ]]; then user=absent-agent; fi
   if [[ $mode == debian ]]; then
     # Exercise the stdin invocation, including the embedded preflight copy.
     sed -e "/^@@CLAWCTL_INSTALL_AGENT@@$/r $dir/install-agent.sh" -e '/^@@CLAWCTL_INSTALL_AGENT@@$/d' "$dir/join/join.sh" >"$dir/public.sh"
@@ -457,7 +461,7 @@ ORDER
       head -n "${#progress[@]}" "$dir/output" | cmp -s - <(printf '%s\n' "${progress[@]}") || return 1
     fi
     case $mode in
-      already-*|bus-failure|linger-failure|interrupt-*) [[ $(tail -n 1 "$dir/output") == "${expected/CONFIG_PATH/${config:-}}" ]] || return 1 ;;
+      already-*|bus-failure|linger-failure|interrupt-*|no-account) [[ $(tail -n 1 "$dir/output") == "${expected/CONFIG_PATH/${config:-}}" ]] || return 1 ;;
       *) tail -n 1 "$dir/output" | grep -Fiq "$expected" || return 1 ;;
     esac
     if [[ $mode != usage && $mode != missing-value ]]; then
@@ -483,6 +487,7 @@ installer-url DNS hostname
 interrupt-INT Join interrupted. Run the join command again.
 interrupt-TERM Join interrupted. Run the join command again.
 bad-user non-root agent account
+no-account Account absent-agent does not exist on this host. Create it, or run the command again with --user and an existing account.
 active-agent agent is running
 legacy-link legacy agent unit
 unsafe-config ownership

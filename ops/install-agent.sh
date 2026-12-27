@@ -416,7 +416,7 @@ if [[ -n "$TARGET_AGENT_USER" ]]; then
   [[ $EUID == 0 && "$TARGET_AGENT_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*\$?$ ]] || fail "--user requires root and a valid account"
   [[ "$REENROLL" == 0 ]] || fail "Run reenrollment as the agent account"
   AGENT_USER="$TARGET_AGENT_USER"
-  AGENT_UID="$(id -u "$AGENT_USER")"
+  AGENT_UID="$(id -u -- "$AGENT_USER" 2>/dev/null)" || fail "Account $AGENT_USER does not exist on this host. Create it, or run the command again with --user and an existing account."
   [[ "$AGENT_UID" =~ ^[1-9][0-9]*$ ]] || fail "Choose a non-root agent account"
   AGENT_HOME="$(getent passwd "$AGENT_USER" | cut -d: -f6)"
   command -v runuser >/dev/null || fail "Install util-linux and run the installer again."

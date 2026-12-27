@@ -44,7 +44,7 @@ chmod 0600 "$log_file"
 printf '\n=== checking packages ===\n' >>"$log_file"
 [[ $(uname -s) == Linux ]] || fail 'Joining requires Linux.'
 [[ -n $agent_user && $agent_user != root && $agent_user =~ ^[a-zA-Z_][a-zA-Z0-9_.-]{0,63}\$?$ ]] || fail 'Choose a non-root agent account with --user NAME.'
-agent_uid=$(id -u "$agent_user") || fail 'The agent account does not exist.'
+agent_uid=$(id -u -- "$agent_user" 2>/dev/null) || fail "Account $agent_user does not exist on this host. Create it, or run the command again with --user and an existing account."
 [[ $agent_uid =~ ^[1-9][0-9]*$ ]] || fail 'The agent account must not be root.'
 if [[ -z $root_prefix ]]; then PATH=$PATH:/usr/sbin:/sbin; fi
 [[ -d $root_prefix/run/systemd/system ]] || fail 'Install systemd and boot with systemd as PID 1.'
