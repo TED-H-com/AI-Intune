@@ -81,6 +81,8 @@ func TestConsoleRefusalsKeepNavigation(t *testing.T) {
 		{"disk-cancel", "POST " + device + "/disks/cancel", "", "viewer", 403, device + "#disks", refused, "flows.disk_setup.refusal.access"},
 		{"disk-missing", "POST /machines/missing/disks/approve", "", "admin", 404, "/machines", missing, ""},
 		{"loops", "POST /attention/loops", "action=missing", "admin", 400, "/attention/loops", "flows.loops.update_failed", "loops.refusal.form"},
+		{"attention-access", "POST /attention/decision-preview", "", "viewer", 403, "/attention", "flows.refusal.admin_required", "flows.refusal.admin_session"},
+		{"attention-form", "POST /attention/decisions", "extra=1", "admin", 400, "/attention", "nav.attention", ""},
 	}
 	// Exceed all five fleet report limits with one roster.
 	limit := max(operator.MaxEnrollmentReportMachines, operator.MaxSoftwareReportMachines, operator.MaxInstallReportMachines, operator.MaxProfileReportMachines, operator.MaxUpdateReportMachines)

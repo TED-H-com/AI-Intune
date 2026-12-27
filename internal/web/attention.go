@@ -513,7 +513,7 @@ func (s *Server) showAttention(w http.ResponseWriter, r *http.Request, status in
 func (s *Server) attentionForm(w http.ResponseWriter, r *http.Request, apply bool) *attentionPage {
 	var req store.FindingRequest
 	if !humanWebAdmin(r) {
-		localizedHTTPError(w, r, 403, localized("flows.refusal.admin_session"))
+		s.renderRefusal(w, r, http.StatusForbidden, "", "/attention", localized("flows.refusal.admin_required"), localized("flows.refusal.admin_session"))
 		return nil
 	}
 	req.Reopen = r.URL.Path == "/attention/reopens" || r.URL.Path == "/attention/reopen-preview"
@@ -530,7 +530,7 @@ func (s *Server) attentionForm(w http.ResponseWriter, r *http.Request, apply boo
 		}
 	}
 	invalid := func() *attentionPage {
-		localizedHTTPError(w, r, 400, localized("attention.invalid", store.AttentionLimit))
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/attention", localized("nav.attention"), localized("attention.invalid", store.AttentionLimit))
 		return nil
 	}
 	if !operatorWebForm(w, r, map[string]bool{"item_ids": true}, fields...) {
