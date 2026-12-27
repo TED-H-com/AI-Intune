@@ -1093,7 +1093,7 @@ var messages = map[string]message{
 	"history.audit.result.replay_ok":        {"Replayed (not repeated)", "回放（未重做）"},
 	"history.audit.result.replay_failed":    {"Replayed (original verdict)", "回放（原判決）"},
 	"history.audit.result.replay_unknown":   {"Replayed (outcome unreadable)", "回放（結果無法判讀）"},
-	"history.audit.result.ok":               {"Succeeded", "做了"},
+	"history.audit.result.ok":               {"Succeeded", "成功"},
 	"history.audit.result.failed":           {"Failed", "沒做成"},
 	"history.audit.result.unknown":          {"Outcome unreadable", "結果無法判讀"},
 	"history.audit.target_unreadable":       {"Target unreadable", "對象無法判讀"},

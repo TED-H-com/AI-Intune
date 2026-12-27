@@ -925,7 +925,7 @@ func TestAuditPageLabelsSuccessfulReplayAsNotRepeated(t *testing.T) {
 	if !strings.Contains(row, "回放（未重做）") {
 		t.Fatalf("successful replay looks like a second mutation: %s", row)
 	}
-	if strings.Contains(row, "做了") {
+	if strings.Contains(row, "成功") {
 		t.Fatalf("successful replay includes did-it copy: %s", row)
 	}
 }
@@ -944,7 +944,7 @@ func TestAuditPageLabelsEnrollmentLimitReplayAsNotRepeated(t *testing.T) {
 	if !strings.Contains(row, "回放（未重做）") {
 		t.Fatalf("enrollment-limit replay looks like a second mutation: %s", row)
 	}
-	if strings.Contains(row, "做了") {
+	if strings.Contains(row, "成功") {
 		t.Fatalf("enrollment-limit replay includes did-it copy: %s", row)
 	}
 }

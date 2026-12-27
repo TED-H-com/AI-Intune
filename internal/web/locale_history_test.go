@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -326,6 +327,41 @@ func TestHistoryActionLabelsAndSubjects(t *testing.T) {
 			if strings.HasPrefix(path, "/audit") && (!strings.Contains(body, "Stored detail") || !strings.Contains(body, "workload.artifact / /sample/output / part") || strings.Contains(body, "unknown_action")) {
 				t.Errorf("%s missing original evidence or unknown action", lang)
 			}
+		}
+	}
+}
+
+// TestHistorySuccessSaysSucceeded names a successful action the same way on
+// the audit page and in the device timeline.
+func TestHistorySuccessSaysSucceeded(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	if err := st.RecordAudit(store.AuditEntry{
+		Action: store.AuditJoinApprove, Subject: "join-success-row", MachineID: id, OK: true,
+		WhoNode: "browser", WhoUser: "sample-operator", AuthMethod: "local-account-session",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ lang, result, detail string }{
+		{"en", "Succeeded", "Succeeded, Console (sample-operator)"},
+		{"zh-Hant", "成功", "成功，主控台（sample-operator）"},
+	} {
+		body := getInLanguage(t, s, "/audit?machine_id="+id, tc.lang)
+		at := strings.Index(body, "join-success-row")
+		start := strings.LastIndex(body[:max(at, 0)], `<tr id="audit-`)
+		if at < 0 || start < 0 {
+			t.Fatalf("%s: audit row missing", tc.lang)
+		}
+		row, _, _ := strings.Cut(body[start:], "</tr>")
+		if !regexp.MustCompile(`<td class="small">\s*` + tc.result + `\s*</td>`).MatchString(row) {
+			t.Errorf("%s audit result: want %q in %s", tc.lang, tc.result, row)
+		}
+		timeline := getInLanguage(t, s, "/machines/"+id+"/timeline", tc.lang)
+		if !strings.Contains(timeline, `<div class="sub">`+tc.detail+`</div>`) {
+			t.Errorf("%s timeline: want %q", tc.lang, tc.detail)
+		}
+		if strings.Contains(row, "做了") || strings.Contains(timeline, "做了") {
+			t.Errorf("%s: success still reads 做了", tc.lang)
 		}
 	}
 }
