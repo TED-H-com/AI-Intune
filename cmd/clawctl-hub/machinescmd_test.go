@@ -91,6 +91,12 @@ func TestMachinesCLIAcceptsRealCrashLoopSeverityFour(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := f.store.RecordObservation(f.machine.id, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now,
+		Systemd: []model.Unit{{Name: "clawctl-agent.service", Present: true, Measured: true, NRestarts: 2}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mux.ServeHTTP(w, r)
 	}))
@@ -105,6 +111,7 @@ func TestMachinesCLIAcceptsRealCrashLoopSeverityFour(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `"kind": "agent"`) ||
 		!strings.Contains(out.String(), `"severity": 4`) ||
+		!strings.Contains(out.String(), "The agent restarted 3 times in an hour; crash-loop (systemd restarted it 2 times)") ||
 		!strings.Contains(out.String(), `"message"`) || strings.Contains(out.String(), `"facts"`) {
 		t.Fatalf("crash-loop safe detail=%s", out.String())
 	}

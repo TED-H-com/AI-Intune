@@ -69,6 +69,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Attention and its receipts show a short machine ID after a device name that another listed device shares. Reopening a saved decision's receipt shows when it was made, what each item is now and a link to it in the queue. A finding waiting for confirmation gives the window in which it opens, and an empty fleet offers **Enroll devices**. Device lists link every device with an open item to its queue, the dashboard counts **Devices with problems**, and switching language after a refused form returns to the page that held the form.
 - An Agent writes the first error record of each kind to its error log at once and counts repeats from the next minute into one record, so a restart soon after a failure no longer loses the record.
 - An applied acknowledgement, deferral or reopen returns each item's decision as it stands after the request, with the decision it replaced in `replaced_decision`. `findings acknowledge|defer|reopen` names the missing argument.
+- Repeated agent restarts are reported as a crash loop only when systemd restarted the agent. Without that measurement the item says the agent restarted with an unknown cause; it stays a degrading item.
 
 ### Performance
 

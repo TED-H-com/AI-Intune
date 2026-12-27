@@ -525,6 +525,8 @@ domain service 見 `internal/operator/`。
 
 ### Devices > Monitor / Agent
 
+Agent 反覆重啟時，只有 systemd 確實重啟過 Agent，Hub 才會判定為反覆崩潰（crash-loop）。缺少這項量測時，Hub 會回報「重啟原因不明」，並將裝置標示為 Degraded。量到的次數為零時只會顯示提示。
+
 儀表板、裝置清單、裝置頁和待處理事項會以頁面語言顯示 Hub 的狀態理由。CLI、API 和每日報告使用英文。失聯理由以 UTC 列出最後一次報到時間和「判定失聯時間」。磁碟空間不足時，理由以整數百分比或二進位單位列出 Agent 可用的空間。
 
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |

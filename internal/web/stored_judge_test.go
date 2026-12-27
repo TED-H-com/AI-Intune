@@ -50,6 +50,8 @@ func TestStoredJudgeSentencesInBothLanguages(t *testing.T) {
 		{"No check-in since 15:04 UTC; marked unreachable at 15:07 UTC", []phrase.Part{p("unreachable_at", "15:04 UTC", "15:07 UTC")}},
 		{"未啟用 linger：使用者登出時 systemd --user unit 會被停掉", []phrase.Part{p("linger_off")}},
 		{"Agent 一小時內重啟 3 次；systemd restart count=0", []phrase.Part{p("agent_restarts_manual", 3)}},
+		{"The agent restarted 6 times in an hour; restart cause unknown", []phrase.Part{p("agent_restarts_unknown", 6)}},
+		{"The agent restarted 6 times in an hour; crash-loop", []phrase.Part{p("agent_crash_loop", 6)}},
 		{"Agent 一小時內重啟 3 次；crash-loop（systemd 已經替它重新拉起來 2 次）", []phrase.Part{p("agent_crash_loop", 3), p("agent_systemd_restarts", 2)}},
 		{"這台機器一小時內重開機 3 次", []phrase.Part{p("machine_reboots", 3)}},
 		{"Agent 在線，但狀態資料已經 3 分鐘沒更新", []phrase.Part{p("observation_stale", minutes)}},

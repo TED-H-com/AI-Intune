@@ -1323,17 +1323,37 @@ func TestSystemdPickingUpTheBodyIsACrashLoop(t *testing.T) {
 	}
 }
 
-// ⚠ 收不到 agent 自己的 unit 觀測時，NRestarts 會是 0 ——
-// 而那個 0 的意思是「不知道」，不是「systemd 沒重啟過它」。
-// 舊版 agent 不觀測自己的 unit，那時候不准因為看不到就說它是部署。
-func TestUnknownNRestartsStillCountsAsCrashLoop(t *testing.T) {
-	f := healthy()
-	f.AgentRestarts1h = 5
-	f.AgentUnitSeen = false
-	f.AgentNRestarts = 0
-
-	if j := Derive(f); !strings.Contains(j.Reason, "crash-loop") {
-		t.Fatalf("看不到 systemd 的計數就當作沒事：%s", j.Reason)
+func TestAgentRestartEvidence(t *testing.T) {
+	const unknown = "The agent restarted 6 times in an hour; restart cause unknown"
+	const crash = "The agent restarted 6 times in an hour; crash-loop (systemd restarted it 2 times)"
+	const manual = "The agent restarted 6 times in an hour; systemd restart count=0"
+	for _, tt := range []struct {
+		name      string
+		unitSeen  bool
+		nRestarts int
+		severity  int
+		advisory  bool
+		message   string
+		state     State
+		reason    string
+	}{
+		{"unseen", false, 0, 3, false, unknown, Degraded, unknown},
+		{"automatic", true, 2, 4, false, crash, Degraded, crash},
+		{"manual", true, 0, 1, true, manual, Online, "Checked in 30s ago; the last task finished 10m ago"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := healthy()
+			f.AgentRestarts1h = 6
+			f.AgentUnitSeen, f.AgentNRestarts = tt.unitSeen, tt.nRestarts
+			j := Derive(f)
+			want := Finding{Kind: "agent", Code: "agent.restart-loop", Severity: tt.severity, Advisory: tt.advisory, Message: tt.message}
+			if got := findingsOf(j, "agent"); len(got) != 1 || got[0] != want {
+				t.Errorf("agent findings = %+v, want %+v", got, want)
+			}
+			if j.State != tt.state || j.Reason != tt.reason {
+				t.Errorf("got %s, %q, want %s, %q", j.State, j.Reason, tt.state, tt.reason)
+			}
+		})
 	}
 }
 

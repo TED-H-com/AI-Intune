@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,40 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
+
+func TestUnknownAgentRestartsInFindingsAndReport(t *testing.T) {
+	f := newJobsFixture(t, "sample-device")
+	h := &hub{store: f.store}
+	h.operatorRoutes(f.mux)
+	now := f.store.Now().UTC().Truncate(time.Second)
+	for i := range 6 {
+		at := now.Add(time.Duration(i-5) * 2 * time.Minute)
+		c := model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: at, AgentStartedAt: at, AgentSeq: int64(i + 1)}
+		if err := f.store.RecordCheckin(f.machine.id, c, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, at := range []time.Time{now.Add(-6 * time.Minute), now} {
+		if err := f.store.ReconcileFleet(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, deps := reportCLIServer(t, f)
+	var out bytes.Buffer
+	if err := runFindingsCommandWithDeps(t.Context(), []string{"list", "--hub-url", base}, &out, &out, deps); err != nil {
+		t.Fatal(err)
+	}
+	report, err := h.buildReport(now, now.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "The agent restarted 6 times in an hour; restart cause unknown"
+	for name, text := range map[string]string{"findings list": out.String(), "daily report": report} {
+		if !strings.Contains(text, want) || strings.Contains(text, "crash-loop") {
+			t.Errorf("%s should show %q without a crash-loop claim", name, want)
+		}
+	}
+}
 
 func TestBuildReportFindings(t *testing.T) {
 	for _, kind := range []string{"workload", "credential", "unreachable"} {

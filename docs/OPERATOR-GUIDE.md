@@ -237,6 +237,8 @@ The same rules in any order are the same rule set and keep the current revision.
 
 “Only 10% of disk free” means the Agent can use that share of total capacity. Filesystems can reserve blocks, so subtracting the **Use%** value in `df` from 100 can give a different answer. Compare the amount with **Avail** on the same filesystem, using the same binary units (MiB or GiB).
 
+“The agent restarted 6 times in an hour; restart cause unknown” means the Hub saw repeated starts without a systemd measurement for `clawctl-agent.service`. The device stays Degraded. The Hub reports a crash loop only when systemd restarted the Agent and includes the automatic restart count. A measured zero gives a manual restart advisory.
+
 ## Review Attention
 
 Open **Troubleshooting + support → Attention**. If there are no active devices, select **Enroll devices** to register one.

@@ -52,18 +52,19 @@ const (
 	sayUnreachableLinger phrase.Code = "unreachable_linger"
 	sayLingerOff         phrase.Code = "linger_off"
 
-	sayAgentRestartsManual phrase.Code = "agent_restarts_manual"
-	sayAgentCrashLoop      phrase.Code = "agent_crash_loop"
-	sayAgentSystemdRestart phrase.Code = "agent_systemd_restarts"
-	sayMachineReboots      phrase.Code = "machine_reboots"
-	sayObservationStale    phrase.Code = "observation_stale"
-	sayObservationMissing  phrase.Code = "observation_missing"
-	sayDiskLow             phrase.Code = "disk_low"
-	sayDiskCritical        phrase.Code = "disk_critical"
-	sayDiskWarning         phrase.Code = "disk_warning"
-	sayDiskFreeLow         phrase.Code = "disk_free_low"
-	sayDiskFreeCritical    phrase.Code = "disk_free_critical"
-	sayDiskFreeWarning     phrase.Code = "disk_free_warning"
+	sayAgentRestartsManual  phrase.Code = "agent_restarts_manual"
+	sayAgentRestartsUnknown phrase.Code = "agent_restarts_unknown"
+	sayAgentCrashLoop       phrase.Code = "agent_crash_loop"
+	sayAgentSystemdRestart  phrase.Code = "agent_systemd_restarts"
+	sayMachineReboots       phrase.Code = "machine_reboots"
+	sayObservationStale     phrase.Code = "observation_stale"
+	sayObservationMissing   phrase.Code = "observation_missing"
+	sayDiskLow              phrase.Code = "disk_low"
+	sayDiskCritical         phrase.Code = "disk_critical"
+	sayDiskWarning          phrase.Code = "disk_warning"
+	sayDiskFreeLow          phrase.Code = "disk_free_low"
+	sayDiskFreeCritical     phrase.Code = "disk_free_critical"
+	sayDiskFreeWarning      phrase.Code = "disk_free_warning"
 
 	sayCredentialExpiryAhead         phrase.Code = "credential_expiry_ahead"
 	sayCredentialGrace               phrase.Code = "credential_grace"
@@ -145,18 +146,19 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayUnreachableLinger: "; linger is off, so logging out stops the agent",
 	sayLingerOff:         "linger is off: logging out stops the systemd --user unit",
 
-	sayAgentRestartsManual: "The agent restarted %d times in an hour; systemd restart count=0",
-	sayAgentCrashLoop:      "The agent restarted %d times in an hour; crash-loop",
-	sayAgentSystemdRestart: " (systemd restarted it %d times)",
-	sayMachineReboots:      "This device rebooted %d times in an hour",
-	sayObservationStale:    "The agent is online, but its state data has not been updated for %v",
-	sayObservationMissing:  "Checked in, but has not sent a complete observation yet",
-	sayDiskLow:             "Only %s of disk left (%d%% used) — writes can start failing at any time",
-	sayDiskCritical:        "Disk %d%% used, only %s left",
-	sayDiskWarning:         "Disk %d%% used",
-	sayDiskFreeLow:         "Only %s of disk free — writes can start failing at any time",
-	sayDiskFreeCritical:    "Only %d%% of disk free (%s)",
-	sayDiskFreeWarning:     "Only %d%% of disk free",
+	sayAgentRestartsManual:  "The agent restarted %d times in an hour; systemd restart count=0",
+	sayAgentRestartsUnknown: "The agent restarted %d times in an hour; restart cause unknown",
+	sayAgentCrashLoop:       "The agent restarted %d times in an hour; crash-loop",
+	sayAgentSystemdRestart:  " (systemd restarted it %d times)",
+	sayMachineReboots:       "This device rebooted %d times in an hour",
+	sayObservationStale:     "The agent is online, but its state data has not been updated for %v",
+	sayObservationMissing:   "Checked in, but has not sent a complete observation yet",
+	sayDiskLow:              "Only %s of disk left (%d%% used) — writes can start failing at any time",
+	sayDiskCritical:         "Disk %d%% used, only %s left",
+	sayDiskWarning:          "Disk %d%% used",
+	sayDiskFreeLow:          "Only %s of disk free — writes can start failing at any time",
+	sayDiskFreeCritical:     "Only %d%% of disk free (%s)",
+	sayDiskFreeWarning:      "Only %d%% of disk free",
 
 	sayCredentialExpiryAhead:         "%s sign-in expiry is %v ahead of now",
 	sayCredentialGrace:               "%s sign-in expired %v ago. This kind of ticket lives %v and renews on use; it counts as stuck only if it has not renewed in another %v",

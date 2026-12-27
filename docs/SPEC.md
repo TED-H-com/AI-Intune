@@ -205,13 +205,15 @@ Measured result: OpenClaw does have a success signal, but **it means "the agent'
 ```
 NeverReported       not retired, and never checked in successfully
 Online              the latest received_at is within the threshold
-Degraded            online, but one of workload / credential / crash-loop / low disk is wrong
+Degraded            online with a problem such as a stalled workload, expired credential, repeated agent restarts or low disk space
 Unreachable         was online, and nothing arrived for more than "next due + 90s"
 IdentityConflict    credential or fingerprint conflict (both rows stay, not merged)
 Hub unhealthy       the external dead man's switch did not fire (the Hub does not write this row itself)
 ```
 
 For an unreachable device the reason gives the last Hub receipt and the deadline in UTC to the minute, for example “No check-in since 15:04 UTC; marked unreachable at 15:07 UTC”. The deadline is the receipt time plus the device's interval and 90 seconds. A check-in is current through that instant. State history uses “Check-ins stopped” with the span's timestamps.
+
+When check-ins show at least three distinct Agent start times in an hour, the Hub checks the automatic restart count for `clawctl-agent.service`. A positive count means systemd restarted the Agent, so the Hub reports a crash loop with that count (severity 4). Without a unit observation, the Hub reports repeated restarts with an unknown cause (severity 3). Both make the device Degraded. A measured zero produces only a manual restart advisory (severity 1).
 
 Disk pressure uses the bytes available to the Agent. Below 512 MiB the reason gives the amount free and warns that writes can fail. Otherwise the Hub divides available bytes by total bytes and rounds the percentage down. At 7% free or less it gives both percentage and amount, and at 8–15% it gives the percentage. The amount uses binary units.
 
@@ -292,7 +294,8 @@ CREATE TABLE machine_checkins (
   sent_at              TEXT NOT NULL,
   received_at          TEXT NOT NULL,   -- life and death use only this
   agent_version        TEXT,
-  boot_id              TEXT,            -- crash-loop detection
+  boot_id              TEXT,            -- device reboot detection
+  agent_started_at     TEXT,            -- distinct Agent starts
   agent_seq            INTEGER,         -- strictly increasing
   disk_free_bytes      INTEGER,
   current_job_id       TEXT,

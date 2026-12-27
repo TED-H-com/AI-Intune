@@ -188,13 +188,15 @@ WantedBy=default.target
 ```
 NeverReported       未退役且從未成功 check-in
 Online              最近一次 received_at 在門檻內
-Degraded            在線，但工作負載 / 憑證 / crash-loop / 碟不足其中之一
+Degraded            在線，但有工作負載停滯、憑證過期、Agent 反覆重啟或磁碟空間不足等問題
 Unreachable         曾經在線，超過「下次應到 + 90s」沒收到
 Identity conflict    憑證或指紋衝突（兩列都保留，不合併）
 Hub unhealthy       外部死人之鐘沒響（這一列不是 Hub 自己寫的）
 ```
 
 失聯理由以 UTC 列出 Hub 最後一次收到報到的時間和判定失聯時間，精確到分鐘，例如「自 15:04 UTC 起沒有報到；15:07 UTC 判定失聯」。Hub 從收件時間起算，加上裝置的約定間隔和 90 秒寬限期，超過這個時間才判定失聯。狀態歷史以「心跳中斷」搭配該段的起訖時間。
+
+一小時內的報到記錄若出現至少三個不同的 Agent 啟動時間，Hub 會檢查 systemd 對 `clawctl-agent.service` 的自動重啟次數。只有 systemd 確實重啟過 Agent，Hub 才會判定為反覆崩潰（crash-loop，嚴重程度 4）並列出次數。未收到該服務的觀測時，Hub 會回報 Agent 反覆重啟、重啟原因不明（嚴重程度 3）。這兩種情況都會讓裝置進入 Degraded 狀態。若量到的次數為零，Hub 只會提示手動重啟（嚴重程度 1）。
 
 磁碟空間以 Agent 可用的位元組數為準。低於 512 MiB 時，理由會列出可用容量並提醒寫入隨時可能失敗。其餘情況以可用容量除以總容量，百分比無條件捨去小數。剩餘 7% 以下時同時列出百分比和容量，剩餘 8–15% 時只列百分比。容量使用二進位單位。
 
@@ -273,7 +275,8 @@ CREATE TABLE machine_checkins (
   sent_at              TEXT NOT NULL,
   received_at          TEXT NOT NULL,   -- 生死只用這個
   agent_version        TEXT,
-  boot_id              TEXT,            -- crash-loop 偵測
+  boot_id              TEXT,            -- 偵測裝置重新開機
+  agent_started_at     TEXT,            -- 區分 Agent 各次啟動
   agent_seq            INTEGER,         -- 單調遞增
   disk_free_bytes      INTEGER,
   current_job_id       TEXT,

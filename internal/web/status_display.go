@@ -394,20 +394,22 @@ var judgeAttentionIDs = map[phrase.Code]string{
 	"history_openclaw_stalled":  "attention.openclaw_stalled",
 	"history_observation_stale": "attention.observation_stale",
 
-	"openclaw_stopped":    "attention.openclaw_stopped",
-	"openclaw_database":   "attention.openclaw_database",
-	"openclaw_no_tasks":   "attention.openclaw_no_tasks",
-	"openclaw_stalled":    "attention.openclaw_stalled",
-	"agent_crash_loop":    "attention.agent_restarting",
-	"observation_missing": "attention.observation_missing",
-	"observation_stale":   "attention.observation_stale",
-	"linger_off":          "attention.linger",
+	"openclaw_stopped":       "attention.openclaw_stopped",
+	"openclaw_database":      "attention.openclaw_database",
+	"openclaw_no_tasks":      "attention.openclaw_no_tasks",
+	"openclaw_stalled":       "attention.openclaw_stalled",
+	"agent_crash_loop":       "attention.agent_restarting",
+	"agent_restarts_unknown": "attention.agent_restarting",
+	"observation_missing":    "attention.observation_missing",
+	"observation_stale":      "attention.observation_stale",
+	"linger_off":             "attention.linger",
 }
 
 // judgeSentenceIDs names the catalog text of each judge sentence part.
 var judgeSentenceIDs = map[phrase.Code]string{
 	"agent_crash_loop":                 "judge.agent_crash_loop",
 	"agent_restarts_manual":            "judge.agent_restarts_manual",
+	"agent_restarts_unknown":           "judge.agent_restarts_unknown",
 	"agent_systemd_restarts":           "judge.agent_systemd_restarts",
 	"artifact_ahead":                   "judge.artifact_ahead",
 	"artifact_fresh":                   "judge.artifact_fresh",

@@ -594,6 +594,8 @@ For a decision or reopen preview or apply, 400 `FINDING_NOT_OPEN`, 400 `FINDING_
 
 ### Devices > Monitor / Agent
 
+For repeated Agent restarts, the Hub reports a crash loop only when systemd restarted the Agent. Without that measurement it reports an unknown restart cause and marks the device Degraded. A measured zero is advisory.
+
 The dashboard, device list, device page and Attention show the Hub's status reason in the page language. The CLI, API and daily report use English. An unreachable reason gives the last check-in and **Marked unreachable at** in UTC. Disk findings give the share or amount of space available to the Agent in whole percentages or binary units.
 
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |

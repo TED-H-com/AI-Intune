@@ -81,7 +81,7 @@ const (
 	CrashLoopWindow  = time.Hour
 	CrashLoopBootIDs = 10
 
-	// CrashLoopRestarts：一小時內 agent process 重啟幾次算 crash-loop。
+	// CrashLoopRestarts：一小時內 agent process 重啟幾次就要檢查 systemd 的重啟計數。
 	//
 	// ⚠ 門檻壓得比 CrashLoopBootIDs 低很多，因為這兩個數字的意義天差地遠：
 	// 機器重開 3 次可能只是你在裝東西；agent process 一小時重啟 3 次，
@@ -690,25 +690,25 @@ func Derive(f Facts) Judgement {
 		}
 	}
 
-	// 3a. Agent process 一直在崩。
+	// 3a. Agent process 反覆重啟。只有 systemd 確實重啟過才判定為 crash-loop。
 	//
 	// ⚠ 這一條的嚴重度要壓過「觀測過期」（3b）。一台每 90 秒重啟一次的機器
 	// 當然觀測過期 —— 但「觀測過期」會叫人去看觀測，而真正該看的是 systemd。
 	if f.AgentRestarts1h >= CrashLoopRestarts {
 		switch {
+		case f.AgentUnitSeen && f.AgentNRestarts > 0:
+			m := say(phrase.P(sayAgentCrashLoop, f.AgentRestarts1h), phrase.P(sayAgentSystemdRestart, f.AgentNRestarts))
+			add("agent", "agent.restart-loop", "", 4, false, m)
+			promote(4, m)
 		case f.AgentUnitSeen && f.AgentNRestarts == 0:
 			// ⚠ 重啟很多次，但 systemd 一次都沒有「替它重新拉起來」——
 			// 那是有人在按 restart，不是它自己在死。
 			// 把部署講成 crash-loop，第二次部署之後就沒有人會再看這條告警了。
 			add("agent", "agent.restart-loop", "", 1, true, say(phrase.P(sayAgentRestartsManual, f.AgentRestarts1h)))
 		default:
-			parts := []phrase.Part{phrase.P(sayAgentCrashLoop, f.AgentRestarts1h)}
-			if f.AgentUnitSeen {
-				parts = append(parts, phrase.P(sayAgentSystemdRestart, f.AgentNRestarts))
-			}
-			m := say(parts...)
-			add("agent", "agent.restart-loop", "", 4, false, m)
-			promote(4, m)
+			m := say(phrase.P(sayAgentRestartsUnknown, f.AgentRestarts1h))
+			add("agent", "agent.restart-loop", "", 3, false, m)
+			promote(3, m)
 		}
 	}
 

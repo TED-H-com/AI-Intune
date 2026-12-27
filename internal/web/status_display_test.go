@@ -96,6 +96,47 @@ func TestDeviceTableAttentionFollowsTheRequestLanguage(t *testing.T) {
 	}
 }
 
+func TestUnknownAgentRestartsOnDeviceAndAttention(t *testing.T) {
+	s, st := newServer(t)
+	now := st.Now().UTC().Truncate(time.Second)
+	id := enroll(t, st, "sample-device", now.Add(-time.Hour))
+	first := now.Add(-6 * time.Minute)
+	// The device reports other services but no observation of the agent unit.
+	if err := st.RecordObservation(id, batch(first), first); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 6 {
+		at := now.Add(time.Duration(i-5) * 2 * time.Minute)
+		c := checkin(at)
+		c.AgentStartedAt = at
+		c.AgentSeq = int64(i + 1)
+		if err := st.RecordCheckin(id, c, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, at := range []time.Time{first, now} {
+		if err := st.ReconcileFleet(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct{ lang, title, reason string }{
+		{"en", "Agent restarting repeatedly", "The agent restarted 6 times in an hour; restart cause unknown"},
+		{"zh-Hant", "代理程式反覆重新啟動", "Agent 一小時內重啟 6 次；重啟原因不明"},
+	} {
+		t.Run(tt.lang, func(t *testing.T) {
+			for _, path := range []string{"/machines/" + id, "/attention"} {
+				body := getInLanguage(t, s, path, tt.lang)
+				if !strings.Contains(body, tt.reason) || strings.Contains(body, "crash-loop") {
+					t.Errorf("%s should show %q without a crash-loop claim", path, tt.reason)
+				}
+				if path != "/attention" && !strings.Contains(body, tt.title) {
+					t.Errorf("%s should show %q", path, tt.title)
+				}
+			}
+		})
+	}
+}
+
 func TestAttentionReasonsBoundAndDeduplicate(t *testing.T) {
 	findings := []state.Finding{{Kind: "workload", Advisory: true}, {Kind: "workload", Advisory: true}, {Kind: "disk", Severity: 2}, {Kind: "agent", Severity: 3}}
 	credentials := []state.CredFact{{Provider: "grok", Status: "expired"}}
