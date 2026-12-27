@@ -2069,16 +2069,25 @@ func TestMachinePageAdmitsEveryOversizeEvidenceList(t *testing.T) {
 			Status: "ok", Summary: fmt.Sprintf("summary-%03d", i),
 		})
 	}
-	// One batch carries at most model.MaxCredentialsPerBatch credentials, so
-	// the device accumulates its 101 sign-ins over two batches.
+	// A device keeps at most model.MaxCredentialsPerBatch providers. A ledger
+	// an earlier Hub wrote can hold more, and the page still shows the first
+	// 100 and says so.
 	all := b.Credentials
 	b.Credentials = all[:model.MaxCredentialsPerBatch]
 	if err := st.RecordObservation(id, b, now.Add(-31*time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	b.Credentials = all[model.MaxCredentialsPerBatch:]
-	if err := st.RecordObservation(id, b, now.Add(-30*time.Second)); err != nil {
-		t.Fatal(err)
+	earlier := now.Add(-30 * time.Second).UTC().Format(time.RFC3339)
+	for _, c := range all[model.MaxCredentialsPerBatch:] {
+		payload, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.DB().Exec(`INSERT INTO observed_state(observation_id,machine_id,measured_at,received_at,kind,subject,payload,source)
+			VALUES(?,?,?,?,?,?,?,?)`, "earlier-"+c.Provider, id, earlier, earlier, store.KindCredential, c.Provider,
+			string(payload), store.SourceAgentMeasurement); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
