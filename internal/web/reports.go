@@ -109,7 +109,7 @@ func (s *Server) readMachineTimeline(w http.ResponseWriter, r *http.Request) (op
 			s.reportQueryError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
 			return operator.MachineTimelineResult{}, false
 		}
-		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
+		s.reportReadError(w, r, http.StatusNotFound, "/machines", localized("action.refusal.machine_not_found"))
 		return operator.MachineTimelineResult{}, false
 	}
 	return result, true

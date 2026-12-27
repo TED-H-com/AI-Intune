@@ -523,9 +523,10 @@ var messages = map[string]message{
 	"enrollment.limit_review.apply_clear":           {"Remove the enrollment limit", "取消註冊上限"},
 	"enrollment.limit_review.cancel":                {"Cancel", "取消"},
 
-	// Plain-text error bodies, for responses that have no page to render into.
+	// Request errors and console refusals.
 	"errors.internal":                 {"The Hub could not complete this request. Try again in a moment.", "Hub 無法完成這個要求，請稍後再試。"},
 	"errors.maintenance":              {"The Hub is being upgraded and is not taking changes. Try again in a few seconds.", "Hub 正在升級，升級期間不接受變更，請幾秒後再試。"},
+	"errors.language_unchanged":       {"Language unchanged", "語言未變更"},
 	"errors.language_request":         {"This language switch is not valid. Choose the language again.", "導覽語言請求無效。"},
 	"errors.language_unsupported":     {"This language is not supported.", "不支援的導覽語言。"},
 	"errors.devices_query":            {"The device list filters are invalid.", "裝置查詢無效，請重新選擇篩選條件。"},
@@ -598,6 +599,9 @@ var messages = map[string]message{
 	"flows.policy.mfa.detail":                          {"Verify MFA again before you change a machine profile.", "變更機器設定檔之前，請重新完成 MFA 驗證。"},
 	"flows.policy.refusal.confirm":                     {"Review the change and confirm it.", "請檢視變更並確認。"},
 	"flows.policy.page":                                {"Review machine profile", "檢視機器設定檔"},
+	"flows.join.decision_failed":                       {"Join decision not saved", "未儲存加入決定"},
+	"flows.join.refusal.form":                          {"Reopen the list of waiting devices and submit the form again.", "請重新開啟等待加入的裝置清單，再次送出表單。"},
+	"flows.join.refusal.selection":                     {"Choose a waiting device, check its name, then select Approve or Reject.", "請選擇等待加入的裝置，確認名稱後再選擇「核准」或「拒絕」。"},
 	"flows.join.decide_failed":                         {"Device not approved", "沒有核准這台機器"},
 	"flows.join.decide_failed.detail":                  {"The request changed, its name is not valid, or enrollment is unavailable. Refresh the list and try again.", "請求已變更、名稱不合法，或目前無法註冊。請重新整理清單後再試一次。"},
 	"flows.join.reject_failed":                         {"Device not rejected", "沒有拒絕這台機器"},
@@ -5206,6 +5210,7 @@ var messages = map[string]message{
 	"maintenance.drill.failure.other":                    {"See the failure code below.", "請參考下方的失敗代碼。"},
 	"maintenance.drill.preview_failed":                   {"Restore drill preview not created", "未建立演練預覽"},
 	"maintenance.drill.no_readable_backup":               {"No readable backup. The Hub reads the newest clawctl-*.sqlite file in the backups directory next to its database.", "沒有可讀取的備份。Hub 會讀取資料庫旁 backups 目錄裡最新的 clawctl-*.sqlite 檔。"},
+	"maintenance.drill.not_found":                        {"This restore drill was not found.", "找不到這次還原演練。"},
 	"maintenance.drill.failed":                           {"Restore drill not created", "未建立還原演練"},
 	"maintenance.drill.unavailable":                      {"Restore drills are not available on this Hub right now.", "還原演練目前無法使用。"},
 	"maintenance.prune.preview_failed":                   {"Cleanup preview not created", "未建立清理預覽"},

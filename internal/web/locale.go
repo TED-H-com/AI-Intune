@@ -483,31 +483,28 @@ func englishNavigationText(value string) string {
 
 func (s *Server) setNavigationLanguage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.URL.RawQuery != "" || r.URL.ForceQuery {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_request"))
-		return
-	}
 	r.Body = http.MaxBytesReader(w, r.Body, int64(navigationLanguageFormMaxBytes))
-	if err := r.ParseForm(); err != nil || len(r.PostForm) != 2 ||
-		len(r.PostForm["locale"]) != 1 || len(r.PostForm["return_to"]) != 1 {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_request"))
+	parseErr := r.ParseForm()
+	back := "/"
+	target, err := navigationReturnTarget(r.PostForm.Get("return_to"))
+	validTarget := parseErr == nil && len(r.PostForm["return_to"]) == 1 && err == nil
+	if validTarget {
+		back = target.RequestURI()
+	}
+	if !validTarget || r.URL.RawQuery != "" || r.URL.ForceQuery || len(r.PostForm) != 2 || len(r.PostForm["locale"]) != 1 {
+		s.renderRefusal(w, r, http.StatusBadRequest, "", back, localized("errors.language_unchanged"), localized("errors.language_request"))
 		return
 	}
 	locale, ok := parseNavigationLocale(r.PostForm.Get("locale"))
 	if !ok {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_unsupported"))
-		return
-	}
-	returnTarget, err := navigationReturnTarget(r.PostForm.Get("return_to"))
-	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_request"))
+		s.renderRefusal(w, r, http.StatusBadRequest, "", back, localized("errors.language_unchanged"), localized("errors.language_unsupported"))
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: navigationLocaleCookie, Value: string(locale), Path: "/",
 		MaxAge: navigationLocaleCookieMaxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, returnTarget.RequestURI(), http.StatusSeeOther)
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 func navigationReturnTarget(target string) (*url.URL, error) {

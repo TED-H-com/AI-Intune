@@ -484,11 +484,17 @@ HTML、CSV 與 `GET /downloads/agent/{arch}` 是 browser/BFF surface；bundle do
 no-follow descriptor 並重驗版本、可執行檔架構、archive layout（Linux：installer 與 systemd
 units；Darwin：`install-agent-macos.sh` 與 LaunchAgent plist）、大小與 SHA-256。這些 routes
 不冒充穩定 JSON API。
+主控台拒絕連結或表單時，HTML 頁面保留 4xx 狀態碼、導覽與返回連結。
+例如，找不到裝置時回傳 404，提供返回 `/machines` 的連結。登入表單不完整時回傳 400，
+提供返回 `/signins` 的連結。API 回應與檔案下載各有自己的格式。
+
 `POST /preferences/navigation-language` 也是 `view` HTML route，而且是唯一歸為 `view` 的 unsafe
 route：form 恰好一個 `locale`（`en`／`zh-Hant`）與一個 `return_to`，URL 不帶 query；cross-site
 POST 在 handler 之前以 `403 CROSS_ORIGIN_REQUEST` 拒絕並留下 denial 稽核。成功時
 以 HttpOnly、SameSite=Lax、Path=/ 的 browser cookie 保存管理中心導覽偏好，再以 `303` 返回同站且
 長度受限的 `return_to`。GET 頁面保留路徑與查詢參數，表單操作結果或拒絕頁面則使用同站的返回連結。
+表單無效或語言不受支援時，會回傳 400，不設定 cookie。返回連結使用通過驗證的 `return_to`，
+若沒有唯一且有效的目標，則返回 `/`。
 「待處理事項」會保留有效的裝置篩選條件。若篩選條件遭拒，則返回所有裝置的佇列。
 切換語言不寫入資料庫、稽核記錄或機隊狀態。導覽、頁面標題與主控台內容都會使用選定的語言。
 Machine/public 與 operator 的兩份 route manifest 在啟動時雙向核對且不得重疊；
@@ -1524,7 +1530,8 @@ Hub 重啟後，在安裝程式再次聯絡之前會省略此欄位。`installer
 30 秒內有聯絡。兩個欄位都不影響 `preview_digest` 或決定的請求摘要。
 
 請比對機器上的代碼。只有通過近期 MFA 驗證的人類管理員可透過
-`POST /machines/join/decide` 核准或拒絕。只有尚待核准且安裝程式在最近 30 秒內
+`POST /machines/join/decide` 核准或拒絕。表單不完整、未選擇裝置或未指定決定時，會回傳 HTTP 400，
+保留主控台導覽並提供返回等待加入清單的連結。只有尚待核准且安裝程式在最近 30 秒內
 曾聯絡 Hub 的請求才能核准。至少有兩筆符合條件時才顯示「全部核准」，並只使用這些請求的建議名稱。
 建議名稱會將每個以連字號分隔的字首改成大寫。即使安裝程式已停止，也可以拒絕，
 不必填寫顯示名稱。每個表單包含一次性的 `idempotency_key` 和檢視時的

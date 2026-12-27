@@ -107,7 +107,7 @@ func (s *Server) readInstallReport(w http.ResponseWriter, r *http.Request) (oper
 	report, err := s.operator.InstallReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidInstallReport) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
+			s.reportReadError(w, r, http.StatusBadRequest, "/reports", localized("gaps.report_unavailable"))
 			return operator.InstallReport{}, false
 		}
 		s.fail(w, r, "讀取每機安裝狀態失敗", err)

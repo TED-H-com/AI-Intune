@@ -146,7 +146,7 @@ func TestCertificateAndChannelRefusalsFollowTheRequestLanguage(t *testing.T) {
 					}
 				}
 				assertOneLanguage(t, c.name, rec.Body.String(), test.tag)
-			} else if strings.TrimSpace(body) != want {
+			} else if !consoleRefusalMatches(rec, want) {
 				t.Errorf("%s, %s expected %q", test.tag, c.name, want)
 			}
 			if got := rec.Header().Get("Content-Language"); got != test.tag {

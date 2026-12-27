@@ -186,9 +186,6 @@ func TestTimelineWordsMatchTheOperator(t *testing.T) {
 	}
 }
 
-// TestTimelineAndDataRefusalsAnswerInTheRequestLanguage reads the plain-text
-// answers to a period, query or device the pages cannot stand behind, in
-// each locale, and checks that the status codes stay what they were.
 func TestTimelineAndDataRefusalsAnswerInTheRequestLanguage(t *testing.T) {
 	s, _, id := timelineFixture(t)
 	missing := strings.Repeat("0", 32)

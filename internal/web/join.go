@@ -306,17 +306,17 @@ func (s *Server) joinList(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) joinDecide(w http.ResponseWriter, r *http.Request) {
 	if !humanWebAdmin(r) {
-		http.Error(w, "Admin access required", 403)
+		s.renderRefusal(w, r, http.StatusForbidden, "", "/machines/join", localized("flows.refusal.admin_required"), localized("flows.refusal.admin_session"))
 		return
 	}
 	if !operatorWebForm(w, r, map[string]bool{"join_id": true, "display_name": true, "preview_digest": true}, "join_id", "display_name", "preview_digest", "decision", "monitor_only", "idempotency_key") {
-		http.Error(w, "Invalid form", 400)
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/join", localized("flows.join.decision_failed"), localized("flows.join.refusal.form"))
 		return
 	}
 	ids, names, digests := r.PostForm["join_id"], r.PostForm["display_name"], r.PostForm["preview_digest"]
 	decision := r.PostForm.Get("decision")
 	if len(ids) == 0 || len(ids) > 20 || len(ids) != len(names) || len(digests) > len(ids) || (decision != "approve" && decision != "reject") {
-		http.Error(w, "Choose waiting machines and names", 400)
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/join", localized("flows.join.decision_failed"), localized("flows.join.refusal.selection"))
 		return
 	}
 	// One form carries one key; each machine in it gets its own key built

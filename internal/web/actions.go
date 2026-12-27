@@ -859,7 +859,7 @@ func (s *Server) doConnect(w http.ResponseWriter, r *http.Request) {
 		s.recordMachineConnectWebAudit(r, operator.MachineConnectAuditRequest{
 			Outcome: operator.MachineConnectAuditDetailUnavailable, MachineID: id,
 		})
-		http.NotFound(w, r)
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/machines", localized("action.refusal.machine_not_found"))
 		return
 	}
 	if err := s.store.MachineExecutionAllowed(id); err != nil {
@@ -1038,8 +1038,9 @@ func (s *Server) applyMachineLifecycle(w http.ResponseWriter, r *http.Request, d
 // renderAction writes the page a form submission returns when the handler
 // states the result as catalog text in action.Status.
 func (s *Server) renderAction(w http.ResponseWriter, r *http.Request, status int, action actionResult) {
-	// Switching languages follows a GET, so return to the form's back page.
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	// Switching languages follows a GET. Avoid replaying a refused link
+	// (including a terminal session URL) or returning to a POST-only route.
+	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || (status >= 400 && status < 500) {
 		// A fragment belongs to the browser and cannot be part of return_to.
 		path, _, _ := strings.Cut(action.Back, "#")
 		if back, err := navigationReturnTarget(path); err == nil {
@@ -1073,6 +1074,19 @@ func (s *Server) renderRefusal(w http.ResponseWriter, r *http.Request, status in
 	})
 }
 
+// Handlers shared with /v1 keep the API's plain error body. If the
+// console page itself is forbidden, link to the overview.
+func (s *Server) renderRequestRefusal(w http.ResponseWriter, r *http.Request, status int, back string, reason localizedText) {
+	if strings.HasPrefix(r.URL.Path, "/v1/") {
+		localizedHTTPError(w, r, status, reason)
+		return
+	}
+	if status == http.StatusForbidden && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		back = "/"
+	}
+	s.renderRefusal(w, r, status, "", back, localized("boundary.refusal.title"), reason)
+}
+
 // renderQueryRefusal returns to the same page without carrying a rejected
 // filter into the navigation or language switch.
 func (s *Server) renderQueryRefusal(w http.ResponseWriter, r *http.Request, status int, detail localizedText) {
@@ -1084,7 +1098,16 @@ func (s *Server) renderQueryRefusal(w http.ResponseWriter, r *http.Request, stat
 	})
 }
 
-// Report readers serve both a console page and its CSV download.
+// Report readers serve both a console page and its CSV download. When
+// the report itself is unavailable, return to the list that links to it.
+func (s *Server) reportReadError(w http.ResponseWriter, r *http.Request, status int, back string, reason localizedText) {
+	if strings.HasSuffix(r.URL.Path, ".csv") {
+		localizedHTTPError(w, r, status, reason)
+		return
+	}
+	s.renderRefusal(w, r, status, "", back, reason)
+}
+
 func (s *Server) reportQueryError(w http.ResponseWriter, r *http.Request, status int, detail localizedText) {
 	if strings.HasSuffix(r.URL.Path, ".csv") {
 		localizedHTTPError(w, r, status, detail)
@@ -1241,10 +1264,19 @@ var actionNavs = map[string]string{
 }
 
 func actionBackText(back string) localizedText {
-	if back == "/attention" {
-		return localized("nav.attention")
-	}
 	switch {
+	case back == "/attention":
+		return localized("nav.attention")
+	case back == "/machines" || strings.HasPrefix(back, "/machines?"):
+		return localized("nav.all_devices")
+	case back == "/jobs":
+		return localized("nav.jobs")
+	case back == "/deployments":
+		return localized("nav.deployments")
+	case back == "/signins":
+		return localized("nav.signins")
+	case back == "/reports":
+		return localized("nav.reports_overview")
 	case back == "/machines/enrollment" || strings.HasPrefix(back, "/machines/enrollment?"):
 		return localized("enrollment.back")
 	case back == "/machines/diagnostics":

@@ -205,7 +205,7 @@ func TestNavigationLanguagePreferenceAcceptsTheLongestValidForm(t *testing.T) {
 }
 
 func TestNavigationLanguagePreferenceRejectsInvalidRequests(t *testing.T) {
-	invalid := mustText(t, navigationLocaleEnglish, "errors.language_request") + "\n"
+	invalid := mustText(t, navigationLocaleEnglish, "errors.language_request")
 	longestValidForm := "locale=zh-Hant&return_to=" +
 		formEncodeEveryByte("/"+strings.Repeat("a", navigationReturnTargetMaxBytes-1))
 	for name, test := range map[string]struct {
@@ -213,7 +213,7 @@ func TestNavigationLanguagePreferenceRejectsInvalidRequests(t *testing.T) {
 		body   string
 		want   string
 	}{
-		"unsupported locale":      {"/preferences/navigation-language", "locale=fr&return_to=%2F", mustText(t, navigationLocaleEnglish, "errors.language_unsupported") + "\n"},
+		"unsupported locale":      {"/preferences/navigation-language", "locale=fr&return_to=%2F", mustText(t, navigationLocaleEnglish, "errors.language_unsupported")},
 		"missing return_to":       {"/preferences/navigation-language", "locale=en", invalid},
 		"missing locale":          {"/preferences/navigation-language", "return_to=%2F", invalid},
 		"absolute URL":            {"/preferences/navigation-language", "locale=en&return_to=https%3A%2F%2Fevil.example%2F", invalid},
@@ -228,7 +228,7 @@ func TestNavigationLanguagePreferenceRejectsInvalidRequests(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			server, _ := newServer(t)
 			response := postNavigationLocale(t, server, test.target, test.body)
-			if response.Code != http.StatusBadRequest || response.Body.String() != test.want ||
+			if response.Code != http.StatusBadRequest || !consoleRefusalMatches(response, test.want) ||
 				response.Header().Get("Set-Cookie") != "" || response.Header().Get("Location") != "" ||
 				response.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("invalid preference status=%d headers=%v body=%q",

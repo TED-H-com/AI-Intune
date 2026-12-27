@@ -81,13 +81,17 @@ func queryPageMatches(rec *httptest.ResponseRecorder, path, want string) bool {
 		!strings.Contains(body, "Nothing changed.") && !strings.Contains(body, "狀態未變更。")
 }
 
-// A download or a failure unrelated to a filter retains its exact text.
+// Downloads and server errors keep their exact body. The console shows the exact sentence
+// as the headline or a detail of the refusal.
 func refusalMatches(rec *httptest.ResponseRecorder, target, want string) bool {
 	path, _, query := strings.Cut(target, "?")
-	if !query || strings.HasSuffix(path, ".csv") {
+	if strings.HasSuffix(path, ".csv") || rec.Code >= http.StatusInternalServerError {
 		return rec.Body.String() == want+"\n"
 	}
-	return queryPageMatches(rec, path, want)
+	if query {
+		return queryPageMatches(rec, path, want)
+	}
+	return consoleRefusalMatches(rec, want)
 }
 
 // An empty sample marks an unrestricted selector. Other entries give an

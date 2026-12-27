@@ -198,11 +198,18 @@ func terminalResponse(t *testing.T, s *Server, path string, verified bool) *http
 
 func assertTerminalNotFound(t *testing.T, rec *httptest.ResponseRecorder, body string) {
 	t.Helper()
-	if rec.Code != http.StatusNotFound || rec.Body.String() != body+"\n" {
+	if rec.Code != http.StatusNotFound || !consoleRefusalMatches(rec, body) {
 		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
 	}
+	// The shared shell declares UTF-8 and identifies the signed-in operator.
+	// Check the refusal itself, and never carry the session into the language form.
+	if strings.Contains(rec.Body.String(), "/terminals/") {
+		t.Fatal("terminal URL in refusal")
+	}
+	_, message, _ := strings.Cut(rec.Body.String(), "<h1>")
+	message, _, _ = strings.Cut(message, "</div>")
 	for _, leaked := range []string{"session", "UTF", "128", "grammar", "tailnet", "login"} {
-		if strings.Contains(strings.ToLower(rec.Body.String()), strings.ToLower(leaked)) {
+		if strings.Contains(strings.ToLower(message), strings.ToLower(leaked)) {
 			t.Fatalf("not-found body contains %q: %q", leaked, rec.Body.String())
 		}
 	}

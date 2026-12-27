@@ -122,7 +122,7 @@ func (s *Server) updateRing(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	result, err := s.operator.UpdateRing(r.PathValue("ring"), now)
 	if errors.Is(err, operator.ErrUnknownUpdateRing) {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("update_rings.not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", updateRingsBack, localized("link.invalid"), localized("update_rings.not_found"))
 		return
 	}
 	if err != nil {

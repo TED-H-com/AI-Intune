@@ -4,6 +4,8 @@ This guide covers daily work on a running Hub. Each section names the console pa
 
 The CLI commands below discover the authenticated Hub and use the same application services as the console. An explicit `--db` selects the stopped-service break-glass path instead. The full route and command list is in [API-SURFACE.md](API-SURFACE.md). To call the operator API from your own tools, use the [OpenAPI 3.1 description](openapi/operator-v1.json); a running Hub also serves it at `/v1/operator/openapi.json`.
 
+If a device link or form is refused, use the link below the message to return to the relevant list or form. For example, an unknown device links back to **All devices**. A refused language change keeps your current language and links back to the original page or the overview.
+
 ## What the Hub records
 
 The Hub keeps each claim separate instead of folding them into one green status:

@@ -176,7 +176,7 @@ func (s *Server) jobDiagnostics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	result, err := s.operator.JobDiagnostics(r.PathValue("id"))
 	if errors.Is(err, store.ErrDiagnosticsJobNotFound) {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("jobs.collect_diagnostics.not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/jobs", localized("jobs.collect_diagnostics.not_found"))
 		return
 	}
 	if err != nil {

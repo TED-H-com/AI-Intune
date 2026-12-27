@@ -104,7 +104,7 @@ func (s *Server) readSoftwareReport(w http.ResponseWriter, r *http.Request) (ope
 	report, err := s.operator.SoftwareReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidSoftwareReport) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
+			s.reportReadError(w, r, http.StatusBadRequest, "/reports", localized("gaps.report_unavailable"))
 			return operator.SoftwareReport{}, false
 		}
 		s.fail(w, r, "讀取軟體清查失敗", err)

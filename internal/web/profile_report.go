@@ -79,7 +79,7 @@ func (s *Server) readProfileReport(w http.ResponseWriter, r *http.Request) (oper
 	report, err := s.operator.ProfileReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidProfileReport) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
+			s.reportReadError(w, r, http.StatusBadRequest, "/reports", localized("gaps.report_unavailable"))
 			return operator.ProfileReport{}, false
 		}
 		s.fail(w, r, "讀取發佈與指派對照失敗", err)

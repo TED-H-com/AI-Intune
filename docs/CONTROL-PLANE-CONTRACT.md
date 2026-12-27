@@ -513,7 +513,9 @@ The admin center's navigation language is a browser presentation preference, not
 Path=/ cookie. The return location must be a single same-site request URI of bounded length with no control or format characters.
 GET and HEAD pages retain the current path and query. On an action result or refusal, the switch uses the local back link’s path and query.
 An Attention preview or refusal returns to the queue with the valid device filter, or to the fleet queue if the filter was refused.
-This `view` route opens no Store, leaves no audit, and creates no third language fallback. It is the only
+A malformed form or unsupported language returns HTTP 400 in the current language with console navigation.
+The back link uses the single validated return location or `/` if none is available. The preference stays unchanged.
+This `view` route writes no fleet data or audit record and creates no third language fallback. It is the only
 unsafe `view` route that the startup check allows, and a cross-site POST is still refused before the handler. Without a cookie, the language comes from `Accept-Language`.
 `en` selects English, `zh-Hant`/`zh-TW`/`zh-HK`/`zh-MO` select Traditional Chinese, and `zh-CN` and other languages are skipped.
 When none of them match, the language is English. Responses carry `Content-Language` and `Vary: Cookie, Accept-Language`. Both languages cover the
@@ -1334,7 +1336,9 @@ with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve and Approve all require a request that still needs approval
+window. An incomplete form or a missing decision or device returns HTTP 400
+with console navigation and a link back to the waiting devices.
+Approve and Approve all require a request that still needs approval
 and installer contact within 30 seconds. Reject also works without a display
 name or recent contact. Approve all uses the suggested names, which capitalise the
 first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).

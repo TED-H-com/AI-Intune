@@ -229,9 +229,7 @@ VALUES('ticket-openclaw',?,?,?,'openclaw','','{"db":{"occupancy_rows_no_provider
 	}
 }
 
-// TestTicketPlainErrorsFollowTheRequestLanguage covers the plain-text answers
-// on ticket usage and the generic answer for an unexpected failure: the body
-// is in the request language and the status code stays the same.
+// Check the localized refusal pages alongside plain CSV and server errors.
 func TestTicketPlainErrorsFollowTheRequestLanguage(t *testing.T) {
 	s, _ := newServer(t)
 	broken, brokenStore := newServer(t)

@@ -49,7 +49,7 @@ func (s *Server) readEnrollmentReport(w http.ResponseWriter, r *http.Request) (o
 	report, err := s.operator.EnrollmentReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidEnrollmentReport) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
+			s.reportReadError(w, r, http.StatusBadRequest, "/reports", localized("gaps.report_unavailable"))
 			return operator.EnrollmentReport{}, false
 		}
 		s.fail(w, r, "讀取註冊報告失敗", err)

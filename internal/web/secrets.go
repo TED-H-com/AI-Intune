@@ -24,7 +24,7 @@ func canReadSecrets(r *http.Request) bool { return accessFromRequest(r).CanAdmin
 func (s *Server) secretsPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !canReadSecrets(r) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("secrets.refusal.access"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/secrets", localized("secrets.refusal.access"))
 		return
 	}
 	rows := []secretStatus{}
@@ -109,20 +109,20 @@ func init() { funcs["secretStatusText"] = secretStatusText }
 func (s *Server) secretTest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !canReadSecrets(r) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("secrets.refusal.access"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/secrets", localized("secrets.refusal.access"))
 		return
 	}
 	if r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") != "same-origin" {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("secrets.refusal.origin"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/secrets", localized("secrets.refusal.origin"))
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	if r.ParseForm() != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("secrets.refusal.form"))
+		s.renderRequestRefusal(w, r, http.StatusBadRequest, "/secrets", localized("secrets.refusal.form"))
 		return
 	}
 	if s.secretProvider == nil {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("secrets.refusal.not_found"))
+		s.renderRequestRefusal(w, r, http.StatusNotFound, "/secrets", localized("secrets.refusal.not_found"))
 		return
 	}
 	refs, e := s.secretProvider.List(r.Context(), "")
@@ -143,5 +143,5 @@ func (s *Server) secretTest(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(secretStatus{ref.Name, ref.Ref, status})
 		return
 	}
-	localizedHTTPError(w, r, http.StatusNotFound, localized("secrets.refusal.not_found"))
+	s.renderRequestRefusal(w, r, http.StatusNotFound, "/secrets", localized("secrets.refusal.not_found"))
 }

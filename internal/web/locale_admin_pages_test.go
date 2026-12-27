@@ -1,7 +1,6 @@
 package web
 
 import (
-	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -82,9 +81,6 @@ func TestAdminPagesRenderInTheRequestLanguage(t *testing.T) {
 	})
 }
 
-// TestAdminPagePlainErrorsFollowTheRequestLanguage checks the refusals of
-// the secrets, readiness and host setup pages, which have no page to render
-// into, in each language.
 func TestAdminPagePlainErrorsFollowTheRequestLanguage(t *testing.T) {
 	s, st := newServer(t)
 	if err := st.UpsertMachine(store.Machine{MachineID: "linux-a", DisplayName: "Alpha", OS: "linux", CreatedAt: time.Now().UTC()}); err != nil {
@@ -117,7 +113,7 @@ func TestAdminPagePlainErrorsFollowTheRequestLanguage(t *testing.T) {
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, c.req)
 			want := mustTextOf(t, localized(c.id), navigationLocale(test.tag))
-			if rec.Code != c.status || strings.TrimSpace(html.UnescapeString(rec.Body.String())) != want {
+			if rec.Code != c.status || !consoleRefusalMatches(rec, want) {
 				t.Errorf("%s %s = %d %q, want %d %q", test.tag, c.name, rec.Code, rec.Body.String(), c.status, want)
 			}
 			if got := rec.Header().Get("Content-Language"); got != test.tag {

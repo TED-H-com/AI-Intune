@@ -209,7 +209,7 @@ func TestDiskSetupSpeaksThePageLanguage(t *testing.T) {
 				}
 			}
 		}
-		// The plain refusals before the review: no access, MFA too old and
+		// The refusals before the review: no access, MFA too old and
 		// a form with a field the page never sends.
 		stale := diskWebPrincipal(true, true, "language-admin")
 		stale.MFAVerifiedAt = now.Add(-time.Hour)
@@ -223,7 +223,7 @@ func TestDiskSetupSpeaksThePageLanguage(t *testing.T) {
 			"stale MFA": {principalRequestInLanguage(t, s, "POST", "/machines/language-disk/disks/approve", form, stale, tag), 403, "flows.disk_setup.refusal.mfa"},
 			"bad form":  {adminRequestInLanguage(t, s, "POST", "/machines/language-disk/disks/approve", extra, tag), 400, "flows.disk_setup.refusal.form"},
 		} {
-			if check.w.Code != check.code || strings.TrimSpace(check.w.Body.String()) != mustText(t, locale, check.id) || check.w.Header().Get("Content-Language") != tag {
+			if check.w.Code != check.code || !consoleRefusalMatches(check.w, mustText(t, locale, check.id)) || check.w.Header().Get("Content-Language") != tag {
 				t.Errorf("%s %s: %d %q (%s)", tag, name, check.w.Code, check.w.Body.String(), check.w.Header().Get("Content-Language"))
 			}
 		}

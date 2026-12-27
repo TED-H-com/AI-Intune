@@ -213,9 +213,6 @@ func TestJobAndDiagnosticPagesRenderInTheRequestLanguage(t *testing.T) {
 	}
 }
 
-// TestJobErrorBodiesFollowTheRequestLanguage covers the plain-text answers
-// the job and terminal pages give when there is no page to render: the
-// status stays, and the body is the catalog sentence in the request language.
 func TestJobErrorBodiesFollowTheRequestLanguage(t *testing.T) {
 	s, st := newServer(t)
 	machineID := enroll(t, st, "locale-terminal-errors", time.Now().UTC())

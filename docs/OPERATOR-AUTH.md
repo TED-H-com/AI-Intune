@@ -683,7 +683,9 @@ with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve and Approve all require a request that still needs approval
+window. An incomplete form or a missing decision or device returns HTTP 400
+with console navigation and a link back to the waiting devices.
+Approve and Approve all require a request that still needs approval
 and installer contact within 30 seconds. Reject also works without a display
 name or recent contact. Approve all uses the suggested names, which capitalise the
 first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).

@@ -88,19 +88,24 @@ func (s *Server) diskSetupRoutes(mux *http.ServeMux) []string {
 // must carry.
 func (s *Server) diskSetup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	id := r.PathValue("id")
+	back := "/machines/" + url.PathEscape(id) + "#disks"
 	p, ok := operatorauth.PrincipalFromContext(r.Context())
 	if !ok || !p.Has(operatorauth.View) || r.Method == "POST" && !humanWebAdmin(r) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("flows.disk_setup.refusal.access"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, back, localized("flows.disk_setup.refusal.access"))
 		return
 	}
 	if r.Method == "POST" && p.AuthMethod == operatorauth.AuthMethodLocalAccountSession && !p.ActionMFAAuthorized && !operatorauth.MFAWithin(p.MFAVerifiedAt, time.Now(), operatorauth.DangerousMFAWindow) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("flows.disk_setup.refusal.mfa"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, back, localized("flows.disk_setup.refusal.mfa"))
 		return
 	}
-	id := r.PathValue("id")
 	inventory, err := s.store.MachineDisks(id)
 	if err != nil {
-		http.NotFound(w, r)
+		if r.Method == http.MethodPost {
+			s.renderRefusal(w, r, http.StatusNotFound, "", "/machines", localized("action.refusal.machine_not_found"))
+		} else {
+			http.NotFound(w, r)
+		}
 		return
 	}
 	if r.Method == "GET" {
@@ -109,10 +114,9 @@ func (s *Server) diskSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !operatorWebForm(w, r, nil, "device", "mount_point", "fstype", "label", "owner", "job_id", "confirm", "preview_digest", "idempotency_key") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("flows.disk_setup.refusal.form"))
+		s.renderRequestRefusal(w, r, http.StatusBadRequest, back, localized("flows.disk_setup.refusal.form"))
 		return
 	}
-	back := "/machines/" + url.PathEscape(id) + "#disks"
 	audit := store.AuditEntry{At: time.Now().UTC()}
 	operator.ApplyActor(&audit, operator.ActorFromRequest(r, operator.SourceKindWeb))
 	request := store.DiskSetupRequest{Device: r.PostForm.Get("device"), MountPoint: r.PostForm.Get("mount_point"),

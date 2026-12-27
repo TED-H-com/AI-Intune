@@ -495,7 +495,9 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 Path=/ cookie 保存；返回位置必須是單一、長度受限、不含 control/format 字元的同站 request URI。
 GET 和 HEAD 頁面保留目前路徑與查詢參數。操作結果或拒絕頁面使用同站返回連結的路徑與查詢參數。
 在「待處理事項」的預覽或拒絕頁面切換語言時，會保留有效的裝置篩選條件並返回佇列。篩選條件遭拒時，則返回所有裝置的佇列。
-這條 `view` route 不開 Store、不留 audit，也不建立第三種語系 fallback；它是啟動檢查唯一放行的
+表單格式錯誤或語言不受支援時，會以目前的語言回傳 HTTP 400，保留主控台導覽且不變更偏好。
+返回連結使用唯一且通過驗證的同站位置，否則返回 `/`。
+這條 `view` route 不寫入機隊資料或稽核記錄，也不建立第三種語系 fallback；它是啟動檢查唯一放行的
 unsafe `view` route，cross-site POST 仍在 handler 前被拒。沒有 cookie 時依 `Accept-Language`
 選語系：`en` 選英文，`zh-Hant`／`zh-TW`／`zh-HK`／`zh-MO` 選繁體中文，`zh-CN` 與其他語言略過；
 都沒有就是英文。回應帶 `Content-Language` 與 `Vary: Cookie, Accept-Language`。兩種語系都涵蓋
@@ -1271,7 +1273,8 @@ Hub 重啟後，在安裝程式再次聯絡之前會省略此欄位。`installer
 30 秒內有聯絡。兩個欄位都不影響 `preview_digest` 或決定的請求摘要。
 
 請比對機器上的代碼。只有通過近期 MFA 驗證的人類管理員可透過
-`POST /machines/join/decide` 核准或拒絕。只有尚待核准且安裝程式在最近 30 秒內
+`POST /machines/join/decide` 核准或拒絕。表單不完整、未選擇裝置或未指定決定時，會回傳 HTTP 400，
+保留主控台導覽並提供返回等待加入清單的連結。只有尚待核准且安裝程式在最近 30 秒內
 曾聯絡 Hub 的請求才能核准。至少有兩筆符合條件時才顯示「全部核准」，並只使用這些請求的建議名稱。
 建議名稱會將每個以連字號分隔的字首改成大寫。即使安裝程式已停止，也可以拒絕，
 不必填寫顯示名稱。每個表單包含一次性的 `idempotency_key` 和檢視時的

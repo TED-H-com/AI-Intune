@@ -133,7 +133,7 @@ func (s *Server) readUpdateReport(w http.ResponseWriter, r *http.Request) (opera
 	report, err := s.operator.UpdateReport(req, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidUpdateReport) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
+			s.reportReadError(w, r, http.StatusBadRequest, "/reports", localized("gaps.report_unavailable"))
 			return operator.UpdateReportRequest{}, operator.UpdateReport{}, false
 		}
 		s.fail(w, r, "failed to read the update report", err)

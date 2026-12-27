@@ -14,10 +14,6 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-// TestPlainErrorsOfReportsAppsAndDeploymentsFollowTheRequestLanguage covers
-// the plain-text answers that the Apps, Deployments, Updates and report pages
-// give a link they cannot take: the body is in the request language and the
-// status code stays the same.
 func TestPlainErrorsOfReportsAppsAndDeploymentsFollowTheRequestLanguage(t *testing.T) {
 	s, _ := newServer(t)
 	inconsistent, st := newServer(t)

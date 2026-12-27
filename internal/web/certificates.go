@@ -103,7 +103,7 @@ func (s *Server) certificates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok || !p.Has(operatorauth.View) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("certificates.refusal.access"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/tenant/certificates", localized("certificates.refusal.access"))
 		return
 	}
 	items, err := s.operator.CertificateRead()

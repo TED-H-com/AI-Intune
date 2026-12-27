@@ -72,6 +72,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - Repeated agent restarts are reported as a crash loop only when systemd restarted the agent. Without that measurement the item says the agent restarted with an unknown cause; it stays a degrading item.
 - An expired, unused enrollment ticket is no longer offered for revocation on the device page, in Attention or in next steps; the device page says the ticket expired and that a new ticket creates a new registration.
 - The daily summary states an identity conflict once and adds a short device ID to names that more than one device shares. `job create` usage asks for a machine ID. First-run setup with `CLAWCTL_SETUP_CODE` asks for that value instead of pointing to the Hub log.
+- Refused console requests (an unknown device, an incomplete join decision, sign-in form or language choice, and the other console forms) answer with a console page that keeps the navigation and links back to the page they came from.
+- The console language switch refuses a return address that would lead off the Hub.
 
 ### Performance
 

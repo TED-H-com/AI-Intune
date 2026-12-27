@@ -99,10 +99,10 @@ func (s *Server) readMachineData(w http.ResponseWriter, r *http.Request) (operat
 	result, err := s.operator.MachineData(r.PathValue("id"), s.retentionPolicy, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidDataDisclosure) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("timeline.data.refusal.invalid"))
+			s.reportReadError(w, r, http.StatusBadRequest, "/machines", localized("timeline.data.refusal.invalid"))
 			return operator.MachineDataResult{}, false
 		}
-		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
+		s.reportReadError(w, r, http.StatusNotFound, "/machines", localized("action.refusal.machine_not_found"))
 		return operator.MachineDataResult{}, false
 	}
 	return result, true

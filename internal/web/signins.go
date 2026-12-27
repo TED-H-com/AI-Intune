@@ -43,8 +43,8 @@ func (s *Server) signinRoutes(mux *http.ServeMux) []string {
 	routes := []string{"GET /signins", "GET /v1/operator/signins", "POST /signins/start", "POST /signins/{session}/code", "POST /signins/{session}/cancel", "POST /signins/notifications"}
 	mux.HandleFunc(routes[0], s.signinsPage)
 	mux.HandleFunc(routes[1], s.signinsPage)
+	guard := s.protectForm("/signins", localized("signins.refusal.same_origin"), s.signinMutation)
 	for _, route := range routes[2:] {
-		guard := http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.signinMutation))
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
 			guard.ServeHTTP(w, r)
@@ -55,7 +55,7 @@ func (s *Server) signinRoutes(mux *http.ServeMux) []string {
 func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !accessFromRequest(r).CanView {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("signins.refusal.view"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/signins", localized("signins.refusal.view"))
 		return
 	}
 	groups, e := s.operator.Signins()
@@ -140,20 +140,20 @@ var signinNotificationRefusalTexts = map[string]localizedText{
 func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !humanWebAdmin(r) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("flows.refusal.admin_session"))
+		s.renderRefusal(w, r, http.StatusForbidden, "", "/signins", localized("flows.refusal.admin_required"), localized("flows.refusal.admin_session"))
 		return
 	}
 	p, _ := operatorauth.PrincipalFromContext(r.Context())
 	if p.AuthMethod == operatorauth.AuthMethodLocalAccountSession && !p.ActionMFAAuthorized && !operatorauth.MFAWithin(p.MFAVerifiedAt, time.Now(), operatorauth.DangerousMFAWindow) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("signins.refusal.mfa"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/signins", localized("signins.refusal.mfa"))
 		return
 	}
 	if r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") != "same-origin" {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("signins.refusal.same_origin"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/signins", localized("signins.refusal.same_origin"))
 		return
 	}
 	if !operatorWebForm(w, r, map[string]bool{"target": true}, "target", "session", "signin_code", "channel", "idempotency_key", "expected_revision") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("signins.refusal.form"))
+		s.renderRequestRefusal(w, r, http.StatusBadRequest, "/signins", localized("signins.refusal.form"))
 		return
 	}
 	a := store.AuditEntry{}
@@ -175,7 +175,7 @@ func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 		// never arbitrary commands, paths, CLI names or account-home directories.
 		targets := r.PostForm["target"]
 		if len(targets) == 0 || len(targets) > 50 {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("signins.refusal.target"))
+			s.renderRequestRefusal(w, r, http.StatusBadRequest, "/signins", localized("signins.refusal.target"))
 			return
 		}
 		groups, e := s.operator.Signins()
@@ -190,11 +190,11 @@ func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 					if target == signinTarget(h) {
 						v, e := s.store.StartSignin(r.Context(), h.MachineID, h.CLI, h.Slot, a)
 						if errors.Is(e, store.ErrSigninVersionUnread) {
-							localizedHTTPError(w, r, http.StatusConflict, localized("signins.refusal.version_unread"))
+							s.renderRequestRefusal(w, r, http.StatusConflict, "/signins", localized("signins.refusal.version_unread"))
 							return
 						}
 						if e != nil {
-							localizedHTTPError(w, r, http.StatusConflict, localized("signins.refusal.active"))
+							s.renderRequestRefusal(w, r, http.StatusConflict, "/signins", localized("signins.refusal.active"))
 							return
 						}
 						found = true
@@ -203,7 +203,7 @@ func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if !found {
-				localizedHTTPError(w, r, http.StatusBadRequest, localized("signins.refusal.target_missing"))
+				s.renderRequestRefusal(w, r, http.StatusBadRequest, "/signins", localized("signins.refusal.target_missing"))
 				return
 			}
 		}
@@ -217,7 +217,7 @@ func (s *Server) signinMutation(w http.ResponseWriter, r *http.Request) {
 		r.PostForm.Del("signin_code")
 		r.Form.Del("signin_code")
 		if e := s.store.SigninAction(r.Context(), id, op, code, a); e != nil {
-			localizedHTTPError(w, r, http.StatusConflict, localized("signins.refusal.ended"))
+			s.renderRequestRefusal(w, r, http.StatusConflict, "/signins", localized("signins.refusal.ended"))
 			return
 		}
 		sessions, _ := s.store.SigninSessions()

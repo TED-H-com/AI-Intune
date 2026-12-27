@@ -68,7 +68,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	p, ok := operatorauth.PrincipalFromContext(r.Context())
 	if !ok || !p.Has(operatorauth.View) || r.Method == "POST" && !p.Has(operatorauth.Admin) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("readiness.refusal.access"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/readiness", localized("readiness.refusal.access"))
 		return
 	}
 	id := r.PathValue("id")
@@ -77,7 +77,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "POST" {
 		if !operatorWebForm(w, r, map[string]bool{"expected_clis": true}, "scope", "machine", "path", "sudoers_path", "backup_unit", "expected_clis", "expected_user_units", "auto_remediate", "idempotency_key", "expected_revision") {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("readiness.refusal.form"))
+			s.renderRequestRefusal(w, r, http.StatusBadRequest, "/readiness", localized("readiness.refusal.form"))
 			return
 		}
 		audit := store.AuditEntry{At: time.Now().UTC()}

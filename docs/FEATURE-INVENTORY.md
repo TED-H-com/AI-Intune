@@ -291,7 +291,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 210 | `POST /v1/operator/machines/{id}/notes-preview` | JSON | Yes, preview | `admin`; read only, no-store; an empty string clears the notes, any other notes are limited to 1000 bytes of UTF-8 with no leading or trailing whitespace; the digest binds the old and new values
 | 211 | `PUT /v1/operator/machines/{id}/notes` | JSON | Yes | `admin`; notes CAS, immutable receipt and audit in the same transaction; the receipt and audit do not copy the free text; machine ID, device settings and agent do not change; stale preview `412`, missing preview or mismatched name `428`
 | 212 | `GET /v1/operator/daily-report` | JSON | Read | `view`; `schema_version=1`; the running Hub builds the exact notification body from its own expectations, public URL and restore drill section; 1 second to 30 days, default 24 hours; does not send and does not write a notification receipt; `clawctl-hub report` uses only this API in normal mode, and enters the stopped-service fence only with an explicit `--db`
-| 213 | `POST /preferences/navigation-language` | HTML form | Yes, browser preference | `view` · Switch between `en` and `zh-Hant`. The same-origin form sends one `locale` and one bounded local `return_to`. GET pages keep their URL. Action results and refusals return to their back page. Cross-site POST returns `CROSS_ORIGIN_REQUEST`. An HttpOnly SameSite=Lax cookie stores the choice without a Store or audit write. Without the cookie the console follows `Accept-Language` and defaults to English. |
+| 213 | `POST /preferences/navigation-language` | HTML form | Yes, browser preference | `view` · Switch between `en` and `zh-Hant`. The same-origin form sends one `locale` and one bounded local `return_to`. GET pages keep their URL. Action results and refusals return to their back page. An invalid switch returns 400 with navigation and a link to the validated return page or `/`. Cross-site POST returns `CROSS_ORIGIN_REQUEST`. An HttpOnly SameSite=Lax cookie stores the choice without a Store or audit write. Without the cookie the console follows `Accept-Language` and defaults to English. |
 | 214 | `GET /v1/operator/machines/{id}/assigned-user` | JSON | Read | `view`; user identifier, sign-in name, version and `ETag` |
 | 215 | `PUT /v1/operator/machines/{id}/assigned-user` | JSON | Yes | `admin`; checks the Tailnet user roster, name confirmation, version, request replay and audit; `none` removes the assignment |
 | 216 | `POST /machines/{id}/assigned-user-preview` | HTML form | Read / preview | `admin`; shows the current and target user and keeps the expected version; requires the device name |
@@ -1115,7 +1115,9 @@ with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve and Approve all require a request that still needs approval
+window. An incomplete form or a missing decision or device returns HTTP 400
+with console navigation and a link back to the waiting devices.
+Approve and Approve all require a request that still needs approval
 and installer contact within 30 seconds. Reject also works without a display
 name or recent contact. Approve all uses the suggested names, which capitalise the
 first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).

@@ -520,11 +520,17 @@ are Darwin Mach-O bundles, downloaded as `clawctl-agent-bootstrap-darwin-*.tar.g
 no-follow descriptor and checks the version, executable architecture, archive layout (Linux: the installer and systemd
 units; Darwin: `install-agent-macos.sh` and the LaunchAgent plist), size, and SHA-256 again. These routes
 do not pretend to be a stable JSON API.
+When the console refuses a link or form, its HTML page keeps the 4xx status, navigation and a return link.
+For example, an unknown device returns 404 with a link to `/machines`. An incomplete sign-in form returns 400
+with a link to `/signins`. API responses and file downloads have their own formats.
+
 `POST /preferences/navigation-language` is also a `view` HTML route, and it is the only unsafe route classed as `view`.
 The form has exactly one `locale` (`en` / `zh-Hant`) and one `return_to`, and the URL has no query. A cross-site
 POST is refused with `403 CROSS_ORIGIN_REQUEST` before the handler, and a denial audit is left. On success it
 saves the console navigation preference in an HttpOnly, SameSite=Lax, Path=/ browser cookie, then returns with `303` to a same-site,
 length-limited `return_to`. A GET page keeps its path and query. A form result or refusal uses the local back page.
+An invalid form or unsupported language returns 400 without setting a cookie. The page links to the validated
+`return_to` or to `/` if there is no single valid target.
 Attention retains a valid device filter and returns to the fleet queue if the filter was refused.
 The preference change writes nothing to the Store, audit, or any fleet state. English applies to the product bar,
 workload/resource navigation, breadcrumb, document title, and the main region of every console page: each page takes every visible string from the message catalog and is registered in `localizedTemplates` in `internal/web/locale.go`, so its main region declares the request language.
@@ -1593,7 +1599,9 @@ with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve and Approve all require a request that still needs approval
+window. An incomplete form or a missing decision or device returns HTTP 400
+with console navigation and a link back to the waiting devices.
+Approve and Approve all require a request that still needs approval
 and installer contact within 30 seconds. Reject also works without a display
 name or recent contact. Approve all uses the suggested names, which capitalise the
 first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).

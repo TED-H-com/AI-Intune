@@ -314,7 +314,7 @@ func (s *Server) deployment(w http.ResponseWriter, r *http.Request) {
 	detail, err := s.operator.DeploymentDetail(r.PathValue("id"), now)
 	if err != nil {
 		if errors.Is(err, store.ErrDeploymentNotFound) {
-			localizedHTTPError(w, r, http.StatusNotFound, localized("deployment.refusal.not_found"))
+			s.renderRefusal(w, r, http.StatusNotFound, "", "/deployments", localized("deployment.refusal.not_found"))
 			return
 		}
 		s.fail(w, r, "讀取部署失敗", err)

@@ -201,8 +201,18 @@ func (s *Server) SetTerminalLimits(idle, lifetime time.Duration) {
 	}
 }
 
+// Keep the console when the origin check rejects a form before its handler runs.
+func (s *Server) protectForm(back string, reason localizedText, handler http.HandlerFunc) http.Handler {
+	guard := http.NewCrossOriginProtection()
+	guard.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		s.renderRequestRefusal(w, r, http.StatusForbidden, back, reason)
+	}))
+	return guard.Handler(handler)
+}
+
 func (s *Server) Routes(mux *http.ServeMux) []string {
-	mux.Handle("POST /secrets/test", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.secretTest)))
+	mux.Handle("POST /secrets/test", s.protectForm("/secrets", localized("secrets.refusal.origin"), s.secretTest))
 	mux.HandleFunc("GET /secrets", s.secretsPage)
 	mux.HandleFunc("GET /v1/operator/secrets", s.secretsPage)
 	patterns := []string{
@@ -359,7 +369,7 @@ func (s *Server) maintenance(w http.ResponseWriter, r *http.Request) {
 func (s *Server) restoreDrillOperation(w http.ResponseWriter, r *http.Request) {
 	operation, err := s.operator.RestoreDrillOperation(r.PathValue("id"))
 	if errors.Is(err, store.ErrRestoreDrillNotFound) {
-		http.NotFound(w, r)
+		s.renderRefusal(w, r, http.StatusNotFound, "", maintenanceBack, localized("maintenance.drill.not_found"))
 		return
 	}
 	if err != nil {
@@ -1288,7 +1298,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("view") == "bot" {
 		result, err := s.operator.MachineSafe(r.PathValue("id"), time.Now().UTC())
 		if err != nil {
-			localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
+			s.renderRefusal(w, r, http.StatusNotFound, "", "/machines", localized("action.refusal.machine_not_found"))
 			return
 		}
 		raw, err := json.MarshalIndent(result, "", "  ")
@@ -1303,7 +1313,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	now := s.store.Now().UTC()
 	machine, err := s.operator.MachineDetail(r.PathValue("id"), now)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/machines", localized("action.refusal.machine_not_found"))
 		return
 	}
 	connect, err := s.operator.MachineConnect(machine)
@@ -1555,11 +1565,11 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	result, err := s.operator.JobDetail(r.PathValue("id"), now)
 	if errors.Is(err, store.ErrJobNotFound) {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("jobs.detail.not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/jobs", localized("jobs.detail.not_found"))
 		return
 	}
 	if errors.Is(err, operator.ErrInvalidJobRead) {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("jobs.detail.invalid_id"))
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/jobs", localized("jobs.detail.invalid_id"))
 		return
 	}
 	if err != nil {
@@ -1568,11 +1578,11 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	}
 	evidence, err := s.operator.JobEvidence(operator.JobEvidenceRequest{JobID: r.PathValue("id")}, now)
 	if errors.Is(err, store.ErrJobNotFound) {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("jobs.detail.not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/jobs", localized("jobs.detail.not_found"))
 		return
 	}
 	if errors.Is(err, operator.ErrInvalidJobRead) {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("jobs.detail.invalid_id"))
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/jobs", localized("jobs.detail.invalid_id"))
 		return
 	}
 	if err != nil {
