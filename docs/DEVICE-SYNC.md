@@ -127,6 +127,8 @@ Use `--preview --json` for the protocol fields.
   `412 DEVICE_SYNC_PREVIEW_STALE`. A routine check-in or a sync on another device leaves the preview valid.
 - A device past its check-in deadline previews with `not_reporting_since`, its last check-in. The console and CLI say the job starts when the
   device next asks the Hub for work and that its timeout counts from that start.
+- While a compliance policy withholds jobs from the device, the preview returns `compliance_hold`: the policy and the rules the device fails.
+  The console and CLI say the job waits until the device complies, and the page of the job says so until it starts.
 - The Devices catalog (`GET /v1/operator/machines/{id}/actions`, `schema_version=9`) lists "Sync device data" among its named actions. It reads the same
   preview, so it is blocked with `device_sync_capability_unconfirmed` and the next step "Update the agent on that device, then wait for its next check-in" whenever create would refuse.
 - A replay must come from the same principal and source as the original request, because the cached receipt binds the original audit provenance.

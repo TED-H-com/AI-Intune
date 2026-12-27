@@ -1624,6 +1624,9 @@ type jobPage struct {
 	// write: a verifier whose failure domain is this job's machine is not
 	// independent of it, so it is never offered here.
 	EligibleVerifiers []operator.VerifierItem
+	// Withheld replaces the pickup line of a job that has not started while a
+	// compliance policy withholds jobs from its device.
+	Withheld localizedText
 }
 
 // job 是人看的工作單與證據頁。safe metadata 與 bounded evidence 都由
@@ -1659,6 +1662,16 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	}
 	view := &jobPage{
 		Summary: result.Item, Evidence: evidence,
+	}
+	if result.Item.State == deploy.NotStarted {
+		hold, err := s.store.ComplianceWithholding(result.Item.MachineID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.fail(w, r, "讀取合規性停發狀態失敗", err)
+			return
+		}
+		if hold != nil {
+			view.Withheld = localized("jobs.detail.pickup_compliance", hold.PolicyID)
+		}
 	}
 	view.NoEvidence = evidence.Verifications.Total == 0
 	// A truncated window cannot prove that every saved result was only a stage

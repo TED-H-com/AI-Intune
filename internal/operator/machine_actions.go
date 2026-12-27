@@ -704,6 +704,12 @@ func JobWaitMessages(wait store.JobWait) []string {
 		out = append(out, "The device has not checked in since "+wait.NotReportingSince.UTC().Format(time.RFC3339)+
 			". The job starts when the device next asks the Hub for work; its timeout counts from that start.")
 	}
+	if hold := wait.ComplianceHold; hold != nil {
+		out = append(out, "Compliance policy "+hold.PolicyID+" is withholding jobs from this device. The job waits until the device complies.")
+		for _, result := range hold.Unmet {
+			out = append(out, "Unmet: "+result.Detail+".")
+		}
+	}
 	return out
 }
 

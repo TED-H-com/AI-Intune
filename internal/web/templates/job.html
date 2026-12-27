@@ -7,7 +7,7 @@
 </div></div>
 
 {{if eq $v.Summary.State "not_started"}}
-<p role="status">{{.Locale.T "jobs.detail.pickup"}}</p>
+<p role="status">{{if $v.Withheld.ID}}{{.Locale.Text $v.Withheld}}{{else}}{{.Locale.T "jobs.detail.pickup"}}{{end}}</p>
 {{end}}
 <div id="job-overview" class="panel section-anchor" tabindex="-1">
   {{if eq $v.Summary.State "succeeded"}}

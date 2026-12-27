@@ -107,6 +107,14 @@ func jobWaitTexts(wait store.JobWait) []localizedText {
 	if wait.NotReportingSince != nil {
 		out = append(out, localized("jobs.wait.not_reporting", wait.NotReportingSince.Local().Format("2006-01-02 15:04")))
 	}
+	if hold := wait.ComplianceHold; hold != nil {
+		out = append(out, localized("jobs.wait.compliance", hold.PolicyID))
+		for _, result := range hold.Unmet {
+			out = append(out, localized("jobs.wait.compliance_unmet", complianceFindingText(operator.ComplianceRuleResult{
+				Finding: result.Finding, Rule: result.Rule, Observed: result.Observed, ReportedVersion: result.ReportedVersion,
+			})))
+		}
+	}
 	return out
 }
 

@@ -8987,6 +8987,12 @@
               "null"
             ]
           },
+          "compliance_hold": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "creates_desired_state": {
             "type": "boolean"
           },
@@ -9336,6 +9342,12 @@
           "changes_machine_configuration": {
             "type": "boolean"
           },
+          "compliance_hold": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "creates_desired_state": {
             "type": "boolean"
           },
@@ -9601,6 +9613,12 @@
           },
           "changes_machine_configuration": {
             "type": "boolean"
+          },
+          "compliance_hold": {
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "creates_desired_state": {
             "type": "boolean"

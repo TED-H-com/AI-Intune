@@ -32,7 +32,7 @@ func TestJobConfirmationsOutliveACheckinAndOtherDevices(t *testing.T) {
 				})
 				body := preview.Body.String()
 				if preview.Code != http.StatusOK || strings.Contains(body, "<th>Revision</th>") ||
-					strings.Contains(body, "has not checked in since") {
+					strings.Contains(body, "has not checked in since") || strings.Contains(body, "withholding jobs") {
 					t.Fatalf("preview status=%d body=%s", preview.Code, body)
 				}
 				return body

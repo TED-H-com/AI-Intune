@@ -116,27 +116,53 @@ func checkinMaxAge(p compliance.Policy) time.Duration {
 
 // ComplianceBlocksJobs answers the dispatch path's only question: may this
 // machine be handed work right now?
+func (s *Store) ComplianceBlocksJobs(machineID string) (bool, error) {
+	hold, err := s.ComplianceWithholding(machineID)
+	return hold != nil, err
+}
+
+// ComplianceHold names the compliance policy that is withholding jobs from a
+// device and the rules of it the device fails.
+type ComplianceHold struct {
+	PolicyID       string                  `json:"policy_id"`
+	PolicyRevision int64                   `json:"policy_revision"`
+	Unmet          []compliance.RuleResult `json:"unmet"`
+}
+
+// ComplianceWithholding says whether a compliance action withholds jobs from
+// machineID right now, and why. Nil means the device is handed work. Dispatch,
+// job previews and the job page all read this one answer.
 //
 // ⚠ 這條路徑在每次領單時都會走到，所以它先問最便宜的問題：有沒有指派原則、原則
 // 裡有沒有動作。兩個提早返回都只是省成本 —— 它們的答案與完整判斷一致，因為沒有
 // 動作就沒有東西會生效。今天機隊沒有指派任何合規性原則，它就只是一次查詢。
-func (s *Store) ComplianceBlocksJobs(machineID string) (bool, error) {
+func (s *Store) ComplianceWithholding(machineID string) (*ComplianceHold, error) {
 	assignments, err := s.complianceAssignments()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	effective := compliance.Resolve(machineID, s.machineChannel(machineID), assignments)
 	if !effective.Assigned() {
-		return false, nil
+		return nil, nil
 	}
 	if len(effective.Policy.Actions) == 0 {
-		return false, nil
+		return nil, nil
 	}
 	state, err := s.ResolveMachineCompliance(machineID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return compliance.Blocks(state.Actions), nil
+	if !compliance.Blocks(state.Actions) {
+		return nil, nil
+	}
+	hold := &ComplianceHold{PolicyID: state.Effective.PolicyID, PolicyRevision: state.Effective.Revision,
+		Unmet: []compliance.RuleResult{}}
+	for _, result := range state.Results {
+		if result.Outcome == compliance.OutcomeFail {
+			hold.Unmet = append(hold.Unmet, result)
+		}
+	}
+	return hold, nil
 }
 
 // machineChannel reads the channel the resolver needs, and says "" when the
