@@ -50,6 +50,9 @@ Error telemetry is stored in `<hub database path>.errors.sqlite` with its own WA
 
 The Hub's automatic pruning removes error records and hourly totals older than 30 days. The cutoff applies to each record's receipt time and each total's UTC hour. The retention log counts only deleted error records. `clawctl-hub prune` and its preview cover the fleet database and leave error records to the automatic pruning. Fingerprint aggregates include only retained records.
 
+The **Error records** category in [Data disclosure](OPERATOR-GUIDE.md#see-what-the-hub-keeps-about-a-machine)
+counts stored records and one row per device and hour with excess records. It uses the same receipt and hour cutoffs, including for the newest row.
+
 The [agent uploader](OPERATOR-GUIDE.md#agent-error-upload) sends local agent and BAT
 logs through the ingest route. The opt-in [issue filer](ERROR_ISSUES.md) reads
 stored records and reports recurring errors to GitHub. Both Hub features remain

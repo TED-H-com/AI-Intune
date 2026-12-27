@@ -11,8 +11,8 @@ import (
 )
 
 const diskTimerIngestionInterval = 30 * time.Second
-const diskTimerHistoryLimit = 10
-const diskTimerHistoryAge = 14 * 24 * time.Hour
+const DiskTimerHistoryLimit = 10
+const DiskTimerHistoryDays = 14
 
 func diskReceiptTime(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000000000Z") }
 
@@ -116,14 +116,14 @@ func (s *Store) recordDiskTimersTx(tx dbTx, machine string, c model.Checkin, rec
 func pruneDiskTimersTx(tx dbTx, now time.Time, machine string) error {
 	// Preserve one latest receipt even when stale; bounded history expires by Hub
 	// time, not attacker-controlled ObservedAt. The time cutoff uses its index.
-	if _, err := tx.Exec(`DELETE FROM disk_timer_observations WHERE received_at<? AND receipt_seq NOT IN (SELECT MAX(receipt_seq) FROM disk_timer_observations GROUP BY machine_id,scope)`, diskReceiptTime(now.Add(-diskTimerHistoryAge))); err != nil {
+	if _, err := tx.Exec(`DELETE FROM disk_timer_observations WHERE received_at<? AND receipt_seq NOT IN (SELECT MAX(receipt_seq) FROM disk_timer_observations GROUP BY machine_id,scope)`, diskReceiptTime(now.Add(-DiskTimerHistoryDays*24*time.Hour))); err != nil {
 		return err
 	}
 	if machine == "" {
-		_, err := tx.Exec(`DELETE FROM disk_timer_observations WHERE receipt_seq IN (SELECT receipt_seq FROM (SELECT receipt_seq,ROW_NUMBER() OVER(PARTITION BY machine_id,scope ORDER BY receipt_seq DESC) n FROM disk_timer_observations) WHERE n>?)`, diskTimerHistoryLimit)
+		_, err := tx.Exec(`DELETE FROM disk_timer_observations WHERE receipt_seq IN (SELECT receipt_seq FROM (SELECT receipt_seq,ROW_NUMBER() OVER(PARTITION BY machine_id,scope ORDER BY receipt_seq DESC) n FROM disk_timer_observations) WHERE n>?)`, DiskTimerHistoryLimit)
 		return err
 	}
-	_, err := tx.Exec(`DELETE FROM disk_timer_observations WHERE machine_id=? AND receipt_seq NOT IN (SELECT receipt_seq FROM disk_timer_observations WHERE machine_id=? AND scope='user' ORDER BY receipt_seq DESC LIMIT ?) AND receipt_seq NOT IN (SELECT receipt_seq FROM disk_timer_observations WHERE machine_id=? AND scope='root' ORDER BY receipt_seq DESC LIMIT ?)`, machine, machine, diskTimerHistoryLimit, machine, diskTimerHistoryLimit)
+	_, err := tx.Exec(`DELETE FROM disk_timer_observations WHERE machine_id=? AND receipt_seq NOT IN (SELECT receipt_seq FROM disk_timer_observations WHERE machine_id=? AND scope='user' ORDER BY receipt_seq DESC LIMIT ?) AND receipt_seq NOT IN (SELECT receipt_seq FROM disk_timer_observations WHERE machine_id=? AND scope='root' ORDER BY receipt_seq DESC LIMIT ?)`, machine, machine, DiskTimerHistoryLimit, machine, DiskTimerHistoryLimit)
 	return err
 }
 

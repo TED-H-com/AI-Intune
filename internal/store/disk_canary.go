@@ -119,7 +119,9 @@ func (s *Store) RecordDiskCanary(machine string, status DiskOpsStatus, now time.
 	return nil
 }
 
-// Retain the maximum supported policy window (90 days), including today.
+const DiskCanaryRetentionDays = 90
+
+// Retain the maximum supported policy window, including today.
 // Each scheduler tick deletes at most 1,000 expired rows through the day index.
 func (s *Store) PruneDiskCanaryDays(now time.Time) error {
 	tx, err := s.beginWrite(context.Background(), "disk_canary_retention")
@@ -127,7 +129,7 @@ func (s *Store) PruneDiskCanaryDays(now time.Time) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec(`DELETE FROM disk_canary_days WHERE rowid IN (SELECT rowid FROM disk_canary_days WHERE day<? ORDER BY day LIMIT 1000)`, now.UTC().AddDate(0, 0, 1-90).Format("2006-01-02")); err != nil {
+	if _, err = tx.Exec(`DELETE FROM disk_canary_days WHERE rowid IN (SELECT rowid FROM disk_canary_days WHERE day<? ORDER BY day LIMIT 1000)`, now.UTC().AddDate(0, 0, 1-DiskCanaryRetentionDays).Format("2006-01-02")); err != nil {
 		return err
 	}
 	return tx.Commit()

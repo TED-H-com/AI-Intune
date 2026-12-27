@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+const DiskAlertBudgetRetentionHours = 48
 const DiskAlertMachineHourlyBudget = 20
 const DiskAlertGlobalHourlyBudget = 200
 
@@ -48,7 +49,7 @@ func (s *Store) ReserveDiskAlertDelivery(machine, key, lane string, now time.Tim
 	}
 	// Rows needed for throttling last at most 24h; keep 48h for conservative
 	// clock boundaries and prune using the indexed Hub reservation timestamp.
-	if _, err = tx.Exec(`DELETE FROM disk_alert_delivery_reservations WHERE reserved_at<?`, diskReceiptTime(now.Add(-48*time.Hour))); err != nil {
+	if _, err = tx.Exec(`DELETE FROM disk_alert_delivery_reservations WHERE reserved_at<?`, diskReceiptTime(now.Add(-DiskAlertBudgetRetentionHours*time.Hour))); err != nil {
 		return 0, err
 	}
 	return sequence, tx.Commit()

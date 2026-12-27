@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/csv"
+	"fmt"
 	"html"
 	"net/http"
 	"strconv"
@@ -9,9 +10,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
+
+func dataRow(t *testing.T, body, title string) string {
+	t.Helper()
+	for _, row := range strings.Split(body, "</tr>") {
+		if strings.Contains(row, "<td>"+title+"<") {
+			return row
+		}
+	}
+	t.Fatalf("missing data row %q", title)
+	return ""
+}
 
 // The English page says every category in the operator's own words, the ones
 // the API and the CSV carry; the Traditional Chinese page says the same
@@ -24,27 +37,48 @@ func TestTheDisclosurePageNamesEveryCategoryAndWhatItHolds(t *testing.T) {
 	}
 	body := html.UnescapeString(rec.Body.String())
 	chineseBody := html.UnescapeString(getWithLanguage(t, s, "/tenant/data", nil, "zh-Hant").Body.String())
-	disclosure, err := operator.DataDisclosureFor(store.DefaultRetention(), time.Now().UTC())
+	disclosure, err := s.operator.DataDisclosure(store.DefaultRetention(), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, category := range disclosure.Categories {
+		english := dataRow(t, body, category.Title)
 		for _, want := range []string{
 			category.Title, category.Holds, category.SourceSentence,
 			category.RetentionSentence, category.RetirementSentence, category.FreeTextSentence,
 		} {
-			if !strings.Contains(body, want) {
+			if !strings.Contains(english, want) {
 				t.Errorf("%s 少了 %q", category.Key, want)
 			}
 		}
 		row := dataCategoryTextOf(category)
+		chinese := dataRow(t, chineseBody, mustTextOf(t, row.Title, navigationLocaleTraditionalChinese))
 		for _, part := range []displayText{row.Title, row.Holds, row.Source, row.Retention, row.Retirement, row.FreeTextSentence} {
-			if want := mustTextOf(t, part, navigationLocaleTraditionalChinese); !strings.Contains(chineseBody, want) {
+			if want := mustTextOf(t, part, navigationLocaleTraditionalChinese); !strings.Contains(chinese, want) {
 				t.Errorf("%s 的中文頁少了 %q", category.Key, want)
 			}
 		}
 	}
-	if !strings.Contains(chineseBody, "保留期的數字讀的是這個 Hub 現行的設定") {
+	for _, test := range []struct{ body, title, want string }{
+		{body, "Assignments", "Readiness settings, the fleet readiness profile and the setup profile shared by Linux hosts."},
+		{chineseBody, "指派", "就緒設定、機隊就緒設定檔和各台 Linux 主機共用的設定檔。"},
+		{body, "Error records", fmt.Sprintf("%d records per device in a rolling hour", errlog.MaxMachineRecordsPerHour)},
+		{chineseBody, "錯誤紀錄", "Hub 收到後保留 30 天。"},
+		{body, "Disk cleanup", fmt.Sprintf("Growth samples last %d hours", store.DiskGrowthRetentionHours)},
+		{chineseBody, "磁碟清理", fmt.Sprintf("成長樣本自收到起保留 %d 小時", store.DiskGrowthRetentionHours)},
+		{body, "No-progress loop evidence", fmt.Sprintf("more than %d hours", store.LoopStreamRetentionHours)},
+		{chineseBody, "無進展迴圈證據", fmt.Sprintf("閒置超過 %d 小時", store.LoopStreamRetentionHours)},
+	} {
+		if !strings.Contains(dataRow(t, test.body, test.title), test.want) {
+			t.Errorf("%s missing %q", test.title, test.want)
+		}
+	}
+	for _, name := range []string{"host_readiness_config", "fleet_readiness_profile", "fleet_host_profile", "DailyRetentionDays", "WindowRetentionDays", "SessionRetentionDays", "reopen_at"} {
+		if strings.Contains(body, name) || strings.Contains(chineseBody, name) {
+			t.Errorf("disclosure contains internal name %s", name)
+		}
+	}
+	if !strings.Contains(chineseBody, "保留期依這個 Hub 的現行設定和固定期限而定") {
 		t.Error("這一頁沒有講出那些天數是從哪裡來的")
 	}
 }
@@ -58,6 +92,7 @@ func TestTheDisclosurePageFollowsAShortenedRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := html.UnescapeString(getWithLanguage(t, s, "/tenant/data", nil, "zh-Hant").Body.String())
+	body = dataRow(t, body, "報到")
 	if !strings.Contains(body, "留 9 天") {
 		t.Errorf("揭露面沒有跟著現行保留期走：\n%s", body)
 	}
@@ -67,12 +102,41 @@ func TestTheDisclosurePageFollowsAShortenedRetention(t *testing.T) {
 	// 單機那一頁講的是同一份保留期，而且它還要照著它算出清除界線。
 	id := onlineMachine(t, st, "samplehub1")
 	machineBody := html.UnescapeString(getWithLanguage(t, s, "/machines/"+id+"/data", nil, "zh-Hant").Body.String())
+	machineBody = dataRow(t, machineBody, "報到")
 	if !strings.Contains(machineBody, "留 9 天") || strings.Contains(machineBody, "留 14 天") {
 		t.Errorf("單機揭露面沒有跟著現行保留期走：\n%s", machineBody)
 	}
 	cutoff := time.Now().UTC().Add(-9 * 24 * time.Hour).Local().Format("2006-01-02")
 	if !strings.Contains(machineBody, "現在會清掉 "+cutoff) {
 		t.Errorf("清除界線不是從現行保留期算出來的（找 %q）：\n%s", cutoff, machineBody)
+	}
+}
+
+func TestDisclosurePagesUsePublishedUsagePeriods(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "inventory")
+	p := store.DefaultUsagePolicy()
+	p.DailyRetentionDays, p.WindowRetentionDays, p.SessionRetentionDays = 125, 16, 47
+	digest, err := store.UsagePolicyPreviewDigest("usage", 0, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	audit := store.AuditEntry{AuthSubject: "human-admin", AuthMethod: "local-account-session", AuthCapability: "admin", AuthDecision: "AUTHORIZED"}
+	if _, err := st.PublishUsagePolicy("usage", 0, p, digest, audit); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/tenant/data", "/machines/" + id + "/data"} {
+		for lang, periods := range map[string][]string{
+			"en":      {"125 days", "16 days", "47 days", "47 days after the scheduled reopening time"},
+			"zh-Hant": {"125 天", "16 天", "47 天", "預定重新開啟時間過後 47 天"},
+		} {
+			body := getInLanguage(t, s, path, lang)
+			for _, period := range periods {
+				if strings.Count(body, period) < 2 {
+					t.Errorf("%s %s missing %q in both usage rows", path, lang, period)
+				}
+			}
+		}
 	}
 }
 
@@ -148,18 +212,22 @@ func TestTheSummaryCountsMatchTheTablesBelowThem(t *testing.T) {
 	}
 	timed, freeText := 0, []operator.DataCategory{}
 	for _, measured := range result.Categories {
-		if measured.Category.Retention.Kind == operator.DataRetentionTimed {
+		if measured.Category.Retention.Kind != operator.DataRetentionKept {
 			timed++
 		}
 		if measured.Category.FreeText != "" {
 			freeText = append(freeText, measured.Category)
 		}
 	}
-	if timed == 0 || len(freeText) == 0 {
+	tenant := getInLanguage(t, s, "/tenant/data", "zh-Hant")
+	if timed != 10 || !strings.Contains(tenant, metricValue(timed)) || !strings.Contains(tenant, metricValue(len(result.Categories))) {
+		t.Errorf("tenant summary does not match the %d categories with expiring rows out of %d", timed, len(result.Categories))
+	}
+	if len(freeText) == 0 {
 		t.Fatal("這台機器既沒有會被清的類別也沒有自由文字，那這支測試沒有在測東西")
 	}
 	for want, label := range map[string]string{
-		metricValue(timed):         "會被保留期清掉",
+		metricValue(timed):         "有資料按時間清除的類別",
 		metricValue(len(freeText)): "含自由文字",
 	} {
 		if !strings.Contains(body, want) {
@@ -171,11 +239,11 @@ func TestTheSummaryCountsMatchTheTablesBelowThem(t *testing.T) {
 	if kept <= 0 {
 		t.Fatal("每一類都會被清，那「其餘」這句話沒有東西可講")
 	}
-	if want := "其餘 " + strconv.Itoa(kept) + " 類裡的列留著"; !strings.Contains(body, want) {
+	if want := "其餘 " + strconv.Itoa(kept) + " 類不按時間清除"; !strings.Contains(body, want) {
 		t.Errorf("摘要卡沒有 %q，總共 %d 類、其中 %d 類會被清：\n%s",
 			want, len(result.Categories), timed, body)
 	}
-	if bad := "其餘 " + strconv.Itoa(len(result.Categories)) + " 類裡的列留著"; strings.Contains(body, bad) {
+	if bad := "其餘 " + strconv.Itoa(len(result.Categories)) + " 類不按時間清除"; strings.Contains(body, bad) {
 		t.Errorf("摘要卡把總類數當成「其餘」印出來了：%q", bad)
 	}
 	section := body[strings.Index(body, "id=\"free-text\""):]
@@ -203,6 +271,22 @@ func metricValue(count int) string {
 func TestTheMachineDataCSVExportsExactlyWhatIsOnThePage(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "samplehub1")
+	var batch []errlog.Record
+	now := st.Now()
+	for i := range errlog.MaxMachineRecordsPerHour + 3 {
+		batch = append(batch, errlog.Record{MachineID: id, TS: now.Add(time.Duration(i)), Component: "agent", Code: "sample.failure", Level: "error", Count: 2, Fingerprint: "example", Msg: "private message"})
+	}
+	if got, err := st.InsertErrors(t.Context(), batch); err != nil || got.Limited != 3 {
+		t.Fatalf("seed errors: %+v %v", got, err)
+	}
+	wantRows := strconv.Itoa(errlog.MaxMachineRecordsPerHour + 1)
+	for lang, title := range map[string]string{"en": "Error records", "zh-Hant": "錯誤紀錄"} {
+		body := getInLanguage(t, s, "/machines/"+id+"/data", lang)
+		row := dataRow(t, body, title)
+		if !strings.Contains(row, "<td>"+wantRows+"</td>") || strings.Contains(body, "private message") {
+			t.Errorf("%s holdings: %s", lang, row)
+		}
+	}
 	rec := webRequest(t, s, "/machines/"+id+"/data.csv")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -224,6 +308,16 @@ func TestTheMachineDataCSVExportsExactlyWhatIsOnThePage(t *testing.T) {
 	if rows[0][0] != "Category" || rows[0][len(rows[0])-1] != "What it holds" {
 		t.Fatalf("表頭=%v", rows[0])
 	}
+	for _, row := range rows[1:] {
+		if row[0] == "Error records" {
+			if row[2] != "error_ingest_limits error_records" || row[3] != wantRows || row[4] != "0" ||
+				row[7] != "Kept 30 days after the Hub receives them." || row[8] == "" || strings.Contains(rec.Body.String(), "private message") {
+				t.Fatalf("error records CSV: %v", row)
+			}
+			return
+		}
+	}
+	t.Fatal("missing error records in CSV")
 }
 
 func TestTheMachineDataPageRefusesWhatItCannotAnswer(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
@@ -51,7 +52,7 @@ func (s *Server) dataDisclosure(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
-	disclosure, err := operator.DataDisclosureFor(s.retentionPolicy, now)
+	disclosure, err := s.operator.DataDisclosure(s.retentionPolicy, now)
 	if err != nil {
 		s.fail(w, r, "讀取資料揭露面失敗", err)
 		return
@@ -116,7 +117,7 @@ func buildMachineDataView(result operator.MachineDataResult) *machineDataView {
 	for _, measured := range result.Categories {
 		row := machineDataRow{MachineDataCategory: measured, Text: dataCategoryTextOf(measured.Category)}
 		view.Categories = append(view.Categories, row)
-		if measured.Category.Retention.Kind == operator.DataRetentionTimed {
+		if measured.Category.Retention.Kind.PrunesByAge() {
 			view.Timed = append(view.Timed, row)
 		} else {
 			view.Kept = append(view.Kept, row)
@@ -147,6 +148,7 @@ var dataCategoryIDs = map[operator.DataCategoryKey]struct{ title, holds, freeTex
 	operator.DataCategoryTickets:              {"timeline.category.tickets", "timeline.category.tickets.holds", "timeline.category.tickets.free_text", ""},
 	operator.DataCategoryCredentials:          {"timeline.category.credentials", "timeline.category.credentials.holds", "timeline.category.credentials.free_text", ""},
 	operator.DataCategoryVerifications:        {"timeline.category.verifications", "timeline.category.verifications.holds", "timeline.category.verifications.free_text", ""},
+	operator.DataCategoryErrorRecords:         {"timeline.category.error_records", "timeline.category.error_records.holds", "timeline.category.error_records.free_text", ""},
 	operator.DataCategoryState:                {"timeline.category.state", "timeline.category.state.holds", "timeline.category.state.free_text", ""},
 	operator.DataCategoryWorkload:             {"timeline.category.workload", "timeline.category.workload.holds", "", ""},
 	operator.DataCategoryFindings:             {"timeline.category.findings", "timeline.category.findings.holds", "timeline.category.findings.free_text", ""},
@@ -170,6 +172,8 @@ var dataRetirementIDs = map[operator.DataRetentionKind]string{
 	operator.DataRetentionTimed:       "timeline.data.retirement.timed",
 	operator.DataRetentionKept:        "timeline.data.retirement.kept",
 	operator.DataRetentionUsagePolicy: "timeline.data.retirement.usage_policy",
+	operator.DataRetentionDiskClean:   "timeline.data.retirement.disk_clean",
+	operator.DataRetentionLoops:       "timeline.data.retirement.loops",
 }
 
 func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
@@ -185,6 +189,9 @@ func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
 		Retirement:       codeSentence(dataRetirementIDs, category.Retention.Kind),
 		FreeTextSentence: localized("timeline.data.free_text.none"),
 	}
+	if category.Key == operator.DataCategoryErrorRecords {
+		text.Holds = localized(ids.holds, errlog.MaxMachineRecordsPerHour)
+	}
 	if ids.freeText != "" {
 		text.FreeText = localized(ids.freeText)
 		text.FreeTextSentence = localized("timeline.data.free_text.some", localized(ids.freeText))
@@ -192,16 +199,22 @@ func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
 	var retention localizedText
 	switch category.Retention.Kind {
 	case operator.DataRetentionTimed:
-		if category.Key == operator.DataCategoryFindings {
+		switch category.Key {
+		case operator.DataCategoryErrorRecords:
+			retention = localized("timeline.data.retention.error_records", category.Retention.Days)
+		case operator.DataCategoryFindings:
 			retention = localized("timeline.data.retention.findings", category.Retention.Days)
-		} else {
+		default:
 			retention = localized("timeline.data.retention.timed", category.Retention.Days)
 		}
 	case operator.DataRetentionKept:
 		retention = localized("timeline.data.retention.kept")
+	case operator.DataRetentionDiskClean:
+		retention = localized("timeline.data.retention.disk_clean", category.Retention.PeriodArgs()...)
+	case operator.DataRetentionLoops:
+		retention = localized("timeline.data.retention.loops", category.Retention.PeriodArgs()...)
 	case operator.DataRetentionUsagePolicy:
-		text.Retention = localized("timeline.data.retention.usage_policy")
-		return text
+		retention = localized("timeline.data.retention.usage_policy", category.Retention.PeriodArgs()...)
 	default:
 		text.Retention = verbatimText(category.Retention.Kind)
 		return text

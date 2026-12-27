@@ -402,7 +402,9 @@ If an apply or a run fails partway, the command prints the idempotency key, revi
 
 ## See what the Hub keeps about a machine
 
-Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. The catalogue covers every table that stores a machine identifier. Each entry states what it holds, whether the machine reported it or the Hub decided it, whether it contains free text, how long it stays under the current retention policy, and what survives retirement. A machine's **Data** page shows the same catalogue with that machine's row counts, oldest and newest rows, and the current retention cutoff.
+Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. 20 data categories cover 70 tables with device data. In 10 categories, some or all rows expire by age. Each entry describes the records, who produced them, any free text and what survives retirement. A machine’s **Data** page includes the row count and oldest and newest times. It shows a cutoff when a single period applies.
+
+The **Error records** category counts stored warnings and errors plus one row for each hour when the device exceeded the limit. The Hub keeps both for 30 days, including the newest record. **Disk cleanup** and **No-progress loop evidence** list the records that expire and those that stay. Both AI usage entries show the effective periods in days. Retirement leaves these rules in effect.
 
 ```bash
 clawctl-hub data

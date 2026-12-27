@@ -140,7 +140,7 @@ type pruneJob struct {
 	class RetentionClass
 }
 
-// RetentionClass 是保留期的三個類別之一。
+// RetentionClass 指定一組共用的保留期。
 type RetentionClass string
 
 const (
@@ -148,6 +148,7 @@ const (
 	RetentionCheckins     RetentionClass = "checkins"
 	RetentionOccupancy    RetentionClass = "occupancy"
 	RetentionFindings     RetentionClass = "findings"
+	RetentionErrorRecords RetentionClass = "error_records"
 )
 
 func (c RetentionClass) horizon(p RetentionPolicy) time.Duration {
@@ -158,6 +159,8 @@ func (c RetentionClass) horizon(p RetentionPolicy) time.Duration {
 		return p.Checkins
 	case RetentionFindings:
 		return 90 * 24 * time.Hour
+	case RetentionErrorRecords:
+		return ErrorRetention
 	case RetentionOccupancy:
 		return p.Occupancy
 	default:
@@ -167,7 +170,7 @@ func (c RetentionClass) horizon(p RetentionPolicy) time.Duration {
 
 // RetentionClassOf 說一張表會不會被時間清，會的話看哪一個保留期。
 //
-// 直接刪除的表讀 pruneJobs；以已驗證的 ON DELETE CASCADE 綁在父列上的表，讀下面
+// 主資料庫的單一保留期讀 pruneJobs，錯誤紀錄讀 pruneErrors 的固定期限；以已驗證的 ON DELETE CASCADE 綁在父列上的表，讀下面
 // 這張很短的從屬關係。後者沒有自己的保留期，也不能被講成永久保留。
 func RetentionClassOf(table string) (RetentionClass, bool) {
 	for _, job := range pruneJobs {
@@ -175,7 +178,11 @@ func RetentionClassOf(table string) (RetentionClass, bool) {
 			return job.class, true
 		}
 	}
-	if table == "machine_job_capabilities" {
+	switch table {
+	case "error_records", "error_ingest_limits":
+		// pruneErrors runs separately on the error database.
+		return RetentionErrorRecords, true
+	case "machine_job_capabilities":
 		return RetentionCheckins, true
 	}
 	return "", false
@@ -184,7 +191,7 @@ func RetentionClassOf(table string) (RetentionClass, bool) {
 // RetentionHorizon 是一個類別在這份政策下的保留長度。
 func RetentionHorizon(class RetentionClass, policy RetentionPolicy) (time.Duration, bool) {
 	switch class {
-	case RetentionObservations, RetentionCheckins, RetentionOccupancy, RetentionFindings:
+	case RetentionObservations, RetentionCheckins, RetentionOccupancy, RetentionFindings, RetentionErrorRecords:
 		return class.horizon(policy), true
 	default:
 		return 0, false

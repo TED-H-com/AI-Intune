@@ -61,6 +61,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - When the fleet applier fails to start, the Linux join command names both units and shows the command to check them instead of printing a Python traceback. Running the join command again restarts a stopped applier.
 - When the Linux join command cannot reach the Hub at startup, it says no join code was received and asks you to check the connection, then run the command again.
 - Error record refusals say what to fix. An upload refusal names the first record and the field that failed, a blank fingerprint is refused in the console, API and CLI, an overlong fingerprint gives the byte limit, and an invalid page link offers the first page with the same filters.
+- The device data page, its CSV export, API and CLI list error records and give the real retention of disk cleanup, loop detection and AI usage records, including periods set by a published usage policy.
 
 ### Performance
 

@@ -7,13 +7,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func disclosureAt(t *testing.T, policy store.RetentionPolicy) DataDisclosure {
 	t.Helper()
-	disclosure, err := DataDisclosureFor(policy, time.Date(2026, 9, 12, 9, 0, 0, 0, time.UTC))
+	disclosure, err := New(fleetHealthStore(t)).DataDisclosure(policy, time.Date(2026, 9, 12, 9, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +95,8 @@ func TestWhatIsNeverPrunedSaysSo(t *testing.T) {
 			t.Errorf("%s 的文案給了一個天數：%q", key, category.RetentionSentence)
 		}
 	}
-	if disclosure.Timed != 5 {
-		t.Errorf("got %d timed categories, want five including health history", disclosure.Timed)
+	if disclosure.Timed != 10 {
+		t.Errorf("got %d timed categories, want ten including both usage categories, disk cleanup and loops", disclosure.Timed)
 	}
 }
 
@@ -156,11 +157,11 @@ func TestACategoryCannotMixTwoRetentionRules(t *testing.T) {
 }
 
 func TestTheDisclosureRefusesWhatItCannotAnswer(t *testing.T) {
-	if _, err := DataDisclosureFor(store.DefaultRetention(), time.Time{}); !errors.Is(err, ErrInvalidDataDisclosure) {
+	if _, err := New(nil).DataDisclosure(store.DefaultRetention(), time.Time{}); !errors.Is(err, ErrInvalidDataDisclosure) {
 		t.Errorf("沒有時刻也算得出來：%v", err)
 	}
 	broken := store.RetentionPolicy{Observations: time.Hour, Checkins: time.Hour, Occupancy: time.Hour}
-	if _, err := DataDisclosureFor(broken, time.Now().UTC()); !errors.Is(err, ErrInvalidDataDisclosure) {
+	if _, err := New(nil).DataDisclosure(broken, time.Now().UTC()); !errors.Is(err, ErrInvalidDataDisclosure) {
 		t.Errorf("站不住的保留期也算得出來：%v", err)
 	}
 }
@@ -462,12 +463,21 @@ func TestEveryDisclosedCategoryCarriesThePinnedSentences(t *testing.T) {
 		DataSourceOperator: "Entered or triggered by operators.",
 	}
 	retentionHeads := map[DataRetentionKind]string{
-		DataRetentionTimed: "Kept %d days; the newest row of each group is always kept.",
-		DataRetentionKept:  "Not removed by age.",
+		DataRetentionTimed:       "Kept %d days; the newest row of each group is always kept.",
+		DataRetentionKept:        "Not removed by age.",
+		DataRetentionUsagePolicy: fmt.Sprintf("Daily totals, accounts and upload receipts: %d days after the day, last seen or receipt. Hourly windows: %d days after the hour. Sessions, jobs, recommendations and their approvals: %d days after the last update, the day or creation. While snoozed, recommendations and their current approvals expire %d days after the scheduled reopening time. File replay checkpoints are kept. Task labels are not stored.", 400, 30, 90, 90),
+		DataRetentionLoops:       fmt.Sprintf("When the Hub receives activity from any device, it removes samples at least %d seconds old and stream baselines inactive for more than %d hours. Progress or resolution clears the matching samples. Episode history is not removed by age.", categoryOf(t, disclosure, DataCategoryLoops).Retention.WindowSeconds, store.LoopStreamRetentionHours),
+		DataRetentionDiskClean: fmt.Sprintf("Reports and pressure records last %d days from creation, incomplete uploads %d hours. Timer history per device and scope keeps up to %d entries for %d days, always the latest. Cleared alerts last %d days, canary results %d days including today. New reservations clear notification budgets over %d hours old. Growth samples last %d hours from receipt. Approvals, manifests, quarantine and restore records, expiry jobs, summaries, assignments, ownership, open alerts and latest mount rates are not removed by age.",
+			store.DiskReportRetentionDays, store.DiskUploadRetentionHours, store.DiskTimerHistoryLimit,
+			store.DiskTimerHistoryDays, store.DiskAlertClearedRetentionDays, store.DiskCanaryRetentionDays,
+			store.DiskAlertBudgetRetentionHours, store.DiskGrowthRetentionHours),
 	}
 	retirementSentences := map[DataRetentionKind]string{
-		DataRetentionTimed: "Retirement deletes no rows, but no new rows arrive; existing rows expire after the period above.",
-		DataRetentionKept:  "Retirement deletes no rows and no new rows arrive; existing rows are kept.",
+		DataRetentionTimed:       "Retirement deletes no rows, but no new rows arrive; existing rows expire after the period above.",
+		DataRetentionKept:        "Retirement deletes no rows and no new rows arrive; existing rows are kept.",
+		DataRetentionUsagePolicy: "Expired usage rows continue to be pruned after retirement; file replay checkpoints remain.",
+		DataRetentionLoops:       "Retirement deletes no rows. Activity from other devices still clears expired samples and baselines. Episode history stays.",
+		DataRetentionDiskClean:   "Retirement deletes no rows. The periods above keep running and other records stay, including rollout targets, the last timer receipt and alert delivery status.",
 	}
 
 	for _, category := range disclosure.Categories {
@@ -480,14 +490,15 @@ func TestEveryDisclosedCategoryCarriesThePinnedSentences(t *testing.T) {
 				t.Errorf("資料來源句子的實際值=%q，期望值=%q", category.SourceSentence, wantSource)
 			}
 
-			retentionHeads[DataRetentionUsagePolicy] = "Usage policy retention: daily contributions, accounts and receipts use DailyRetentionDays; windows use WindowRetentionDays; sessions, jobs, recommendations and usage approvals use SessionRetentionDays. Snoozed recommendations and their current approvals remain until SessionRetentionDays after reopen_at. File replay checkpoints remain; task labels are not stored."
-			retirementSentences[DataRetentionUsagePolicy] = "Expired usage rows continue to be pruned after retirement; file replay checkpoints remain."
 			retentionHead, knownRetention := retentionHeads[category.Retention.Kind]
 			wantRetirement, knownRetirement := retirementSentences[category.Retention.Kind]
 			if !knownRetention || !knownRetirement {
 				t.Errorf("%s 這一類帶了一個沒有人逐字讀過的句子種類：保留種類的實際值=%q，期望值=測試表中已逐字讀過的種類", category.Key, category.Retention.Kind)
 			} else {
-				if category.Key == DataCategoryFindings {
+				switch category.Key {
+				case DataCategoryErrorRecords:
+					retentionHead = "Kept %d days after the Hub receives them."
+				case DataCategoryFindings:
 					retentionHead = "Kept for %d days after resolution or the end of a decision."
 				}
 				wantRetention := retentionHead
@@ -514,6 +525,80 @@ func TestEveryDisclosedCategoryCarriesThePinnedSentences(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestErrorRecordDisclosure(t *testing.T) {
+	d := disclosureAt(t, store.DefaultRetention())
+	c := categoryOf(t, d, DataCategoryErrorRecords)
+	if c.Title != "Error records" || c.Path != "/reports/errors" || c.Source != DataSourceMachine ||
+		strings.Join(c.Tables, ",") != "error_records,error_ingest_limits" ||
+		c.Holds != fmt.Sprintf("Warnings and errors the device reported, one row per fingerprint and device time: component, version, level, code, message, count and context. Hourly counts cover records and occurrences not stored above the limit of %d records per device in a rolling hour.", errlog.MaxMachineRecordsPerHour) ||
+		c.FreeText != "Messages and context as the device wrote them, after Hub redaction." ||
+		c.Retention.Kind != DataRetentionTimed || c.Retention.Class != string(store.RetentionErrorRecords) ||
+		c.Retention.Days != int(store.ErrorRetention/(24*time.Hour)) || c.RetentionSentence != "Kept 30 days after the Hub receives them." {
+		t.Fatalf("error record disclosure: %+v", c)
+	}
+	for i, category := range d.Categories {
+		if category.Key == c.Key && (i == 0 || d.Categories[i-1].Key != DataCategoryVerifications) {
+			t.Fatal("error records must follow verification evidence")
+		}
+	}
+}
+
+func TestMixedRetentionUsesCurrentPeriods(t *testing.T) {
+	service, st, id, now := machineActionsFixture(t, "inventory", enabledCheckin())
+	const seconds = 135
+	if _, err := st.DB().Exec("UPDATE loop_policy SET window_seconds=?", seconds); err != nil {
+		t.Fatal(err)
+	}
+	audit := store.AuditEntry{AuthSubject: "human-admin", AuthMethod: "local-account-session", AuthCapability: "admin", AuthDecision: "AUTHORIZED"}
+	publish := func(name string, revision int64, daily, window, session int) {
+		t.Helper()
+		p := store.DefaultUsagePolicy()
+		p.DailyRetentionDays, p.WindowRetentionDays, p.SessionRetentionDays = daily, window, session
+		digest, err := store.UsagePolicyPreviewDigest(name, revision, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.PublishUsagePolicy(name, revision, p, digest, audit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(daily, window, session int) {
+		t.Helper()
+		result, err := service.MachineData(id, store.DefaultRetention(), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []DataCategoryKey{DataCategoryUsageRecords, DataCategoryUsageRecommendations} {
+			c := measuredCategory(t, result, key)
+			r := c.Category.Retention
+			if c.CutoffAt != nil || r.Kind != DataRetentionUsagePolicy || r.DailyDays != daily || r.WindowDays != window || r.SessionDays != session {
+				t.Fatalf("%s periods: %+v", key, c)
+			}
+			for _, want := range []string{fmt.Sprintf("receipts: %d days", daily), fmt.Sprintf("windows: %d days", window), fmt.Sprintf("approvals: %d days", session), fmt.Sprintf("expire %d days after the scheduled reopening time", session)} {
+				if !strings.Contains(c.Category.RetentionSentence, want) {
+					t.Errorf("%s missing %q in %q", key, want, c.Category.RetentionSentence)
+				}
+			}
+		}
+		loops := measuredCategory(t, result, DataCategoryLoops)
+		if loops.CutoffAt != nil || loops.Category.Retention.Kind != DataRetentionLoops ||
+			!strings.Contains(loops.Category.RetentionSentence, fmt.Sprintf("at least %d seconds", seconds)) ||
+			!strings.Contains(loops.Category.RetentionSentence, fmt.Sprintf("more than %d hours", store.LoopStreamRetentionHours)) {
+			t.Errorf("loop retention: %+v", loops)
+		}
+		disk := measuredCategory(t, result, DataCategoryDiskClean)
+		if disk.CutoffAt != nil || disk.Category.Retention.Kind != DataRetentionDiskClean {
+			t.Errorf("disk retention: %+v", disk)
+		}
+	}
+	check(400, 30, 90)
+	publish("first", 0, 120, 12, 42)
+	check(120, 12, 42)
+	publish("first", 1, 72, 15, 29)
+	publish("second", 0, 85, 10, 33)
+	check(85, 15, 33)
 }
 
 func TestDataDisclosureCategoryTextFitsClientLimit(t *testing.T) {

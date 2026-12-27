@@ -268,16 +268,22 @@ func (s *Store) DiskReport(id, cursor string, limit int, private bool) (DiskRepo
 	}
 	return out, rows.Err()
 }
+
+const (
+	DiskReportRetentionDays  = 30 // Completed reports and pressure trigger slots.
+	DiskUploadRetentionHours = 24
+)
+
 func (s *Store) PruneDiskReports(now time.Time) error {
 	tx, err := s.beginWrite(context.Background(), "prune_disk_reports")
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec(`DELETE FROM disk_reports WHERE (completed_at IS NULL AND created_at<?) OR (completed_at IS NOT NULL AND created_at<?)`, fmtTime(now.Add(-24*time.Hour)), fmtTime(now.Add(-30*24*time.Hour))); err != nil {
+	if _, err = tx.Exec(`DELETE FROM disk_reports WHERE (completed_at IS NULL AND created_at<?) OR (completed_at IS NOT NULL AND created_at<?)`, fmtTime(now.Add(-DiskUploadRetentionHours*time.Hour)), fmtTime(now.Add(-DiskReportRetentionDays*24*time.Hour))); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(`DELETE FROM disk_deep_trigger_slots WHERE slot<?`, fmtTime(now.Add(-30*24*time.Hour))); err != nil {
+	if _, err = tx.Exec(`DELETE FROM disk_deep_trigger_slots WHERE slot<?`, fmtTime(now.Add(-DiskReportRetentionDays*24*time.Hour))); err != nil {
 		return err
 	}
 	return tx.Commit()

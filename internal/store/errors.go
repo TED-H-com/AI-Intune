@@ -10,6 +10,8 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/errlog"
 )
 
+const ErrorRetention = 30 * 24 * time.Hour
+
 const errorTimeFormat = "2006-01-02T15:04:05.000000000Z"
 
 const countMachineErrorsSQL = `SELECT COUNT(*) FROM error_records WHERE machine_id=? AND received_at>=?`
@@ -235,7 +237,7 @@ func (s *Store) TopErrors(ctx context.Context, since time.Time) ([]ErrorAggregat
 }
 
 func (s *Store) pruneErrors(now time.Time, dry bool) (PruneCount, error) {
-	c := PruneCount{Table: "error_records", Older: now.Add(-30 * 24 * time.Hour)}
+	c := PruneCount{Table: "error_records", Older: now.Add(-ErrorRetention)}
 	if dry {
 		err := s.errorsDB.QueryRow(`SELECT COUNT(*) FROM error_records WHERE received_at < ?`, fmtTime(c.Older)).Scan(&c.Deleted)
 		return c, err

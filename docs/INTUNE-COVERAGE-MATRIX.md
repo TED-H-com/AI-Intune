@@ -165,15 +165,10 @@ Ordered by "real value to this product × how much else it blocks", not by page 
    formulas, and if the column count or a control character does not match, the file is refused instead of producing one that is roughly right.
    It added 3 HTML / CSV routes and 2 JSON routes (all `view`).
 6. ~~**Data and privacy disclosure**~~: Delivered. `/tenant/data` says what this Hub keeps for each device,
-   and the single-device page says how many rows it actually keeps now. 19 data categories cover the 68 tables that store `machine_id`.
-   Each says what it keeps, who produced it (device self-report / Hub verdict / operator input), whether it holds free text,
-   how long it is kept, what remains after retirement, and which page to look at.
-   ⚠ The catalog does not copy any mapping table by hand. SQLite's `machine_id` column answers which tables hold device data,
-   and the prune table that really deletes things answers which tables are cleared by age and which retention period applies. The number of days is read from this Hub's
-   current retention period. Every table in one category must be treated the same way. A category where half the tables are cleared and half are kept can only give one
-   retention sentence, and that sentence is false for half of them.
-   Times on the single-device page always use the Hub's own clock. Rows without a Hub time still count toward the row count, but not toward oldest / newest,
-   and they are not placed at any particular time. Retirement deletes no rows. The only thing it changes is that no new rows arrive.
+   and the single-device page says how many rows it actually keeps now. 20 data categories cover 70 tables with device data. In 10 categories, some or all rows expire by age.
+   Each entry lists its contents, source, free text, retention, effect of retirement and where to view it.
+   Error records include hourly totals over the device limit. Disk cleanup, loops and both AI usage categories list separate periods for different records.
+   The per-device page counts undated rows and uses Hub times for the oldest and newest rows. Retirement leaves the cleanup rules in effect.
    It added 3 HTML / CSV routes and 2 JSON routes (all `view`).
 7. ~~**Enrollment report**~~: Delivered. `/reports/enrollment` answers one question: did the devices we agreed to manage arrive?
    Issuing a ticket is someone saying plainly "I intend to manage this device", and from that moment the row is in the denominator. Every row in the registry

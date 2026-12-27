@@ -1,59 +1,61 @@
 package store
 
 import (
-	"sort"
+	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 )
 
 // 揭露面唯一真正危險的失效模式是「少講一張表」。少講的那張表在畫面上跟不存在
 // 一模一樣，而它其實正留著資料。所以這支測試不比對一份手寫清單，它問 SQLite。
 func TestEveryMachineScopedTableIsDisclosed(t *testing.T) {
 	s := newTestStore(t)
-	rows, err := s.db.Query(
-		`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var tables []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+	// Discover each table independently of the declaration that routes its reads.
+	scoped := map[string]*sql.DB{}
+	for _, db := range []*sql.DB{s.rdb, s.errorsReader} {
+		rows, err := db.Query(`SELECT m.name FROM sqlite_master m
+			WHERE m.type='table' AND EXISTS (
+				SELECT 1 FROM pragma_table_info(m.name) WHERE name='machine_id'
+			)`)
+		if err != nil {
 			t.Fatal(err)
 		}
-		tables = append(tables, name)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if len(tables) == 0 {
-		t.Fatal("schema 裡一張表都沒有")
-	}
-	scoped := map[string]bool{}
-	for _, table := range tables {
-		for _, column := range tableColumns(t, s, table) {
-			if column == "machine_id" {
-				scoped[table] = true
+		defer rows.Close()
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				t.Fatal(err)
 			}
+			if scoped[name] != nil {
+				t.Fatalf("ambiguous table %s", name)
+			}
+			scoped[name] = db
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
 		}
 	}
 	// Lifecycle rows inherit machine scope through their recommendation FK.
-	if cols := tableColumns(t, s, "usage_recommendation_cycles"); len(cols) == 0 {
+	if cols := tableColumns(t, s.rdb, "usage_recommendation_cycles"); len(cols) == 0 {
 		t.Fatal("missing lifecycle table")
 	}
-	scoped["usage_recommendation_cycles"] = true
+	scoped["usage_recommendation_cycles"] = s.rdb
 	// The fleet singleton is shared desired data for each Linux machine.
-	if cols := tableColumns(t, s, "fleet_host_profile"); len(cols) == 0 {
+	if cols := tableColumns(t, s.rdb, "fleet_host_profile"); len(cols) == 0 {
 		t.Fatal("missing fleet profile table")
 	}
-	scoped["fleet_host_profile"] = true
+	scoped["fleet_host_profile"] = s.rdb
 	declared := map[string]bool{}
 	for _, table := range MachineDataTables() {
 		if declared[table.Table] {
 			t.Fatalf("%s 被宣告了兩次", table.Table)
 		}
 		declared[table.Table] = true
+		if table.errorsDB != (scoped[table.Table] == s.errorsReader) {
+			t.Errorf("%s is assigned to the wrong database", table.Table)
+		}
 	}
 	for table := range scoped {
 		if !declared[table] {
@@ -61,7 +63,7 @@ func TestEveryMachineScopedTableIsDisclosed(t *testing.T) {
 		}
 	}
 	for table := range declared {
-		if !scoped[table] {
+		if scoped[table] == nil {
 			t.Errorf("揭露面宣告了 %s，但這張表裡沒有 machine_id", table)
 		}
 	}
@@ -75,13 +77,11 @@ func TestEveryDisclosedTimeColumnExists(t *testing.T) {
 		if table.TimeCol == "" {
 			continue
 		}
-		found := false
-		for _, column := range tableColumns(t, s, table.Table) {
-			if column == table.TimeCol {
-				found = true
-			}
+		db := s.rdb
+		if table.errorsDB {
+			db = s.errorsReader
 		}
-		if !found {
+		if !tableColumns(t, db, table.Table)[table.TimeCol] {
 			t.Errorf("%s 宣告的時間欄 %q 不存在", table.Table, table.TimeCol)
 		}
 	}
@@ -96,12 +96,7 @@ func TestEveryPrunedTableDisclosesAHubClock(t *testing.T) {
 		declared[table.Table] = table
 	}
 	for _, job := range pruneJobs {
-		hasMachine := false
-		for _, column := range tableColumns(t, s, job.table) {
-			if column == "machine_id" {
-				hasMachine = true
-			}
-		}
+		hasMachine := tableColumns(t, s.rdb, job.table)["machine_id"]
 		table, ok := declared[job.table]
 		// notifications 是 Hub 自己的推播紀錄，沒有 machine_id，不進單機揭露面。
 		// 有 machine_id 的表仍必須出現在揭露面，而且要有 Hub 時刻。
@@ -154,6 +149,48 @@ func TestRetentionHorizonFollowsTheLivePolicy(t *testing.T) {
 	if class, ok := RetentionClassOf("machine_job_capabilities"); !ok || class != RetentionCheckins {
 		t.Errorf("工作原語能力跟著 check-in 清，class=%q known=%v", class, ok)
 	}
+}
+
+func TestMachineDataHoldingsCountErrorRecordsAndLimits(t *testing.T) {
+	s := newTestStore(t)
+	at := time.Date(2026, 2, 1, 10, 30, 0, 0, time.UTC)
+	s.nowFn = func() time.Time { return at }
+	id := mustEnroll(t, s, "inventory", at)
+	for _, machine := range []string{id, "other"} {
+		insertTestErrors(t, s, errorRecords(machine, errlog.MaxMachineRecordsPerHour+3))
+	}
+	check := func(records, limits int64) {
+		t.Helper()
+		holdings, err := s.MachineDataHoldings(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []struct {
+			table string
+			rows  int64
+			at    time.Time
+		}{
+			{"error_records", records, at},
+			{"error_ingest_limits", limits, at.Truncate(time.Hour)},
+		} {
+			h := holdingFor(t, holdings, want.table)
+			if h.Rows != want.rows || h.Dated != want.rows ||
+				(want.rows > 0 && (h.Oldest == nil || h.Newest == nil || !h.Oldest.Equal(want.at) || !h.Newest.Equal(want.at))) {
+				t.Fatalf("%s: %+v, want %d rows at %v", want.table, h, want.rows, want.at)
+			}
+		}
+	}
+	check(errlog.MaxMachineRecordsPerHour, 1)
+	// The limit is dated to the receipt hour. Records at the cutoff survive
+	// until the next prune, including the last record of the group.
+	if _, err := s.pruneErrors(at.Add(ErrorRetention), false); err != nil {
+		t.Fatal(err)
+	}
+	check(errlog.MaxMachineRecordsPerHour, 0)
+	if _, err := s.pruneErrors(at.Add(ErrorRetention+time.Second), false); err != nil {
+		t.Fatal(err)
+	}
+	check(0, 0)
 }
 
 func TestMachineDataHoldingsCountsWhatIsActuallyThere(t *testing.T) {
@@ -232,31 +269,12 @@ func TestMachineDataHoldingsRefusesAMachineItDoesNotHave(t *testing.T) {
 	}
 }
 
-func tableColumns(t *testing.T, s *Store, table string) []string {
+func tableColumns(t *testing.T, db *sql.DB, table string) map[string]bool {
 	t.Helper()
-	rows, err := s.db.Query("PRAGMA table_info(" + table + ")")
+	columns, err := columnSet(db, table)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
-	var columns []string
-	for rows.Next() {
-		var (
-			cid        int
-			name, kind string
-			notNull    int
-			dflt       any
-			pk         int
-		)
-		if err := rows.Scan(&cid, &name, &kind, &notNull, &dflt, &pk); err != nil {
-			t.Fatal(err)
-		}
-		columns = append(columns, name)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	sort.Strings(columns)
 	return columns
 }
 

@@ -213,7 +213,6 @@ var chineseCatalogEnglishWords = map[string]bool{
 	"LaunchAgent": true, "launchd": true,
 	"Bitwarden": true, "Secrets": true, "Manager": true, "bws": true, "Wi-Fi": true, "unattended-upgrades": true, "service": true,
 	"Docker": true, "Cargo": true, "uv": true, "MiB": true, "inode": true, "Discord": true, "Webhook": true, "env": true,
-	"DailyRetentionDays": true, "SessionRetentionDays": true, "WindowRetentionDays": true,
 	"direct-db-cli": true, "fast-fleet": true, "fleet-floor": true, "operator-api": true,
 	"OpenAPI": true, "Authorization": true, "Bearer": true, "Idempotency-Key": true, "operator-admin": true,
 }

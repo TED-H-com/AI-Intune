@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,12 @@ import (
 
 func dataClientDisclosure(t *testing.T, now time.Time) operator.DataDisclosure {
 	t.Helper()
-	disclosure, err := operator.DataDisclosureFor(store.DefaultRetention(), now)
+	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	disclosure, err := operator.New(st).DataDisclosure(store.DefaultRetention(), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,9 +291,14 @@ func TestUsageDisclosureRetentionContract(t *testing.T) {
 			func(c *operator.DataCategory) { c.Retention.Days = 30 },
 			func(c *operator.DataCategory) { c.Retention.Class = "usage" },
 			func(c *operator.DataCategory) { c.Retention.RingRows = 1 },
+			func(c *operator.DataCategory) { c.Retention.DailyDays = 0 },
+			func(c *operator.DataCategory) { c.Retention.WindowDays = -1 },
+			func(c *operator.DataCategory) { c.Retention.SessionDays = 0 },
+			func(c *operator.DataCategory) { c.Retention.WindowSeconds = 600 },
 		} {
 			invalid := category
 			mutate(&invalid)
+			invalid.RetentionSentence = operator.DataRetentionSentence(invalid.Retention)
 			if err := validateDataCategory(invalid); err == nil {
 				t.Fatal("accepted inconsistent usage retention", invalid)
 			}

@@ -482,7 +482,8 @@ The supervisor uploads typed records in memory to machine-authenticated
 64 KiB per chunk, 2 MiB total, 500 items, ordered sequence and digest replay
 binding. Completion binds the canonical Go report JSON digest and item count.
 Private paths live only in restricted report columns, never stdout or audit.
-Final reports expire after 30 days; incomplete uploads after 24 hours.
+Completed reports and pressure trigger records expire 30 days after creation.
+Incomplete uploads expire 24 hours after creation.
 
 Fresh usage (both observation and receipt within 15 minutes) strictly above the
 policy threshold (default 80%) triggers minute reconciliation. All manual,
@@ -710,10 +711,10 @@ keys to one initial delivery and then at most every six hours. An open critical
 alert is sent again every six hours until it is acknowledged or cleared. Once
 acknowledged it is sent at most once, as a warning is, and its recovery is still
 sent. Warnings send once
-per episode and at most once per 24 hours per stable key. Episode history is
-retained. Failed sends keep the existing backoff. Delivery attempts also have
+per episode and at most once per 24 hours per stable key. Cleared episodes expire after 90 days. Failed sends keep the existing backoff. Delivery attempts also have
 persisted budgets of 20 per machine and 200 globally per rolling hour; critical
-alerts are processed first. Recovery is deduplicated and suppressed while the
+alerts are processed first. Each new delivery reservation clears budget records older than 48 hours.
+Recovery is deduplicated and suppressed while the
 condition is open again. Unknown delivery outcomes hold the condition cooldown
 conservatively across restarts. Private notifier configuration is opt-in.
 Authenticated banners and **Disk alerts** history/acknowledgement work without it.

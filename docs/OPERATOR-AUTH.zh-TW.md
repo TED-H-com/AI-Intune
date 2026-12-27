@@ -533,9 +533,8 @@ deterministic Hub discovery；只有明示 `--db` 才能進 stopped-service writ
 `/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
 `GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
 `clawctl-hub machine data` 共用同一份資料揭露目錄。五條 HTTP GET 都要求 exact `view`，一個
-query parameter 都不接受。目錄自己不抄任何對照表：哪些表存著機器的資料由 SQLite 的
-`machine_id` 欄位回答，哪些表會被時間清、看哪一個保留期由 `pruneJobs` 回答，「留多久」讀的是
-這台 Hub 現行的保留期而不是預設值。每一類宣告的「看得到它」那一頁與所需 capability，會跟 route
+query parameter 都不接受。目錄涵蓋機隊與錯誤紀錄兩個資料庫。保留期依 Hub 的現行設定、固定清除期限和從屬紀錄的清除規則而定。
+每一類宣告的「看得到它」那一頁與所需 capability，會跟 route
 manifest 上那條 route 真正要求的 permission 對照。單機那一份逐類量列數、最舊與最新，時間一律
 用 Hub 自己的鐘；沒有 Hub 時刻的列照樣算進列數但不進最舊 / 最新，也不被擺到某一個時刻上。
 揭露面只讀不寫，退役也不刪任何一列——它改變的只有「不再有新的一列」。

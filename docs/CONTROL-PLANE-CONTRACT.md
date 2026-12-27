@@ -576,20 +576,20 @@ scheduling eligibility is false. The web console, JSON, terminal, and spreadshee
 Data disclosure is shared by `/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`,
 `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and
 `clawctl-hub machine data` through one catalog. It answers "what does this Hub hold about this device".
-19 categories of data cover 68 tables that store `machine_id`. Each category says what it keeps, who produced it (device-reported, Hub-judged, or
-operator-entered), whether it contains free text, how long it is kept, and what remains after the device is retired.
+20 data categories cover 70 tables with device data. In 10 categories, some or all rows expire by age.
+The catalogue lists source, contents, free text, retention, effect of retirement and a page for each category.
+It covers both databases, including dependent and shared data. Each table counts once. Usage approvals and disk approvals count only in their own category.
 
-⚠ The catalog copies no mapping table of its own. SQLite's `machine_id` column answers which tables hold device data. `pruneJobs` and the verified FK cascade answer
-which tables are cleared by age and which retention period applies. "How long it is kept" reads the retention period currently in force
-on this Hub. `machine_job_capabilities` has no Hub time of its own. It is bound to an exact check-in and is cleared with its parent row,
-so it must not be described as kept forever. A disclosure that keeps its own copy drifts, and the drift looks like the product promising a
-retention period it will not keep. All tables in one category must get the same treatment. A category where half the tables are cleared and half are kept can give only one retention sentence, and that
-sentence is false for one half. So such a category refuses to produce a result instead of picking a side.
+- The **Error records** category includes device warnings and errors after Hub redaction, one row per fingerprint and device timestamp. The Hub stores up to 240 records per device in a rolling hour. It counts excess records and occurrences in one row per device and UTC hour. Records expire after 30 days from receipt and totals after 30 days from the start of the receipt hour, including the newest row.
+- **Disk cleanup** keeps completed reports and pressure records for 30 days from creation and incomplete uploads for 24 hours. Each device and scope keeps up to 10 timer entries for 14 days, always retaining the latest. Cleared alerts expire 90 days after clearing. Canary results cover 90 UTC calendar days including today. A new notification reservation clears budget entries older than 48 hours. Growth samples expire 25 hours after receipt. Approvals, manifests, quarantine and restore records, expiry jobs, summaries, assignments, ownership, the last timer receipt, open alerts and latest mount rates have no age limit.
+- **No-progress loop evidence** uses the current sampling window. When any device reports activity, the Hub clears samples at least one window old and stream baselines idle for more than 24 hours. Progress and resolution clear the corresponding samples. Episode history has no age limit.
+- **AI usage** shows the longest current policy period for each group. With no published policy, daily totals, accounts and upload receipts last 400 days from the day, last sighting or receipt. Hourly windows last 30 days from the hour. Sessions, jobs, recommendations and approvals last 90 days from the last update, day or creation. While a recommendation is snoozed, its period and its current approval’s period run from the scheduled reopening time if later. Reopening clears that time. File replay checkpoints stay. The Hub stores no task labels.
+- The **Assignments** category includes device readiness settings, the fleet readiness profile and the setup profile shared by Linux hosts.
 
-The per-device view counts rows, the oldest, and the newest for each category, always on the Hub's own clock. Rows with no Hub time still count toward the row count,
-but they do not enter the oldest/newest and are not placed at any time. The production database really has such rows. Categories that are cleared by age also give
-the clearing boundary computed from the current retention period, and say that the newest row of each group is always kept. The disclosure only reads and never writes. Retiring a device deletes no
-rows. The only thing it changes is that no new row arrives.
+The per-device view counts all rows. Only rows with a Hub time contribute to the oldest and newest times.
+Six categories have a single cutoff. Check-ins, observations, ticket usage and silent failures protect the newest row in each group.
+Health history expires after resolution or the end of a decision. The four categories with multiple periods list their individual rules.
+Disclosure is read-only. Retirement deletes no rows and leaves retention in effect.
 
 The enrollment report is shared by `/reports/enrollment`, `/reports/enrollment.csv`, `GET /v1/operator/enrollment-report`,
 and `clawctl-hub report enrollment` through `operator.Service.EnrollmentReport`. It answers one question: did the devices we agreed

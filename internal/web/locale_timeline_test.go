@@ -125,7 +125,8 @@ func TestTimelineAndDataPagesRenderInTheRequestLanguage(t *testing.T) {
 				}
 			}
 
-			disclosure, err := operator.DataDisclosureFor(store.DefaultRetention(), time.Now().UTC())
+			s, _ := newServer(t)
+			disclosure, err := s.operator.DataDisclosure(store.DefaultRetention(), time.Now().UTC())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -233,7 +234,8 @@ func TestEveryTimelineSourceAndDataCategoryHasCatalogText(t *testing.T) {
 			t.Errorf("job outcome %s has no catalog text", jobState)
 		}
 	}
-	disclosure, err := operator.DataDisclosureFor(store.DefaultRetention(), time.Now().UTC())
+	s, _ := newServer(t)
+	disclosure, err := s.operator.DataDisclosure(store.DefaultRetention(), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}

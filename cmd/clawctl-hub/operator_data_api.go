@@ -21,7 +21,7 @@ func (h *hub) handleGetOperatorDataDisclosure(w http.ResponseWriter, r *http.Req
 		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "data-disclosure takes no query parameters")
 		return
 	}
-	disclosure, err := operator.DataDisclosureFor(h.retention, time.Now().UTC())
+	disclosure, err := h.operatorReportService().DataDisclosure(h.retention, time.Now().UTC())
 	if err != nil {
 		log.Printf("failed to read operator data disclosure: %v", err)
 		writeErr(w, http.StatusInternalServerError, "INTERNAL", "failed to read data disclosure")
