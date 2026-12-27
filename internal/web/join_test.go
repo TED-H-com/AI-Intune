@@ -677,6 +677,59 @@ func TestJoinPageNamesTheApproval(t *testing.T) {
 	}
 }
 
+// The approval form stacks like the enrollment forms: each field is a label
+// over its own control, so the byte counter the script puts after the name
+// input stays under that field, and the form is one column at 760px.
+func TestJoinApprovalFormStacks(t *testing.T) {
+	const open = `<form class="enrollment-form" method="post" action="/machines/join/decide">`
+	for _, tc := range []struct{ lang, name, profile, note string }{
+		{"en", "Display name", "Profile", "A monitor-only device reports observations and does not install the host changes service."},
+		{"zh-Hant", "顯示名稱", "設定檔", "只監控的裝置只回報觀測資料，不安裝主機變更服務。"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			s, _, _ := configuredAgentBundleServer(t)
+			s.SetHubBase("https://hub.example.com")
+			startWebJoin(t, s)
+			body := settingsWriteRequest(t, s, "GET", "/machines/join", nil, diskWebPrincipal(true, false, ""), tc.lang).Body.String()
+			_, form, ok := strings.Cut(body, open)
+			form, after, closed := strings.Cut(form, "</form>")
+			if !ok || !closed || strings.Count(body, open) != 1 {
+				t.Fatal("missing the stacking approval form")
+			}
+			for _, want := range []string{
+				`<label><span class="field-label">` + tc.name + `</span><input name="display_name" value="Sample-Host-1" data-byte-limit="256" maxlength="256" required></label>`,
+				`<label><span class="field-label">` + tc.profile + `</span><select name="monitor_only">`,
+			} {
+				if strings.Count(form, want) != 1 {
+					t.Errorf("form missing %s", want)
+				}
+			}
+			if !strings.HasPrefix(after, "\n"+`<p class="small dim">`+tc.note+`</p>`) || strings.Contains(form, "<p") {
+				t.Error("the monitor-only note belongs under the form")
+			}
+			if strings.Contains(body, " style=") {
+				t.Error("the join page must not carry style attributes")
+			}
+		})
+	}
+	var counter, field, stack bool
+	for _, rule := range consoleStylesheetRules(t) {
+		for _, selector := range rule.selectors {
+			switch {
+			case selector == ".enrollment-form small" && rule.maxWidth == 0 && rule.declarations["display"] == "block":
+				counter = true
+			case selector == ".enrollment-form label" && rule.maxWidth == 0 && rule.declarations["flex"] == "1 1 220px":
+				field = true
+			case selector == ".enrollment-form" && rule.maxWidth == 760 && rule.declarations["display"] == "grid" && rule.declarations["grid-template-columns"] == "1fr":
+				stack = true
+			}
+		}
+	}
+	if !counter || !field || !stack {
+		t.Errorf("enrollment-form rules: counter under field %v, field width %v, one column at 760px %v", counter, field, stack)
+	}
+}
+
 func TestJoinCommandsSelectOnTap(t *testing.T) {
 	for _, property := range []string{"user-select", "-webkit-user-select"} {
 		found := false
