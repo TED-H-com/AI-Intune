@@ -1644,7 +1644,8 @@ rejected, is refused with `REVISION_CONFLICT`; one that is no longer waiting is
 refused with `JOIN_NOT_WAITING`. Both change nothing and are audited. Approve
 all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
-them.
+them. After a reject, the console returns to `/machines/join?rejected=<code>`,
+which names the rejected code and its host.
 
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
 never credentials. The console and `clawctl-hub joins` show the last installer

@@ -920,6 +920,7 @@ var messages = map[string]message{
 	"flows.join.approve_all":                           {"Approve all", "全部核准"},
 	"flows.join.empty":                                 {"No devices are waiting.", "沒有等待加入的裝置。"},
 	"flows.join.none_waiting":                          {"No device is waiting for approval.", "沒有等待核准的裝置。"},
+	"flows.join.rejected":                              {"Rejected code %s from %s. That installer stops; run the join command on the device again to ask for a new code.", "已拒絕代碼 %s（來自 %s）。該安裝程式會停止；如需加入，請在裝置上重新執行加入指令取得新代碼。"},
 	"flows.join.waiting_count.one":                     {"1 device is waiting to join.", "1 台裝置正在等待加入。"},
 	"flows.join.waiting_count.other":                   {"%d devices are waiting to join.", "%d 台裝置正在等待加入。"},
 	"flows.join.full":                                  {"All %d join slots are taken. Approve or reject a waiting device below, or wait until %s UTC, when the oldest request expires.", "全部 %d 個加入名額都已用完。請在下方核准或拒絕一台等待加入的裝置，或等到 %s UTC，最早的請求就會到期。"},

@@ -134,3 +134,33 @@ func TestJoinWaitingForApproval(t *testing.T) {
 		}
 	}
 }
+
+// RejectedJoin reads only a rejected request, with the host it came from.
+func TestRejectedJoin(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := time.Now().UTC().Truncate(time.Second)
+	for i, code := range []string{"ABCD-2345", "EFGH-2345", "JKLM-2345"} {
+		hash := sha256.Sum256([]byte(code))
+		if err := st.StartJoin(JoinRequest{Code: code, Hostname: fmt.Sprintf("sample-host-%d", i+1), OS: "linux", Arch: "amd64", User: "operator", CreatedAt: now, ExpiresAt: now.Add(15 * time.Minute)}, hash[:]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.TransitionJoin("ABCD-2345", "pending", "rejected", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.TransitionJoin("JKLM-2345", "pending", "approved", nil); err != nil {
+		t.Fatal(err)
+	}
+	if j, err := st.RejectedJoin("ABCD-2345"); err != nil || j.Code != "ABCD-2345" || j.Hostname != "sample-host-1" || j.State != "rejected" {
+		t.Fatalf("rejected request: %+v %v", j, err)
+	}
+	for _, code := range []string{"EFGH-2345", "JKLM-2345", "ZZZZ-9999"} {
+		if _, err := st.RejectedJoin(code); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: %v, want ErrNotFound", code, err)
+		}
+	}
+}

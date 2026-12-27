@@ -905,7 +905,8 @@ Hub 重啟後，在安裝程式再次聯絡之前會省略此欄位。`installer
 `JOIN_NOT_WAITING`。若安裝程式停止詢問，核准會傳回 HTTP 409
 `JOIN_INSTALLER_NOT_WAITING`，不建立票券或名冊項目。請重新載入頁面，
 若仍未收到詢問，請重新執行加入指令並核准新代碼。批次核准中途停止時，
-先前核准的裝置仍維持核准，頁面會列出名稱。
+先前核准的裝置仍維持核准，頁面會列出名稱。拒絕後，主控台會回到
+`/machines/join?rejected=<代碼>`，列出被拒絕的代碼和它的主機。
 
 機器使用 `POST /v1/join/start`、`POST /v1/join/poll` 和
 `GET /v1/join/bundle/{arch}`。開始請求須符合 JSON 格式及大小限制，

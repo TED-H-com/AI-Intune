@@ -3,9 +3,11 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -138,6 +140,57 @@ func TestJoinRejectWithoutName(t *testing.T) {
 	}
 	if p, status, err := s.operator.PollJoin(v.Secret); err != nil || status != 410 || p.State != "rejected" {
 		t.Fatalf("rejection: %d %s %v", status, p.State, err)
+	}
+}
+
+// After Reject the page that follows names the rejected code and its host.
+// It confirms only codes that are rejected, and Approve keeps the plain page.
+func TestJoinRejectConfirmsCodeAndHost(t *testing.T) {
+	for _, tc := range []struct{ lang, format string }{
+		{"en", "<p role=\"status\">Rejected code %s from sample-host-1. That installer stops; run the join command on the device again to ask for a new code.</p>"},
+		{"zh-Hant", "<p role=\"status\">已拒絕代碼 %s（來自 sample-host-1）。該安裝程式會停止；如需加入，請在裝置上重新執行加入指令取得新代碼。</p>"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			s, _, _ := configuredAgentBundleServer(t)
+			s.SetHubBase("https://hub.example.com")
+			admin := diskWebPrincipal(true, false, "")
+			rejected, waiting, approved := startWebJoin(t, s), startWebJoin(t, s), startWebJoin(t, s)
+			w := settingsWriteRequest(t, s, "POST", "/machines/join/decide", joinDecisionForm(t, s, rejected.Code, "", "reject"), admin, tc.lang)
+			if w.Code != 303 || w.Header().Get("Location") != "/machines/join?rejected="+rejected.Code {
+				t.Fatalf("reject: %d to %q", w.Code, w.Header().Get("Location"))
+			}
+			body := settingsWriteRequest(t, s, "GET", w.Header().Get("Location"), nil, admin, tc.lang).Body.String()
+			if strings.Count(body, fmt.Sprintf(tc.format, rejected.Code)) != 1 || strings.Count(body, `<p role="status">`) != 1 {
+				t.Errorf("the page after Reject must confirm %s once", rejected.Code)
+			}
+			// A code that is not rejected gets no confirmation.
+			body = settingsWriteRequest(t, s, "GET", "/machines/join?rejected="+waiting.Code+"&rejected=ZZZZ-9999", nil, admin, tc.lang).Body.String()
+			if strings.Contains(body, `<p role="status">`) {
+				t.Error("confirmed a code that is not rejected")
+			}
+			w = settingsWriteRequest(t, s, "POST", "/machines/join/decide", joinDecisionForm(t, s, approved.Code, "Lab Printer", "approve"), admin, tc.lang)
+			if w.Code != 303 || w.Header().Get("Location") != "/machines/join" {
+				t.Fatalf("approve: %d to %q", w.Code, w.Header().Get("Location"))
+			}
+			// The approved row's own form, which takes no name, rejects it.
+			_, form, _ := strings.Cut(settingsWriteRequest(t, s, "GET", "/machines/join", nil, admin, tc.lang).Body.String(), "<h2><code>"+approved.Code+"</code>")
+			form, _, _ = strings.Cut(form, "</form>")
+			post := url.Values{"decision": {"reject"}}
+			for _, m := range regexp.MustCompile(`<input type="hidden" name="([a-z_]+)" value="([^"]*)">`).FindAllStringSubmatch(form, -1) {
+				post.Add(m[1], html.UnescapeString(m[2]))
+			}
+			if got := strings.Join(post["display_name"], ","); got != "Lab Printer" || len(post["join_id"]) != 1 || len(post["idempotency_key"]) != 1 {
+				t.Fatalf("approved row form: %v", post)
+			}
+			w = settingsWriteRequest(t, s, "POST", "/machines/join/decide", post, admin, tc.lang)
+			if w.Code != 303 || w.Header().Get("Location") != "/machines/join?rejected="+approved.Code {
+				t.Fatalf("reject the approval: %d to %q %s", w.Code, w.Header().Get("Location"), w.Body.String())
+			}
+			body = settingsWriteRequest(t, s, "GET", w.Header().Get("Location"), nil, admin, tc.lang).Body.String()
+			if strings.Count(body, fmt.Sprintf(tc.format, approved.Code)) != 1 || strings.Contains(body, "<h2><code>"+approved.Code+"</code>") {
+				t.Errorf("the rejected approval must be confirmed and leave the list")
+			}
+		})
 	}
 }
 

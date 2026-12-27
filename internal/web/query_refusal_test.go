@@ -101,6 +101,7 @@ var consoleQuerySamples = map[string]map[string]string{
 	"GET /machines":                  {"machine_id": " ", "display_name": " ", "state": "bad", "lifecycle": "bad", "reporting": "bad", "channel": "bad", "limit": "0", "cursor": "bad", "machines": "bad", "section": "bad"},
 	"GET /machines/enrollment":       {"name": ""},
 	"GET /machines/host-profile":     {"saved": ""},
+	"GET /machines/join":             {"rejected": ""},
 	"GET /readiness":                 {"machine": "missing"},
 	"GET /machines/lifecycle":        {"cursor": "bad"},
 	"GET /updates":                   {"section": "bad", "cursor": "bad"},

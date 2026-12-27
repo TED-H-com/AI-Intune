@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/subtle"
+	"database/sql"
 	"errors"
 	"time"
 )
@@ -141,6 +142,20 @@ func (s *Store) JoinState(code string) (string, error) {
 	var state string
 	err := s.rdb.QueryRow(`SELECT state FROM join_requests WHERE code=?`, code).Scan(&state)
 	return state, err
+}
+
+// RejectedJoin reads a rejected request by its code, so the console can name
+// the code and host after a reject. Any other state is ErrNotFound.
+func (s *Store) RejectedJoin(code string) (JoinRequest, error) {
+	j := JoinRequest{State: "rejected"}
+	err := s.rdb.QueryRow(`SELECT code,hostname FROM join_requests WHERE code=? AND state='rejected'`, code).Scan(&j.Code, &j.Hostname)
+	if errors.Is(err, sql.ErrNoRows) {
+		return JoinRequest{}, ErrNotFound
+	}
+	if err != nil {
+		return JoinRequest{}, err
+	}
+	return j, nil
 }
 
 // TransitionJoin and the operator decision audit either both commit or neither.

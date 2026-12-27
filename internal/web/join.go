@@ -7,6 +7,7 @@ import (
 	joinscript "github.com/TED-H-com/AI-Intune/ops/join"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -276,6 +277,8 @@ type joinView struct {
 	Approvable int
 	// AllKey is the one-time key of the Approve all form.
 	AllKey string
+	// Rejected confirms the requests a reject just stopped.
+	Rejected []localizedText
 }
 
 const joinExampleAccount = "sample-agent"
@@ -326,6 +329,27 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if expiry, full := store.JoinQueueFullUntil(rows); full {
 		view.FullNotice = localized("flows.join.full", store.JoinQueueCapacity, expiry.Format("15:04"))
+	}
+	// A reject redirects here with the codes it rejected. Only a code that
+	// is rejected now is confirmed, with the host it came from.
+	seen := map[string]bool{}
+	for _, code := range r.URL.Query()["rejected"] {
+		if len(seen) == store.JoinQueueCapacity {
+			break
+		}
+		if seen[code] {
+			continue
+		}
+		seen[code] = true
+		j, err := s.store.RejectedJoin(code)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			s.fail(w, r, "Waiting machines unavailable", err)
+			return
+		}
+		view.Rejected = append(view.Rejected, localized("flows.join.rejected", j.Code, j.Hostname))
 	}
 	admin := accessFromRequest(r).CanAdmin
 	for _, j := range rows {
@@ -405,6 +429,10 @@ func (s *Server) joinDecide(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		decided = append(decided, names[i])
+	}
+	if decision == "reject" {
+		http.Redirect(w, r, "/machines/join?"+url.Values{"rejected": ids}.Encode(), http.StatusSeeOther)
+		return
 	}
 	http.Redirect(w, r, "/machines/join", http.StatusSeeOther)
 }
