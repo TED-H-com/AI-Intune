@@ -1116,6 +1116,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		Retention:               s.retentionNote(""),
 		Tools:                   s.softwareMatrix(now),
 	}
+	data.Tools.DriftLines, data.Tools.DriftMore = names.toolDrift(data.Tools)
 	data.collectDashboardNames()
 	s.render(w, r, "dashboard.html", data)
 }

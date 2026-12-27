@@ -62,6 +62,40 @@ type softwareMatrix struct {
 	// 的表配上一句「版本一致」，講的卻是一批沒有人在跑的檔案時，那一頁就變成了一個
 	// 讓人放心的謊。
 	Misattributed int
+	// DriftLines names, for at most softwareDriftShown tools on more than one
+	// version, the devices behind the fleet's newest version. Only the
+	// dashboard fills it.
+	DriftLines []localizedText
+	// DriftMore counts the tools on more than one version that DriftLines
+	// does not name.
+	DriftMore int
+}
+
+// softwareDriftShown is how many tools on more than one version the
+// dashboard names under its tool table.
+const softwareDriftShown = 3
+
+// toolDrift names each tool on more than one version with the devices behind
+// the fleet's newest version, for at most softwareDriftShown tools, and counts
+// the tools on more than one version it leaves out.
+func (names deviceNames) toolDrift(matrix softwareMatrix) (lines []localizedText, more int) {
+	for _, row := range matrix.Rows {
+		if row.Spread <= 1 {
+			continue
+		}
+		var behind localizedList
+		for _, cell := range row.Cells {
+			if cell.State == operator.SoftwareBehind {
+				behind = append(behind, names.mention(cell.DisplayName, cell.MachineID))
+			}
+		}
+		if len(behind) == 0 || len(lines) == softwareDriftShown {
+			more++
+			continue
+		}
+		lines = append(lines, localized("dashboard.tools.drift_line", row.Name, behind, row.Newest))
+	}
+	return lines, more
 }
 
 type softwareMatrixRow struct {

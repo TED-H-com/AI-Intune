@@ -4024,8 +4024,8 @@ VALUES (?, ?, ?, ?, 'cli_tool', 'claude', ?, 'agent_measurement')`,
 				"不然人得開四個單機頁自己拼", want)
 		}
 	}
-	if !strings.Contains(body, "1 個工具有版本差異") {
-		t.Error("工具版本表缺少版本差異摘要")
+	if !strings.Contains(body, "claude：sampleagent4 落後 2.1.258。") {
+		t.Error("工具版本表沒有點名落後的工具與機器")
 	}
 	// ⚠⚠ 這支測試的名字承諾的就是這一句。沒有它，一張全綠的表會被讀成「都是最新的」——
 	// 而這個 Hub 沒有任何上游的版本來源，它只知道這個機隊裡誰最新。

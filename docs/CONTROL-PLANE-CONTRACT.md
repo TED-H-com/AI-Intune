@@ -685,6 +685,9 @@ Tools without a version include installed tools whose version could not be read.
 Otherwise it gives the count with multiple versions, or the count with one version if there is no drift, followed by the count without versions when that count is positive.
 The overview says “No tool versions reported yet.” when its table has no version values.
 “Tool versions match.” requires at least one version and no tool with multiple versions.
+When a tool has more than one version, the overview names it and the devices behind the newest version in the fleet,
+one line per tool for up to three tools, then “+N more” and a link to the software inventory.
+A cell that is behind shows its version, “behind”, and the newest version.
 
 ⚠⚠ The biggest danger in this report is not miscounting but saying too much. This Hub has no upstream version source. It does not know
 the latest version of claude or what openclaw released today. So the only thing it can say is "the newest in this fleet is

@@ -227,13 +227,13 @@
   {{range .Tools.Columns}}<th>{{template "attention-device" ($.DeviceNames.Device .DisplayName .MachineID)}}</th>{{end}}
 </tr></thead>
 <tbody>
-{{range .Tools.Rows}}
+{{range $row := .Tools.Rows}}
   <tr>
     <td>{{.Name}}</td>
     {{range .Cells}}
     <td class="small">
       {{if eq .State "newest"}}<span class="mono">{{.Version}}</span>
-      {{else if eq .State "behind"}}<span class="st amber mono">{{.Version}}</span>
+      {{else if eq .State "behind"}}<span class="st amber">{{$.Locale.T "dashboard.tools.behind" .Version $row.Newest}}</span>
       {{else if eq .State "incomparable"}}<span class="mono">{{.Version}}</span>
         <span class="dim">{{$.Locale.T "dashboard.tools.incomparable"}}</span>
       {{else if eq .State "no_version"}}<span class="dim">{{$.Locale.T "dashboard.tools.no_version"}}</span>
@@ -250,10 +250,17 @@
 </tbody>
 </table>
 </div>
-<p class="dim small footnote">{{if .Tools.Drifted}}{{.Locale.T "dashboard.tools.drifted" .Tools.Drifted}}{{else if not .Tools.HasVersions}}{{.Locale.T "dashboard.tools.empty"}}{{else}}{{.Locale.T "dashboard.tools.consistent"}}{{end}}
+{{if .Tools.Drifted}}
+{{range .Tools.DriftLines}}<p class="small footnote">{{template "dashboard-line" ($.Locale.DashboardParts .)}}</p>
+{{else}}<p class="small footnote">{{.Locale.T "dashboard.tools.drifted" .Tools.Drifted}}</p>
+{{end}}
+{{if and .Tools.DriftLines .Tools.DriftMore}}<p class="small footnote">{{.Locale.T "dashboard.tools.drift_more" .Tools.DriftMore}}</p>{{end}}
+<p class="small footnote"><a href="/reports/software#drifted">{{.Locale.T "dashboard.tools.drift_link"}}</a></p>
+{{end}}
+<p class="dim small footnote">{{if not .Tools.Drifted}}{{if not .Tools.HasVersions}}{{.Locale.T "dashboard.tools.empty"}}{{else}}{{.Locale.T "dashboard.tools.consistent"}}{{end}}{{end}}
 {{if .Tools.Misattributed}}{{.Locale.T "dashboard.tools.misattributed_count" .Tools.Misattributed}}{{end}}
 {{.Locale.T "dashboard.tools.newest"}}
-<a href="/reports/software">{{.Locale.T "dashboard.tools.software_report"}}</a>{{.Locale.T "dashboard.tools.software_report_note"}}</p>
+{{if not .Tools.Drifted}}<a href="/reports/software">{{.Locale.T "dashboard.tools.software_report"}}</a>{{.Locale.T "dashboard.tools.software_report_note"}}{{end}}</p>
 {{end}}
 
 <p class="dim small retention-note">
