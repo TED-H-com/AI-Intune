@@ -525,6 +525,8 @@ domain service 見 `internal/operator/`。
 
 ### Devices > Monitor / Agent
 
+儀表板、裝置清單、裝置頁和待處理事項會以頁面語言顯示 Hub 的狀態理由。CLI、API 和每日報告使用英文。失聯理由以 UTC 列出最後一次報到時間和「判定失聯時間」。磁碟空間不足時，理由以整數百分比或二進位單位列出 Agent 可用的空間。
+
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|
 | Agent version / instance | `CheckinPoint`；`internal/store/store.go` | ✅ 最新值＋heartbeat strip | ✅ detail v3 | ✅ `machines show` | 讀取 | agent version、boot ID、sequence、uptime 與 distinct start/boot identities 都 typed；舊 agent 未送欄位維持 null/unknown |
@@ -749,6 +751,8 @@ Agent claim、renew、event、verification、complete、reject callbacks 仍只�
 Enrollment 明確只有 ignored count/提示，見 `internal/web/templates/enrollment.html`。
 
 ### Reports > Tickets / Audit / Changes
+
+每日報告的 **Scheduled checks** 區段會完整顯示裝置名稱（最長 256 個 UTF-8 位元組），涵蓋個別檢查結果及未納入任何啟用中排程的裝置。
 
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|

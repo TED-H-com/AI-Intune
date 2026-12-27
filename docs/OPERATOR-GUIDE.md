@@ -231,6 +231,12 @@ clawctl-hub compliance assign --scope channel --scope-id canary \
 
 The same rules in any order are the same rule set and keep the current revision. Check-in age accepts 60s to 168h in whole seconds. Free-disk floors accept 1 to 99 percent. A version rule compares the Agent's reported version with the exact string you published. `--block-jobs-after` accepts 0 to 24h in whole seconds, where 0 blocks as soon as the verdict is noncompliant. Changing it publishes a new revision.
 
+## Read a device's status
+
+“No check-in since 15:04 UTC; marked unreachable at 15:07 UTC” shows when the Hub last heard from the device and when the next check-in's grace period ended. The deadline includes the device's check-in interval and 90 seconds of grace. The reason shows minutes. For the exact time, open **Check-ins** on the device page and read **Marked unreachable at**.
+
+“Only 10% of disk free” means the Agent can use that share of total capacity. Filesystems can reserve blocks, so subtracting the **Use%** value in `df` from 100 can give a different answer. Compare the amount with **Avail** on the same filesystem, using the same binary units (MiB or GiB).
+
 ## Review Attention
 
 Open **Troubleshooting + support → Attention** or follow **Needs action** on the dashboard. The count is the number of open items without a current decision. The dashboard, Attention and the `findings list` footer also show how many findings are being confirmed and the earliest time one can join the list in UTC. Findings covered by a current decision are excluded. Follow the device name for its evidence. The device page links back to Attention filtered to that device.
@@ -374,6 +380,7 @@ The worker copies the pinned backup into a private temporary file, validates it 
 - A machine's page has an **Independent verification** section after its jobs. It lists each of those jobs that a verifier in another failure domain reported on or was assigned to, with what the verifier reported and each assignment's state. `clawctl-hub job evidence JOB_ID` prints the same for one job.
 - A machine's **Event timeline** lists registry changes, health verdicts, jobs, and operator actions for that machine, newest first. Each source states how many rows it read and whether it reached the start of the window.
 - **Reports → Daily report** previews the report for the last 1, 3, 7, or 30 days without sending it. With no destination, Reports shows delivery is off. Set `CLAWCTL_NOTIFY_ENV` or `CLAWCTL_NOTIFY_CMD` and restart the Hub to enable delivery. The morning report itself covers the time since the last report that went out, at the time set by `--report-at`. `clawctl-hub report` prints the same text in a terminal.
+  **Scheduled checks** keeps device names up to 256 UTF-8 bytes in full, both on individual check results and on the list of devices outside all enabled schedules.
 
 ```bash
 clawctl-hub job list

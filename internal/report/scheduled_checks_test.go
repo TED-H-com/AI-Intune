@@ -49,6 +49,22 @@ func TestScheduledChecksOutsideWindowAndUntargeted(t *testing.T) {
 	}
 }
 
+func TestScheduledChecksPreserveFullDeviceNames(t *testing.T) {
+	in := base()
+	// A 252-byte prefix followed by four bytes identifying the device.
+	prefix := strings.Repeat("節點", 42)
+	in.ScheduledChecks = []scheduledcheck.Schedule{{Name: "daily", Targets: []scheduledcheck.Result{
+		{DisplayName: prefix + "-001", Status: "failed", At: now, InWindow: true},
+	}}}
+	in.UntargetedMachines = []string{prefix + "-002"}
+	want := "Scheduled checks\n" +
+		prefix + "-001 — daily: failed (2026-09-03 08:00 UTC)\n" +
+		prefix + "-002: not targeted by any enabled schedule\n"
+	if got := scheduledChecksSection(in); got != want {
+		t.Errorf("scheduled checks = %q, want %q", got, want)
+	}
+}
+
 func TestScheduledChecksAreNotHiddenByMachineStateLimit(t *testing.T) {
 	in := base()
 	for i := 0; i < MaxLines+1; i++ {

@@ -56,7 +56,7 @@ func (s *Store) scheduledTarget(v Schedule, machine string, due, since, now time
 	if err := s.rdb.QueryRow(`SELECT COALESCE(NULLIF(display_name,''),machine_id) FROM machine_registry WHERE machine_id=?`, machine).Scan(&name); err != nil {
 		return result, err
 	}
-	result.DisplayName = scheduledcheck.Text(name, 100)
+	result.DisplayName = scheduledcheck.Text(name, OperatorMachineDisplayNameMaxBytes)
 	rows, err := s.rdb.Query(`SELECT sj.slot,j.state,COALESCE(j.terminal_at,''),
  COALESCE((SELECT substr(vr.stderr_excerpt,1,8192) FROM verification_results vr
  WHERE vr.job_id=j.job_id AND vr.machine_id=j.machine_id AND vr.evidence_role='executor'
@@ -155,7 +155,7 @@ func (s *Store) UntargetedScheduleMachines(machines []MachineRow, schedules []sc
 			return nil, err
 		}
 		if enabled != nil && *enabled {
-			names = append(names, scheduledcheck.Text(m.DisplayName, 100))
+			names = append(names, scheduledcheck.Text(m.DisplayName, OperatorMachineDisplayNameMaxBytes))
 		}
 	}
 	return names, nil

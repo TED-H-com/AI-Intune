@@ -588,6 +588,8 @@ domain service is in `internal/operator/`.
 
 ### Devices > Monitor / Agent
 
+The dashboard, device list, device page and Attention show the Hub's status reason in the page language. The CLI, API and daily report use English. An unreachable reason gives the last check-in and **Marked unreachable at** in UTC. Disk findings give the share or amount of space available to the Agent in whole percentages or binary units.
+
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
 | Agent version / instance | `CheckinPoint`; `internal/store/store.go` | ✅ Latest value + heartbeat strip | ✅ detail v8 | ✅ `machines show` | Read | Agent version, boot ID, sequence, uptime and distinct start/boot identities are all typed; fields that an old agent does not send stay null/unknown |
@@ -815,6 +817,8 @@ became a manual action because of the operator read slice.
 Enrollment shows only the ignored count and a hint, see `internal/web/templates/enrollment.html`.
 
 ### Reports > Tickets / Audit / Changes
+
+The daily report's **Scheduled checks** section preserves the full device name (up to 256 UTF-8 bytes) for individual results and for devices outside all enabled schedules.
 
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|

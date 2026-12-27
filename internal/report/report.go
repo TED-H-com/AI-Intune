@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/scheduledcheck"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
@@ -852,7 +853,8 @@ func scheduledChecksSection(in Input) string {
 			if status == "" {
 				status = "not run"
 			}
-			fmt.Fprintf(&b, "%s — %s: %s (%s)", scheduledcheck.Text(target.DisplayName, 100), scheduledcheck.Text(schedule.Name, 100), status, target.At.In(in.Now.Location()).Format("2006-01-02 15:04 MST"))
+			name := scheduledcheck.Text(target.DisplayName, boundedtext.MachineDisplayNameMaxBytes)
+			fmt.Fprintf(&b, "%s — %s: %s (%s)", name, scheduledcheck.Text(schedule.Name, 100), status, target.At.In(in.Now.Location()).Format("2006-01-02 15:04 MST"))
 			if target.ConsecutiveFailures >= scheduledcheck.HistoryLimit {
 				fmt.Fprintf(&b, "; failed at least %d runs in a row", target.ConsecutiveFailures)
 			} else if target.ConsecutiveFailures > 1 {
@@ -871,7 +873,7 @@ func scheduledChecksSection(in Input) string {
 		}
 	}
 	for _, name := range in.UntargetedMachines {
-		fmt.Fprintf(&b, "%s: not targeted by any enabled schedule\n", scheduledcheck.Text(name, 100))
+		fmt.Fprintf(&b, "%s: not targeted by any enabled schedule\n", scheduledcheck.Text(name, boundedtext.MachineDisplayNameMaxBytes))
 	}
 	if b.Len() == 0 {
 		return ""

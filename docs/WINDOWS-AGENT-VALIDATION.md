@@ -151,9 +151,9 @@ The Agent deletes the folder only when Windows names this user as its owner. The
 Windows makes the Administrators group the owner of the folders it creates; the Agent also accepts the owner its own
 token gives new files for that reason.
 
-GitHub's Windows runners start with the system drive close to 85% used, the line where the Agent reports a disk
-warning and the Hub reads the machine Degraded. Both runs therefore also pass when the Hub reads the machine Degraded
-for that disk warning and nothing else, while the driver's own reading of the same volume is 84% or more. The run
+GitHub's Windows runners start with the system drive close to 15% free, where the Hub can report
+“Only 15% of disk free”. Both runs also pass when that disk warning alone makes the machine Degraded
+and the driver's own reading of the same volume shows at most 16% free, rounded down. The run
 then prints an `acceptance: disk` line with the Hub's warning and the driver's reading. A low or critical disk, or any
 other finding that degrades the machine, still fails the run.
 

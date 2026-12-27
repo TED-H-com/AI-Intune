@@ -125,10 +125,11 @@ no channel and makes no additional paid-service dependency.
 **Tenant administration → 離線通知** (`/tenant/offline-alerts`) reads the threshold
 and provides admin preview/apply, typed `OFFLINE ALERTS` confirmation, reason,
 revision comparison, preview digest, idempotency and audit. The default is **10
-minutes**, configurable from 1 to 1440 minutes. The timer starts at the machine
-page's Hub-derived Unreachable deadline (assigned check-in interval + existing
-90-second grace), not the agent's sent timestamp. Lowering the threshold applies
-to existing outages on the next sweep. Monitor-only machines participate;
+minutes**, configurable from 1 to 1440 minutes. The timer starts at the deadline
+shown under **Marked unreachable at** on the device page. The status reason
+shows this deadline as the second UTC time. The Hub adds the device's check-in
+interval and 90 seconds of grace to the last receipt time. Lowering the threshold
+applies to existing outages on the next sweep. Monitor-only machines participate;
 NeverReported and retired machines do not send alerts.
 
 One delivered offline notification is latched per episode. Returning heartbeats

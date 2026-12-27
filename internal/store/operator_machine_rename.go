@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	OperatorMachineDisplayNameMaxBytes = 256
+	OperatorMachineDisplayNameMaxBytes = boundedtext.MachineDisplayNameMaxBytes
 	OperatorMachineDisplayNameDetail   = "Enter a device name of up to 256 bytes without control or formatting characters or leading or trailing spaces."
 
 	OperatorCodeMachineRenameInvalid              = "MACHINE_RENAME_INVALID"

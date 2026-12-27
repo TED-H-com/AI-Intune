@@ -428,6 +428,9 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"credential_unrecognized":          "judge.credential_unrecognized",
 	"credential_unreported":            "judge.credential_unreported",
 	"disk_critical":                    "judge.disk_critical",
+	"disk_free_critical":               "judge.disk_free_critical",
+	"disk_free_low":                    "judge.disk_free_low",
+	"disk_free_warning":                "judge.disk_free_warning",
 	"disk_low":                         "judge.disk_low",
 	"disk_warning":                     "judge.disk_warning",
 	"events_malformed":                 "judge.events_malformed",
@@ -461,6 +464,7 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"task_ago":                         "judge.task_ago",
 	"task_ahead":                       "judge.task_ahead",
 	"unreachable":                      "judge.unreachable",
+	"unreachable_at":                   "judge.unreachable_at",
 	"unreachable_linger":               "judge.unreachable_linger",
 
 	"history_artifact_fresh":              "judge.history_artifact_fresh",

@@ -177,6 +177,21 @@ func TestUnreachableHasGraceBeyondInterval(t *testing.T) {
 	}
 }
 
+func TestUnreachableReasonUsesCheckinAndDeadlineUTC(t *testing.T) {
+	f := healthy()
+	f.LastCheckinReceived = time.Date(2026, 9, 3, 23, 4, 30, 0, time.FixedZone("UTC+8", 8*60*60))
+	f.CheckinInterval = 5 * time.Minute
+	f.Now = f.LastCheckinReceived.Add(time.Hour)
+	j := Derive(f)
+	const want = "No check-in since 15:04 UTC; marked unreachable at 15:11 UTC"
+	if j.State != Unreachable || j.Reason != want {
+		t.Fatalf("got %s, %q, want Unreachable, %q", j.State, j.Reason, want)
+	}
+	if fs := findingsOf(j, "reachability"); len(fs) != 1 || fs[0].Message != want {
+		t.Errorf("reachability findings = %+v, want %q", fs, want)
+	}
+}
+
 // 沒開 linger 的機器會假離線。必須在理由裡分開講，
 // 否則人會跑去查一台其實好好的機器。
 func TestUnreachableDistinguishesMissingLinger(t *testing.T) {
@@ -310,18 +325,43 @@ func TestOpenClawObservationUnknownIsNotReportedAsAbsent(t *testing.T) {
 	}
 }
 
-// 實測 sampleagent1：磁碟 97%，而它自己的 agent 連續喊了三次都沒人看到。
+func TestHumanBytes(t *testing.T) {
+	for _, tt := range []struct {
+		bytes int64
+		want  string
+	}{
+		{0, "0 B"},
+		{1, "1 B"},
+		{1023, "1023 B"},
+		{1 << 10, "1.0 KiB"},
+		{1536, "1.5 KiB"},
+		{1023 << 10, "1023.0 KiB"},
+		{1 << 20, "1.0 MiB"},
+		{99_500_000, "94.9 MiB"},
+		{1023 << 20, "1023.0 MiB"},
+		{1 << 30, "1.0 GiB"},
+		{1 << 40, "1.0 TiB"},
+		{1 << 50, "1.0 PiB"},
+		{1 << 60, "1.0 EiB"},
+	} {
+		if got := humanBytes(tt.bytes); got != tt.want {
+			t.Errorf("humanBytes(%d) = %q, want %q", tt.bytes, got, tt.want)
+		}
+	}
+}
+
 func TestDiskPressure(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		free, tot  int64
 		wantState  State
-		wantSubstr string
+		severity   int
+		wantReason string
 	}{
-		{"97% used", 17 << 30, 512 << 30, Degraded, "Disk "},
-		{"88% used", 60 << 30, 512 << 30, Degraded, "Disk "},
-		{"almost empty", 100 << 20, 512 << 30, Degraded, "writes can start failing at any time"},
-		{"plenty", 400 << 30, 512 << 30, Online, ""},
+		{"critical", 17 << 30, 512 << 30, Degraded, 3, "Only 3% of disk free (17.0 GiB)"},
+		{"warning", 60 << 30, 512 << 30, Degraded, 2, "Only 11% of disk free"},
+		{"low", 99_500_000, 108_000_000, Degraded, 3, "Only 94.9 MiB of disk free — writes can start failing at any time"},
+		{"plenty", 400 << 30, 512 << 30, Online, 0, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := healthy()
@@ -330,8 +370,18 @@ func TestDiskPressure(t *testing.T) {
 			if j.State != tc.wantState {
 				t.Fatalf("預期 %s，得到 %s（%s）", tc.wantState, j.State, j.Reason)
 			}
-			if tc.wantSubstr != "" && !strings.Contains(j.Reason, tc.wantSubstr) {
-				t.Errorf("理由裡應該有 %q，實際：%s", tc.wantSubstr, j.Reason)
+			fs := findingsOf(j, "disk")
+			if tc.severity == 0 {
+				if len(fs) != 0 {
+					t.Errorf("unexpected disk findings: %+v", fs)
+				}
+				return
+			}
+			if j.Reason != tc.wantReason {
+				t.Errorf("reason = %q, want %q", j.Reason, tc.wantReason)
+			}
+			if len(fs) != 1 || fs[0].Severity != tc.severity || fs[0].Message != tc.wantReason {
+				t.Errorf("disk findings = %+v, want severity %d and %q", fs, tc.severity, tc.wantReason)
 			}
 		})
 	}

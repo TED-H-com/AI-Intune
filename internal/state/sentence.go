@@ -14,8 +14,8 @@ import (
 // reads it back with ParseSentence and shows catalog text keyed by the same
 // codes, so a Traditional Chinese page still reads in Chinese.
 //
-// ⚠ A code's wording may change, but the console keeps one catalog entry per
-// code: change both together. internal/web tests compare them.
+// Give new wording a new code and catalog entry. Stored sentences still
+// need their original templates to read back in both languages.
 const (
 	sayOpenClawUnobserved  phrase.Code = "openclaw_unobserved"
 	sayOpenClawAbsent      phrase.Code = "openclaw_absent"
@@ -48,6 +48,7 @@ const (
 	sayNeverCheckedIn    phrase.Code = "never_checked_in"
 	sayNeverReported     phrase.Code = "never_reported"
 	sayUnreachable       phrase.Code = "unreachable"
+	sayUnreachableAt     phrase.Code = "unreachable_at"
 	sayUnreachableLinger phrase.Code = "unreachable_linger"
 	sayLingerOff         phrase.Code = "linger_off"
 
@@ -60,6 +61,9 @@ const (
 	sayDiskLow             phrase.Code = "disk_low"
 	sayDiskCritical        phrase.Code = "disk_critical"
 	sayDiskWarning         phrase.Code = "disk_warning"
+	sayDiskFreeLow         phrase.Code = "disk_free_low"
+	sayDiskFreeCritical    phrase.Code = "disk_free_critical"
+	sayDiskFreeWarning     phrase.Code = "disk_free_warning"
 
 	sayCredentialExpiryAhead         phrase.Code = "credential_expiry_ahead"
 	sayCredentialGrace               phrase.Code = "credential_grace"
@@ -137,6 +141,7 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayNeverCheckedIn:    "On the roster but has never checked in",
 	sayNeverReported:     "Never checked in; counted in the managed total",
 	sayUnreachable:       "Unreachable for %v (last check-in %s)",
+	sayUnreachableAt:     "No check-in since %s; marked unreachable at %s",
 	sayUnreachableLinger: "; linger is off, so logging out stops the agent",
 	sayLingerOff:         "linger is off: logging out stops the systemd --user unit",
 
@@ -149,6 +154,9 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayDiskLow:             "Only %s of disk left (%d%% used) — writes can start failing at any time",
 	sayDiskCritical:        "Disk %d%% used, only %s left",
 	sayDiskWarning:         "Disk %d%% used",
+	sayDiskFreeLow:         "Only %s of disk free — writes can start failing at any time",
+	sayDiskFreeCritical:    "Only %d%% of disk free (%s)",
+	sayDiskFreeWarning:     "Only %d%% of disk free",
 
 	sayCredentialExpiryAhead:         "%s sign-in expiry is %v ahead of now",
 	sayCredentialGrace:               "%s sign-in expired %v ago. This kind of ticket lives %v and renews on use; it counts as stuck only if it has not renewed in another %v",
@@ -196,14 +204,16 @@ var sentenceTemplates = map[phrase.Code]string{
 
 var sentenceShapes = judgeShapes(true)
 
-func judgeShapes(includeHistory bool) []phrase.Shape {
+func judgeShapes(current bool) []phrase.Shape {
+	unreachable := []phrase.Code{sayUnreachable}
 	renewals := []phrase.Code{sayCredentialStopped, sayCredentialNeverRenewed}
-	if includeHistory {
+	if current {
+		unreachable = append(unreachable, sayUnreachableAt, historyUnreachable)
 		renewals = append(renewals, historyCredentialStopped, historyCredentialNeverRenewed)
 	}
 	shapes := []phrase.Shape{
 		{{Codes: []phrase.Code{sayEventsUndeclared}}, {Optional: true, Codes: []phrase.Code{sayEventsUndeclaredMore}}},
-		{{Codes: []phrase.Code{sayUnreachable}}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
+		{{Codes: unreachable}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
 		{{Codes: []phrase.Code{sayAgentCrashLoop}}, {Optional: true, Codes: []phrase.Code{sayAgentSystemdRestart}}},
 		{{Codes: []phrase.Code{sayCredentialGrace}}, {Optional: true, Codes: []phrase.Code{sayCredentialGraceWatched}}},
 		{
@@ -216,9 +226,8 @@ func judgeShapes(includeHistory bool) []phrase.Shape {
 		},
 		{{Codes: []phrase.Code{sayOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead, sayOnlineTaskAgo}}},
 	}
-	if includeHistory {
+	if current {
 		shapes = append(shapes,
-			phrase.Shape{{Codes: []phrase.Code{historyUnreachable}}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
 			phrase.Shape{{Codes: []phrase.Code{historyCredentialGrace}}, {Optional: true, Codes: []phrase.Code{historyCredentialGraceWatched}}},
 			phrase.Shape{{Codes: []phrase.Code{historyOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead}}},
 		)

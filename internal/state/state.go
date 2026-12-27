@@ -665,8 +665,9 @@ func Derive(f Facts) Judgement {
 	// --- 2. 失聯：下次應到 + 90s
 	silence := f.Now.Sub(f.LastCheckinReceived)
 
-	if f.Now.After(CheckinDeadline(f)) {
-		parts := []phrase.Part{phrase.P(sayUnreachable, silence, f.LastCheckinReceived.Format("15:04"))}
+	if deadline := CheckinDeadline(f); f.Now.After(deadline) {
+		const clock = "15:04 MST"
+		parts := []phrase.Part{phrase.P(sayUnreachableAt, f.LastCheckinReceived.UTC().Format(clock), deadline.UTC().Format(clock))}
 		// ⚠ 沒開 linger 的機器會在使用者登出時假離線。必須分開講，
 		// 否則人會跑去查一台其實好好的機器。
 		if f.LingerEnabled != nil && !*f.LingerEnabled {
@@ -731,18 +732,19 @@ func Derive(f Facts) Judgement {
 
 	// 3c. 磁碟
 	if f.DiskTotalBytes > 0 {
-		usedPct := 100 - int(f.DiskFreeBytes*100/f.DiskTotalBytes)
+		freePct := int(f.DiskFreeBytes * 100 / f.DiskTotalBytes)
+		usedPct := 100 - freePct // Includes reserved blocks. Only the free share is measured.
 		switch {
 		case f.DiskFreeBytes < DiskLowBytes:
-			m := say(phrase.P(sayDiskLow, humanBytes(f.DiskFreeBytes), usedPct))
+			m := say(phrase.P(sayDiskFreeLow, humanBytes(f.DiskFreeBytes)))
 			add("disk", "disk.space", "", 3, false, m)
 			promote(3, m)
 		case usedPct >= DiskCritPct:
-			m := say(phrase.P(sayDiskCritical, usedPct, humanBytes(f.DiskFreeBytes)))
+			m := say(phrase.P(sayDiskFreeCritical, freePct, humanBytes(f.DiskFreeBytes)))
 			add("disk", "disk.space", "", 3, false, m)
 			promote(3, m)
 		case usedPct >= DiskWarnPct:
-			m := say(phrase.P(sayDiskWarning, usedPct))
+			m := say(phrase.P(sayDiskFreeWarning, freePct))
 			add("disk", "disk.space", "", 2, false, m)
 			promote(2, m)
 		}
@@ -996,7 +998,7 @@ func humanBytes(b int64) string {
 		div *= u
 		exp++
 	}
-	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGTPE"[exp])
+	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
 // isObservationStale：這台機器的完整觀測是不是已經久到該講話了。

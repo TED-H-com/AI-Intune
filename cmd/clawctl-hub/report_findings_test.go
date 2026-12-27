@@ -280,7 +280,7 @@ func TestBuildReportConfirmingAndClearing(t *testing.T) {
 	}
 	got, err := h.buildReport(at, first.Add(-time.Hour))
 	const want = "1/1 reporting · degraded 1 · acknowledged or deferred 1\n" +
-		"sample-host-1 started reporting, now degraded: Disk 90% used (+4 acknowledged or deferred)\n" +
+		"sample-host-1 started reporting, now degraded: Only 10% of disk free (+4 acknowledged or deferred)\n" +
 		"Acknowledged or deferred: sample-host-1\n"
 	if err != nil || got != want {
 		t.Errorf("got %q, want %q: %v", got, want, err)

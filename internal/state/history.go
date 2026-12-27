@@ -31,6 +31,7 @@ var durationRules = map[phrase.Code]struct {
 	sayEventsReported:         {durationArgs{1: window}, ""},
 	sayEventsQuiet:            {durationArgs{1: window}, ""},
 	sayUnreachable:            {durationArgs{0: elapsed}, historyUnreachable},
+	sayUnreachableAt:          {nil, historyUnreachable},
 	sayObservationStale:       {durationArgs{0: elapsed}, historyObservationStale},
 	sayCredentialExpiryAhead:  {durationArgs{1: offset}, ""},
 	sayCredentialGrace:        {durationArgs{1: elapsed, 2: window, 3: countdown}, historyCredentialGrace},
@@ -61,7 +62,7 @@ func HistoryParts(parts []phrase.Part) []phrase.Part {
 		case dropSuffix:
 			continue
 		case historyUnreachable:
-			// The last check-in clock time has no date.
+			// Neither the last check-in nor the deadline includes a date.
 			out = append(out, phrase.P(historyUnreachable))
 		default:
 			history := phrase.P(rule.history)

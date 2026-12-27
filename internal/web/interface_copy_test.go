@@ -94,6 +94,7 @@ var forbiddenInterfaceCopy = []string{
 	"不保證",
 	"可能缺少",
 	"仍在更新",
+	"幾點會判失聯",
 	"這一頁存在的理由",
 	"request guard",
 	"legacy ledger",

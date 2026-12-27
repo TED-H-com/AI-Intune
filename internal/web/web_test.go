@@ -744,7 +744,7 @@ func TestRetiredMachineDetailDoesNotPresentLiveAlarmOrSchedule(t *testing.T) {
 		!strings.Contains(body, "退役前觀測已保留") {
 		t.Fatalf("retired detail lacks neutral heading: %s", body)
 	}
-	for _, bad := range []string{"幾點會判失聯", "下一次應該到", "上面第一屏的理由才是即時重算的"} {
+	for _, bad := range []string{"判定失聯時間", "下一次應該到", "上面第一屏的理由才是即時重算的"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("retired detail still presents live schedule copy %q", bad)
 		}
@@ -1696,11 +1696,19 @@ func TestMachinePageSaysWhenItWouldBeJudgedUnreachable(t *testing.T) {
 	if !strings.Contains(body, "下一次應該到") {
 		t.Error("單機頁沒有寫下一次心跳該什麼時候到")
 	}
-	if !strings.Contains(body, "幾點會判失聯") {
-		t.Error("單機頁沒有寫幾點會被判定失聯 —— 讀畫面的人分不出「還沒到」跟「不會到」")
+	if !strings.Contains(body, "判定失聯時間") {
+		t.Error("單機頁沒有寫判定失聯時間")
 	}
 	if !strings.Contains(body, "沒消息就判失聯") {
 		t.Error("少了倒數的說明；只給一個時間點還是要人自己心算")
+	}
+	old := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano)
+	if _, err := st.DB().Exec(`UPDATE machine_checkins SET received_at=? WHERE machine_id=?`, old, id); err != nil {
+		t.Fatal(err)
+	}
+	body = getInLanguage(t, s, "/machines/"+id, "zh-Hant")
+	if !strings.Contains(body, "判定失聯時間") || !strings.Contains(body, "已經超過判定門檻") {
+		t.Error("失聯後單機頁沒有寫判定失聯時間和超過門檻的時間")
 	}
 }
 
@@ -1826,10 +1834,10 @@ func TestTheInvalidCheckinNoticeSaysWhichSetItCounted(t *testing.T) {
 func TestNeverReportedMachineHasNoNextCheckin(t *testing.T) {
 	s, st := newServer(t)
 	id := enroll(t, st, "sampleagent1", time.Now().UTC().Add(-72*time.Hour))
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 
-	if strings.Contains(body, "幾點會判失聯") {
-		t.Error("從未報到的機器不該有「幾點會判失聯」—— 它沒有下一次可言")
+	if strings.Contains(body, "判定失聯時間") {
+		t.Error("從未報到的機器不該有判定失聯時間")
 	}
 	if strings.Contains(body, "1970-") {
 		t.Error("畫面上出現 1970 —— 對一台沒有心跳的機器算了「下一次」")

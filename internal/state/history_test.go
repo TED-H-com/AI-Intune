@@ -12,7 +12,8 @@ func TestHistoryDurationCoverage(t *testing.T) {
 	for code, template := range sentenceTemplates {
 		rule := durationRules[code]
 		part := phrase.P(code)
-		changes := false
+		// History also omits the two clock times that have no date.
+		changes := code == sayUnreachableAt
 		durations := 0
 		for i := 0; i < len(template); i++ {
 			if template[i] != '%' {
@@ -61,6 +62,8 @@ func TestHistoryReasons(t *testing.T) {
 		{"Checked in 14s ago; the last task finished 3m ago", "Checking in on schedule"},
 		{"Checked in 14s ago; the last finished task is dated 3m ahead of now", "Checking in on schedule; the last finished task is dated 3m ahead of now"},
 		{"Unreachable for 3m (last check-in 15:04); linger is off, so logging out stops the agent", "Check-ins stopped; linger is off, so logging out stops the agent"},
+		{"失聯 3 分鐘（最後一次回報 15:04）", "Check-ins stopped"},
+		{"No check-in since 15:04 UTC; marked unreachable at 15:07 UTC; linger is off, so logging out stops the agent", "Check-ins stopped; linger is off, so logging out stops the agent"},
 		{"The agent is online, but its state data has not been updated for 12m", "The agent stayed online, but its state data stopped updating"},
 		{"No task has finished for 6.0h (the process is still running)", "Tasks stopped finishing while the process kept running"},
 		{"The last task finished 15m ago", "A task finished"},

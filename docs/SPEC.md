@@ -211,6 +211,10 @@ IdentityConflict    credential or fingerprint conflict (both rows stay, not merg
 Hub unhealthy       the external dead man's switch did not fire (the Hub does not write this row itself)
 ```
 
+For an unreachable device the reason gives the last Hub receipt and the deadline in UTC to the minute, for example “No check-in since 15:04 UTC; marked unreachable at 15:07 UTC”. The deadline is the receipt time plus the device's interval and 90 seconds. A check-in is current through that instant. State history uses “Check-ins stopped” with the span's timestamps.
+
+Disk pressure uses the bytes available to the Agent. Below 512 MiB the reason gives the amount free and warns that writes can fail. Otherwise the Hub divides available bytes by total bytes and rounds the percentage down. At 7% free or less it gives both percentage and amount, and at 8–15% it gives the percentage. The amount uses binary units.
+
 ### 3.5 Time thresholds
 
 | Item | Value | Why this number |
@@ -811,7 +815,7 @@ The copy must be sentences:
 ### 8.3 The morning report is the product, and the web console is the drill-down
 
 - **One message every day, always.** With no changes it still sends `alive; 0 changes`, so that "nothing arrived" clearly means "the Hub is dead"
-- **At most 5 lines.** Beyond that it writes `+12 more in hub`
+- **At most 5 fleet status lines.** Beyond that it writes `+12 more in hub`. **Scheduled checks** follows separately and keeps full device names up to 256 UTF-8 bytes for individual results and devices outside all enabled schedules.
 - When the same Degraded item lasts more than 7 days, the first line changes to `still broken since Sep 1`, **instead of adding one more light**
 - The morning report goes over the public internet (Telegram), and the Hub UI can stay on the tailnet. Nobody wants to connect a VPN first thing in the morning to see it
 - **14 days in a row without opening the web console does not mean it is abandoned.** The success measure is "the morning report is accurate, and people trust it"

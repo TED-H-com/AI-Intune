@@ -2397,7 +2397,7 @@ func TestStateTransitionStoresHistoryReason(t *testing.T) {
 	id := mustEnroll(t, s, "sample-host-1", now.Add(-time.Hour))
 	no := false
 	j := state.Derive(state.Facts{Now: now, EverCheckedIn: true, LastCheckinReceived: now.Add(-time.Hour), LingerEnabled: &no})
-	const live = "Unreachable for 1.0h (last check-in 16:00); linger is off, so logging out stops the agent"
+	const live = "No check-in since 16:00 UTC; marked unreachable at 16:03 UTC; linger is off, so logging out stops the agent"
 	if j.Reason != live || len(j.Findings) == 0 || j.Findings[len(j.Findings)-1].Message != live {
 		t.Fatal("expected a live reason and reachability finding")
 	}

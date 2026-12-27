@@ -7,6 +7,9 @@ import (
 	"unicode/utf8"
 )
 
+// MachineDisplayNameMaxBytes is the device name limit for registration and display.
+const MachineDisplayNameMaxBytes = 256
+
 const (
 	boundedTextIssueInvalidUTF8             = "invalid_utf8"
 	boundedTextIssueControlOrFormatReplaced = "control_or_format_replaced"
