@@ -2026,24 +2026,27 @@ func nullInt(n int) any {
 	return n
 }
 
-// credentialProvidersFit reports whether a device keeps at most
-// model.MaxCredentialsPerBatch providers after this batch. Every fleet read
-// walks each device's providers, so one device cannot grow them by naming new
-// ones. The count reads the device's latest rows only.
+// credentialProvidersFit reports whether a batch may name its providers: it
+// may always report providers the device already has, and adds new ones only
+// while the device keeps at most model.MaxCredentialsPerBatch. Every fleet
+// read walks each device's providers, so one device cannot grow them by naming
+// new ones. The count reads the device's latest rows only.
 func credentialProvidersFit(tx dbTx, machineID string, cs []model.Credential) (bool, error) {
 	if len(cs) == 0 {
 		return true, nil
 	}
-	args := []any{machineID, KindCredential}
+	args := make([]any, 0, len(cs)+2)
 	for _, c := range cs {
 		args = append(args, c.Provider)
 	}
-	var others int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM observed_latest WHERE machine_id=? AND kind=? AND subject NOT IN (?`+
-		strings.Repeat(",?", len(cs)-1)+`)`, args...).Scan(&others); err != nil {
+	args = append(args, machineID, KindCredential)
+	var stored, known int
+	if err := tx.QueryRow(`SELECT COUNT(*),COALESCE(SUM(subject IN (?`+strings.Repeat(",?", len(cs)-1)+`)),0)
+		FROM observed_latest WHERE machine_id=? AND kind=?`, args...).Scan(&stored, &known); err != nil {
 		return false, fmt.Errorf("store: count stored credential providers: %w", err)
 	}
-	return others+len(cs) <= model.MaxCredentialsPerBatch, nil
+	added := len(cs) - known
+	return added == 0 || stored+added <= model.MaxCredentialsPerBatch, nil
 }
 
 func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, receivedAt time.Time) error {

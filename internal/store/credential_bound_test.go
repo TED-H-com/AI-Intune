@@ -80,7 +80,7 @@ func TestRecordObservationBoundsCredentialEvidence(t *testing.T) {
 func TestRecordObservationCapsCredentialProvidersPerDevice(t *testing.T) {
 	s := newTestStore(t)
 	at := time.Now().UTC().Truncate(time.Second)
-	for _, id := range []string{"cred-cap", "cred-dup"} {
+	for _, id := range []string{"cred-cap", "cred-dup", "cred-earlier"} {
 		if err := s.UpsertMachine(Machine{MachineID: id, DisplayName: "Example", CreatedAt: at}); err != nil {
 			t.Fatal(err)
 		}
@@ -127,6 +127,27 @@ func TestRecordObservationCapsCredentialProvidersPerDevice(t *testing.T) {
 	}
 	if err := record("cred-cap", model.CredExpired, "provider-0"); err != nil {
 		t.Fatalf("one of the device's providers refused: %v", err)
+	}
+
+	// A ledger an earlier Hub wrote can hold more providers than the cap: the
+	// device still reports the ones it has, and cannot add another.
+	earlier := at.Format(time.RFC3339)
+	for i := 0; i < model.MaxCredentialsPerBatch+6; i++ {
+		if _, err := s.db.Exec(`INSERT INTO observed_state(observation_id,machine_id,measured_at,received_at,kind,subject,payload,source)
+			VALUES(?,?,?,?,?,?,?,?)`, fmt.Sprintf("earlier-%d", i), "cred-earlier", earlier, earlier, KindCredential,
+			fmt.Sprintf("provider-%d", i), `{"provider":"x","status":"configured"}`, SourceAgentMeasurement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := record("cred-earlier", model.CredExpired, "provider-0", "provider-1", "provider-69"); err != nil {
+		t.Fatalf("providers a device over the cap already has refused: %v", err)
+	}
+	stored = rows("cred-earlier")
+	if err := record("cred-earlier", model.CredExpired, "provider-0", "provider-new"); !errors.Is(err, model.ErrInvalidCredential) {
+		t.Fatalf("a new provider on a device over the cap: %v, want ErrInvalidCredential", err)
+	}
+	if got := rows("cred-earlier"); got != stored {
+		t.Fatalf("refused batch stored %d rows", got-stored)
 	}
 
 	before := rows("cred-dup")
