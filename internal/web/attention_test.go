@@ -744,13 +744,15 @@ func TestAttentionConfirming(t *testing.T) {
 	now := st.Now().UTC().Truncate(time.Second)
 	a := enroll(t, st, "sample-host-1", now.Add(-time.Hour))
 	enroll(t, st, "sample-host-2", now.Add(-time.Hour))
-	at := now.Add(5 * time.Minute).Format("15:04 MST")
+	at := now.Add(5 * time.Minute)
+	start := at.Format("15:04:05 MST")
+	end := at.Add(store.ReconcileInterval).Format("15:04:05 MST")
 	if err := st.ReconcileFleet(now); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ lang, many, one, empty string }{
-		{"en", "2 findings are being confirmed. The first joins Needs action at " + at + " if it is still present.", "1 finding is being confirmed. It joins Needs action at " + at + " if it is still present.", "Nothing needs action."},
-		{"zh-TW", "正在確認 2 個問題。最早的一個若仍存在，將於 " + at + " 列入「需要處理」。", "正在確認 1 個問題。若問題仍存在，將於 " + at + " 列入「需要處理」。", "目前沒有待處理事項。"},
+		{"en", "2 findings are being confirmed. If the first is still present, it joins Needs action between " + start + " and " + end + ".", "1 finding is being confirmed. If it is still present, it joins Needs action between " + start + " and " + end + ".", "Nothing needs action."},
+		{"zh-TW", "正在確認 2 個問題。最早的一個若仍存在，將於 " + start + " 至 " + end + " 之間列入「需要處理」。", "正在確認 1 個問題。若問題仍存在，將於 " + start + " 至 " + end + " 之間列入「需要處理」。", "目前沒有待處理事項。"},
 	} {
 		for _, path := range []string{"/", "/attention", "/attention?machine=" + a, "/attention?machine=sample-host-2"} {
 			want := tc.many
@@ -771,4 +773,187 @@ func TestAttentionConfirming(t *testing.T) {
 			t.Errorf("%s still shows confirmation", path)
 		}
 	}
+}
+
+func TestAttentionDeviceNames(t *testing.T) {
+	const shared, unique = "sample-pair", "sample-single"
+	s, st, ids := attentionFixture(t, shared, shared, unique)
+	principal := diskWebPrincipal(true, true, "sample-operator")
+	request := func(path string, form url.Values, status int) string {
+		t.Helper()
+		method := "GET"
+		if form != nil {
+			method = "POST"
+		}
+		w := settingsWriteRequest(t, s, method, path, form, principal, "en")
+		if w.Code != status {
+			t.Fatalf("%s returned %d, want %d", path, w.Code, status)
+		}
+		return w.Body.String()
+	}
+	label := func(i int) string { return shared + ` · <span class="mono">` + ids[i][:8] + `</span>` }
+	check := func(page, body string, first, second int) {
+		t.Helper()
+		if strings.Count(body, label(0)) != first || strings.Count(body, label(1)) != second ||
+			strings.Contains(body, unique+` · <span class="mono">`) {
+			t.Errorf("%s should identify only the two shared names (%d, %d)", page, first, second)
+		}
+	}
+	check("groups", request("/attention", nil, 200), 1, 1)
+	fields := url.Values{"item_ids": {"1", "2", "3"}, "choice": {"acknowledged:3600"}, "reason": {"review"}}
+	preview := request("/attention/decision-preview", fields, 200)
+	check("preview", preview, 1, 1)
+	if !strings.Contains(preview, "<td>"+unique+"</td>") {
+		t.Error("unique device missing from preview")
+	}
+	fields.Set("item_ids", "1")
+	form := attentionFields(request("/attention/decision-preview", fields, 200))
+	request("/attention/decisions", form, 303)
+	check("stale", request("/attention/decisions", attentionFields(preview), 412), 1, 1)
+	path := "/attention?receipt=" + form.Get("idempotency_key")
+	body := request(path, nil, 200)
+	check("receipt, quiet and needs", body, 2, 1)
+	_, receipt, _ := strings.Cut(body, "data-reason-saved>")
+	receipt, _, _ = strings.Cut(receipt, "</p>")
+	if !strings.Contains(receipt, label(0)) {
+		t.Error("missing short ID on the receipt")
+	}
+	if err := st.RetireMachine(ids[1], st.Now()); err != nil {
+		t.Fatal(err)
+	}
+	check("quiet and resolved", request("/attention", nil, 200), 1, 1)
+	// The receipt alone supplies one of the two registrations on this page.
+	check("receipt and resolved", request(path+"&machine="+ids[1], nil, 200), 1, 1)
+	if strings.Contains(request(path+"&machine="+ids[0], nil, 200), label(0)) {
+		t.Error("the same registration on a receipt and in the queue is unambiguous")
+	}
+}
+
+func TestAttentionReceiptChanges(t *testing.T) {
+	s, st, machines := attentionFixture(t, "pair", "pair", "retiring", "extended", "replacement", "unchanged")
+	principal := diskWebPrincipal(true, true, "sample-operator")
+	until := st.Now().UTC().Truncate(time.Second).Add(time.Hour)
+	apply := func(key, decision string, deadline *time.Time, ids ...int64) string {
+		t.Helper()
+		r := store.FindingRequest{Decision: decision, Reopen: decision == "", Until: deadline, ItemIDs: ids, Reason: "review"}
+		preview, err := st.PreviewFindings(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.PreviewDigest = preview.PreviewDigest
+		result, err := st.ApplyFindings(r, key, store.AuditEntry{AuthSubject: principal.StableSubject()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.AppliedAt.UTC().Format(attentionTime)
+	}
+	receipts := func(key, lang string) []string {
+		t.Helper()
+		w := settingsWriteRequest(t, s, "GET", "/attention?receipt="+key, nil, principal, lang)
+		if w.Code != 200 {
+			t.Fatalf("receipt %s: %d", key, w.Code)
+		}
+		var lines []string
+		for _, part := range strings.Split(w.Body.String(), "data-reason-saved>")[1:] {
+			line, _, _ := strings.Cut(part, "</p>")
+			lines = append(lines, line)
+		}
+		return lines
+	}
+	ack := apply("ack", "acknowledged", &until, 1, 2, 3, 4, 5, 6)
+	for lang, want := range map[string]string{"en": "No reminder until " + until.Format(attentionTime), "zh-TW": "在 " + until.Format(attentionTime) + " 前暫停提醒"} {
+		lines := receipts("ack", lang)
+		if len(lines) != 1 || !strings.Contains(lines[0], want) {
+			t.Errorf("%s: active batch missing %q", lang, want)
+			continue
+		}
+		for i, id := range machines {
+			if strings.Contains(lines[0], `<span class="mono">`+id[:8]+"</span>") != (i < 2) {
+				t.Errorf("%s: wrong device label in batch receipt for item %d", lang, i+1)
+			}
+		}
+	}
+	reopened := apply("reopened", "", nil, 1)
+	if _, err := st.DB().Exec("UPDATE finding_items SET resolved_at=?,resolution='cleared' WHERE item_id=2", st.Now().UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RetireMachine(machines[2], st.Now()); err != nil {
+		t.Fatal(err)
+	}
+	later := until.Add(time.Hour)
+	apply("extended", "acknowledged", &later, 4)
+	deferred := apply("defer", "deferred", &until, 5)
+	cases := []struct {
+		lang, ack, reopen, deferAt, now, link, effect, resume string
+		states                                                []string
+	}{
+		{
+			"en", "Acknowledged at " + ack + ".", "Reopened at " + reopened + ".", "Deferred at " + deferred + ".",
+			"Now: ", "Open in the queue", "No reminder until", "Back under Needs action.",
+			[]string{"Needs action", "Cleared", "Device retired", "Acknowledged until " + later.Format(attentionTime), "Deferred until " + until.Format(attentionTime)},
+		},
+		{
+			"zh-TW", "已於 " + ack + " 確認。", "已於 " + reopened + " 重新開啟。", "已於 " + deferred + " 暫緩。",
+			"目前：", "在佇列中開啟", "前暫停提醒", "已回到「需要處理」。",
+			[]string{"需要處理", "已清除", "裝置已退役", "已確認至 " + later.Format(attentionTime), "延後處理至 " + until.Format(attentionTime)},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.lang, func(t *testing.T) {
+			lines := receipts("ack", tc.lang)
+			if len(lines) != 5 {
+				t.Fatalf("want only the five changed targets, got %d", len(lines))
+			}
+			for i, section := range []string{"needs", "resolved", "resolved", "quiet", "quiet"} {
+				line := lines[i]
+				for _, want := range []string{
+					fmt.Sprintf("provider-%d", i+1), tc.ack + " " + tc.now + tc.states[i],
+					`href="/attention?machine=` + machines[i] + "#" + section + `">` + tc.link + "</a>",
+				} {
+					if !strings.Contains(line, want) {
+						t.Errorf("item %d missing %q", i+1, want)
+					}
+				}
+				if strings.Contains(line, tc.effect) || strings.Contains(line, tc.resume) {
+					t.Error("receipt reports an ended effect")
+				}
+			}
+			if !strings.Contains(strings.Join(receipts("reopened", tc.lang), ""), tc.resume) {
+				t.Error("missing active reopening")
+			}
+		})
+	}
+	apply("again", "deferred", &until, 1)
+	apply("resume", "", nil, 5)
+	for _, tc := range cases {
+		if !strings.Contains(strings.Join(receipts("reopened", tc.lang), ""), tc.reopen+" "+tc.now+tc.states[4]) ||
+			!strings.Contains(strings.Join(receipts("defer", tc.lang), ""), tc.deferAt+" "+tc.now+tc.states[0]) {
+			t.Errorf("%s: incorrect state after replacing a reopen or ending a deferral", tc.lang)
+		}
+	}
+}
+
+func TestAttentionEnrollment(t *testing.T) {
+	s, st := newServer(t)
+	check := func(empty bool) {
+		t.Helper()
+		for _, tc := range []struct{ lang, summary, enroll string }{
+			{"en", "Health findings that last five minutes appear here. Acknowledge or defer them for a set time; they return when the time ends or the finding gets worse.", "Enroll devices"},
+			{"zh-TW", "持續五分鐘的健康問題會列在這裡。可在限定時間內確認或暫緩；時間到或問題惡化時會重新列出。", "註冊裝置"},
+		} {
+			body := getInLanguage(t, s, "/attention", tc.lang)
+			_, heading, _ := strings.Cut(body, "</h1>")
+			heading, _, _ = strings.Cut(heading, `class="panel-stack"`)
+			if strings.Count(heading, tc.summary) != 1 || strings.Contains(heading, `href="/machines/enrollment">`+tc.enroll+"</a>") != empty {
+				t.Errorf("%s: wrong guidance with empty fleet=%v", tc.lang, empty)
+			}
+		}
+	}
+	check(true)
+	id := enroll(t, st, "sample-host", st.Now())
+	check(false)
+	if err := st.RetireMachine(id, st.Now()); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
 }

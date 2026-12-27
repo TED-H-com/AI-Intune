@@ -522,7 +522,9 @@ do not pretend to be a stable JSON API.
 The form has exactly one `locale` (`en` / `zh-Hant`) and one `return_to`, and the URL has no query. A cross-site
 POST is refused with `403 CROSS_ORIGIN_REQUEST` before the handler, and a denial audit is left. On success it
 saves the console navigation preference in an HttpOnly, SameSite=Lax, Path=/ browser cookie, then returns with `303` to a same-site,
-length-limited `return_to`. It writes nothing to the Store, audit, or any fleet state. English applies to the product bar,
+length-limited `return_to`. A GET page keeps its path and query. A form result or refusal uses the local back page.
+Attention retains a valid device filter and returns to the fleet queue if the filter was refused.
+The preference change writes nothing to the Store, audit, or any fleet state. English applies to the product bar,
 workload/resource navigation, breadcrumb, document title, and the main region of every console page: each page takes every visible string from the message catalog and is registered in `localizedTemplates` in `internal/web/locale.go`, so its main region declares the request language.
 The two route manifests, machine/public and operator, are cross-checked in both directions at startup and must not overlap.
 The machine `/v1/` plane discriminator must be a literal, so a wildcard cannot cover
@@ -1281,9 +1283,11 @@ canonical policy digests and inherits Hub defaults.
 
 ## Attention
 
-On `/attention?machine=…`, use an exact device ID or display name. A shared name includes all matching registrations, even retired ones. An invalid filter returns 400 and an unknown device returns 404. Other queue counts cover the whole fleet.
+On `/attention?machine=…`, use an exact device ID or display name. A shared name includes all matching registrations, even retired ones. An invalid filter returns 400 and an unknown device returns 404. Other queue counts cover the whole fleet. When multiple IDs share a name on the page, the console appends the first eight ID characters to that name in the queue, previews and receipts.
 
-`GET /v1/operator/findings` and `clawctl-hub findings list --json` return the same items. In both `counts` and `fleet_counts`, `confirming` counts current findings waiting for the five-minute opening delay that have no open item or covering decision. The count excludes saved timers awaiting fresh evidence after a restart. When positive, `confirming_at` is the earliest such finding’s first observation plus five minutes, in UTC. The field is omitted at zero. The finding joins Needs action if it remains present.
+The dashboard and device list link each device with undecided open items to `/attention?machine=<id>`. With no active devices, Attention links to `/machines/enrollment`. A saved `/attention?receipt=…` is visible only to the operator who applied the action. If any target’s decision or deadline has changed, each changed target shows the original action time, its current state and a device link to `#needs`, `#quiet` or `#resolved`.
+
+`GET /v1/operator/findings` and `clawctl-hub findings list --json` return the same items. In both `counts` and `fleet_counts`, `confirming` counts current findings waiting for the five-minute opening delay that have no open item or covering decision. The count excludes saved timers awaiting fresh evidence after a restart. When positive, `confirming_at` is the earliest such finding’s first observation plus five minutes, in UTC. The field is omitted at zero. The dashboard, Attention and the plain-text CLI footer show the 30-second window from `confirming_at` through the next check, with both UTC times shown to the second. A finding still present at that check joins Needs action.
 
 An open item’s `evidence_state` describes the latest device overview. The field is omitted for resolved items and when the overview lacks the device.
 

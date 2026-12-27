@@ -270,9 +270,9 @@ func TestFindingQuietWhileConfirming(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	counts, err := s.DashboardFindingCounts(at, ov.Machines)
-	if err != nil {
-		t.Fatal(err)
+	counts, byMachine, err := s.DashboardFindingCounts(at, ov.Machines)
+	if err != nil || counts.NeedsAction != 0 || len(byMachine) != 0 {
+		t.Fatal(counts, byMachine, err)
 	}
 	checkConfirming(t, counts, 1, at)
 	quiet, decided, absent, err := s.QuietDevices(at, ov.Machines)

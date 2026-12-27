@@ -314,6 +314,21 @@ func cascadedPadding(t *testing.T, rules []cssRule, width int, tag string, class
 	return value
 }
 
+// A saved receipt must also be readable when a link has no fragment, for
+// example after the operator switches languages.
+func TestAttentionReceiptVisibility(t *testing.T) {
+	for _, rule := range consoleStylesheetRules(t) {
+		if rule.declarations["display"] != "none" {
+			continue
+		}
+		for _, selector := range rule.selectors {
+			if strings.Contains(selector, ":target") && (strings.Contains(selector, "#quiet") || strings.Contains(selector, "#needs")) {
+				t.Errorf("%s hides the receipt based on the URL fragment", selector)
+			}
+		}
+	}
+}
+
 // A table panel is an edge-aligned ledger (DESIGN.md): its table runs to the
 // panel's border at every width, and only its heading and footer are inset.
 // The phone layout pads ordinary panels, which must not reach the ledger.

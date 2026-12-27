@@ -22,6 +22,8 @@ var forbiddenInterfaceCopy = []string{
 	"preview kind=device-sync machine=",
 	"preview kind=collect-diagnostics machine=",
 	"job create blocked: %v",
+	"joins Needs action at ",
+	"將於 %s 列入「需要處理」",
 	"The installer is waiting.",
 	"The installer is collecting the approval.",
 	"安裝程式正在等待。",

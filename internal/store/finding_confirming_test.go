@@ -65,9 +65,9 @@ func TestFindingConfirmingCurrentRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		dashboard, err := s.DashboardFindingCounts(s.Now(), ov.Machines)
-		if err != nil || dashboard.NeedsAction != open {
-			t.Fatal(dashboard, err)
+		dashboard, byMachine, err := s.DashboardFindingCounts(s.Now(), ov.Machines)
+		if err != nil || dashboard.NeedsAction != open || byMachine[id] != open {
+			t.Fatal(dashboard, byMachine, err)
 		}
 		checkConfirming(t, dashboard, want, at)
 	}
@@ -109,4 +109,32 @@ func TestFindingConfirmingDecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkConfirming(t, c, 1, at.Add(12*time.Minute))
+}
+
+func TestDashboardFindingCountsByMachine(t *testing.T) {
+	s, first, request := decisionFixture(t)
+	second := mustEnroll(t, s, "sample-host-2", s.Now())
+	for _, id := range []string{first, second} {
+		findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ SELECT ?,'disk|disk.space|','disk','disk.space','',first_seen_at,2,changed_at FROM finding_items WHERE item_id=1`, id)
+	}
+	check := func(now time.Time, a, b int) {
+		t.Helper()
+		ov, err := s.Overview(now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts, devices, err := s.DashboardFindingCounts(now, ov.Machines)
+		if err != nil || counts.NeedsAction != a+b || devices[first] != a || devices[second] != b {
+			t.Fatalf("total %d, by device %v, want %d and %d: %v", counts.NeedsAction, devices, a, b, err)
+		}
+	}
+	check(s.Now(), 2, 1)
+	decideFinding(t, s, request, "sample-decision")
+	check(s.Now(), 1, 1)
+	check(*request.Until, 2, 1)
+	if err := s.RetireMachine(second, s.Now()); err != nil {
+		t.Fatal(err)
+	}
+	check(s.Now(), 1, 0)
 }

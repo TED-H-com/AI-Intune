@@ -507,25 +507,25 @@ func (s *Server) setNavigationLanguage(w http.ResponseWriter, r *http.Request) {
 		Name: navigationLocaleCookie, Value: string(locale), Path: "/",
 		MaxAge: navigationLocaleCookieMaxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, returnTarget, http.StatusSeeOther)
+	http.Redirect(w, r, returnTarget.RequestURI(), http.StatusSeeOther)
 }
 
-func navigationReturnTarget(target string) (string, error) {
+func navigationReturnTarget(target string) (*url.URL, error) {
 	if len(target) == 0 || len(target) > navigationReturnTargetMaxBytes ||
-		strings.HasPrefix(target, "//") ||
+		!strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") ||
 		strings.ContainsAny(target, "\\#\r\n") {
-		return "", errors.New("return target is not a bounded local path")
+		return nil, errors.New("return target is not a bounded local path")
 	}
 	for _, character := range target {
 		if unicode.IsControl(character) || unicode.Is(unicode.Cf, character) {
-			return "", errors.New("return target contains control characters")
+			return nil, errors.New("return target contains control characters")
 		}
 	}
 	parsed, err := url.ParseRequestURI(target)
 	if err != nil || parsed.Host != "" || parsed.Path == "" {
-		return "", errors.New("return target is not a local request URI")
+		return nil, errors.New("return target is not a local request URI")
 	}
-	return parsed.RequestURI(), nil
+	return parsed, nil
 }
 
 var traditionalNavigationTexts = map[string]string{

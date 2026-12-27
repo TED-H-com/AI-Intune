@@ -486,9 +486,9 @@ units；Darwin：`install-agent-macos.sh` 與 LaunchAgent plist）、大小與 S
 route：form 恰好一個 `locale`（`en`／`zh-Hant`）與一個 `return_to`，URL 不帶 query；cross-site
 POST 在 handler 之前以 `403 CROSS_ORIGIN_REQUEST` 拒絕並留下 denial 稽核。成功時
 以 HttpOnly、SameSite=Lax、Path=/ 的 browser cookie 保存管理中心導覽偏好，再以 `303` 返回同站且
-長度受限的 `return_to`。它不寫 Store、audit 或任何 fleet state；英文目前只套用 product bar、
-workload/resource navigation、breadcrumb 與 document title，證據內容仍以明確的 `lang="zh-Hant"`
-邊界呈現，不能把尚未翻譯的操作判斷標成英文。
+長度受限的 `return_to`。GET 頁面保留路徑與查詢參數，表單操作結果或拒絕頁面則使用同站的返回連結。
+「待處理事項」會保留有效的裝置篩選條件。若篩選條件遭拒，則返回所有裝置的佇列。
+切換語言不寫入資料庫、稽核記錄或機隊狀態。導覽、頁面標題與主控台內容都會使用選定的語言。
 Machine/public 與 operator 的兩份 route manifest 在啟動時雙向核對且不得重疊；
 machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root mux 蓋過
 `/v1/operator/*`。
@@ -1229,11 +1229,13 @@ canonical policy digests and inherits Hub defaults.
 
 ## 待處理事項
 
-`/attention?machine=…` 可指定完整的裝置識別碼或顯示名稱。同名裝置會包含所有符合的註冊記錄，包括已退役的裝置。篩選條件無效時回傳 400，找不到裝置時回傳 404。其他佇列的數量涵蓋所有裝置。
+`/attention?machine=…` 可指定完整的裝置識別碼或顯示名稱。同名裝置會包含所有符合的註冊記錄，包括已退役的裝置。篩選條件無效時回傳 400，找不到裝置時回傳 404。其他佇列的數量涵蓋所有裝置。同一頁若有同名裝置，佇列、預覽和收據會在名稱後加上裝置識別碼的前八個字元。
+
+儀表板及裝置清單會為有待處理項目的裝置提供 `/attention?machine=<id>` 連結。若沒有使用中的裝置，「待處理事項」會提供 `/machines/enrollment` 註冊連結。只有執行操作的人員可以查看 `/attention?receipt=…` 收據。若決定或期限已變更，每個變更項目都會顯示原操作時間、目前狀態及通往該裝置佇列 `#needs`、`#quiet` 或 `#resolved` 區段的連結。
 
 `GET /v1/operator/findings` 與 `clawctl-hub findings list --json` 列出尚未排除的問題和過去 14 天內已排除的項目。未結案的項目會列出最新證據、已知的清除時間、最近一次同步和操作人員目前可用的裝置操作。已排除的項目沒有後續操作。`counts` 統計符合 `machine` 和 `code` 篩選條件的所有項目，不受 `status` 或分頁影響。`fleet_counts` 統計所有裝置。未指定裝置或問題代碼時，兩者相同。
 
-兩者的 `confirming` 都會統計仍存在、尚未開立項目、沒有生效中決定且正在等待五分鐘確認的問題。重新啟動後仍待裝置回報的計時不列入計數。數量大於零時，`confirming_at` 是最早觀察到這些問題的時間加五分鐘（UTC）。若問題仍存在，就會加入待處理清單。數量為零時省略此欄位。
+兩者的 `confirming` 都會統計仍存在、尚未開立項目、沒有生效中決定且正在等待五分鐘確認的問題。重新啟動後仍待裝置回報的計時不列入計數。數量大於零時，`confirming_at` 是最早觀察到這些問題的時間加五分鐘（UTC）。數量為零時省略此欄位。Hub 在該時間起的 30 秒內檢查，若問題仍存在，就會列入「需要處理」。儀表板、「待處理事項」和 CLI 純文字清單頁尾會顯示這段時間的起訖時刻，以 UTC 顯示至秒。
 
 `machine` 依裝置 ID 或目前的顯示名稱完全比對，包含已退役的裝置和所有同名裝置。找不到符合的登錄時，回傳 HTTP 404 `MACHINE_NOT_FOUND`。裝置存在但沒有符合的項目時，回傳 HTTP 200 和空清單。
 

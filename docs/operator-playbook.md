@@ -37,7 +37,11 @@ provenance and rollout verification timestamps.
 
 ## Triage the dashboard and daily report
 
-Follow **Needs action** on the dashboard to **Attention**. Review the most severe finding on each device, open the device and check when the evidence arrived. After taking action, request **Device sync** and check the latest sync state and the next report. The [Attention workflow](OPERATOR-GUIDE.md#review-attention) covers the CLI and API.
+Follow **Needs action** on the dashboard to **Attention** for open items without a decision. **Devices with problems** counts degraded, unreachable, never-reported and conflicting devices. An Online device can still have an open item. Use **Review findings and next steps** on its dashboard or device-list row. For a new fleet, select **Enroll devices** on Attention.
+
+For a finding still being confirmed, check again at the end of the displayed UTC window. The window starts five minutes after the first observation and spans the next 30 seconds. Match shared device names by the eight ID characters beside them before confirming. Review the most severe finding on each device, open the device and check when the evidence arrived. After taking action, request **Device sync** and check the latest sync state and the next report. The [Attention workflow](OPERATOR-GUIDE.md#review-attention) covers the CLI and API.
+
+If a saved receipt shows **Now**, use **Open in the queue** to check the item before acting again. The timestamp describes the earlier action. Switching languages from an action result returns to its back page. A refused Attention decision keeps the device filter if valid.
 
 For a known problem, record a reason and a deadline. The daily report groups devices with decisions on every open item under “Acknowledged or deferred”. The header keeps the device count when the names are folded into “more in hub”. A device in this group also gets its own line while the Hub confirms a new finding. Its decision count includes items that are clearing. If all current findings have decisions but an undecided item remains open, check its evidence state on the device line. Reminders resume when a decision expires or severity increases. Reopen an item to resume reminders immediately.
 

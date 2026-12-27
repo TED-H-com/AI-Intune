@@ -18,7 +18,7 @@ import (
 // 另一次到今天都沒有解釋，因為當時沒有這份日誌。
 
 // reconcileEvery 是對帳迴圈的節奏。⚠ 失聯判定的顆粒度也是它。
-const reconcileEvery = 30 * time.Second
+const reconcileEvery = store.ReconcileInterval
 
 // clockJumpTolerance：牆上時鐘比單調時鐘多走超過這麼多，就記一筆。
 // 主機睡著、程序被 SIGSTOP、或 NTP 把時鐘調了一大步，都長這樣。

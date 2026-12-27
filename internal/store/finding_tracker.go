@@ -11,6 +11,9 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
+// ReconcileInterval sets the Hub tick and the window for opening a confirmed finding.
+const ReconcileInterval = 30 * time.Second
+
 const findingDelay = 5 * time.Minute
 
 type findingIdentity struct{ machine, key string }

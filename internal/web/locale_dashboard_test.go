@@ -165,3 +165,47 @@ func TestDashboardTicketTokenShownOnceAfterCreation(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceFindingReviewLinks(t *testing.T) {
+	s, st := newServer(t)
+	online := onlineMachine(t, st, "sample-online")
+	degraded := onlineMachine(t, st, "sample-degraded")
+	cases := []struct{ lang, label, none, some, online, degraded, review string }{
+		{"en", "Devices with problems", "No device is degraded, unreachable, waiting for its first check-in or in conflict", "Degraded, unreachable, waiting for their first check-in or in conflict", "Online", "Needs attention", "Review findings and next steps"},
+		{"zh-TW", "異常裝置", "沒有降級、無法連線、尚未報到或身分衝突的裝置", "有裝置降級、無法連線、尚未報到或身分衝突", "在線", "需要注意", "查看發現與下一步"},
+	}
+	for _, tc := range cases {
+		body := getInLanguage(t, s, "/", tc.lang)
+		if !strings.Contains(body, tc.none) || strings.Contains(tableRowFor(t, body, online), tc.review) {
+			t.Errorf("%s: expected healthy devices and no review link", tc.lang)
+		}
+	}
+	now := st.Now().UTC()
+	expired := now.Add(-time.Hour)
+	observation := batch(now)
+	observation.Credentials = []model.Credential{{Provider: "claude", Status: model.CredExpired, FileMTime: &expired, ExpiresAt: &expired}}
+	if err := st.RecordObservation(degraded, observation, now); err != nil {
+		t.Fatal(err)
+	}
+	stamp := now.Format(time.RFC3339)
+	for _, id := range []string{online, degraded} {
+		if _, err := st.DB().Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?,'disk|disk.space|','disk','disk.space','',?,2,?)`, id, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range cases {
+		for _, path := range []string{"/", "/machines"} {
+			body := getInLanguage(t, s, path, tc.lang)
+			if !strings.Contains(body, tc.label) || !strings.Contains(body, tc.some) || path == "/" && !strings.Contains(body, `data-needs="2"`) {
+				t.Errorf("%s %s: missing device or item totals", tc.lang, path)
+			}
+			for id, state := range map[string]string{online: tc.online, degraded: tc.degraded} {
+				row := tableRowFor(t, body, id)
+				if !strings.Contains(row, state) || strings.Count(row, tc.review) != 1 || !strings.Contains(row, `href="/attention?machine=`+id+`">`+tc.review+"</a>") {
+					t.Errorf("%s %s: expected one queue link for %s", tc.lang, path, state)
+				}
+			}
+		}
+	}
+}

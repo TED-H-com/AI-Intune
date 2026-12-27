@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"net/url"
 	"reflect"
 	"strings"
 	"time"
@@ -20,6 +21,18 @@ func statusDisplayLabel(s state.State) string {
 		return "Needs attention"
 	}
 	return string(s)
+}
+
+type deviceFindingCounts map[string]int
+
+func (counts deviceFindingCounts) ReviewURL(machine string, reasons []localizedText) string {
+	if counts[machine] > 0 {
+		return attentionURL(machine, "", "")
+	}
+	if len(reasons) > 0 {
+		return "/machines/" + url.PathEscape(machine) + "#attention-next-action"
+	}
+	return ""
 }
 
 // attentionReasons builds short reasons from structured states and finding

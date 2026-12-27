@@ -1038,6 +1038,15 @@ func (s *Server) applyMachineLifecycle(w http.ResponseWriter, r *http.Request, d
 // renderAction writes the page a form submission returns when the handler
 // states the result as catalog text in action.Status.
 func (s *Server) renderAction(w http.ResponseWriter, r *http.Request, status int, action actionResult) {
+	// Switching languages follows a GET, so return to the form's back page.
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// A fragment belongs to the browser and cannot be part of return_to.
+		path, _, _ := strings.Cut(action.Back, "#")
+		if back, err := navigationReturnTarget(path); err == nil {
+			r = r.Clone(r.Context())
+			r.URL = back
+		}
+	}
 	s.renderStatus(w, r, status, "action.html", page{
 		TitleText: action.Status.Headline, Nav: actionNav(action.Back),
 		Now:    time.Now().Local().Format("2006-01-02 15:04"),

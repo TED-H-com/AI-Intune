@@ -112,8 +112,8 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
 | 34 | `GET /metrics` | plain text | 讀取 | Requires the operator view grant. A caller without that grant, including every managed machine, receives 403. `/healthz` stays public. |
-| 35 | `GET /` | HTML | 讀取 | Overview dashboard |
-| 36 | `GET /machines` | HTML | 讀取 | All devices |
+| 35 | `GET /` | HTML | 讀取 | 「需要處理」統計尚無生效中決定的未結案項目。「異常裝置」統計降級、無法連線、尚未報到或身分衝突的裝置。 |
+| 36 | `GET /machines` | HTML | 讀取 | 裝置清單。有項目需要處理時，可選取「查看發現與下一步」開啟該裝置的待處理事項。 |
 | 37 | `GET /machines/enrollment` | HTML | 讀取／建立入口 | Enrollment 專頁與 Tailnet 候選對照 |
 | 38 | `GET /machines/{id}` | HTML | 讀取 | Device detail；judgement、expectation/artifact/event、monitor/identity/resources/history 與 machine evidence 都由 typed bounded DTO 渲染；pending metadata 讀 dedicated typed operator service；BAT coordinates 讀 `MachineConnect` v1 typed BFF，不再有 raw Store bridge |
 | 39 | `GET /jobs` | HTML | 讀取 | Global Jobs list、filters 與 keyset paging；SSR 共用 in-process operator service |
@@ -290,7 +290,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 210 | `POST /v1/operator/machines/{id}/notes-preview` | JSON | 是，preview | `admin`；只讀、no-store；空字串表示清除，其餘備註限 1000 bytes UTF-8 且不收邊界空白／digest 綁舊值與新值
 | 211 | `PUT /v1/operator/machines/{id}/notes` | JSON | 是 | `admin`；備註 CAS、immutable receipt 與 audit 同 transaction；receipt/audit 不複製 free text；machine ID、機器設定與 agent 不變；stale preview `412`，preview 缺失／名稱不符 `428`
 | 212 | `GET /v1/operator/daily-report` | JSON | 讀取 | `view`；`schema_version=1`；running Hub 以自己的 expectations、public URL 與還原演練章產生 exact notification body；1 秒至 30 天，預設 24 小時；不送出、不寫 notification receipt；`clawctl-hub report` 正常模式只走這條 API，明示 `--db` 才進 stopped-service fence
-| 213 | `POST /preferences/navigation-language` | HTML form | 是，browser preference | `view`；右上角在 `en`／`zh-Hant` 間切換管理中心外框與導覽；同源 form 恰好一個 `locale` 與一個 `return_to`，cross-site POST 以 `CROSS_ORIGIN_REQUEST` 拒絕；HttpOnly SameSite=Lax cookie、同站 bounded `return_to`、不寫 Store／audit；沒有 cookie 時依 `Accept-Language`，預設英文；裝置註冊流程兩種語系完整，尚未翻譯的證據內容保留 `lang="zh-Hant"`
+| 213 | `POST /preferences/navigation-language` | HTML form | 瀏覽器偏好 | `view` · 在 `en` 與 `zh-Hant` 間切換。同源表單各送出一個 `locale` 和長度受限的同站 `return_to`。GET 頁面保留原網址。操作結果或拒絕頁面會回到返回連結指向的頁面。跨站 POST 回傳 `CROSS_ORIGIN_REQUEST`。選擇存於 HttpOnly、SameSite=Lax 的 cookie，不寫入資料庫或稽核記錄。沒有 cookie 時依 `Accept-Language` 選擇，預設為英文。 |
 | 214 | `GET /v1/operator/machines/{id}/assigned-user` | JSON | 讀取 | `view`；使用者識別碼、登入名稱、版本與 `ETag` |
 | 215 | `PUT /v1/operator/machines/{id}/assigned-user` | JSON | 是 | `admin`；核對 Tailnet 使用者名冊、名稱確認、版本檢查、請求重放與稽核；`none` 取消指派 |
 | 216 | `POST /machines/{id}/assigned-user-preview` | HTML form | 讀取／預覽 | `admin`；顯示目前與目標使用者，保留預期版本；要求輸入機器名稱 |
@@ -936,15 +936,17 @@ status API and path-digested MCP disk status expose the same evidence.
 
 ## 待處理事項
 
-`/attention?machine=…` 可指定完整的裝置識別碼或顯示名稱。同名裝置會包含所有符合的註冊記錄，包括已退役的裝置。篩選條件無效時回傳 400，找不到裝置時回傳 404。其他佇列的數量涵蓋所有裝置。
+儀表板的「需要處理」列出尚無生效中決定的未結案項目。一台裝置可能有多個項目。「異常裝置」統計降級、無法連線、尚未報到或身分衝突的裝置。即使裝置顯示「在線」，只要有項目需要處理，就能從儀表板或裝置清單選取「查看發現與下一步」，開啟該裝置的佇列。若沒有使用中的裝置，可在「待處理事項」選取「註冊裝置」。
 
-主控台會移除理由前後的空白。確認時若項目或決定已變更，請查看各項目的目前狀態，再為仍可處理的項目選取「重新預覽」。套用後，只有執行操作的人員能看到該次收據，內容包括決定、裝置和問題或項目數量，以及恢復提醒的時間。重新開啟的項目會回到「需要處理」。
+`/attention?machine=…` 可指定完整的裝置識別碼或顯示名稱。同名裝置會包含所有符合的註冊記錄，包括已退役的裝置。篩選條件無效時回傳 400，找不到裝置時回傳 404。其他佇列的數量涵蓋所有裝置。同一頁若有多台同名裝置，佇列、預覽、確認結果和收據都會在名稱後標示裝置識別碼的前八個字元。確認前請核對識別碼。預覽或提交遭拒時切換語言，會保留有效的裝置篩選條件並返回佇列。篩選條件無效時返回所有裝置的佇列。
 
-待處理事項依裝置列出 Hub 最近一次收到報到的時間。需要處理、已確認或延後的項目都會列出最近的同步結果與可用操作。無法取得後續步驟時，可由該項目開啟裝置頁面。儀表板與待處理事項會顯示正在確認的問題數量及最早加入清單的時間。等待清除的項目仍列入計數。裝置退役時立即結案。每日摘要的首行和裝置名單都會計入所有未結案項目均已確認收到或延後處理的裝置。若 Hub 還在確認該裝置的新問題，摘要也會另列一行。每台裝置已確認收到或延後處理的項目數包含等待清除的項目。裝置明細列出尚未決定如何處理的原因，包括等待新證據或清除的項目。
+主控台會移除理由前後的空白。確認時若項目或決定已變更，請查看各項目的目前狀態，再為仍可處理的項目選取「重新預覽」。套用後，只有執行操作的人員能看到該次收據，內容包括決定、裝置和問題或項目數量，以及恢復提醒的時間。重新開啟的項目會回到「需要處理」。再次查看收據時，若決定或期限已變更、決定已到期、項目已重新開啟或清除，或裝置已退役，收據會逐項顯示原操作時間及目前狀態。選取「在佇列中開啟」可查看該裝置的對應區段。
+
+待處理事項依裝置列出 Hub 最近一次收到報到的時間。需要處理、已確認或延後的項目都會列出最近的同步結果與可用操作。無法取得後續步驟時，可由該項目開啟裝置頁面。儀表板、「待處理事項」及 `findings list` 頁尾會顯示正在確認的問題數量，以及最早一個問題可能列入清單的 30 秒時段，起訖時間以 UTC 顯示至秒。等待清除的項目仍列入計數。裝置退役時立即結案。每日摘要的首行和裝置名單都會計入所有未結案項目均已確認收到或延後處理的裝置。若 Hub 還在確認該裝置的新問題，摘要也會另列一行。每台裝置已確認收到或延後處理的項目數包含等待清除的項目。裝置明細列出尚未決定如何處理的原因，包括等待新證據或清除的項目。
 
 `GET /v1/operator/findings` 與 `clawctl-hub findings list --json` 列出尚未排除的問題和過去 14 天內已排除的項目。未結案的項目會列出最新證據、已知的清除時間、最近一次同步和操作人員目前可用的裝置操作。無法讀取操作時，僅該裝置的未結案項目帶有 `actions_unavailable: true`。已排除的項目沒有後續操作。未結案項目在報到時間已知時提供 `last_contact_at`，已結案項目省略此欄位及 `device_state`。找不到裝置時回傳 404 `MACHINE_NOT_FOUND`。`counts` 統計符合 `machine` 和 `code` 篩選條件的所有項目，不受 `status` 或分頁影響。`fleet_counts` 統計所有裝置。未指定裝置或問題代碼時，兩者相同。
 
-兩者的 `confirming` 都會統計仍存在、尚未開立項目、沒有生效中決定且正在等待五分鐘確認的問題。重新啟動後仍待裝置回報的計時不列入計數。數量大於零時，`confirming_at` 是最早觀察到這些問題的時間加五分鐘（UTC）。若問題仍存在，就會加入待處理清單。數量為零時省略此欄位。
+兩者的 `confirming` 都會統計仍存在、尚未開立項目、沒有生效中決定且正在等待五分鐘確認的問題。重新啟動後仍待裝置回報的計時不列入計數。數量大於零時，`confirming_at` 是最早觀察到這些問題的時間加五分鐘（UTC）。數量為零時省略此欄位。Hub 在該時間起的 30 秒內檢查，若問題仍存在，就會列入「需要處理」。
 
 決定包含操作人員的固定識別碼 `actor` 和顯示名稱 `actor_name`。管理員可一次選取最多 200 個項目，確認收到、延後處理或重新開啟。預覽與套用結果會在 `current_decision` 顯示即將取代或結束的決定。若沒有生效中的決定，則省略此欄位。
 

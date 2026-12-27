@@ -2,8 +2,10 @@ package web
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -276,7 +278,7 @@ func TestNavigationReturnTargetAcceptsOnlyBoundedLocalRequestURIs(t *testing.T) 
 		"/machines?state=Degraded",
 		"/" + strings.Repeat("a", navigationReturnTargetMaxBytes-1),
 	} {
-		if valid, err := navigationReturnTarget(target); err != nil || valid != target {
+		if valid, err := navigationReturnTarget(target); err != nil || valid.RequestURI() != target {
 			t.Fatalf("valid return target=%q err=%v", valid, err)
 		}
 	}
@@ -299,6 +301,53 @@ func TestNavigationReturnTargetAcceptsOnlyBoundedLocalRequestURIs(t *testing.T) 
 		t.Run(name, func(t *testing.T) {
 			if valid, err := navigationReturnTarget(target); err == nil {
 				t.Fatalf("navigationReturnTarget(%q)=%q, want rejection", target, valid)
+			}
+		})
+	}
+}
+
+func TestActionLanguageReturn(t *testing.T) {
+	s, _, ids := attentionFixture(t, "sample-host")
+	actor := diskWebPrincipal(true, true, "sample-operator")
+	machine := "/machines/" + ids[0]
+	queue := "/attention?machine=" + ids[0]
+	fields := url.Values{"item_ids": {"1"}, "machine": {ids[0]}, "choice": {"acknowledged:3600"}, "reason": {"review"}}
+	preview := settingsWriteRequest(t, s, "POST", "/attention/decision-preview", fields, actor, "en")
+	if preview.Code != 200 {
+		t.Fatalf("preview status %d", preview.Code)
+	}
+	apply := attentionFields(preview.Body.String())
+	apply.Set("reason", "")
+	for _, tc := range []struct {
+		name, method, path string
+		form               url.Values
+		status             int
+		back               string
+	}{
+		{"device refusal", "POST", machine + "/lifecycle-preview", url.Values{}, 400, machine},
+		{"device section", "POST", machine + "/identity-preview", url.Values{}, 400, machine + "?section=actions"},
+		{"apply refusal", "POST", "/attention/decisions", apply, 400, queue},
+		{"scope refusal", "POST", "/attention/decision-preview", url.Values{"machine": {"unknown"}}, 404, "/attention"},
+		{"queue", "GET", queue + "&receipt=unknown", nil, 200, queue + "&receipt=unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := settingsWriteRequest(t, s, tc.method, tc.path, tc.form, actor, "en")
+			if w.Code != tc.status {
+				t.Fatalf("status %d, want %d", w.Code, tc.status)
+			}
+			body := w.Body.String()
+			_, field, _ := strings.Cut(body, `name="return_to" value="`)
+			value, _, _ := strings.Cut(field, `"`)
+			if got := html.UnescapeString(value); got != tc.back {
+				t.Fatalf("return_to=%q, want %q", got, tc.back)
+			}
+			response := postNavigationLocale(t, s, "/preferences/navigation-language", "locale=zh-Hant&return_to="+url.QueryEscape(tc.back))
+			if response.Code != 303 || response.Header().Get("Location") != tc.back {
+				t.Fatalf("language redirect %d to %q", response.Code, response.Header().Get("Location"))
+			}
+			page := getWithNavigationLocale(t, s, tc.back, response.Result().Cookies()[0])
+			if page.Code != 200 || page.Header().Get("Content-Language") != "zh-Hant" {
+				t.Errorf("language switch returned %d %s", page.Code, page.Header().Get("Content-Language"))
 			}
 		})
 	}

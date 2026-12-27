@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -37,6 +38,7 @@ func (row attentionRow) Cells(locale navigationLocaleView) attentionCells {
 type attentionLink struct{ Href, Label string }
 type attentionPage struct {
 	Write                      bool
+	EmptyFleet                 bool
 	Needs, Quiet, Resolved     []attentionRow
 	More                       store.FindingCounts
 	Confirming                 displayText
@@ -47,7 +49,8 @@ type attentionPage struct {
 	Request                    store.FindingRequest
 	Key, Machine               string
 	Scope                      displayText
-	Saved                      *store.FindingReceipt
+	Saved                      *attentionReceipt
+	sharedNames                map[string]bool
 	Refusal                    *attentionControls
 }
 
@@ -214,36 +217,140 @@ func attentionReceiptTarget(target store.FindingTarget) displayText {
 	return attentionFinding(FindingTargetItem(target))
 }
 
-func (v *attentionPage) Receipt(quiet bool) displayText {
-	r := v.Saved
-	if r == nil || quiet != (r.Until != nil) {
-		return nil
+type attentionDevice struct {
+	Name, ShortID string
+}
+
+func (v *attentionPage) Device(name, id string) attentionDevice {
+	device := attentionDevice{Name: name}
+	if v.sharedNames[name] {
+		device.ShortID = fmt.Sprintf("%.8s", id)
 	}
-	target := localized("attention.batch", len(r.Items))
-	if len(r.Items) == 1 {
-		item := r.Items[0]
-		target = localized("attention.target", attentionReceiptTarget(item), item.DisplayName)
+	return device
+}
+
+// Count distinct registrations on this page, including targets that have
+// since left the visible queue. Several findings can belong to one device.
+func (v *attentionPage) markSharedNames() {
+	seen := map[string]string{}
+	v.sharedNames = map[string]bool{}
+	add := func(name, id string) {
+		if prior, ok := seen[name]; ok && prior != id {
+			v.sharedNames[name] = true
+		}
+		seen[name] = id
 	}
+	for _, rows := range [][]attentionRow{v.Needs, v.Quiet, v.Resolved, v.Stale} {
+		for _, row := range rows {
+			add(row.DisplayName, row.MachineID)
+		}
+	}
+	if v.Preview != nil {
+		for _, target := range v.Preview.Items {
+			add(target.DisplayName, target.MachineID)
+		}
+	}
+	if v.Saved != nil {
+		for _, target := range v.Saved.Items {
+			add(target.DisplayName, target.MachineID)
+		}
+		for _, change := range v.Saved.Changes {
+			add(change.Target.DisplayName, change.Target.MachineID)
+		}
+	}
+}
+
+func attentionDecision(d store.FindingDecision) displayText {
+	id := "attention.ack_until"
+	if d.Decision == "deferred" {
+		id = "attention.defer_until"
+	}
+	return localized(id, d.Until.UTC().Format(attentionTime), verbatimText(d.ActorName), d.DecidedAt.UTC().Format(attentionTime))
+}
+
+func (row attentionRow) CurrentState() displayText {
+	switch {
+	case row.Status == "unavailable":
+		return localized("attention.unavailable", row.ItemID)
+	case row.Resolution == "retired":
+		return localized("attention.device_retired")
+	case row.Status == "resolved":
+		return localized("attention.resolved")
+	case row.Decision != nil:
+		return attentionDecision(*row.Decision)
+	default:
+		return localized("attention.needs")
+	}
+}
+
+type attentionReceipt struct {
+	Items           []store.FindingTarget
+	Quiet           bool
+	Label           string
+	Effect, Applied displayText
+	Changes         []attentionChange
+}
+
+type attentionChange struct {
+	Target store.FindingTarget
+	State  displayText
+	URL    string
+}
+
+func (s *Server) attentionReceipt(r *store.FindingReceipt) (*attentionReceipt, error) {
+	out := &attentionReceipt{Quiet: r.Until != nil}
+	var decision, past string
 	switch r.Action {
 	case store.AuditFindingAcknowledge:
-		return localized("attention.ack_receipt", target, localized("attention.effect", r.Until.UTC().Format(attentionTime)))
+		decision, out.Label, past = "acknowledged", "attention.ack_receipt", "attention.ack_at"
 	case store.AuditFindingDefer:
-		return localized("attention.defer_receipt", target, localized("attention.effect", r.Until.UTC().Format(attentionTime)))
+		decision, out.Label, past = "deferred", "attention.defer_receipt", "attention.defer_at"
 	case store.AuditFindingReopen:
-		return localized("attention.reopen_receipt", target)
+		out.Label, past = "attention.reopen_receipt", "attention.reopen_at"
 	}
-	return nil
+	ids := make([]int64, len(r.Items))
+	for i, target := range r.Items {
+		ids[i] = target.ItemID
+	}
+	states, err := s.store.FindingDecisionStates(ids)
+	if err != nil {
+		return nil, err
+	}
+	for i, item := range states {
+		if r.Until == nil && item.Status == "needs-action" {
+			continue
+		}
+		if d := item.Decision; r.Until != nil && d != nil && d.Decision == decision && d.Until.Equal(*r.Until) {
+			continue
+		}
+		section := item.Status
+		switch section {
+		case "needs-action":
+			section = "needs"
+		case "unavailable":
+			section = ""
+		}
+		out.Changes = append(out.Changes, attentionChange{
+			Target: r.Items[i], State: attentionRow{FindingItem: item}.CurrentState(),
+			URL: attentionURL(item.MachineID, "", section),
+		})
+	}
+	if len(out.Changes) > 0 {
+		out.Applied = localized(past, r.AppliedAt.UTC().Format(attentionTime))
+		return out, nil
+	}
+	out.Items = r.Items
+	if r.Until != nil {
+		out.Effect = localized("attention.receipt_effect", localized("attention.effect", r.Until.UTC().Format(attentionTime)))
+	} else {
+		out.Effect = localized("attention.reopen_effect")
+	}
+	return out, nil
 }
 
 func init() {
 	funcs["attentionTarget"] = attentionReceiptTarget
-	funcs["attentionDecision"] = func(d store.FindingDecision) displayText {
-		id := "attention.ack_until"
-		if d.Decision == "deferred" {
-			id = "attention.defer_until"
-		}
-		return localized(id, d.Until.UTC().Format("2006-01-02 15:04 MST"), verbatimText(d.ActorName), d.DecidedAt.UTC().Format("2006-01-02 15:04 MST"))
-	}
+	funcs["attentionDecision"] = attentionDecision
 }
 
 func (s *Server) attentionRoutes(mux *http.ServeMux) []string {
@@ -317,7 +424,10 @@ func (s *Server) attention(w http.ResponseWriter, r *http.Request) {
 	}
 	if keys := query["receipt"]; len(keys) == 1 {
 		p, _ := operatorauth.PrincipalFromContext(r.Context())
-		v.Saved, err = s.store.FindingReceiptFor(keys[0], p.StableSubject())
+		receipt, err := s.store.FindingReceiptFor(keys[0], p.StableSubject())
+		if err == nil && receipt != nil {
+			v.Saved, err = s.attentionReceipt(receipt)
+		}
 		if err != nil {
 			s.fail(w, r, "Read finding receipt", err)
 			return
@@ -368,11 +478,6 @@ func (s *Server) renderAttention(w http.ResponseWriter, r *http.Request, status 
 	}
 	v.Confirming = confirmingNotice(totals)
 	v.More = store.FindingCounts{NeedsAction: totals.NeedsAction - len(v.Needs), Quiet: totals.Quiet - len(v.Quiet), Resolved: totals.Resolved - len(v.Resolved)}
-	v.Loops, v.Joins, err = s.store.AttentionQueueCounts(now)
-	if err != nil {
-		s.fail(w, r, "Read queues", err)
-		return
-	}
 	disk, err := s.operator.DiskAlertBannerCounts()
 	if err != nil {
 		s.fail(w, r, "Read alerts", err)
@@ -391,6 +496,17 @@ func (s *Server) renderAttention(w http.ResponseWriter, r *http.Request, status 
 			}
 		}
 	}
+	s.showAttention(w, r, status, v)
+}
+
+func (s *Server) showAttention(w http.ResponseWriter, r *http.Request, status int, v *attentionPage) {
+	var err error
+	v.Loops, v.Joins, v.EmptyFleet, err = s.store.AttentionQueueCounts(s.store.Now())
+	if err != nil {
+		s.fail(w, r, "Read queues", err)
+		return
+	}
+	v.markSharedNames()
 	s.renderStatus(w, r, status, "attention.html", page{Nav: "attention", TitleText: localized("nav.attention"), Attention: v})
 }
 
@@ -506,7 +622,7 @@ func (s *Server) staleAttention(w http.ResponseWriter, r *http.Request, status i
 			v.Request.ItemIDs = append(v.Request.ItemIDs, item.ItemID)
 		}
 	}
-	s.renderStatus(w, r, status, "attention.html", page{Nav: "attention", TitleText: localized("nav.attention"), Attention: v})
+	s.showAttention(w, r, status, v)
 }
 
 func (s *Server) previewAttention(w http.ResponseWriter, r *http.Request) {
@@ -526,7 +642,7 @@ func (s *Server) previewAttention(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Preview, v.Key = &p, key
-	s.render(w, r, "attention.html", page{Nav: "attention", TitleText: localized("nav.attention"), Attention: v})
+	s.showAttention(w, r, http.StatusOK, v)
 }
 
 func (s *Server) applyAttention(w http.ResponseWriter, r *http.Request) {

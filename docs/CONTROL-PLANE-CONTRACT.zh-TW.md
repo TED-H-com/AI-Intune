@@ -493,6 +493,8 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、
 Path=/ cookie 保存；返回位置必須是單一、長度受限、不含 control/format 字元的同站 request URI。
+GET 和 HEAD 頁面保留目前路徑與查詢參數。操作結果或拒絕頁面使用同站返回連結的路徑與查詢參數。
+在「待處理事項」的預覽或拒絕頁面切換語言時，會保留有效的裝置篩選條件並返回佇列。篩選條件遭拒時，則返回所有裝置的佇列。
 這條 `view` route 不開 Store、不留 audit，也不建立第三種語系 fallback；它是啟動檢查唯一放行的
 unsafe `view` route，cross-site POST 仍在 handler 前被拒。沒有 cookie 時依 `Accept-Language`
 選語系：`en` 選英文，`zh-Hant`／`zh-TW`／`zh-HK`／`zh-MO` 選繁體中文，`zh-CN` 與其他語言略過；

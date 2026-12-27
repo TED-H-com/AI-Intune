@@ -419,10 +419,11 @@ const AttentionLimit = 200
 
 // OpenFindingSummary reads only the open keys needed for the dashboard or one device.
 func (s *Store) OpenFindingSummary(now time.Time, machine string) (int, map[string]FindingDecision, error) {
-	return s.openFindingSummary(now, machine, nil)
+	n, _, decisions, err := s.openFindingSummary(now, machine, nil)
+	return n, decisions, err
 }
 
-func (s *Store) openFindingSummary(now time.Time, machine string, confirming confirmingFindings) (int, map[string]FindingDecision, error) {
+func (s *Store) openFindingSummary(now time.Time, machine string, confirming confirmingFindings) (int, map[string]int, map[string]FindingDecision, error) {
 	query := `SELECT i.machine_id,i.finding_key,i.severity,d.decision,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision
  FROM finding_items i JOIN machine_registry m USING(machine_id)
  LEFT JOIN finding_decisions d ON d.machine_id=i.machine_id AND d.finding_key=i.finding_key AND d.ended_at IS NULL
@@ -434,10 +435,11 @@ func (s *Store) openFindingSummary(now time.Time, machine string, confirming con
 	}
 	rows, err := s.rdb.Query(query, args...)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	defer rows.Close()
 	n := 0
+	byMachine := map[string]int{}
 	decisions := map[string]FindingDecision{}
 	for rows.Next() {
 		var id, key string
@@ -445,22 +447,24 @@ func (s *Store) openFindingSummary(now time.Time, machine string, confirming con
 		var action, actor, actorName, decided, until sql.NullString
 		var at sql.NullInt64
 		if err := rows.Scan(&id, &key, &severity, &action, &actor, &actorName, &decided, &until, &at); err != nil {
-			return 0, nil, err
+			return 0, nil, nil, err
 		}
 		delete(confirming, findingIdentity{id, key})
 		deadline := parseTimeNull(until)
 		if decisionEnd(now, deadline, severity, int(at.Int64), false) != "" {
 			n++
+			byMachine[id]++
 		} else if machine != "" {
 			decisions[key] = FindingDecision{Decision: action.String, Actor: actor.String, ActorName: actorName.String, DecidedAt: parseTimeNull(decided), Until: deadline}
 		}
 	}
-	return n, decisions, rows.Err()
+	return n, byMachine, decisions, rows.Err()
 }
 
 // Count pending requests without running ListJoins' housekeeping or limiting the result to its first page.
-func (s *Store) AttentionQueueCounts(now time.Time) (loops, joins int, err error) {
+func (s *Store) AttentionQueueCounts(now time.Time) (loops, joins int, emptyFleet bool, err error) {
 	err = s.rdb.QueryRow(`SELECT (SELECT COUNT(*) FROM loop_episodes WHERE resolved_at IS NULL),
- (SELECT COUNT(*) FROM join_requests WHERE state='pending' AND expires_at>?)`, fmtTime(now)).Scan(&loops, &joins)
+ (SELECT COUNT(*) FROM join_requests WHERE state='pending' AND expires_at>?),
+ NOT EXISTS (SELECT 1 FROM machine_registry m WHERE `+enrollmentDenominatorPredicate+`)`, fmtTime(now)).Scan(&loops, &joins, &emptyFleet)
 	return
 }

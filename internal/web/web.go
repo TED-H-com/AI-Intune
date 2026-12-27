@@ -442,6 +442,7 @@ type page struct {
 	DiskBanner            *store.DiskAlertBannerCounts
 	Attention             *attentionPage
 	NeedsAction           int
+	NeedsByMachine        deviceFindingCounts
 	Confirming            displayText
 	ItemDecisions         map[string]store.FindingDecision
 	Loops                 *loopsPage
@@ -1076,16 +1077,14 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		title = localized("dashboard.devices.heading")
 		machineIndex = true
 	}
-	var findings store.FindingCounts
-	if !machineIndex {
-		findings, err = s.store.DashboardFindingCounts(now, ov.Machines)
-		if err != nil {
-			s.fail(w, r, "Read finding count", err)
-			return
-		}
+	findings, byMachine, err := s.store.DashboardFindingCounts(now, ov.Machines)
+	if err != nil {
+		s.fail(w, r, "Read finding count", err)
+		return
 	}
 	s.render(w, r, "dashboard.html", page{
 		NeedsAction:             findings.NeedsAction,
+		NeedsByMachine:          byMachine,
 		Confirming:              confirmingNotice(findings),
 		EnrollmentTickets:       tickets,
 		TitleText:               title,
@@ -2150,11 +2149,13 @@ func confirmingNotice(c store.FindingCounts) displayText {
 	if c.Confirming == 0 || c.ConfirmingAt == nil {
 		return nil
 	}
-	at := c.ConfirmingAt.UTC().Format("15:04 MST")
+	const clock = "15:04:05 MST"
+	at := c.ConfirmingAt.UTC()
+	start, end := at.Format(clock), at.Add(store.ReconcileInterval).Format(clock)
 	if c.Confirming == 1 {
-		return localized("attention.confirming_one", at)
+		return localized("attention.confirming_one", start, end)
 	}
-	return localized("attention.confirming", c.Confirming, at)
+	return localized("attention.confirming", c.Confirming, start, end)
 }
 
 // FindingConfirmationEnglish renders the console notice for the CLI footer.

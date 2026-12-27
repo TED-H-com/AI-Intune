@@ -81,7 +81,10 @@ durable state and evidence.
 The product bar keeps a discoverable language preference at the upper right.
 It switches the shared admin-center chrome, workload rail, resource rail,
 breadcrumb and page title between Traditional Chinese and English, persists
-only in the browser, and returns to the exact local page. Evidence-rich page
+only in the browser, and retains the current path and query on GET pages.
+From an action result or refusal the switch follows the local back link.
+From an Attention preview it returns to the filtered queue. If the device
+filter was refused, it returns to the whole fleet. Evidence-rich page
 content remains explicitly marked `zh-Hant` until its safety-critical status,
 impact and next-step copy has been translated as a complete contract; a shell
 preference must not mislabel untranslated evidence as English.

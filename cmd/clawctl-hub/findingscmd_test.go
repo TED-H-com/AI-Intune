@@ -410,8 +410,8 @@ func TestFindingsCLIItemLimit(t *testing.T) {
 }
 
 func TestFindingsConfirmingFooter(t *testing.T) {
-	at := time.Date(2026, 1, 2, 12, 5, 0, 0, time.UTC)
-	one := "1 finding is being confirmed. It joins Needs action at 12:05 UTC if it is still present.\n"
+	at := time.Date(2026, 1, 2, 13, 5, 46, 0, time.FixedZone("UTC+1", 3600))
+	one := "1 finding is being confirmed. If it is still present, it joins Needs action between 12:05:46 UTC and 12:06:16 UTC.\n"
 	row := operator.FindingItem{FindingItem: store.FindingItem{Status: "needs-action", Code: "workload.artifact", Subject: "out"}}
 	for _, tc := range []struct {
 		count  int
@@ -421,7 +421,7 @@ func TestFindingsConfirmingFooter(t *testing.T) {
 	}{
 		{0, "", nil, "The findings queue is empty.\n"},
 		{1, "", nil, "The findings queue is empty.\n" + one},
-		{3, "", nil, "The findings queue is empty.\n3 findings are being confirmed. The first joins Needs action at 12:05 UTC if it is still present.\n"},
+		{3, "", nil, "The findings queue is empty.\n3 findings are being confirmed. If the first is still present, it joins Needs action between 12:05:46 UTC and 12:06:16 UTC.\n"},
 		{1, "needs-action", nil, "No matching items. status=needs-action\n" + one},
 		{1, "quiet", nil, "No matching items. status=quiet\n"},
 		{1, "resolved", nil, "No matching items. status=resolved\n"},

@@ -511,6 +511,8 @@ The current production surface is fixed at
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
 Path=/ cookie. The return location must be a single same-site request URI of bounded length with no control or format characters.
+GET and HEAD pages retain the current path and query. On an action result or refusal, the switch uses the local back link’s path and query.
+An Attention preview or refusal returns to the queue with the valid device filter, or to the fleet queue if the filter was refused.
 This `view` route opens no Store, leaves no audit, and creates no third language fallback. It is the only
 unsafe `view` route that the startup check allows, and a cross-site POST is still refused before the handler. Without a cookie, the language comes from `Accept-Language`.
 `en` selects English, `zh-Hant`/`zh-TW`/`zh-HK`/`zh-MO` select Traditional Chinese, and `zh-CN` and other languages are skipped.

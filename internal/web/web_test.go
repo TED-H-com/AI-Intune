@@ -664,7 +664,7 @@ func TestAdminCenterShellAndOverviewSummary(t *testing.T) {
 		`class="metric-grid"`,
 		"Managed devices",
 		"Reporting",
-		"Needs attention",
+		"Devices with problems",
 		"Current findings",
 		`id="kpi-managed" href="/machines?lifecycle=active#machines"`,
 		`id="kpi-reporting" href="/machines?lifecycle=active&amp;reporting=true#machines"`,
