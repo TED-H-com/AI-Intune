@@ -476,10 +476,27 @@ func TestJoinDecisionFormsTakeTheSafeWritePattern(t *testing.T) {
 		t.Fatalf("a stale reject changed the approval: %d tickets", n)
 	}
 
-	// A fresh approve of the approved machine says it is not waiting.
-	fresh := joinDecisionForm(t, s, a.Code, "Host-A", "approve")
-	if w := settingsWriteRequest(t, s, "POST", "/machines/join/decide", fresh, admin, "zh-Hant"); w.Code != 409 || !strings.Contains(w.Body.String(), "已不在等待決定") {
-		t.Fatalf("approve of an approved machine: %d %s", w.Code, w.Body.String())
+	// A fresh approve of the approved machine names the approval in both
+	// languages; submitting the same form again repeats the first answer.
+	var approvedAt string
+	if err := s.store.DB().QueryRow(`SELECT at FROM audit_log WHERE action='join_approve' AND subject=? AND machine_id IS NOT NULL`, a.Code).Scan(&approvedAt); err != nil {
+		t.Fatal(err)
+	}
+	at := consoleTimeText(approvedAt)
+	var fresh url.Values
+	for _, tc := range []struct{ lang, detail string }{
+		{"en", "Already approved as Host-A at " + at + ". The installer collects the approval the next time it asks the Hub."},
+		{"zh-Hant", "這台裝置已核准為 Host-A，核准時間：" + at + "。安裝程式下次詢問 Hub 時會領取核准。"},
+	} {
+		fresh = joinDecisionForm(t, s, a.Code, "Host-A2", "approve")
+		w := settingsWriteRequest(t, s, "POST", "/machines/join/decide", fresh, admin, tc.lang)
+		if body := html.UnescapeString(w.Body.String()); w.Code != 409 || !strings.Contains(body, "<b>Host-A2</b>") || !strings.Contains(body, tc.detail) {
+			t.Fatalf("%s approve of an approved machine: %d %s", tc.lang, w.Code, body)
+		}
+	}
+	if w := settingsWriteRequest(t, s, "POST", "/machines/join/decide", fresh, admin, "zh-Hant"); w.Code != 409 ||
+		!strings.Contains(w.Body.String(), "這個確認先前已送出") || !strings.Contains(w.Body.String(), "已不在等待決定") {
+		t.Fatalf("repeated refusal: %d %s", w.Code, w.Body.String())
 	}
 
 	// A form without a key or a digest changes nothing.
@@ -560,6 +577,44 @@ func TestJoinDecisionFormsTakeTheSafeWritePattern(t *testing.T) {
 	}
 	if n := tickets(); n != 4 {
 		t.Fatalf("approve all made %d tickets in all, want 4", n)
+	}
+}
+
+func TestJoinStandingTextNamesTheState(t *testing.T) {
+	at := time.Date(2026, 12, 27, 21, 12, 30, 0, time.UTC)
+	when := consoleTime(at)
+	for _, tc := range []struct {
+		standing store.JoinStanding
+		en, zh   string
+	}{
+		{store.JoinStanding{State: store.JoinStandingApproved, Name: "Tmp-F-B", At: at, InstallerWaiting: true},
+			"Already approved as Tmp-F-B at " + when + ". The installer collects the approval the next time it asks the Hub.",
+			"這台裝置已核准為 Tmp-F-B，核准時間：" + when + "。安裝程式下次詢問 Hub 時會領取核准。"},
+		{store.JoinStanding{State: store.JoinStandingApproved, Name: "Tmp-F-B", At: at},
+			"Already approved as Tmp-F-B at " + when + ". The installer stopped asking: run the join command on the device again and approve the new code.",
+			"這台裝置已核准為 Tmp-F-B，核准時間：" + when + "。安裝程式已停止詢問：請在裝置上重新執行加入指令，再核准新的代碼。"},
+		{store.JoinStanding{State: store.JoinStandingCollected, Name: "Tmp-F-B", At: at},
+			"Approved as Tmp-F-B at " + when + ". The device collected the approval.",
+			"這台裝置已核准為 Tmp-F-B，核准時間：" + when + "。裝置已領取核准。"},
+		{store.JoinStanding{State: store.JoinStandingRejected, At: at},
+			"Rejected at " + when + ". Run the join command on the device again to ask for a new code.",
+			"這個請求已於 " + when + " 拒絕。如需加入，請在裝置上重新執行加入指令取得新代碼。"},
+		{store.JoinStanding{State: store.JoinStandingExpired, At: at},
+			"This request expired at " + when + ". Run the join command on the device again and approve the new code.",
+			"這個請求已於 " + when + " 到期。請在裝置上重新執行加入指令，再核准新的代碼。"},
+		{store.JoinStanding{State: store.JoinStandingMissing},
+			"The Hub has no join request with this code. Run the join command on the device again and approve the new code.",
+			"Hub 沒有這個代碼的加入請求。請在裝置上重新執行加入指令，再核准新的代碼。"},
+		{store.JoinStanding{}, mustText(t, navigationLocaleEnglish, "flows.join.refusal.not_waiting"),
+			mustText(t, navigationLocaleTraditionalChinese, "flows.join.refusal.not_waiting")},
+	} {
+		text := joinStandingText(tc.standing)
+		if got := mustTextOf(t, text, navigationLocaleEnglish); got != tc.en {
+			t.Errorf("%+v en = %q, want %q", tc.standing, got, tc.en)
+		}
+		if got := mustTextOf(t, text, navigationLocaleTraditionalChinese); got != tc.zh {
+			t.Errorf("%+v zh = %q, want %q", tc.standing, got, tc.zh)
+		}
 	}
 }
 

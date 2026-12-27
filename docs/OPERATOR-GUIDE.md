@@ -46,7 +46,9 @@ waiting for approval, including an expired approval whose installer is asking
 again. A request whose installer stopped asking offers only **Reject**:
 run the join command on the device again and approve the new code. An
 approved request shows the name it was approved with until its installer
-collects the approval. After **Reject**, the page names the rejected code and
+collects the approval. A decision on a request that is no longer waiting
+changes nothing; the page says whether the request was approved, under which
+name and when, collected, rejected or expired, and the next step. After **Reject**, the page names the rejected code and
 host; that installer stops. **Approve all** appears for two or more requests eligible for approval
 and uses their suggested names. Choose **Monitor only** or **Managed** before approval. The same mode applies to every device in **Approve all**.
 

@@ -1647,7 +1647,9 @@ Each decision form carries a one-time `idempotency_key` and the
 without minting a second ticket. A decision on a request whose state changed
 since the page was drawn, such as one another administrator already approved or
 rejected, is refused with `REVISION_CONFLICT`; one that is no longer waiting is
-refused with `JOIN_NOT_WAITING`. Both change nothing and are audited. Approve
+refused with `JOIN_NOT_WAITING`, and the page says where the request stands:
+approved, with the name and time; collected; rejected or expired, with the
+time; and the next step. Both change nothing and are audited. Approve
 all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
 them. After a reject, the console returns to `/machines/join?rejected=<code>`,

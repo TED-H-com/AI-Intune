@@ -413,6 +413,147 @@ func TestJoinDecisionsTakeTheSafeWritePattern(t *testing.T) {
 	}
 }
 
+func TestJoinNotWaitingSaysWhereTheRequestStands(t *testing.T) {
+	s, st := joinFixture(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	s.joins().now = func() time.Time { return now }
+	hub := "https://hub.example.com"
+	bundle := JoinBundle{hub + "/v1/join/bundle/linux-amd64", strings.Repeat("a", 64)}
+	// A request no longer listed keeps the digest it was last read with.
+	digests := map[string]string{"ZZZZ-ZZZZ": "sha256:0"}
+	read := func(code string) {
+		t.Helper()
+		rows, err := s.ListJoins()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			if row.Code == code {
+				digests[code] = row.Digest
+			}
+		}
+	}
+	name := "Host-B"
+	decide := func(code string, approve bool, key string) error {
+		t.Helper()
+		read(code)
+		_, err := s.DecideJoin(context.Background(), JoinDecisionRequest{Code: code, DisplayName: name, Approve: approve,
+			PreviewDigest: digests[code], IdempotencyKey: key, Hub: hub, Bundle: bundle})
+		return err
+	}
+	decidedAt := func(action store.AuditAction, code string) time.Time {
+		t.Helper()
+		var at string
+		if err := st.DB().QueryRow(`SELECT at FROM audit_log WHERE action=? AND subject=? AND outcome='ok' ORDER BY audit_id LIMIT 1`, string(action), code).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parsed
+	}
+	minute := func(at time.Time) string { return at.UTC().Format("2006-01-02 15:04 UTC") }
+	refused := func(err error, want store.JoinStanding, detail string) {
+		t.Helper()
+		var notWaiting *store.JoinNotWaitingError
+		var rejection *store.OperatorRequestError
+		if !errors.As(err, &notWaiting) || !errors.As(err, &rejection) || rejection.Code != store.OperatorCodeJoinNotWaiting || rejection.Replayed {
+			t.Fatalf("got %T %v, want a first JOIN_NOT_WAITING refusal", err, err)
+		}
+		if got := notWaiting.Standing; got.State != want.State || got.Name != want.Name || !got.At.Equal(want.At) || got.InstallerWaiting != want.InstallerWaiting {
+			t.Errorf("standing %+v, want %+v", got, want)
+		}
+		if rejection.Detail != detail {
+			t.Errorf("detail %q\nwant   %q", rejection.Detail, detail)
+		}
+	}
+
+	a := startFixture(t, s, "192.0.2.1")
+	if err := decide(a.Code, true, "stand-a"); err != nil {
+		t.Fatal(err)
+	}
+	// A replayed approval is audited without a machine.
+	if result, err := s.DecideJoin(context.Background(), JoinDecisionRequest{Code: a.Code, DisplayName: name, Approve: true,
+		PreviewDigest: digests[a.Code], IdempotencyKey: "stand-a", Hub: hub, Bundle: bundle}); err != nil || !result.Replayed {
+		t.Fatalf("approval replay: %+v %v", result, err)
+	}
+	approvedAt := decidedAt(store.AuditJoinApprove, a.Code)
+	waiting := minute(approvedAt)
+	err := decide(a.Code, true, "stand-a-again")
+	refused(err, store.JoinStanding{State: store.JoinStandingApproved, Name: "Host-B", At: approvedAt, InstallerWaiting: true},
+		"Already approved as Host-B at "+waiting+". The installer collects the approval the next time it asks the Hub.")
+	replay := decide(a.Code, true, "stand-a-again")
+	var notWaiting *store.JoinNotWaitingError
+	var rejection *store.OperatorRequestError
+	if errors.As(replay, &notWaiting) || !errors.As(replay, &rejection) || !rejection.Replayed || rejection.Detail != err.Error() {
+		t.Fatalf("replay %T %v, want the stored refusal %q", replay, replay, err.Error())
+	}
+
+	now = now.Add(45 * time.Second)
+	refused(decide(a.Code, true, "stand-a-stopped"), store.JoinStanding{State: store.JoinStandingApproved, Name: "Host-B", At: approvedAt},
+		"Already approved as Host-B at "+waiting+". The installer stopped asking: run the join command on the device again and approve the new code.")
+	if _, status, err := s.PollJoin(a.Secret); err != nil || status != 200 {
+		t.Fatalf("collect: %d %v", status, err)
+	}
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET display_name=? WHERE display_name='Host-B'`, "Host-B\x1b[2J‮"); err != nil {
+		t.Fatal(err)
+	}
+	refused(decide(a.Code, true, "stand-a-collected"), store.JoinStanding{State: store.JoinStandingCollected, Name: "Host-B�[2J�", At: approvedAt},
+		"Approved as Host-B�[2J� at "+waiting+". The device collected the approval.")
+
+	b := startFixture(t, s, "192.0.2.2")
+	if err := decide(b.Code, false, "stand-b"); err != nil {
+		t.Fatal(err)
+	}
+	rejectedAt := decidedAt(store.AuditJoinReject, b.Code)
+	refused(decide(b.Code, true, "stand-b-approve"), store.JoinStanding{State: store.JoinStandingRejected, At: rejectedAt},
+		"Rejected at "+minute(rejectedAt)+". Run the join command on the device again to ask for a new code.")
+
+	refused(decide("ZZZZ-ZZZZ", true, "stand-unknown"), store.JoinStanding{State: store.JoinStandingMissing},
+		"The Hub has no join request with this code. Run the join command on the device again and approve the new code.")
+
+	if _, err := st.DB().Exec(`DELETE FROM audit_log WHERE action=? AND subject=?`, string(store.AuditJoinReject), b.Code); err != nil {
+		t.Fatal(err)
+	}
+	refused(decide(b.Code, true, "stand-b-unrecorded"), store.JoinStanding{},
+		"This device is no longer waiting for a decision. Reload the page to see where it stands.")
+
+	// An approval that expired before collection and was approved again
+	// names the second registration.
+	d := startFixture(t, s, "192.0.2.4")
+	name = "Host-D1"
+	if err := decide(d.Code, true, "stand-d1"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(11 * time.Minute)
+	if _, status, err := s.PollJoin(d.Secret); err != nil || status != 410 {
+		t.Fatalf("poll after the approval expired: %d %v", status, err)
+	}
+	name = "Host-D2"
+	if err := decide(d.Code, true, "stand-d2"); err != nil {
+		t.Fatal(err)
+	}
+	var again string
+	if err := st.DB().QueryRow(`SELECT at FROM audit_log WHERE action=? AND subject=? AND outcome='ok' ORDER BY audit_id DESC LIMIT 1`, string(store.AuditJoinApprove), d.Code).Scan(&again); err != nil {
+		t.Fatal(err)
+	}
+	reapprovedAt, _ := time.Parse(time.RFC3339, again)
+	refused(decide(d.Code, true, "stand-d-again"), store.JoinStanding{State: store.JoinStandingApproved, Name: "Host-D2", At: reapprovedAt, InstallerWaiting: true},
+		"Already approved as Host-D2 at "+minute(reapprovedAt)+". The installer collects the approval the next time it asks the Hub.")
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET display_name='' WHERE display_name='Host-D2'`); err != nil {
+		t.Fatal(err)
+	}
+	refused(decide(d.Code, true, "stand-d-unnamed"), store.JoinStanding{},
+		"This device is no longer waiting for a decision. Reload the page to see where it stands.")
+
+	c := startFixture(t, s, "192.0.2.3")
+	read(c.Code)
+	now = c.ExpiresAt.Add(time.Minute)
+	refused(decide(c.Code, true, "stand-c"), store.JoinStanding{State: store.JoinStandingExpired, At: c.ExpiresAt},
+		"This request expired at "+minute(c.ExpiresAt)+". Run the join command on the device again and approve the new code.")
+}
+
 func joinOnlyRow(t *testing.T, s *Service) store.JoinRequest {
 	t.Helper()
 	rows, err := s.ListJoins()

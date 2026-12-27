@@ -315,6 +315,28 @@ var joinRefusalTexts = map[string]localizedText{
 	store.OperatorCodeRevisionConflict:        localized("flows.join.refusal.changed"),
 }
 
+// joinStandingText says where a request that no longer waits stands and
+// what to do next.
+func joinStandingText(standing store.JoinStanding) localizedText {
+	at := consoleTime(standing.At)
+	switch standing.State {
+	case store.JoinStandingApproved:
+		if standing.InstallerWaiting {
+			return localized("flows.join.standing.approved", standing.Name, at)
+		}
+		return localized("flows.join.standing.approved_stopped", standing.Name, at)
+	case store.JoinStandingCollected:
+		return localized("flows.join.standing.collected", standing.Name, at)
+	case store.JoinStandingRejected:
+		return localized("flows.join.standing.rejected", at)
+	case store.JoinStandingExpired:
+		return localized("flows.join.standing.expired", at)
+	case store.JoinStandingMissing:
+		return localized("flows.join.standing.missing")
+	}
+	return localized("flows.join.refusal.not_waiting")
+}
+
 func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.operator.ListJoins()
 	if err != nil {
@@ -454,7 +476,10 @@ func (s *Server) renderJoinRefusal(w http.ResponseWriter, r *http.Request, name 
 		var code string
 		status, code, _ = operator.HTTPError(err)
 		detail = operatorRefusal(err)
-		if text, ok := joinRefusalTexts[code]; ok {
+		var notWaiting *store.JoinNotWaitingError
+		if errors.As(err, &notWaiting) {
+			detail[len(detail)-1] = joinStandingText(notWaiting.Standing)
+		} else if text, ok := joinRefusalTexts[code]; ok {
 			detail[len(detail)-1] = text
 		} else if text, ok := settingsWriteRefusalTexts[code]; ok {
 			detail[len(detail)-1] = text
