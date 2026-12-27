@@ -129,9 +129,10 @@ type AbsentFinding struct {
 	Severity                     int
 }
 
-// QuietDevices returns fully quiet deadlines, live keys covered by decisions,
-// and undecided open items missing from the current findings. A decision can
-// cover a recurrence during the opening delay.
+// QuietDevices returns the earliest decision deadline for each device with
+// at least one open item and active decisions on all open items. It also
+// returns each device's decided keys and absent open items without decisions.
+// Decided keys include clearing items and live recurrences before an item opens.
 func (s *Store) QuietDevices(now time.Time, machines []MachineRow) (map[string]time.Time, map[string]map[string]bool, map[string][]AbsentFinding, error) {
 	rows, err := s.rdb.Query(`SELECT i.machine_id,i.finding_key,i.code,i.subject,i.severity,COALESCE(d.until,''),COALESCE(d.severity_at_decision,0)
  FROM finding_items i JOIN machine_registry m USING(machine_id)
@@ -161,12 +162,11 @@ func (s *Store) QuietDevices(now time.Time, machines []MachineRow) (map[string]t
 		if err := rows.Scan(&machine, &key, &code, &subject, &severity, &raw, &atDecision); err != nil {
 			return nil, nil, nil, err
 		}
-		k := findingIdentity{machine, key}
-		finding, present := live[k]
+		finding, present := live[findingIdentity{machine, key}]
 		until := parseTime(raw)
 		if decisionEnd(now, until, max(int(severity.Int64), finding.Severity), atDecision, false) != "" {
 			until = time.Time{}
-		} else if present {
+		} else if severity.Valid || present {
 			if decided[machine] == nil {
 				decided[machine] = make(map[string]bool)
 			}
@@ -180,14 +180,9 @@ func (s *Store) QuietDevices(now time.Time, machines []MachineRow) (map[string]t
 				Code: code, Subject: subject, Severity: int(severity.Int64), EvidenceState: absentEvidence(code, states[machine]),
 			})
 		}
-		delete(live, k)
 		if prior, ok := quiet[machine]; !ok || until.Before(prior) {
 			quiet[machine] = until
 		}
-	}
-	// Unmatched findings can still be inside the tracker delay.
-	for k := range live {
-		delete(quiet, k.machine)
 	}
 	for id, until := range quiet {
 		if until.IsZero() {

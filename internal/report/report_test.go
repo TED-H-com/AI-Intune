@@ -391,7 +391,7 @@ func TestNeverReportedMachinesCollapseToOneLine(t *testing.T) {
 			t.Errorf("%s 的名字不見了 —— 只給數字的話人不知道要去修哪台：\n%s", n, out)
 		}
 	}
-	if strings.Contains(out, "first checked in never") {
+	if strings.Contains(out, "started reporting, now never") {
 		t.Errorf("出現了「新報到就是 從未報到」這種廢話：\n%s", out)
 	}
 }
@@ -441,7 +441,7 @@ func TestLeavingNeverReportedReadsAsFirstAppearance(t *testing.T) {
 	if strings.Contains(out, "never reported →") {
 		t.Errorf("讀起來像在說它現在沒報到：\n%s", out)
 	}
-	if !strings.Contains(out, "first checked in degraded") {
+	if !strings.Contains(out, "started reporting, now degraded: ") {
 		t.Errorf("沒有講成第一次出現：\n%s", out)
 	}
 	// 理由要留著 —— 沒有理由的狀態轉移不能行動。
@@ -611,6 +611,28 @@ func TestQuietFoldLimit(t *testing.T) {
 	}
 }
 
+func TestQuietDeviceWhileConfirming(t *testing.T) {
+	disk := state.Finding{Kind: "disk", Code: "disk.space", Severity: 3, Message: "low disk"}
+	pending := state.Finding{Kind: "workload", Code: "workload.artifact", Severity: 2, Message: "missing output"}
+	m := Machine{
+		DisplayName: "sample-host-1", State: state.Degraded, PreviousState: state.Online, Changed: true,
+		Quiet: true, Decided: map[string]bool{disk.Key(): true}, Findings: []state.Finding{disk, pending},
+	}
+	other := m
+	other.DisplayName = "sample-host-2"
+	other.Findings = []state.Finding{disk, {Kind: "workload", Advisory: true, Message: "note"}}
+	in := Input{
+		Now: now, Expected: 2, Reporting: 2, ReportingKnown: true,
+		FleetCounts: map[state.State]int{state.Degraded: 2}, Machines: []Machine{m, other},
+	}
+	const want = "2/2 reporting · degraded 2 · acknowledged or deferred 2\n" +
+		"sample-host-1 online → degraded: missing output (+1 acknowledged or deferred)\n" +
+		"Acknowledged or deferred: sample-host-1, sample-host-2\n"
+	if got := Render(in); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestFindingDailyCauses(t *testing.T) {
 	decided := state.Finding{Kind: "workload", Code: "workload.artifact", Subject: "one", Severity: 4, Message: "first output"}
 	low := state.Finding{Kind: "workload", Code: "workload.artifact", Subject: "two", Severity: 2, Message: "second output"}
@@ -634,7 +656,7 @@ func TestFindingDailyCauses(t *testing.T) {
 	m := Machine{ID: "1", DisplayName: "sample-host-1", State: state.Degraded, StateSince: now, Changed: true, PreviousState: state.Online, Findings: []state.Finding{decided, low, high}, Reason: decided.Message, Decided: map[string]bool{decided.Key(): true}}
 	check(m, "sample-host-1 online → degraded: third output"+suffix)
 	m.PreviousState = ""
-	check(m, "sample-host-1 first checked in degraded: third output"+suffix)
+	check(m, "sample-host-1 started reporting, now degraded: third output"+suffix)
 	m.Changed = false
 	check(m, "sample-host-1 — second output"+suffix, "sample-host-1 — third output")
 	m.Decided = nil
@@ -653,7 +675,7 @@ func TestFindingDailyCauses(t *testing.T) {
 	m.CredExpiries = nil
 	check(m, "sample-host-1 unreachable (1 acknowledged or deferred)")
 	m.Changed = true
-	check(m, "sample-host-1 first checked in unreachable (1 acknowledged or deferred)")
+	check(m, "sample-host-1 started reporting, now unreachable (1 acknowledged or deferred)")
 	m.PreviousState = state.Degraded
 	check(m, "sample-host-1 degraded → unreachable (1 acknowledged or deferred)")
 	m.Quiet = true

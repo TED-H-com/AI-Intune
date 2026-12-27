@@ -137,7 +137,7 @@ func TestBuildReportFindings(t *testing.T) {
 			switch kind {
 			case "workload":
 				one, two := messages["one.service"], messages["two.service"]
-				transition := id + " first checked in degraded: " + one + suffix + "\n"
+				transition := id + " started reporting, now degraded: " + one + suffix + "\n"
 				lines := id + " — " + one + suffix + "\n" + id + " — " + two + "\n"
 				if one == "" || two == "" || !strings.Contains(changed, transition) || strings.Contains(changed, "three.service") ||
 					!strings.Contains(steady, lines) || strings.Contains(steady, "three.service") || strings.Count(steady, suffix) != 1 {
@@ -196,8 +196,24 @@ func TestBuildReportClearingCause(t *testing.T) {
 	if err != nil || len(items) != 1 {
 		t.Fatal("disk item", err)
 	}
-	until := now.Add(time.Hour)
-	r := store.FindingRequest{ItemIDs: []int64{items[0].ItemID}, Decision: "acknowledged", Reason: "Check later", Until: &until}
+	acknowledgeReportItems(t, st, items)
+	if err := st.RecordObservation(id, model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: now}, now); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.buildReport(now, first.Add(-time.Hour))
+	const want = "sample-host-1 started reporting, now degraded: Missing or stale observation — absent now, clears after five minutes of absence (+1 acknowledged or deferred)\n"
+	if err != nil || !strings.Contains(got, want) {
+		t.Errorf("got %q, want %q: %v", got, want, err)
+	}
+}
+
+func acknowledgeReportItems(t *testing.T, st *store.Store, items []store.FindingItem) {
+	t.Helper()
+	until := st.Now().Add(time.Hour)
+	r := store.FindingRequest{Decision: "acknowledged", Reason: "Check later", Until: &until}
+	for _, item := range items {
+		r.ItemIDs = append(r.ItemIDs, item.ItemID)
+	}
 	p, err := st.PreviewFindings(r)
 	if err != nil {
 		t.Fatal(err)
@@ -206,12 +222,67 @@ func TestBuildReportClearingCause(t *testing.T) {
 	if _, err := st.ApplyFindings(r, "first", store.AuditEntry{AuthSubject: "sample-operator"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.RecordObservation(id, model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: now}, now); err != nil {
+}
+
+func TestBuildReportConfirmingAndClearing(t *testing.T) {
+	h := newHub(t, "")
+	st := h.store
+	const id = "sample-host-1"
+	now := st.Now().UTC().Truncate(time.Second)
+	first := now.Add(-6 * time.Minute)
+	if err := st.UpsertMachine(store.Machine{MachineID: id, DisplayName: id, CreatedAt: first.Add(-time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := h.buildReport(now, first.Add(-time.Hour))
-	const want = "sample-host-1 first checked in degraded: Missing or stale observation — absent now, clears after five minutes of absence (+1 acknowledged or deferred)\n"
-	if err != nil || !strings.Contains(got, want) {
+	creds := []model.Credential{
+		{Provider: "claude", Status: model.CredExpired},
+		{Provider: "codex", Status: model.CredExpired},
+		{Provider: "gemini", Status: model.CredExpired},
+		{Provider: "grok", Status: model.CredExpired},
+	}
+	tick := func(at time.Time, free int64) {
+		t.Helper()
+		c := model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: at, DiskFreeBytes: free << 30, DiskTotalBytes: 100 << 30}
+		if err := st.RecordCheckin(id, c, at); err != nil {
+			t.Fatal(err)
+		}
+		b := model.ObservationBatch{SchemaVersion: model.SchemaVersion, MeasuredAt: at, Credentials: creds}
+		if err := st.RecordObservation(id, b, at); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.ReconcileFleet(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick(first, 50)
+	tick(now, 50)
+	items, _, _, err := st.ListFindings(now, store.FindingFilter{})
+	if err != nil || len(items) != 4 {
+		t.Fatalf("open items=%d: %v", len(items), err)
+	}
+	acknowledgeReportItems(t, st, items)
+
+	// Two sign-ins recover as a new low disk finding enters confirmation.
+	creds[0].Status, creds[1].Status = model.CredConfigured, model.CredConfigured
+	at := now.Add(time.Minute)
+	tick(at, 10)
+	items, counts, _, err := st.ListFindings(at, store.FindingFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clearing := 0
+	for _, item := range items {
+		if item.EvidenceState == "clearing" {
+			clearing++
+		}
+	}
+	if counts.Quiet != 4 || counts.Confirming != 1 || counts.NeedsAction != 0 || clearing != 2 {
+		t.Fatalf("counts=%+v clearing=%d", counts, clearing)
+	}
+	got, err := h.buildReport(at, first.Add(-time.Hour))
+	const want = "1/1 reporting · degraded 1 · acknowledged or deferred 1\n" +
+		"sample-host-1 started reporting, now degraded: Disk 90% used (+4 acknowledged or deferred)\n" +
+		"Acknowledged or deferred: sample-host-1\n"
+	if err != nil || got != want {
 		t.Errorf("got %q, want %q: %v", got, want, err)
 	}
 }

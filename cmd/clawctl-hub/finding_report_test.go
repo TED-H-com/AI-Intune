@@ -80,7 +80,8 @@ func TestFindingDailyBeforeTracker(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := (&hub{store: f.store}).buildReport(now, now.Add(-24*time.Hour))
-	if err != nil || strings.Contains(v, "Acknowledged or deferred:") || !strings.Contains(v, "sample-host-1") {
-		t.Fatalf("new problem folded: %s %v", v, err)
+	if err != nil || !strings.Contains(v, "Acknowledged or deferred: sample-host-1\n") ||
+		!strings.Contains(v, "sample-host-1 on the roster but never checked in\n") {
+		t.Fatalf("expected both the decision and the new problem: %s %v", v, err)
 	}
 }

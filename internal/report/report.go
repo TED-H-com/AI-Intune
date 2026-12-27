@@ -97,7 +97,7 @@ type OpenFinding struct {
 type Machine struct {
 	OpenAbsent  []OpenFinding
 	Decided     map[string]bool
-	Quiet       bool
+	Quiet       bool // All open items have decisions. New live findings may still need a line.
 	ID          string
 	DisplayName string
 	State       state.State
@@ -467,12 +467,7 @@ func restoreDrillLine(in Input) (line, bool) {
 		state.HumanDur(age), rd.At.Local().Format("01-02"), state.HumanDur(RestoreDrillEvery))}, true
 }
 
-// cause returns the part after the state. Keep the judge's reason intact
-// when no live finding has been acknowledged or deferred.
-func (m Machine) cause() (text string, allDecided bool) {
-	if len(m.Decided) == 0 && len(m.OpenAbsent) == 0 {
-		return ": " + m.Reason, false
-	}
+func (m Machine) strongestUndecided() *state.Finding {
 	var strongest *state.Finding
 	for i := range m.Findings {
 		f := &m.Findings[i]
@@ -483,7 +478,16 @@ func (m Machine) cause() (text string, allDecided bool) {
 			strongest = f
 		}
 	}
-	if strongest != nil {
+	return strongest
+}
+
+// cause returns the part after the state. Keep the judge's reason intact
+// when there are no decisions or absent open items.
+func (m Machine) cause() (text string, allDecided bool) {
+	if len(m.Decided) == 0 && len(m.OpenAbsent) == 0 {
+		return ": " + m.Reason, false
+	}
+	if strongest := m.strongestUndecided(); strongest != nil {
 		if len(m.Decided) == 0 {
 			return ": " + m.Reason, false
 		}
@@ -615,7 +619,10 @@ func collect(in Input) []line {
 	for _, m := range in.Machines {
 		if m.Quiet {
 			quiet = append(quiet, m)
-			continue
+			// All open items have decisions, but a new finding may still be confirming.
+			if m.strongestUndecided() == nil {
+				continue
+			}
 		}
 		if m.State != state.NeverReported {
 			rest = append(rest, m)
@@ -690,7 +697,7 @@ func collect(in Input) []line {
 			var txt string
 			switch {
 			case newcomer:
-				txt = fmt.Sprintf("%s first checked in %s", m.DisplayName, labelOf(m.State))
+				txt = fmt.Sprintf("%s started reporting, now %s", m.DisplayName, labelOf(m.State))
 			case fromBlink:
 				txt = fmt.Sprintf("%s %s", m.DisplayName, labelOf(m.State))
 			default:

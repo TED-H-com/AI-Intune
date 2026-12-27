@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"testing"
 	"time"
@@ -227,7 +228,7 @@ func TestFindingQuietLive(t *testing.T) {
 			}
 			switch name {
 			case "new":
-				check(false, disk, state.Finding{Kind: "workload", Code: "workload.openclaw", Severity: 2})
+				check(true, disk, state.Finding{Kind: "workload", Code: "workload.openclaw", Severity: 2})
 			case "higher":
 				higher := disk
 				higher.Severity++
@@ -237,7 +238,7 @@ func TestFindingQuietLive(t *testing.T) {
 				check(true, disk, reach)
 			default:
 				if name == "unreachable" {
-					check(false, reach)
+					check(true, reach)
 				}
 				findingExec(t, s, "INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at) SELECT machine_id,?,?,?,'',first_seen_at,3,changed_at FROM finding_items", reach.Key(), reach.Kind, reach.Code)
 				if name == "absent" {
@@ -258,25 +259,52 @@ func TestFindingQuietLive(t *testing.T) {
 	}
 }
 
+func TestFindingQuietWhileConfirming(t *testing.T) {
+	s, id, r := decisionFixture(t)
+	decideFinding(t, s, r, "never-reported")
+	// The first check-in starts clearing the acknowledged item and confirming low disk.
+	at := s.Now().Add(time.Minute)
+	observeAt(t, s, id, at)
+	diskTick(t, s, id, at, 10)
+	ov, err := s.Overview(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts, err := s.DashboardFindingCounts(at, ov.Machines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkConfirming(t, counts, 1, at)
+	quiet, decided, absent, err := s.QuietDevices(at, ov.Machines)
+	want := map[string]bool{"reachability|reachability.never-reported|": true}
+	if err != nil || !quiet[id].Equal(*r.Until) || len(absent[id]) != 0 || !maps.Equal(decided[id], want) {
+		t.Errorf("quiet=%v decided=%v absent=%v: %v", quiet, decided, absent, err)
+	}
+}
+
 func TestFindingLiveDecisions(t *testing.T) {
 	s, id, r := decisionFixture(t)
 	disk := state.Finding{Kind: "disk", Code: "disk.space", Severity: 2}
 	findingExec(t, s, "UPDATE finding_items SET kind=?,code=?,finding_key=?,severity=2", disk.Kind, disk.Code, disk.Key())
 	decideFinding(t, s, r, "disk")
-	check := func(at time.Time, fold, covered bool, live ...state.Finding) {
+	check := func(at time.Time, wantQuiet, wantCovered bool, live ...state.Finding) {
 		t.Helper()
 		quiet, decided, _, err := s.QuietDevices(at, []MachineRow{{Machine: Machine{MachineID: id}, Findings: live}})
-		if err != nil || (len(quiet) == 1) != fold || decided[id][disk.Key()] != covered {
-			t.Errorf("quiet=%v decided=%v want fold %t covered %t: %v", quiet, decided, fold, covered, err)
+		_, isQuiet := quiet[id]
+		covered, exists := decided[id][disk.Key()]
+		if err != nil || isQuiet != wantQuiet || exists != wantCovered || covered != wantCovered {
+			t.Errorf("quiet=%v decided=%v want quiet %t covered %t: %v", quiet, decided, wantQuiet, wantCovered, err)
 		}
 	}
 	check(s.Now(), true, true, disk)
-	check(s.Now(), true, false)
+	// An absent finding still counts toward the decision total while its item is open.
+	check(s.Now(), true, true)
 	check(*r.Until, false, false, disk)
 	higher := disk
 	higher.Severity++
 	check(s.Now(), false, false, higher)
 	findingExec(t, s, "UPDATE finding_items SET resolved_at=?,resolution='cleared'", fmtTime(s.Now()))
+	check(s.Now(), false, false)
 	// An active decision still covers a recurrence before a new item opens.
 	check(s.Now(), false, true, disk)
 	check(s.Now(), false, false, higher)
