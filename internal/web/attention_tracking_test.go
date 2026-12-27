@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -93,7 +94,7 @@ func TestAttentionFleetTiming(t *testing.T) {
 	ctx := operator.FindingActionContext{Now: now, Granted: operator.MachineActionGrant{Admin: true, Operate: true}, OperatorTailnetUserID: p.TailnetUserID, Links: checks}
 	start = time.Now()
 	for id := range checks {
-		if _, err := s.operator.FindingCatalogue(id, ctx); err != nil {
+		if _, err := s.operator.FindingCatalogue(t.Context(), id, ctx, []operator.MachineActionKind{operator.MachineActionOpenTerminal, operator.MachineActionDeviceSync}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -101,7 +102,7 @@ func TestAttentionFleetTiming(t *testing.T) {
 	clear(checks)
 	// A page larger than the fleet always includes a repeated device.
 	const pageSize = devices + 1
-	page, err := s.operator.Findings(operator.FindingQuery{Limit: pageSize}, ctx)
+	page, err := s.operator.Findings(t.Context(), operator.FindingQuery{Limit: pageSize}, ctx)
 	if err != nil || len(page.Items) != pageSize || page.NextCursor == "" {
 		t.Fatalf("API items %d: %v", len(page.Items), err)
 	}
@@ -122,9 +123,23 @@ type attentionLinkChecks map[string]int
 func (checks attentionLinkChecks) HasLink(id string) bool { checks[id]++; return false }
 
 func TestAttentionCatalogueReads(t *testing.T) {
-	s, st := newServer(t)
-	id := onlineMachine(t, st, "sample-host-1")
-	now := st.Now().UTC().Truncate(time.Second)
+	now := time.Now().UTC().Truncate(time.Second)
+	clock := now
+	st, err := store.OpenWithClock(filepath.Join(t.TempDir(), "hub.db"), func() time.Time { return clock })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	s, err := New(st, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := enroll(t, st, "sample-host-1", now.Add(-time.Hour))
+	c := checkin(now)
+	c.DiskFreeBytes = 5 << 30
+	if err := st.RecordCheckin(id, c, now); err != nil {
+		t.Fatal(err)
+	}
 	stamp := now.Format(time.RFC3339)
 	exec := func(query string, args ...any) {
 		t.Helper()
@@ -146,27 +161,28 @@ func TestAttentionCatalogueReads(t *testing.T) {
 	ctx := operator.FindingActionContext{Now: now, Granted: operator.MachineActionGrant{Admin: true}, Links: checks}
 	exec(`INSERT INTO finding_decisions(machine_id,finding_key,decision,reason,actor,decided_at,until,severity_at_decision)
 	SELECT machine_id,finding_key,'deferred','review','sample-operator',?,?,severity FROM finding_items`, stamp, now.Add(time.Hour).Format(time.RFC3339))
-	if status := get(); status != 200 || len(checks) != 0 {
+	if status := get(); status != 200 || checks[id] != 1 {
 		t.Fatalf("quiet console status %d, checks %v", status, checks)
 	}
-	if _, err := s.operator.Findings(operator.FindingQuery{}, ctx); err != nil || checks[id] != 1 {
+	clear(checks)
+	if _, err := s.operator.Findings(t.Context(), operator.FindingQuery{}, ctx); err != nil || checks[id] != 1 {
 		t.Fatalf("quiet API checks %v: %v", checks, err)
 	}
-	// The catalogue needs ticket history. The findings read does not.
-	exec("DROP TABLE enrollment_tokens")
+	// Lifecycle refuses a registry timestamp ahead of the reader's clock.
+	clock = now.Add(-time.Second)
 	exec("UPDATE finding_decisions SET ended_at=?,end_reason='reopened'", stamp)
-	if status := get(); status != 500 {
+	if status := get(); status != 200 {
 		t.Errorf("catalogue error returned status %d", status)
 	}
-	if _, err := s.operator.Findings(operator.FindingQuery{}, ctx); err == nil {
-		t.Error("API ignored catalogue error")
+	if page, err := s.operator.Findings(t.Context(), operator.FindingQuery{}, ctx); err != nil || len(page.Items) != 1 || !page.Items[0].ActionsUnavailable || len(page.Items[0].ActionKinds) != 0 {
+		t.Errorf("API missing unavailable state: %v", err)
 	}
 	exec("UPDATE finding_items SET resolved_at=?,resolution='cleared'", stamp)
 	clear(checks)
 	if status := get(); status != 200 {
 		t.Errorf("resolved console status %d", status)
 	}
-	if page, err := s.operator.Findings(operator.FindingQuery{}, ctx); err != nil || len(page.Items) != 1 || len(checks) != 0 {
+	if page, err := s.operator.Findings(t.Context(), operator.FindingQuery{}, ctx); err != nil || len(page.Items) != 1 || len(checks) != 0 || page.Items[0].ActionsUnavailable {
 		t.Errorf("resolved API checks %v: %v", checks, err)
 	}
 }
@@ -325,5 +341,159 @@ func TestFindingNameEnglish(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func attentionHistoryFixture(t testing.TB, devices, receipts int) (*store.Store, func()) {
+	t.Helper()
+	now := time.Now().UTC().Truncate(time.Second)
+	st, err := store.OpenWithClock(filepath.Join(t.TempDir(), "hub.db"), func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	s, err := New(st, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := now.Format(time.RFC3339)
+	for i := 1; i <= devices; i++ {
+		id := fmt.Sprintf("sample-host-%d", i)
+		if err := st.UpsertMachine(store.Machine{MachineID: id, DisplayName: id, Expected: true}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.DB().Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < ?)
+			INSERT INTO machine_checkins(machine_id,sent_at,received_at,jobs_enabled)
+			SELECT ?, strftime('%Y-%m-%dT%H:%M:%SZ', ?-i*60,'unixepoch'), strftime('%Y-%m-%dT%H:%M:%SZ', ?-i*60,'unixepoch'), 1 FROM n`, receipts-1, id, now.Unix(), now.Unix()); err != nil {
+			t.Fatal(err)
+		}
+		c := checkin(now)
+		c.DeviceSyncV1, c.CollectDiagnosticsV1 = true, true
+		c.DiskFreeBytes = 5 << 30
+		if err := st.RecordCheckin(id, c, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.DB().Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+			VALUES(?1,'disk|disk.space|','disk','disk.space','',?2,2,?2),
+			(?1,'agent|agent.restart-loop|','agent','agent.restart-loop','',?2,2,?2)`, id, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	s.Routes(mux)
+	p := diskWebPrincipal(true, true, "sample-admin")
+	p.GrantedCapabilities.Operate = "operate"
+	return st, func() {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, operatorauth.WithPrincipal(httptest.NewRequest("GET", "/attention", nil), p))
+		if n := strings.Count(w.Body.String(), `data-item="`); w.Code != 200 || n != devices*2 || !strings.Contains(w.Body.String(), "</html>") {
+			t.Fatalf("status %d, %d rows", w.Code, n)
+		}
+	}
+}
+
+func TestAttentionHistoryReads(t *testing.T) {
+	st, get := attentionHistoryFixture(t, 2, 4)
+	histories := map[string]int{}
+	diagnostic := 0
+	if err := st.TraceSQL(func(q string, args []any, _ time.Duration) {
+		switch strings.Join(strings.Fields(q), " ") {
+		case "SELECT received_at FROM machine_checkins WHERE machine_id=?":
+			histories[args[0].(string)]++
+		case "SELECT jobs_enabled,received_at,rowid FROM machine_checkins INDEXED BY ix_checkin_jobs_enabled WHERE machine_id=?":
+			diagnostic++
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	get()
+	if histories["sample-host-1"] != 1 || histories["sample-host-2"] != 1 || diagnostic != 0 {
+		t.Errorf("check-in history reads %v, latestMachineJobsEnabled %d", histories, diagnostic)
+	}
+}
+
+func BenchmarkAttentionHistory(b *testing.B) {
+	const devices = 22
+	st, get := attentionHistoryFixture(b, devices, 1000)
+	var statements, bound, history, diagnostic int
+	if err := st.TraceSQL(func(q string, args []any, _ time.Duration) {
+		statements++
+		if slices.Contains(args, any("sample-host-1")) && !slices.Contains(args, any("sample-host-2")) {
+			bound++
+		}
+		if strings.Contains(q, "SELECT received_at FROM machine_checkins WHERE machine_id=?") {
+			history++
+		}
+		if strings.Contains(q, "SELECT jobs_enabled,received_at,rowid FROM machine_checkins") {
+			diagnostic++
+		}
+	}); err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		get()
+	}
+	b.ReportMetric(float64(statements)/float64(b.N), "SQL/page")
+	b.ReportMetric(float64(bound)/float64(b.N), "bound/device")
+	b.ReportMetric(float64(statements)/float64(b.N*devices), "SQL/device")
+	b.ReportMetric(float64(history)/float64(b.N*devices), "history/device")
+	b.ReportMetric(float64(diagnostic)/float64(b.N*devices), "diagnostic/device")
+}
+
+func TestDeferredAttentionSync(t *testing.T) {
+	for _, state := range []string{"queued", "finished"} {
+		t.Run(state, func(t *testing.T) {
+			s, st := newServer(t)
+			const name = "sample-host-1"
+			id := syncCapableMachine(t, st, name)
+			now := st.Now().UTC().Truncate(time.Second)
+			first := now.Add(-time.Minute).Format(time.RFC3339)
+			if _, err := st.DB().Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+				VALUES(?1,'disk|disk.space|','disk','disk.space','',?2,2,?2),
+				(?1,'agent|agent.restart-loop|','agent','agent.restart-loop','',?2,2,?2)`, id, first); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.DB().Exec(`INSERT INTO finding_decisions(machine_id,finding_key,decision,reason,actor,decided_at,until,severity_at_decision)
+				SELECT machine_id,finding_key,'deferred','review','sample-operator',?,?,severity FROM finding_items WHERE code='disk.space'`, first, now.Add(time.Hour).Format(time.RFC3339)); err != nil {
+				t.Fatal(err)
+			}
+			p, err := s.operator.PreviewDeviceSync(operator.DeviceSyncPreviewRequest{MachineID: id, ExecutionTimeoutSeconds: 60})
+			if err != nil {
+				t.Fatal(err)
+			}
+			job, err := s.operator.CreateDeviceSync(operator.DeviceSyncRequest{MachineID: id, ExecutionTimeoutSeconds: 60, ConfirmDisplayName: name, PreviewDigest: p.PreviewDigest, IdempotencyKey: "sample-sync", Reason: "review", Actor: operator.Actor{AuthSubject: "sample-operator"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if state == "finished" {
+				if _, err := st.DB().Exec("UPDATE jobs SET state='succeeded',terminal_at=? WHERE job_id=?", now.Format(time.RFC3339), job.JobID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, lang := range []string{"en", "zh-Hant"} {
+				body := getInLanguage(t, s, "/attention?machine="+id, lang)
+				label, when := "Not started", "Requested "+job.CreatedAt.Format(attentionTime)
+				if lang == "zh-Hant" {
+					label, when = "尚未開始", "已於 "+job.CreatedAt.Format(attentionTime)+" 要求"
+				}
+				if state == "finished" {
+					label, when = "Succeeded", now.Format(attentionTime)
+					if lang == "zh-Hant" {
+						label = "成功"
+					}
+				}
+				line := `href="/jobs/` + job.JobID + `">` + label + "</a> · " + when
+				for _, section := range []string{"needs", "quiet"} {
+					_, part, _ := strings.Cut(body, `id="`+section+`"`)
+					table, _, _ := strings.Cut(part, "</table>")
+					if !strings.Contains(table, line) {
+						t.Errorf("%s %s missing %s sync status", lang, section, state)
+					}
+					if strings.Contains(table, FindingActionPath(id, operator.MachineActionDeviceSync)) != (state == "finished") {
+						t.Errorf("%s %s wrong sync link for %s job", lang, section, state)
+					}
+				}
+			}
+		})
 	}
 }

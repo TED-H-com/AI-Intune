@@ -4580,8 +4580,6 @@ var messages = map[string]message{
 	"machine.assignee.preview":               {"Preview assignment", "預覽指派"},
 
 	"machine.channel_form.heading":             {"Deployment channel", "部署通道"},
-	"machine.channel_form.read_only":           {"Read-only", "唯讀"},
-	"machine.channel_form.retired":             {"Retired. Restore management to change the channel.", "已退役；恢復管理後可變更通道。"},
 	"machine.channel_form.summary":             {"Changing the channel requires confirming the device name.", "變更通道需確認機器名稱。"},
 	"machine.channel_form.confirm":             {"Confirm device name", "確認機器名稱"},
 	"machine.channel_form.confirm_placeholder": {"Type %s", "輸入 %s"},
@@ -5553,6 +5551,7 @@ var messages = map[string]message{
 	"attention.what":                              {"Finding", "問題"},
 	"attention.first":                             {"First seen", "首次發現"},
 	"attention.changed":                           {"Last change", "上次變更"},
+	"attention.actions_unavailable":               {"Next steps unavailable", "無法取得後續步驟"},
 	"attention.sync":                              {"Latest device sync", "最近的裝置同步"},
 	"attention.requested":                         {"Requested %s", "已於 %s 要求"},
 	"attention.clearing_since":                    {"Absent since %s. Clears after %s if it stays absent.", "自 %s 起已不存在。若持續不存在，會在 %s 之後清除。"},

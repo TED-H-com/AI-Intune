@@ -48,7 +48,8 @@ func (c *Client) Findings(ctx context.Context, q operator.FindingQuery) (operato
 	}
 	var previous int64
 	for _, item := range page.Items {
-		if item.ItemID <= 0 || previous != 0 && item.ItemID >= previous || item.MachineID == "" || item.Code == "" ||
+		if item.ActionsUnavailable && (item.Status == "resolved" || len(item.ActionKinds) != 0) ||
+			item.ItemID <= 0 || previous != 0 && item.ItemID >= previous || item.MachineID == "" || item.Code == "" ||
 			q.Machine != "" && q.Machine != item.MachineID && q.Machine != item.DisplayName || q.Code != "" && q.Code != item.Code || q.Status != "" && q.Status != item.Status {
 			return operator.FindingPage{}, errors.New("invalid findings page")
 		}

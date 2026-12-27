@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"html"
 	"net/url"
 	"regexp"
@@ -122,7 +123,7 @@ func TestABlockedActionSaysWhatIsTrueNowAndWhatToDoNext(t *testing.T) {
 		strings.Contains(panel, `#action-diagnostic"`) {
 		t.Fatalf("被擋的動作不該是可按的連結：\n%s", panel)
 	}
-	if !strings.Contains(panel, "現在可用 6 項，被擋 5 項。") {
+	if !strings.Contains(panel, "現在可用 5 項，被擋 6 項。") {
 		t.Fatalf("張數不對：\n%s", panel)
 	}
 }
@@ -239,5 +240,85 @@ func TestMonitorOnlyActionsWithoutAdmin(t *testing.T) {
 		if !strings.Contains(actionsTable(body), mustText(t, navigationLocale(language), "machine.actions.empty")) {
 			t.Errorf("%s missing empty Actions table", language)
 		}
+	}
+}
+
+func TestChannelActionMatchesWrite(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		blocker operator.MachineActionBlocker
+		code    string
+	}{
+		{"unobserved", operator.MachineActionBlockerNeverReported, store.OperatorCodeNeverObserved},
+		{"busy", operator.MachineActionBlockerActiveJobs, store.OperatorCodeMachineActiveJob},
+		{"retired", operator.MachineActionBlockerRetired, store.OperatorCodeMachineRetired},
+		{"reporting", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, st := newServer(t)
+			const name = "sample-host-1"
+			var id string
+			if tc.name == "unobserved" {
+				id = enroll(t, st, name, st.Now().Add(-time.Hour))
+			} else {
+				id = onlineMachine(t, st, name)
+			}
+			switch tc.name {
+			case "busy":
+				createWebJob(t, st, id, false)
+			case "retired":
+				if err := st.RetireMachine(id, st.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			grant := operator.MachineActionGrant{Admin: true, Operate: true}
+			catalogue, err := s.operator.FindingCatalogue(t.Context(), id, operator.FindingActionContext{Now: st.Now(), Granted: grant}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			row := machineActionsViewFrom(catalogue, grant).Row(operator.MachineActionChannel)
+			if row == nil {
+				t.Fatal("missing channel action")
+			}
+			if row.Blocker != tc.blocker || row.Available != (tc.blocker == "") {
+				t.Errorf("channel blocker %q, available %t, want %q", row.Blocker, row.Available, tc.blocker)
+			}
+			for _, lang := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+				body := getInLanguage(t, s, "/machines/"+id+"?section=actions", string(lang))
+				_, rest, found := strings.Cut(body, `id="action-channel"`)
+				panel, _, _ := strings.Cut(rest, "</div>")
+				if !found || strings.Contains(panel, `action="/machines/`+id+`/channel"`) != (tc.blocker == "") {
+					t.Errorf("%s unexpected channel form for %q", lang, tc.blocker)
+				}
+				if tc.blocker != "" && row.Blocker == tc.blocker {
+					for _, word := range []displayText{row.SituationText, row.NextStepText} {
+						if word == nil || !strings.Contains(panel, html.EscapeString(mustTextOf(t, word, lang))) {
+							t.Errorf("%s missing channel blocker text for %q", lang, tc.blocker)
+						}
+					}
+				}
+			}
+			before, err := s.operator.MachineChannel(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := operator.MachineChannelRequest{MachineID: id, Channel: "stable", ExpectedRevision: &before.Revision, ConfirmDisplayName: name, IdempotencyKey: "change-channel"}
+			result, err := s.operator.ChangeMachineChannel(req)
+			var refusal *store.OperatorRequestError
+			if tc.code != "" {
+				if !errors.As(err, &refusal) || refusal.Code != tc.code {
+					t.Fatalf("channel write %v want %s", err, tc.code)
+				}
+			} else if err != nil || result.Channel != req.Channel || result.Revision != before.Revision+1 {
+				t.Fatalf("channel write %+v: %v", result, err)
+			}
+			if tc.name == "busy" {
+				req.Channel, req.IdempotencyKey = before.Channel, "same-channel"
+				result, err = s.operator.ChangeMachineChannel(req)
+				if err != nil || result.Revision != before.Revision || result.Channel != before.Channel {
+					t.Fatalf("same channel %+v: %v", result, err)
+				}
+			}
+		})
 	}
 }

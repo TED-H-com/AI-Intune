@@ -332,18 +332,16 @@ func TestRetirementClosesChannelAndDiagnosticsAndSaysWhen(t *testing.T) {
 }
 
 func TestAnUnfinishedJobHoldsBackBothTheDrillAndRetirement(t *testing.T) {
-	service, _, machineID, now := machineActionsFixture(t, "active-job", enabledCheckin())
+	service, st, machineID, now := machineActionsFixture(t, "active-job", enabledCheckin())
+	recordMachineConnectObservation(t, st, machineID, model.Identity{Hostname: "sample-host-1", OS: "linux", Arch: "amd64"}, model.BAT{}, now, now)
 	startDiagnosticJob(t, service, machineID)
 	catalogue := catalogueOf(t, service, machineID, now, allGrants())
-	for _, kind := range []MachineActionKind{MachineActionDiagnosticNoop, MachineActionRetire} {
+	for _, kind := range []MachineActionKind{MachineActionDiagnosticNoop, MachineActionRetire, MachineActionChannel} {
 		action := actionIn(t, catalogue, kind)
 		if action.Available || action.Blocker != MachineActionBlockerActiveJobs ||
 			action.Situation != "This device has 1 unfinished job." || action.NextStep == "" {
 			t.Fatalf("%s=%+v", kind, action)
 		}
-	}
-	if channel := actionIn(t, catalogue, MachineActionChannel); !channel.Available {
-		t.Fatalf("未結束的工作單不該擋住改 channel：%+v", channel)
 	}
 }
 

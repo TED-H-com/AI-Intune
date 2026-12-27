@@ -83,7 +83,7 @@ Service tokens can do neither, because the bundle holds log lines.
 
 The create refuses an Agent that never said it can collect diagnostics with `409 COLLECT_DIAGNOSTICS_CAPABILITY_UNCONFIRMED`, and a
 preview that no longer matches the device with `412 COLLECT_DIAGNOSTICS_PREVIEW_STALE`. The Devices catalog
-(`GET /v1/operator/machines/{id}/actions`, `schema_version=8`) lists "Collect diagnostics" from the same preview, blocked with
+(`GET /v1/operator/machines/{id}/actions`, `schema_version=9`) lists "Collect diagnostics" from the same preview, blocked with
 `diagnostics_capability_unconfirmed` and the next step "Update the agent on that device, then wait for its next check-in" whenever
 create would refuse. The read answers `404 JOB_NOT_FOUND` for any job that is not a collect diagnostics job.
 

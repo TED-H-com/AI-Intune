@@ -19,11 +19,21 @@ import (
 
 type attentionRow struct {
 	store.FindingItem
-	Group, Checked bool
-	What           displayText
-	Links          []attentionLink
-	Job            displayText
+	Group, Checked     bool
+	ActionsUnavailable bool
+	What               displayText
+	Links              []attentionLink
+	Job                displayText
 }
+type attentionCells struct {
+	attentionRow
+	Locale navigationLocaleView
+}
+
+func (row attentionRow) Cells(locale navigationLocaleView) attentionCells {
+	return attentionCells{row, locale}
+}
+
 type attentionLink struct{ Href, Label string }
 type attentionPage struct {
 	Write                      bool
@@ -327,31 +337,28 @@ func (s *Server) renderAttention(w http.ResponseWriter, r *http.Request, status 
 	grant := operator.MachineActionGrant{Operate: p.Has(operatorauth.Operate), Admin: p.Has(operatorauth.Admin)}
 	ctx := operator.FindingActionContext{Now: now, Granted: grant, OperatorTailnetUserID: p.TailnetUserID, Links: s.terminalLinks}
 	v.Write = humanWebAdmin(r)
-	var forms []operator.MachineAction
+	rows, err := s.operator.FindingNextSteps(r.Context(), items, ctx)
+	if err != nil {
+		s.fail(w, r, "Read device actions", err)
+		return
+	}
 	last := ""
-	for _, item := range items {
-		row := attentionRow{FindingItem: item, What: attentionFinding(item)}
+	for _, result := range rows {
+		item := result.FindingItem
+		row := attentionRow{FindingItem: item, What: attentionFinding(item), ActionsUnavailable: result.ActionsUnavailable}
+		for _, kind := range result.ActionKinds {
+			row.Links = append(row.Links, attentionLink{FindingActionPath(item.MachineID, kind), machineActionTextIDs[kind].label})
+		}
+		if item.Status != "resolved" && item.SyncJob != nil {
+			row.Job = jobStateText(deploy.JobState(item.SyncJob.State))
+		}
 		if v.Refusal != nil && (item.Status == "quiet") == v.Refusal.Quiet {
 			row.Checked = slices.Contains(v.Request.ItemIDs, item.ItemID)
 		}
 		switch item.Status {
 		case "needs-action":
 			row.Group = last != item.MachineID
-			if row.Group {
-				last = item.MachineID
-				catalogue, err := s.operator.FindingCatalogue(last, ctx)
-				if err != nil {
-					s.fail(w, r, "Read device actions", err)
-					return
-				}
-				forms = catalogue.Actions
-			}
-			for _, kind := range operator.FindingActions(item, forms) {
-				row.Links = append(row.Links, attentionLink{FindingActionPath(item.MachineID, kind), machineActionTextIDs[kind].label})
-			}
-			if item.SyncJob != nil {
-				row.Job = jobStateText(deploy.JobState(item.SyncJob.State))
-			}
+			last = item.MachineID
 			v.Needs = append(v.Needs, row)
 		case "quiet":
 			v.Quiet = append(v.Quiet, row)

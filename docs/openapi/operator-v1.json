@@ -3999,6 +3999,9 @@
               "null"
             ]
           },
+          "actions_unavailable": {
+            "type": "boolean"
+          },
           "changed_at": {
             "format": "date-time",
             "type": "string"
@@ -20335,7 +20338,7 @@
     },
     "/v1/operator/findings": {
       "get": {
-        "description": "Returns open items and items resolved within 14 days, newest item first. The counts field covers the machine and code filters across statuses and pages. The fleet_counts field covers the whole fleet. Both include confirming for findings awaiting their first item without a covering decision. When positive, confirming_at is the earliest time one can join the list if still present. Open items report current, clearing, not-reporting or not-evaluated evidence when known. Clearing items remain counted and can offer only device_sync. On open items last_contact_at is the last check-in receipt time, when known. Resolved items omit device_state and last_contact_at and have no actions. Their display_name is current. The last decision and latest device sync are limited to first_seen_at through changed_at, inclusive. For cleared items resolved_at is the first observed absence and changed_at is the time the item left the queue. Retirement closes items immediately and sets both times. A decision leaves the device verdict unchanged and ends at its deadline, on retirement or when the finding worsens.",
+        "description": "Returns open items and items resolved within 14 days, newest item first. The counts field covers the machine and code filters across statuses and pages. The fleet_counts field covers the whole fleet. Both include confirming for findings awaiting their first item without a covering decision. When positive, confirming_at is the earliest time one can join the list if still present. Open items report current, clearing, not-reporting or not-evaluated evidence when known. Clearing items remain counted and can offer only device_sync. When next steps are unavailable for one device, its open items carry actions_unavailable=true and an empty action_kinds list. Other devices keep their actions. On open items last_contact_at is the last check-in receipt time, when known. Resolved items omit device_state and last_contact_at and have no actions. Their display_name is current. The last decision and latest device sync are limited to first_seen_at through changed_at, inclusive. For cleared items resolved_at is the first observed absence and changed_at is the time the item left the queue. Retirement closes items immediately and sets both times. A decision leaves the device verdict unchanged and ends at its deadline, on retirement or when the finding worsens.",
         "operationId": "listTrackedHealthFindings",
         "parameters": [
           {

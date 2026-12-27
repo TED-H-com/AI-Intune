@@ -830,11 +830,11 @@
 </div>
 {{end}}
 
-{{if .MachineActions.Row "channel"}}
+{{if $channel := .MachineActions.Row "channel"}}
 <h2 id="action-channel" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.channel_form.heading"}}</h2>
 <div class="panel">
-{{if not (.MachineActions.Form "channel")}}
-  <p><span class="st amber">{{$.Locale.T "machine.channel_form.read_only"}}</span> {{$.Locale.T "machine.channel_form.retired"}}</p>
+{{if not $channel.Available}}
+  <p><span class="st amber">{{$.Locale.T "machine.actions.blocked"}}</span> {{$.Locale.Text $channel.SituationText}}{{with $channel.NextStepText}}{{$.Locale.SentenceGap}}{{$.Locale.Text .}}{{end}}</p>
 {{else}}
   <p class="small dim">{{$.Locale.T "machine.channel_form.summary"}}</p>
   <form class="action-form" method="post" action="/machines/{{$m.MachineID}}/channel">

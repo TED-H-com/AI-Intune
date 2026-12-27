@@ -3679,15 +3679,8 @@ func (s *Store) Detail(machineID string, now time.Time) (Detail, error) {
 		d.History = d.History[:DetailHistoryLimit]
 	}
 
-	if obs, ok, err := s.latestObservationReceivedBy(machineID, KindIdentity, KindIdentity, now); err != nil {
+	if err := s.loadDetailIdentity(&d); err != nil {
 		return Detail{}, err
-	} else if ok {
-		d.IdentityObserved = true
-		d.IdentityObservedAt = &ObservationClock{MeasuredAt: obs.MeasuredAt, ReceivedAt: obs.ReceivedAt}
-		if id, ok := unmarshalInto[model.Identity](obs.Payload); ok {
-			d.IdentityDecoded = true
-			d.Identity = &id
-		}
 	}
 	if obs, ok, err := s.latestObservationReceivedBy(machineID, KindResources, KindResources, now); err != nil {
 		return Detail{}, err
@@ -3699,23 +3692,8 @@ func (s *Store) Detail(machineID string, now time.Time) (Detail, error) {
 			d.Resources = &r
 		}
 	}
-	if obs, ok, err := s.latestObservationReceivedBy(machineID, KindBAT, KindBAT, now); err != nil {
+	if err := s.loadDetailBAT(&d); err != nil {
 		return Detail{}, err
-	} else if ok {
-		d.Connect.Observed = true
-		d.Connect.MeasuredAt = obs.MeasuredAt
-		d.Connect.ReceivedAt = obs.ReceivedAt
-		if b, ok := unmarshalInto[model.BAT](obs.Payload); ok {
-			d.Connect = connectInfo(d, &b)
-			d.Connect.Observed = true
-			d.Connect.Decoded = true
-			d.Connect.MeasuredAt = obs.MeasuredAt
-			d.Connect.ReceivedAt = obs.ReceivedAt
-		} else {
-			d.Connect.Why = "The bat-server observation could not be decoded."
-		}
-	} else {
-		d.Connect = connectInfo(d, nil)
 	}
 	if s.expects != nil {
 		d.ExpectConfigured, d.ExpectErr = s.expects.Configured, s.expects.Err

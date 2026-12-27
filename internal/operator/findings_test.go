@@ -1,6 +1,8 @@
 package operator
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -18,7 +20,7 @@ func TestFindingsService(t *testing.T) {
 		}
 	}
 	for _, grant := range []MachineActionGrant{{}, {Operate: true}, {Admin: true}, allGrants()} {
-		page, err := svc.Findings(FindingQuery{Machine: id}, FindingActionContext{Granted: grant, Now: now})
+		page, err := svc.Findings(t.Context(), FindingQuery{Machine: id}, FindingActionContext{Granted: grant, Now: now})
 		if err != nil || len(page.Items) != 1 {
 			t.Fatalf("findings %+v %v", page, err)
 		}
@@ -37,7 +39,7 @@ func TestFindingsService(t *testing.T) {
 	if _, err := svc.ApplyFindings(req, "review", Actor{AuthSubject: "operator"}); err != nil {
 		t.Fatal(err)
 	}
-	page, err := svc.Findings(FindingQuery{Status: "quiet"}, FindingActionContext{Granted: allGrants(), Now: now})
+	page, err := svc.Findings(t.Context(), FindingQuery{Status: "quiet"}, FindingActionContext{Granted: allGrants(), Now: now})
 	if err != nil || len(page.Items) != 1 || page.Items[0].Decision.Actor != "operator" || page.Items[0].DeviceState != "Unreachable" {
 		t.Fatalf("quiet %+v %v", page, err)
 	}
@@ -194,5 +196,21 @@ func TestFindingRetireLifecycle(t *testing.T) {
 			want.Fleet.Confirming = 2
 			check()
 		})
+	}
+}
+
+func TestFindingsCancellationAndListFailure(t *testing.T) {
+	svc, st, _, now := machineActionsFixture(t, "sample-host-1", enabledCheckin())
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	read := FindingActionContext{Now: now, Granted: allGrants()}
+	if _, err := svc.Findings(ctx, FindingQuery{}, read); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled request: %v", err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Findings(t.Context(), FindingQuery{}, read); err == nil {
+		t.Error("list read error returned a page")
 	}
 }

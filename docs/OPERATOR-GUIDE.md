@@ -234,7 +234,7 @@ An absent finding stays in its queue and count during the five-minute clearing p
 
 For cleared items, `resolved_at` is the first observed absence and `changed_at` is when the item left the queue. When the clearance time is unknown, the console shows only the first absence. For retired items, both times record retirement.
 
-1. Follow an action under the finding to open the device’s **Actions** section. Only actions available to you on that device appear. While clearing, the only possible action is **Device sync**. Check **Latest device sync** for its request time or its outcome and finish time. Select the job state for details. A successful sync alone does not clear an item.
+1. Both **Needs action** and **Acknowledged or deferred** show available actions and the latest device sync. Resolved rows show neither. If **Next steps unavailable** appears, select it to open the device page. Follow an action under the finding to open the device’s **Actions** section. Only actions available to you on that device appear. While clearing, the only possible action is **Device sync**. Check **Latest device sync** for its request time or its outcome and finish time. Select the job state for details. A successful sync alone does not clear an item.
 2. For a known issue, select up to 200 items. Administrators can **Acknowledge** for up to seven days or **Defer** for up to 30 days. Choose a duration, enter a reason of 1 to 200 characters, and preview the devices and deadline. The console trims surrounding whitespace before preview and confirmation. To replace a decision, select items under **Acknowledged or deferred** and choose **Preview new decision**. Compare the current decision, operator and reason with the proposed decision before confirming.
 3. Both decisions pause reminders. Device health and fleet health counts stay unchanged. The daily report header counts devices with decisions on all open items, even when the names line falls outside the first five lines. For mixed decisions, the report counts acknowledged or deferred findings and names the strongest undecided cause. If none is currently present, it names the strongest remaining open item, explains its evidence state and counts any others. Reminders resume at the deadline or sooner if the item's severity increases. A decision survives the same finding clearing and returning before its deadline. Use **Reopen** to end it early.
 
@@ -243,6 +243,8 @@ After confirmation, the receipt shows the decision, the device and finding or ba
 If confirmation fails because an item, decision, reason or deadline changed, check the current state of each selected item. Select **Preview again** to reuse the reason and duration for the items still eligible. Review the new deadline before confirming.
 
 List items with `clawctl-hub findings list --status needs-action`. The list uses the English finding name and subject from Attention and labels items that are clearing, waiting for reports or not evaluated. **Last contact** is the last check-in receipt. Each row includes the latest device sync when available and a command or console path for each available action. Use `--status quiet` to read existing decisions. Add `--machine sample-host-1` or `--code disk.space` to narrow the list. For the next page, keep the same filters and supply the printed `--cursor`.
+
+If the Hub cannot read a device’s actions, `findings list` prints `Next steps unavailable.` for its open items. In `--json`, those items have `"actions_unavailable": true` and an empty `action_kinds` list.
 
 Use `--status resolved` to see the outcome, first observed absence for cleared items and when each item left the queue. In `--json`, `last_contact_at` is the Hub’s last check-in receipt when known. Resolved items omit `last_contact_at` and `device_state`, keep the decision as it stood at closure and the device sync requested before closure with its final state, and use the current device name.
 
@@ -270,6 +272,7 @@ The machine page, `clawctl-hub machine actions`, and `GET /v1/operator/machines/
 - The table shows each listed action’s effect and current availability. Refresh the page after a device check-in or a job finishes.
 - Select an available action in the table or follow a next step from **Attention** to open its form under **Actions**. This also works on monitor-only devices.
 - A blocked action has no form. Its row shows the current state and the next step, if one is available.
+- To change the deployment channel, the device must be active, have reported an observation and have no unfinished jobs.
 - Retire and restore are two directions of one action. Only the direction that changes something is listed.
 - The catalogue lists only actions that the operator's capabilities cover. A view-only operator sees no action section.
 

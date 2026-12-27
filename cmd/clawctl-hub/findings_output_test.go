@@ -149,6 +149,12 @@ func TestFindingsListSteps(t *testing.T) {
 			if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{row}}, operator.FindingQuery{}); err != nil || out.String() != strings.Split(want, "    Next:")[0] {
 				t.Error("unexpected action or missing sync")
 			}
+			row.ActionsUnavailable = true
+			out.Reset()
+			unavailable := strings.Split(want, "    Next:")[0] + "    Next steps unavailable.\n"
+			if err := printFindings(&out, operator.FindingPage{Items: []operator.FindingItem{row}}, operator.FindingQuery{}); err != nil || out.String() != unavailable {
+				t.Errorf("missing exact unavailable line after sync: %v", err)
+			}
 		})
 	}
 }

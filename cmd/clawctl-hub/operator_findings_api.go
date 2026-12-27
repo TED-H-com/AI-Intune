@@ -36,7 +36,7 @@ func (h *hub) handleOperatorFindings(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := operatorauth.PrincipalFromContext(r.Context())
 	grant := operator.MachineActionGrant{Operate: principal.Has(operatorauth.Operate), Admin: principal.Has(operatorauth.Admin)}
-	page, err := operator.New(h.store).Findings(q, operator.FindingActionContext{
+	page, err := operator.New(h.store).Findings(r.Context(), q, operator.FindingActionContext{
 		Now: time.Now().UTC(), Granted: grant, OperatorTailnetUserID: principal.TailnetUserID, Links: h.agentLinks,
 	})
 	if err != nil {

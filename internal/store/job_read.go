@@ -134,7 +134,7 @@ func (s *Store) ListJobReads(filter JobReadFilter) (JobReadPage, error) {
 	if err := validateJobReadFilter(filter); err != nil {
 		return JobReadPage{}, err
 	}
-	tx, err := s.beginWrite(context.Background(), "list_job_reads")
+	tx, err := s.rdb.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return JobReadPage{}, fmt.Errorf("store: begin job list read: %w", err)
 	}
@@ -459,7 +459,7 @@ func (s *Store) JobReadEvidence(jobID string, limit int) (JobReadEvidence, error
 	if err := validateJobReadDetailTarget(jobID, limit); err != nil {
 		return JobReadEvidence{}, err
 	}
-	tx, err := s.beginWrite(context.Background(), "job_read_evidence")
+	tx, err := s.rdb.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return JobReadEvidence{}, fmt.Errorf("store: begin job evidence read: %w", err)
 	}

@@ -232,33 +232,18 @@ type fixedActionQueryer interface {
 }
 
 func loadFixedActionSnapshot(q fixedActionQueryer, a *fixedDeviceAction, machineID string) (fixedActionSnapshot, error) {
+	if err := checkFixedActionHistory(q, a, machineID); err != nil {
+		return fixedActionSnapshot{}, err
+	}
+	return loadFixedActionTarget(q, a, machineID)
+}
+
+func loadFixedActionTarget(q queryRower, a *fixedDeviceAction, machineID string) (fixedActionSnapshot, error) {
 	var snapshot fixedActionSnapshot
 	invalid := errors.New("store: " + a.noun + " target projection is invalid")
-	rows, err := q.Query(`SELECT received_at FROM machine_checkins WHERE machine_id=?`, machineID)
-	if err != nil {
-		return snapshot, fmt.Errorf("store: inspect operator %s check-in times: %w", a.noun, err)
-	}
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			rows.Close()
-			return snapshot, fmt.Errorf("store: inspect operator %s check-in time: %w", a.noun, err)
-		}
-		if _, canonical := parseCanonicalOperatorDeviceSyncStoredTime(raw); !canonical {
-			rows.Close()
-			return snapshot, invalid
-		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return snapshot, fmt.Errorf("store: inspect operator %s check-in times: %w", a.noun, err)
-	}
-	if err := rows.Close(); err != nil {
-		return snapshot, fmt.Errorf("store: close operator %s check-in times: %w", a.noun, err)
-	}
 	var retired, sentAt, receivedAt sql.NullString
 	var jobsEnabled, capability sql.NullBool
-	err = q.QueryRow(`
+	err := q.QueryRow(`
 SELECT m.display_name,m.lifecycle_revision,m.retired_at,c.sent_at,c.received_at,c.jobs_enabled,cap.supported,
        (SELECT COUNT(*) FROM jobs j WHERE j.machine_id=m.machine_id AND j.state NOT IN (?,?,?,?,?)),
        COALESCE((SELECT current_revision FROM revision_counters WHERE resource_scope=?),0)

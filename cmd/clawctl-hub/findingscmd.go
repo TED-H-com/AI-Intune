@@ -339,9 +339,13 @@ func printFindingRows(out io.Writer, page operator.FindingPage, q operator.Findi
 			}
 			fmt.Fprintf(w, "\xff\n    Device sync: %s  %s  %s\xff", findingText(web.FindingSyncStateEnglish(j.State)), at.UTC().Format(time.RFC3339), findingText(j.JobID))
 		}
-		for _, kind := range item.ActionKinds {
-			if step := findingStep(kind, item.MachineID); step != "" {
-				fmt.Fprintf(w, "\xff\n    Next: %s\xff", step)
+		if item.ActionsUnavailable {
+			fmt.Fprint(w, "\xff\n    Next steps unavailable.\xff")
+		} else {
+			for _, kind := range item.ActionKinds {
+				if step := findingStep(kind, item.MachineID); step != "" {
+					fmt.Fprintf(w, "\xff\n    Next: %s\xff", step)
+				}
 			}
 		}
 		fmt.Fprintln(w)

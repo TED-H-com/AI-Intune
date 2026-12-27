@@ -480,7 +480,7 @@ func TestRetiredMachineChannelIsReadOnlyInUIAndCraftedPostIsAudited(t *testing.T
 		t.Fatal(err)
 	}
 	page := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
-	if !strings.Contains(page, "已退役") || !strings.Contains(page, "唯讀") ||
+	if !strings.Contains(page, "這台已經退役。先恢復管理，這台才會回到分母裡。") || !strings.Contains(page, "被擋") ||
 		strings.Contains(page, `action="/machines/`+id+`/channel"`) {
 		t.Fatalf("retired machine channel UI is not read-only: %s", page)
 	}

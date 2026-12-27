@@ -71,10 +71,7 @@
 <div class="small dim">{{$.Locale.T "machine.checkin.last_received"}} · {{with .LastContactAt}}{{$.Locale.Text (relativeTime .)}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.checkin.received_at" (.Local.Format "2006-01-02 15:04:05")}}</span>{{else}}{{$.Locale.T "time.never"}}{{end}}</div></th></tr>{{end}}
 <tr data-item="{{.ItemID}}"><td>{{if $v.Write}}<input form="choose" type="checkbox" name="item_ids" value="{{.ItemID}}"{{if .Checked}} checked{{end}} aria-label="{{$.Locale.T "attention.select" .What}}">{{end}}
 {{$.Locale.T (severityLabelID .Severity)}}</td>
-<td>{{$.Locale.Text .What}}{{with .Evidence}}<div class="sub">{{$.Locale.Text .}}</div>{{end}}
-{{- with .Links}}<div class="row-actions">{{range .}}<a href="{{.Href}}">{{$.Locale.T .Label}}</a>{{end}}</div>{{end}}</td>
-<td>{{.FirstSeenAt.Format "2006-01-02 15:04 MST"}}</td><td>{{.ChangedAt.Format "2006-01-02 15:04 MST"}}</td>
-<td>{{if .SyncJob}}<a href="/jobs/{{.SyncJob.JobID}}">{{$.Locale.Text .Job}}</a> · {{with .SyncJob.FinishedAt}}{{.Format "2006-01-02 15:04 MST"}}{{else}}{{$.Locale.T "attention.requested" (.SyncJob.CreatedAt.Format "2006-01-02 15:04 MST")}}{{end}}{{else}}{{$.Locale.T "attention.none"}}{{end}}</td></tr>
+{{template "attention-cells" (.Cells $.Locale)}}</tr>
 {{end}}</tbody></table></div>
 {{else if not $v.Confirming}}<p class="empty">{{.Locale.T "attention.empty"}}</p>{{end}}
 {{if $v.Write}}{{template "attention-controls" ($v.Controls .Locale false)}}{{end}}
@@ -83,12 +80,10 @@
 {{with $v.Receipt true}}<p class="identifier" role="status" data-reason-saved>{{$.Locale.Text .}}</p>{{end}}
 {{if $v.Quiet}}
 <div class="table-scroll" role="region" tabindex="0" aria-labelledby="quiet"><table>
-<thead><tr><th class="col-min-160">{{.Locale.T "attention.device"}}</th><th class="col-min-170">{{.Locale.T "attention.what"}}</th><th class="col-min-230">{{.Locale.T "attention.decision"}}</th><th class="col-min-170">{{.Locale.T "attention.reason"}}</th></tr></thead><tbody>
+<thead><tr><th class="col-min-160">{{.Locale.T "attention.device"}}</th><th class="col-min-170">{{.Locale.T "attention.what"}}</th><th class="col-min-230">{{.Locale.T "attention.decision"}}</th><th class="col-min-170">{{.Locale.T "attention.reason"}}</th><th class="col-min-170">{{.Locale.T "attention.sync"}}</th></tr></thead><tbody>
 {{range $v.Quiet}}<tr data-item="{{.ItemID}}"><td>
 {{if $v.Write}}<input form="choose-quiet" type="checkbox" name="item_ids" value="{{.ItemID}}"{{if .Checked}} checked{{end}} aria-label="{{$.Locale.T "attention.select" .What}}">{{end}}
-<a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td><td>{{$.Locale.Text .What}}{{with .Evidence}}<div class="sub">{{$.Locale.Text .}}</div>{{end}}</td>
-<td>{{$.Locale.Text (attentionDecision .Decision)}}</td><td>{{.Decision.Reason}}</td>
-</tr>
+<a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td>{{template "attention-cells" (.Cells $.Locale)}}</tr>
 {{end}}</tbody></table></div>
 {{else}}<p class="empty">{{.Locale.T "attention.empty_quiet"}}</p>{{end}}
 {{if $v.Write}}{{template "attention-controls" ($v.Controls .Locale true)}}{{end}}
@@ -101,6 +96,16 @@
 {{with $v.More.Resolved}}<p data-omitted="{{.}}">{{$.Locale.T "attention.omitted" .}}</p>{{end}}</section>
 </div>
 {{end}}{{template "foot" .}}{{end}}
+
+{{define "attention-cells"}}
+<td>{{$.Locale.Text .What}}{{with .Evidence}}<div class="sub">{{$.Locale.Text .}}</div>{{end}}
+{{- if .ActionsUnavailable}}<div class="sub"><a href="/machines/{{.MachineID}}">{{$.Locale.T "attention.actions_unavailable"}}</a></div>
+{{- else if .Links}}<div class="row-actions">{{range .Links}}<a href="{{.Href}}">{{$.Locale.T .Label}}</a>{{end}}</div>{{end}}</td>
+{{if .Decision}}<td>{{$.Locale.Text (attentionDecision .Decision)}}</td><td>{{.Decision.Reason}}</td>{{else}}
+<td>{{.FirstSeenAt.Format "2006-01-02 15:04 MST"}}</td><td>{{.ChangedAt.Format "2006-01-02 15:04 MST"}}</td>
+{{end}}
+<td>{{if .SyncJob}}<a href="/jobs/{{.SyncJob.JobID}}">{{$.Locale.Text .Job}}</a> · {{with .SyncJob.FinishedAt}}{{.Format "2006-01-02 15:04 MST"}}{{else}}{{$.Locale.T "attention.requested" (.SyncJob.CreatedAt.Format "2006-01-02 15:04 MST")}}{{end}}{{else}}{{$.Locale.T "attention.none"}}{{end}}</td>
+{{end}}
 
 {{define "attention-controls"}}
 {{with .Alert}}<p role="alert">{{$.Locale.Text .}}</p>{{end}}
