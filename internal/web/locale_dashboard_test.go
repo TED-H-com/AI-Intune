@@ -3,6 +3,7 @@ package web
 import (
 	"html"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -205,6 +206,48 @@ func TestDeviceFindingReviewLinks(t *testing.T) {
 				if !strings.Contains(row, state) || strings.Count(row, tc.review) != 1 || !strings.Contains(row, `href="/attention?machine=`+id+`">`+tc.review+"</a>") {
 					t.Errorf("%s %s: expected one queue link for %s", tc.lang, path, state)
 				}
+			}
+		}
+	}
+}
+
+// The registry's last column is the device's own workload runs, so a device
+// whose workload reported none says so, whatever jobs the Hub ran there.
+func TestDashboardRegistrySaysItCountsWorkloadRuns(t *testing.T) {
+	s, st := newServer(t)
+	now := st.Now().UTC().Truncate(time.Second)
+	quiet := enroll(t, st, "sample-host-2", now.Add(-time.Hour))
+	if err := st.RecordCheckin(quiet, checkin(now.Add(-time.Minute)), now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	busy := enroll(t, st, "sample-host-1", now.Add(-time.Hour))
+	if err := st.RecordCheckin(busy, checkin(now.Add(-time.Minute)), now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordObservation(busy, batch(now), now); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		lang, heading, none, finished string
+		absent                        []string
+	}{
+		{"en", `<th class="col-150">Last workload run</th>`, `<td class="small dim">\s*None reported\s*</td>`, `<td class="small dim">\s*Finished [^<]+</td>`,
+			[]string{"Last task finished", "No task activity"}},
+		{"zh-Hant", `<th class="col-150">最近一次工作負載</th>`, `<td class="small dim">\s*沒有回報\s*</td>`, `<td class="small dim">\s*[^<]+跑完\s*</td>`,
+			[]string{"最近跑完", "沒有任務訊號"}},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/", test.lang))
+		if !strings.Contains(body, test.heading) {
+			t.Errorf("%s: registry lacks %s", test.lang, test.heading)
+		}
+		for _, cell := range []string{test.none, test.finished} {
+			if got := len(regexp.MustCompile(cell).FindAllString(body, -1)); got != 1 {
+				t.Errorf("%s: registry has %d cells matching %s, want 1", test.lang, got, cell)
+			}
+		}
+		for _, text := range test.absent {
+			if strings.Contains(body, text) {
+				t.Errorf("%s: registry still says %q", test.lang, text)
 			}
 		}
 	}
