@@ -5599,7 +5599,8 @@ var messages = map[string]message{
 	"nav.attention":             {"Attention", "待處理事項"},
 	"nav.loops":                 {"Loops", "重啟迴圈"},
 
-	"attention.summary":                           {"Health findings that last five minutes appear here. Acknowledge or defer them for a set time; they return when the time ends or the finding gets worse.", "持續五分鐘的健康問題會列在這裡。可在限定時間內確認或暫緩；時間到或問題惡化時會重新列出。"},
+	"attention.summary":                           {"Health findings that last five minutes appear here. Acknowledge or defer them for a set time; they return when the time ends or the finding gets worse.", "持續五分鐘的健康問題會列在這裡。可在限定時間內確認或延後處理；時間到或問題惡化時會重新列出。"},
+	"attention.summary_view":                      {"Health findings that last five minutes appear here with their next steps.", "持續五分鐘的健康問題會列在這裡，並附上下一步。"},
 	"attention.target":                            {"%s · %s", "%s · %s"},
 	"attention.scope":                             {"Device · %s", "裝置 · %s"},
 	"attention.shared_scope":                      {"Device · %s · %d registrations", "裝置 · %s · %d 筆註冊記錄"},
@@ -5632,7 +5633,7 @@ var messages = map[string]message{
 	"attention.receipt_effect":                    {". %s", "。%s"},
 	"attention.reopen_effect":                     {". Back under Needs action.", "。已回到「需要處理」。"},
 	"attention.ack_at":                            {"Acknowledged at %s.", "已於 %s 確認。"},
-	"attention.defer_at":                          {"Deferred at %s.", "已於 %s 暫緩。"},
+	"attention.defer_at":                          {"Deferred at %s.", "已於 %s 延後處理。"},
 	"attention.reopen_at":                         {"Reopened at %s.", "已於 %s 重新開啟。"},
 	"attention.now":                               {"Now: %s", "目前：%s"},
 	"attention.open_queue":                        {"Open in the queue", "在佇列中開啟"},

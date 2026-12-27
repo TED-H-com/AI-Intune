@@ -1,7 +1,7 @@
 {{define "attention.html"}}{{template "head" .AttentionHead}}
 {{$v := .Attention}}
 <div class="page-heading"><div><h1>{{.Locale.T "nav.attention"}}</h1>
-<p>{{.Locale.T "attention.summary"}}</p>
+<p>{{if $v.Write}}{{.Locale.T "attention.summary"}}{{else}}{{.Locale.T "attention.summary_view"}}{{end}}</p>
 {{with $v.Scope}}<p class="identifier">{{$.Locale.Text .}} · <a href="/attention">{{$.Locale.T "attention.whole_fleet"}}</a></p>{{end}}</div>
 {{if $v.EmptyFleet}}<div class="command-bar"><a class="button" href="/machines/join">{{.Locale.T "dashboard.join_device"}}</a></div>{{end}}</div>
 {{with $v.Preview}}

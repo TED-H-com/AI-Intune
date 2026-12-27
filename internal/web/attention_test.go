@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -929,7 +930,7 @@ func TestAttentionReceiptChanges(t *testing.T) {
 			[]string{"Needs action", "Cleared", "Device retired", "Acknowledged until " + later.Format(attentionTime), "Deferred until " + until.Format(attentionTime)},
 		},
 		{
-			"zh-TW", "已於 " + ack + " 確認。", "已於 " + reopened + " 重新開啟。", "已於 " + deferred + " 暫緩。",
+			"zh-TW", "已於 " + ack + " 確認。", "已於 " + reopened + " 重新開啟。", "已於 " + deferred + " 延後處理。",
 			"目前：", "在佇列中開啟", "前暫停提醒", "已回到「需要處理」。",
 			[]string{"需要處理", "已清除", "裝置已退役", "已確認至 " + later.Format(attentionTime), "延後處理至 " + until.Format(attentionTime)},
 		},
@@ -975,7 +976,7 @@ func TestAttentionEnrollment(t *testing.T) {
 		t.Helper()
 		for _, tc := range []struct{ lang, summary, enroll string }{
 			{"en", "Health findings that last five minutes appear here. Acknowledge or defer them for a set time; they return when the time ends or the finding gets worse.", "Join a device"},
-			{"zh-TW", "持續五分鐘的健康問題會列在這裡。可在限定時間內確認或暫緩；時間到或問題惡化時會重新列出。", "加入裝置"},
+			{"zh-TW", "持續五分鐘的健康問題會列在這裡。可在限定時間內確認或延後處理；時間到或問題惡化時會重新列出。", "加入裝置"},
 		} {
 			body := getInLanguage(t, s, "/attention", tc.lang)
 			_, heading, _ := strings.Cut(body, "</h1>")
@@ -992,6 +993,89 @@ func TestAttentionEnrollment(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(true)
+}
+
+// TestAttentionIntroMatchesDecisionControls tells only an operator with the
+// decision form that findings can be acknowledged or deferred.
+func TestAttentionIntroMatchesDecisionControls(t *testing.T) {
+	s, _, _ := attentionFixture(t, "sample-host")
+	operate := diskWebPrincipal(false, true, "sample-operator")
+	operate.GrantedCapabilities.Operate = "operate"
+	decide := map[string]string{
+		"en":    "Health findings that last five minutes appear here. Acknowledge or defer them for a set time; they return when the time ends or the finding gets worse.",
+		"zh-TW": "持續五分鐘的健康問題會列在這裡。可在限定時間內確認或延後處理；時間到或問題惡化時會重新列出。",
+	}
+	view := map[string]string{
+		"en":    "Health findings that last five minutes appear here with their next steps.",
+		"zh-TW": "持續五分鐘的健康問題會列在這裡，並附上下一步。",
+	}
+	for _, tc := range []struct {
+		role  string
+		p     operatorauth.Principal
+		write bool
+	}{
+		{"admin", diskWebPrincipal(true, true, "sample-admin"), true},
+		{"operator", operate, false},
+	} {
+		for _, lang := range []string{"en", "zh-TW"} {
+			w := settingsWriteRequest(t, s, "GET", "/attention", nil, tc.p, lang)
+			body := w.Body.String()
+			want, other := view[lang], decide[lang]
+			if tc.write {
+				want, other = other, want
+			}
+			if w.Code != 200 || !strings.Contains(body, "</h1>\n<p>"+want+"</p>") || strings.Contains(body, other) {
+				t.Errorf("%s %s: status %d, wrong intro", tc.role, lang, w.Code)
+			}
+			if strings.Contains(body, `action="/attention/decision-preview"`) != tc.write {
+				t.Errorf("%s %s: decision form shown=%v", tc.role, lang, !tc.write)
+			}
+		}
+	}
+}
+
+// TestAttentionChineseSaysDeferWithOneWord keeps every Chinese Attention view
+// of a deferral on 延後處理: the review, the receipt while it lasts and after
+// it ends, and both tables.
+func TestAttentionChineseSaysDeferWithOneWord(t *testing.T) {
+	s, _, machines := attentionFixture(t, "sample-a")
+	p := diskWebPrincipal(true, true, "sample-operator")
+	page := func(path string) string {
+		t.Helper()
+		w := settingsWriteRequest(t, s, "GET", path, nil, p, "zh-TW")
+		if w.Code != 200 {
+			t.Fatalf("%s: status %d", path, w.Code)
+		}
+		return w.Body.String()
+	}
+	decide := func(route string, fields url.Values) (string, string) {
+		t.Helper()
+		preview := settingsWriteRequest(t, s, "POST", "/attention/"+route+"-preview", fields, p, "zh-TW")
+		if preview.Code != 200 {
+			t.Fatalf("%s preview status %d", route, preview.Code)
+		}
+		w := settingsWriteRequest(t, s, "POST", "/attention/"+route+"s", attentionFields(preview.Body.String()), p, "zh-TW")
+		if w.Code != 303 {
+			t.Fatalf("%s confirm status %d", route, w.Code)
+		}
+		// A browser leaves the fragment out of the request.
+		location, _, _ := strings.Cut(w.Header().Get("Location"), "#")
+		return preview.Body.String(), location
+	}
+	review, receipt := decide("decision", url.Values{"item_ids": {"1"}, "choice": {"deferred:86400"}, "reason": {"review"}})
+	bodies := map[string]string{"review": review, "receipt": page(receipt), "queue": page("/attention"), "device": page("/attention?machine=" + machines[0])}
+	decide("reopen", url.Values{"item_ids": {"1"}, "reason": {"review"}, "choice": {"deferred:86400"}})
+	bodies["ended receipt"] = page(receipt)
+	for name, want := range map[string]string{
+		"review": "延後處理至 ", "receipt": "已延後處理", "queue": "延後處理至 ", "device": "延後處理至 ", "ended receipt": " 延後處理。",
+	} {
+		if !strings.Contains(bodies[name], want) || strings.Contains(bodies[name], "暫緩") {
+			t.Errorf("%s: want %q and no 暫緩", name, want)
+		}
+	}
+	if !regexp.MustCompile(`data-reason-saved>[^<]*已於 \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC 延後處理。`).MatchString(bodies["ended receipt"]) {
+		t.Error("ended deferral receipt does not say when it was deferred")
+	}
 }
 
 func TestAttentionPreviewStateRefusals(t *testing.T) {

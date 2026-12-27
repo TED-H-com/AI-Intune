@@ -180,6 +180,8 @@ var forbiddenInterfaceCopy = []string{
 	"Provider login expired",
 	"%s 登入已過期",
 	"提供者登入已過期",
+	"確認或暫緩",
+	"已於 %s 暫緩",
 }
 
 // interfaceEvidenceMarkup matches markup whose text is code or a protocol
