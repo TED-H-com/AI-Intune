@@ -148,12 +148,72 @@ func TestMachineTimelineCLIWarnsWhenStateHistoryDidNotReadTheWholeWindow(t *test
 	}, &out, &errOut, deps); err != nil {
 		t.Fatalf("執行時間軸失敗：%v；錯誤輸出：%s", err, errOut.String())
 	}
-	if !strings.Contains(out.String(), "did not finish reading this period. Next step:") {
+	if !strings.Contains(out.String(), "Health state incomplete. Choose a shorter period to read every state change.") {
 		t.Fatalf("輸出沒有狀態來源未讀完的警告：\n%s", out.String())
 	}
 }
 
-// 匯出的是這次讀到的全部，一列不多一列不少。
+func TestMachineTimelineCLILastDayAudit(t *testing.T) {
+	f, now := reportFixture(t)
+	for range store.MaxAuditReadPageSize + 1 {
+		if err := f.store.RecordAudit(store.AuditEntry{MachineID: f.machine.id, At: now,
+			Action: store.AuditFindingReopen, Subject: "credential.health / sample", OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, deps := reportCLIServer(t, f)
+	var out, errOut bytes.Buffer
+	if err := runMachineCommandWithDeps(t.Context(), []string{
+		"timeline", "--hub-url", base, "--machine", f.machine.id, "--days", "1",
+	}, &out, &errOut, deps); err != nil {
+		t.Fatal(err)
+	}
+	const lead = "Operator actions incomplete. Run "
+	const tail = " to read every operator action for this period."
+	text := out.String()
+	start := strings.Index(text, lead)
+	if !strings.Contains(text, ") last day, ") || start < 0 {
+		t.Fatalf("missing one-day summary or audit command:\n%s", text)
+	}
+	line, _, _ := strings.Cut(text[start+len(lead):], "\n")
+	command, ok := strings.CutSuffix(line, tail)
+	if !ok || !strings.HasPrefix(command, "clawctl-hub audit list ") {
+		t.Fatalf("audit command line = %q", line)
+	}
+	// Run the printed command against the same Hub: it must reach the oldest
+	// action the timeline could not show.
+	args := append(strings.Fields(strings.TrimPrefix(command, "clawctl-hub audit ")),
+		"--hub-url", base, "--json", "--limit", "100")
+	var cursor string
+	total := 0
+	for page := 0; page < 5; page++ {
+		pageArgs := args
+		if cursor != "" {
+			pageArgs = append(append([]string{}, args...), "--cursor", cursor)
+		}
+		var listOut, listErr bytes.Buffer
+		if err := runAuditCommandWithDeps(t.Context(), pageArgs, &listOut, &listErr, deps); err != nil {
+			t.Fatalf("printed audit command %q: %v; stderr=%s", command, err, listErr.String())
+		}
+		var listed struct {
+			Items      []json.RawMessage `json:"items"`
+			NextCursor *string           `json:"next_cursor"`
+		}
+		if err := json.Unmarshal(listOut.Bytes(), &listed); err != nil {
+			t.Fatalf("audit JSON: %v", err)
+		}
+		total += len(listed.Items)
+		if listed.NextCursor == nil {
+			break
+		}
+		cursor = *listed.NextCursor
+	}
+	if total < store.MaxAuditReadPageSize+1 {
+		t.Fatalf("printed audit command listed %d actions, want at least %d", total, store.MaxAuditReadPageSize+1)
+	}
+}
+
+// A complete timeline exports exactly the events printed by the CLI.
 func TestMachineTimelineCLIExportsExactlyWhatItPrinted(t *testing.T) {
 	f, _ := reportFixture(t)
 	base, deps := reportCLIServer(t, f)

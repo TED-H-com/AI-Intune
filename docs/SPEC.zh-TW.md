@@ -607,7 +607,7 @@ revision 不會互相擋住。Hub 的領單回應必須同時帶 `resource_kind`
 
 | Path | 用途 |
 |---|---|
-| `GET /reports/tickets` | §4.4 的週表 |
+| `GET /reports/tickets` | §4.4 的票證使用量，預設 7 天。套用與匯出都保留指定的 1 至 30 天 |
 | `GET /machines/{id}` | 詳細頁（`Connect BAT` 在**最底下**） |
 | `POST /deployments/{id}/continue` | **`Continue next batch`，不是 `Retry all`** |
 

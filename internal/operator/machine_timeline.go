@@ -119,20 +119,6 @@ func MachineTimelineSourceEvidence(source MachineTimelineSource) string {
 	}
 }
 
-// MachineTimelineIncompleteNextStep 是某個來源沒讀完時的下一步。
-func MachineTimelineIncompleteNextStep(source MachineTimelineSource) string {
-	rows := map[MachineTimelineSource]string{
-		MachineTimelineSourceRegistry: "registry row",
-		MachineTimelineSourceState:    "state change",
-		MachineTimelineSourceJob:      "job",
-		MachineTimelineSourceAction:   "operator action",
-	}[source]
-	if rows == "" {
-		rows = string(source) + " row"
-	}
-	return "Choose a shorter period to read every " + rows + "."
-}
-
 type MachineTimelineWindow struct {
 	Days int       `json:"days"`
 	From time.Time `json:"from"`
@@ -152,6 +138,32 @@ type MachineTimelineSourceRead struct {
 	Complete  bool                  `json:"complete"`
 	NextStep  string                `json:"next_step,omitempty"`
 	Truncated bool                  `json:"truncated,omitempty"`
+}
+
+// IncompleteNextStep describes what remains available at the selected period.
+func (read MachineTimelineSourceRead) IncompleteNextStep(days int) string {
+	switch read.Source {
+	case MachineTimelineSourceAction:
+		return "Read every operator action for this period in Audit"
+	case MachineTimelineSourceState:
+		if days == 1 {
+			return fmt.Sprintf("Showing the newest %d state changes of this period.", read.Count)
+		}
+		return "Choose a shorter period to read every state change."
+	case MachineTimelineSourceJob:
+		if days == 1 {
+			// Jobs are limited by creation time. Each can contribute two events.
+			return fmt.Sprintf("Showing %d events from the newest jobs of this period.", read.Count)
+		}
+		return "Choose a shorter period to read every job."
+	case MachineTimelineSourceRegistry:
+		if days == 1 {
+			return fmt.Sprintf("Showing the newest %d registry rows of this period.", read.Count)
+		}
+		return "Choose a shorter period to read every registry row."
+	default:
+		return ""
+	}
 }
 
 // MachineTimelineEntry 是一列。Href 只在那一列真的有自己的證據頁時才有。
@@ -325,7 +337,6 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 		jobs.NextCursor != nil, oldestJob, window.From)
 
 	// 操作員動作：稽核已經照這台機器與這段期間篩過了。
-	oldestAction := time.Time{}
 	for _, event := range audit.Items {
 		// 稽核讀取已經照時間篩過，所以每一列都有時間。一列沒有時間卻通過了時間
 		// 篩選，表示讀取器跟它自己的條件對不起來——那種矛盾要停下來，不能挑一個
@@ -335,9 +346,6 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 				"operator: audit row %d passed a time filter without a time", event.AuditID)
 		}
 		at := event.At.UTC()
-		if oldestAction.IsZero() || at.Before(oldestAction) {
-			oldestAction = at
-		}
 		add(MachineTimelineEntry{
 			At: at, Kind: MachineTimelineOperatorAction, Summary: machineTimelineActionSummary(event),
 			Detail: machineTimelineActionDetail(event),
@@ -345,8 +353,9 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 		})
 	}
 	reads[MachineTimelineSourceAction].Truncated = audit.NextCursor != nil
-	reads[MachineTimelineSourceAction].Complete = machineTimelineSourceComplete(
-		audit.NextCursor != nil, oldestAction, window.From)
+	// Audit already applies both inclusive bounds. Even when the last action
+	// is at From, the next page contains more actions in this window.
+	reads[MachineTimelineSourceAction].Complete = audit.NextCursor == nil
 
 	sort.SliceStable(result.Entries, func(i, j int) bool {
 		if !result.Entries[i].At.Equal(result.Entries[j].At) {
@@ -358,7 +367,7 @@ func (s *Service) MachineTimeline(request MachineTimelineRequest, evaluatedAt ti
 	for _, source := range machineTimelineSourceOrder {
 		read := reads[source]
 		if !read.Complete {
-			read.NextStep = MachineTimelineIncompleteNextStep(source)
+			read.NextStep = read.IncompleteNextStep(window.Days)
 			result.Complete = false
 		}
 		result.Sources = append(result.Sources, *read)
@@ -443,26 +452,34 @@ func machineTimelineActionDetail(event AuditEvent) string {
 	return strings.Join(parts, ", ")
 }
 
-// Preserve the timeline window so the audit page can reopen the surrounding events.
-func machineTimelineActionHref(machineID string, event AuditEvent, window MachineTimelineWindow) string {
+func machineTimelineAuditQuery(machineID string, window MachineTimelineWindow) url.Values {
 	values := url.Values{}
-	id := strconv.FormatInt(event.AuditID, 10)
-	values.Set("audit_id", id)
 	values.Set("machine_id", machineID)
 	values.Set("from", window.From.UTC().Format(time.RFC3339))
 	values.Set("to", window.To.UTC().Format(time.RFC3339))
 	values.Set("denials", string(AuditDenialsAll))
+	return values
+}
+
+// IncompleteSourceHref opens all actions for the device and period without selecting a single event.
+func (result MachineTimelineResult) IncompleteSourceHref(source MachineTimelineSource) string {
+	if source != MachineTimelineSourceAction {
+		return ""
+	}
+	return "/audit?" + machineTimelineAuditQuery(result.MachineID, result.Window).Encode()
+}
+
+func machineTimelineActionHref(machineID string, event AuditEvent, window MachineTimelineWindow) string {
+	values := machineTimelineAuditQuery(machineID, window)
+	id := strconv.FormatInt(event.AuditID, 10)
+	values.Set("audit_id", id)
 	if store.IsKnownAuditAction(store.AuditAction(event.Action)) {
 		values.Set("action", event.Action)
 	}
 	return "/audit?" + values.Encode() + "#audit-" + id
 }
 
-// MachineTimelineCSV 是這條時間軸的匯出。
-//
-// 匯出的就是這個範圍裡讀到的全部——時間軸不再截斷合併後的清單，所以檔案裡的列數
-// 就是畫面上的列數。檔名帶機器代號而不是顯示名稱：顯示名稱是上游文字，會出現在
-// 檔名裡就會出現在別人的檔案系統裡。
+// MachineTimelineCSV exports the events followed by one notice per incomplete source.
 func MachineTimelineCSV(result MachineTimelineResult) ReportCSVDocument {
 	doc := ReportCSVDocument{
 		Filename: "ai-intune-timeline-" + result.MachineID + ".csv",
@@ -479,6 +496,15 @@ func MachineTimelineCSV(result MachineTimelineResult) ReportCSVDocument {
 		doc.Rows = append(doc.Rows, []string{
 			ReportCSVTime(entry.At), MachineTimelineSourceLabel(entry.Source), string(entry.Kind),
 			entry.Summary, entry.Detail, entry.Href,
+		})
+	}
+	for _, read := range result.Sources {
+		if read.Complete {
+			continue
+		}
+		doc.Rows = append(doc.Rows, []string{
+			ReportCSVTime(result.Window.To), read.Label, "incomplete",
+			read.NextStep, "", result.IncompleteSourceHref(read.Source),
 		})
 	}
 	return doc

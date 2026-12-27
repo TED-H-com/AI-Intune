@@ -553,7 +553,9 @@ is the number of matches before denial sampling. By default only the latest 50 `
 `denials=all` shows them all. This is a live keyset, not a snapshot. Unsafe denials also have a bounded ring of the latest 1000 rows,
 so after a restore, a VACUUM, or a ring deletion, an old cursor cannot be treated as a durable generation token.
 
-A positive decimal `audit_id` (CLI `--audit-id`) selects one entry within the other filters. Each entry carries the current `machine_name`, or `null` when unavailable. Timeline links end in `#audit-<id>`. The matching row appears above the filters with **Actions (select any)** collapsed. **View surrounding entries** keeps the device and period.
+A positive decimal `audit_id` (CLI `--audit-id`) selects one entry within the other filters. Each entry carries the current `machine_name`, or `null` when unavailable. Links from individual timeline actions end in `#audit-<id>`. The matching row appears above the filters with **Actions (select any)** collapsed. **View surrounding entries** keeps the device and period.
+
+When operator actions are incomplete, the timeline links to `/audit` with `machine_id`, inclusive whole-second UTC RFC 3339 `from` and `to`, and `denials=all`. The link covers every action and allows paging. The timeline CSV appends one `incomplete` row per affected source at the window end, with the source label, English guidance and empty detail. Only the operator actions notice includes an evidence path, the same Audit link. Event totals exclude these rows.
 
 For `service-token-list`, an empty subject means **All service tokens**. The store and client require `empty_subject` only for other actions with an empty subject. The console translates the issue codes in `issues` into the selected language.
 
@@ -592,6 +594,7 @@ append-only transition event ledger that a trigger maintains. An upgrade backfil
 Ticket usage read is shared by `/reports/tickets`, `/reports/tickets.csv`, `GET /v1/operator/tickets`, and
 `clawctl-hub tickets` through `operator.Service.ListTicketsContext`. The query is a transaction snapshot over a fixed
 `[from,to]` of the Hub's `received_at`, 7 days by default and 30 days at most, and it can drill down exactly with a SHA-256 opaque provider reference.
+The console keeps the requested 1–30 days selected when applying filters and exporting CSV.
 Before it materializes rows, the Store fixes limits of 250,000 candidate rows and 32 MiB of evidence bytes. The operator DTO then fixes
 100 providers, 50 machines per provider, 50 agents, 5 error variants, and 256-byte identity and 2048-byte
 error text. All text uses the shared scrub/truncation metadata. Finished rounds and successful verification are kept apart, and when the check-in rate is below 80%,

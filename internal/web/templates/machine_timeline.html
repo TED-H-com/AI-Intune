@@ -34,14 +34,22 @@
 <tr>
   <td>{{$t.Text .Label}}</td>
   <td>{{.Count}}</td>
-  <td class="small">{{$t.Text .Evidence}}{{if not .Complete}}<div class="sub"><span class="st amber">{{$t.T "timeline.sources.incomplete"}}</span> {{$t.Text .NextStep}}</div>{{end}}</td>
+  <td class="small">
+    {{$t.Text .Evidence}}
+    {{if not .Complete}}
+    <div class="sub">
+      <span class="st amber">{{$t.T "timeline.sources.incomplete"}}</span>
+      {{if .NextHref}}<a href="{{.NextHref}}">{{$t.Text .NextStep}}</a>{{else}}{{$t.Text .NextStep}}{{end}}
+    </div>
+    {{end}}
+  </td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
 <p class="small dim">
-  {{$t.T "timeline.total.lead" $r.Window.Days}} <strong>{{$r.Total}}</strong> {{$t.T "timeline.total.rows"}}
+  {{if eq $r.Window.Days 1}}{{$t.T "timeline.total.lead_day"}}{{else}}{{$t.T "timeline.total.lead" $r.Window.Days}}{{end}} <strong>{{$r.Total}}</strong> {{$t.T "timeline.total.rows"}}
   {{if $r.Complete}}{{$t.T "timeline.complete"}}{{else}}{{$t.T "timeline.incomplete"}}{{end}}
 </p>
 

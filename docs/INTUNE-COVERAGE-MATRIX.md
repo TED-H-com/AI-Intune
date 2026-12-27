@@ -160,6 +160,8 @@ Ordered by "real value to this product × how much else it blocks", not by page 
    (opened, closed), and operator actions, newest first. Every row comes from the reader that its own page already uses, and the timeline
    does not query again on its own, so the job close time it shows is the same one that the job page shows. Each source states
    how many rows it read and whether it read the whole period, so a single total is never taken to mean "this is all that happened in this period".
+   The picker, Apply and Export keep the requested 1–30 days. The timeline CSV appends one `incomplete` row per source that has more events.
+   For operator actions, the source notice and CSV evidence link to all Audit pages for that device and period.
    Select an operator action to jump to its audit row. **View surrounding entries** keeps the device and time range.
    Two kinds of rows are left out on purpose: raw check-ins (one row a minute of noise; what changes is the state verdict) and the content of
    observations that the agent reports (`/reports/changes` answers that).

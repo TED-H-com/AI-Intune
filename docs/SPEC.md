@@ -629,7 +629,7 @@ If applying 43 failed, comparing only `max_applied` lets 41 succeed, so the devi
 
 | Path | Use |
 |---|---|
-| `GET /reports/tickets` | The weekly table from §4.4 |
+| `GET /reports/tickets` | Ticket usage from §4.4, defaulting to 7 days. Apply and Export keep the requested 1–30 days |
 | `GET /machines/{id}` | The detail page (`Connect BAT` is at the **very bottom**) |
 | `POST /deployments/{id}/continue` | **`Continue next batch`, not `Retry all`** |
 

@@ -259,7 +259,7 @@ func TestTheTimelineClientRefusesAStoryThatContradictsItself(t *testing.T) {
 		},
 		"說讀完了卻有來源沒讀完": func(r *operator.MachineTimelineResult) {
 			r.Sources[0].Complete = false
-			r.Sources[0].NextStep = operator.MachineTimelineIncompleteNextStep(r.Sources[0].Source)
+			r.Sources[0].NextStep = r.Sources[0].IncompleteNextStep(r.Window.Days)
 		},
 		"沒讀完卻不說下一步": func(r *operator.MachineTimelineResult) {
 			r.Sources[0].Complete, r.Complete = false, false

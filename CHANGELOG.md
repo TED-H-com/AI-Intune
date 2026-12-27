@@ -106,6 +106,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - The Checks preview refuses a device that does not exist, is retired or can't run checks with 400 "This device can't run checks. Choose a device on Checks." A Checks link naming such a device shows "The device in this link can't run checks. Choose a device." and starts the selector on "Choose a device".
 - The software headline counts tools without a reported version: "…, none with a reported version" when no tool reports one, otherwise the version clause followed by ", N with no reported version". "Each on one version across the fleet" appears only when every tool reports a version. The software report page opens with the same headline.
 - Version columns and rows on the dashboard, the software report and `clawctl-hub report software` name each device as "name · 8 ID characters".
+- The device timeline and ticket usage period pickers include a requested period outside the fixed options (for example `?days=2`), so Apply keeps the viewed and exported period. A one-day timeline summary reads "Last day:".
+- When the device timeline lists only part of a period's operator actions, the console links "Read every operator action for this period in Audit" to Audit filtered to that device and period, `clawctl-hub machine timeline` prints the matching `clawctl-hub audit list --machine … --from … --to … --denials all` command, and the CSV export adds an `incomplete` row for each incomplete source. At the shortest period, other incomplete sources say which rows are shown, for example "Showing the newest 100 state changes of this period."
 
 ### Performance
 

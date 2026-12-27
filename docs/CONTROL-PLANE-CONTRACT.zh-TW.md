@@ -536,7 +536,9 @@ Audit read 由 `/audit`、`GET /v1/operator/audit-events` 與 `clawctl-hub audit
 `denials=all` 才完整顯示。這是 live keyset，不是 snapshot；unsafe denial 又有最新 1000 筆
 bounded ring，因此 restore、VACUUM 或 ring deletion 後不能把舊 cursor 當 durable generation token。
 
-`audit_id`（CLI 為 `--audit-id`）是正十進位整數，與其他篩選條件一起套用。每筆記錄的 `machine_name` 是目前裝置名稱，查無裝置時為 `null`。時間軸連結以 `#audit-<id>` 結尾，直接跳到篩選條件上方的該筆記錄。「動作（可複選）」預設收合。「查看前後記錄」保留同一裝置與期間。
+`audit_id`（CLI 為 `--audit-id`）是正十進位整數，與其他篩選條件一起套用。每筆記錄的 `machine_name` 是目前裝置名稱，查無裝置時為 `null`。時間軸上個別操作員動作的連結以 `#audit-<id>` 結尾，直接跳到篩選條件上方的該筆記錄。「動作（可複選）」預設收合。「查看前後記錄」保留同一裝置與期間。
+
+操作員動作未讀完時，時間軸會連至 `/audit`，帶入 `machine_id`、精確到整秒的 UTC RFC 3339 起訖時間 `from` 和 `to`（含兩端）及 `denials=all`，可逐頁查看所有動作。時間軸 CSV 會為每個未讀完的來源在檔尾加一列 `incomplete`，列出期間結束時間、來源名稱與英文提示，詳細資料留空。只有操作員動作的提示列會附上相同的稽核記錄路徑。事件總數不含提示列。
 
 `service-token-list` 的對象留空時表示「所有服務權杖」。只有其他動作的對象留空時，儲存層與用戶端才要求 `empty_subject` 標記。主控台依所選語言顯示 `issues` 中各項問題的名稱。
 
@@ -575,6 +577,7 @@ append-only transition event ledger；升級會回填 surviving spans，但對�
 Ticket usage read 由 `/reports/tickets`、`/reports/tickets.csv`、`GET /v1/operator/tickets` 與
 `clawctl-hub tickets` 共用 `operator.Service.ListTicketsContext`。查詢採 Hub `received_at` 的固定
 `[from,to]` 交易快照，預設 7 天、最多 30 天，可用 SHA-256 opaque provider reference 精確下鑽。
+主控台會選取連結指定的 1 至 30 天，套用篩選條件與匯出 CSV 時保留相同天數。
 Store 在 materialize 前固定 250,000 candidate rows 與 32 MiB evidence bytes 上限；operator DTO 再固定
 100 providers、每 provider 50 machines、50 agents、5 error variants，以及 256-byte identity／2048-byte
 error text。所有文字使用共用 scrub/truncation metadata，完成回合與驗證成功分開，報到率低於 80%

@@ -86,6 +86,10 @@ func TestTimelineAndDataPagesRenderInTheRequestLanguage(t *testing.T) {
 					assertOneLanguage(t, name, body, test.tag)
 				}
 			}
+			wantLead := map[string]string{"en": "Last day:", "zh-Hant": "1 天內共"}[test.tag]
+			if body := pages["timeline-day"]; strings.Contains(body, "Last 1 days") || !strings.Contains(body, wantLead+" <strong>") {
+				t.Errorf("one-day total should start with %q", wantLead)
+			}
 			for name, texts := range map[string][]displayText{
 				"timeline": {
 					localized("timeline.page", "samplehub1"), localized("timeline.summary"),
@@ -102,7 +106,7 @@ func TestTimelineAndDataPagesRenderInTheRequestLanguage(t *testing.T) {
 						Job: &operator.JobSummary{State: deploy.NotStarted},
 					}).Summary,
 				},
-				"timeline-day":     {localized("timeline.total.lead", 1)},
+				"timeline-day":     {localized("timeline.total.lead_day")},
 				"timeline-short":   {localized("timeline.sources.incomplete"), localized("timeline.incomplete")},
 				"timeline-quiet":   {localized("timeline.events.empty")},
 				"timeline-retired": {localized("timeline.entry.retired")},
@@ -153,7 +157,10 @@ func TestTimelineWordsMatchTheOperator(t *testing.T) {
 		name := "timeline source " + string(source)
 		assertOperatorSentence(t, name+" label", codeSentence(timelineSourceLabelIDs, source), operator.MachineTimelineSourceLabel(source))
 		assertOperatorSentence(t, name+" evidence", codeSentence(timelineSourceEvidenceIDs, source), operator.MachineTimelineSourceEvidence(source))
-		assertOperatorSentence(t, name+" next step", codeSentence(timelineSourceNextStepIDs, source), operator.MachineTimelineIncompleteNextStep(source))
+		read := operator.MachineTimelineSourceRead{Source: source, Count: 123}
+		for _, days := range []int{1, 7} {
+			assertOperatorSentence(t, name+" next step", timelineNextStep(read, days), read.IncompleteNextStep(days))
+		}
 	}
 	s, st, id := timelineFixture(t)
 	if err := st.RetireMachine(id, time.Now().UTC()); err != nil {

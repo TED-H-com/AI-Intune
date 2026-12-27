@@ -16,7 +16,7 @@
   <form method="get" action="/reports/tickets" class="action-form" aria-label="{{$l.T "tickets.filters"}}">
     <label><span class="field-label">{{$l.T "tickets.period"}}</span>
       <select name="days">
-        {{range $p.WindowOptions}}<option value="{{.Days}}" {{if .Selected}}selected{{end}}>{{$l.T "tickets.period.days" .Days}}</option>{{end}}
+        {{range $p.WindowOptions}}<option value="{{.Days}}" {{if .Selected}}selected{{end}}>{{if eq .Days 1}}{{$l.T "tickets.period.day"}}{{else}}{{$l.T "tickets.period.days" .Days}}{{end}}</option>{{end}}
       </select>
     </label>
     {{if $p.HasFilter}}<input type="hidden" name="provider_ref" value="{{$p.Result.ProviderRef}}">{{end}}

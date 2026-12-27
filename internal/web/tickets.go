@@ -122,7 +122,7 @@ func buildTicketPage(request operator.TicketReadRequest, result operator.TicketR
 		ExportHref:     ticketPageHref("/reports/tickets.csv", request),
 		ClearHref:      ticketPageHref("/reports/tickets", operator.TicketReadRequest{Days: request.Days}),
 	}
-	for _, days := range []int{7, 14, 30} {
+	for _, days := range reportPeriods(request.Days, 7, 14, 30) {
 		view.WindowOptions = append(view.WindowOptions, ticketWindowOption{Days: days, Selected: days == request.Days})
 	}
 	for _, item := range result.Items {

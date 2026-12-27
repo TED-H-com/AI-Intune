@@ -302,7 +302,7 @@ func validateMachineTimelineSources(result operator.MachineTimelineResult) (int,
 		}
 		wantNextStep := ""
 		if !read.Complete {
-			wantNextStep = operator.MachineTimelineIncompleteNextStep(read.Source)
+			wantNextStep = read.IncompleteNextStep(result.Window.Days)
 			complete = false
 		}
 		if read.NextStep != wantNextStep {

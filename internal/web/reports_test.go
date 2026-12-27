@@ -2,10 +2,14 @@ package web
 
 import (
 	"encoding/csv"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -212,6 +216,16 @@ func TestTheTimelinePageWarnsWhenStateHistoryDidNotReadTheWholeWindow(t *testing
 			t.Fatalf("畫面少了 %q：\n%s", want, around(stripTags(body), "共"))
 		}
 	}
+	for lang, message := range map[string]string{
+		"en":      "Showing the newest %d state changes of this period.",
+		"zh-Hant": "顯示這段期間最新的 %d 次狀態變更。",
+	} {
+		day := getInLanguage(t, s, "/machines/"+id+"/timeline?days=1", lang)
+		if !strings.Contains(day, fmt.Sprintf(message, store.DetailHistoryLimit)) ||
+			strings.Contains(day, mustText(t, navigationLocale(lang), "timeline.source.state.next_step")) {
+			t.Errorf("%s: last day should give the count and order of state changes", lang)
+		}
+	}
 	if strings.Contains(stripTags(body), "每一個來源都讀完了這段期間") {
 		t.Fatalf("畫面把沒讀完的來源說成完整：\n%s", around(stripTags(body), "共"))
 	}
@@ -349,4 +363,113 @@ func TestOpenSpanHistoryOnDeviceAndTimeline(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReportPeriodApply(t *testing.T) {
+	s, _, id := timelineFixture(t)
+	timeline := "/machines/" + id + "/timeline"
+	formRE := regexp.MustCompile(`(?s)<form method="get" action="([^"]+)" class="action-form"[^>]*>.*?<select name="days">(.*?)</select>`)
+	optionRE := regexp.MustCompile(`<option value="(\d+)"([^>]*)>([^<]+)</option>`)
+	for _, tc := range []struct {
+		name, path, days, options, en, zh string
+	}{
+		{"timeline", timeline, "2", "1 2 7 30", "Last 2 days", "最近 2 天"},
+		{"timeline", timeline, "15", "1 7 15 30", "Last 15 days", "最近 15 天"},
+		{"tickets", "/reports/tickets", "2", "2 7 14 30", "Last 2 days", "最近 2 天"},
+		{"tickets", "/reports/tickets", "1", "1 7 14 30", "Last day", "最近 1 天"},
+	} {
+		for lang, label := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {
+			t.Run(tc.name+"/"+tc.days+"/"+lang, func(t *testing.T) {
+				path := tc.path + "?days=" + tc.days
+				body := getInLanguage(t, s, path, lang)
+				form := formRE.FindStringSubmatch(body)
+				if form == nil {
+					t.Fatal("missing period form")
+				}
+				var options, selected []string
+				for _, opt := range optionRE.FindAllStringSubmatch(form[2], -1) {
+					options = append(options, opt[1])
+					if strings.Contains(opt[2], "selected") {
+						selected = append(selected, opt[1])
+						if opt[3] != label {
+							t.Errorf("selected label %q, want %q", opt[3], label)
+						}
+					}
+				}
+				if strings.Join(options, " ") != tc.options || !slices.Equal(selected, []string{tc.days}) {
+					t.Fatalf("periods %v, selected %v, want %s with only %s selected", options, selected, tc.options, tc.days)
+				}
+				apply := html.UnescapeString(form[1]) + "?" + url.Values{"days": selected}.Encode()
+				if apply != path {
+					t.Fatalf("Apply goes to %q, want %q", apply, path)
+				}
+				after := getInLanguage(t, s, apply, lang)
+				if !strings.Contains(after, `href="`+tc.path+".csv?days="+tc.days+`"`) {
+					t.Error("export changed period after Apply")
+				}
+			})
+		}
+	}
+}
+
+func TestTimelineIncompleteActionAudit(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "timeline-actions")
+	at := time.Now().UTC().Add(-time.Hour)
+	for i := range 2 * store.MaxAuditReadPageSize {
+		if err := st.RecordAudit(store.AuditEntry{
+			MachineID: id, At: at.Add(time.Duration(i) * time.Second), Action: store.AuditFindingReopen,
+			Subject: "credential.health / sample-" + strconv.Itoa(i), OK: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := "/machines/" + id + "/timeline"
+	const summary = "Read every operator action for this period in Audit"
+	checkURL := func(href, end string) {
+		t.Helper()
+		u, err := url.Parse(href)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := u.Query()
+		from, fromErr := time.Parse(time.RFC3339, q.Get("from"))
+		to, toErr := time.Parse(time.RFC3339, q.Get("to"))
+		if u.Path != "/audit" || u.Fragment != "" || len(q) != 4 || q.Get("machine_id") != id || q.Get("denials") != "all" ||
+			fromErr != nil || toErr != nil || to.Sub(from) != 24*time.Hour || q.Get("to") != end {
+			t.Fatalf("wrong device or period in %q, want end %s", href, end)
+		}
+	}
+	for lang, text := range map[string]string{"en": summary, "zh-Hant": "在稽核記錄中查看這段期間的所有操作員動作"} {
+		body := getInLanguage(t, s, path+"?days=1", lang)
+		match := regexp.MustCompile(`<a href="([^"]+)">` + regexp.QuoteMeta(text) + `</a>`).FindStringSubmatch(body)
+		event := regexp.MustCompile(`href="(/audit\?[^"]+#audit-\d+)"`).FindStringSubmatch(body)
+		if match == nil || event == nil {
+			t.Fatalf("%s: missing Audit link or individual event", lang)
+		}
+		single, err := url.Parse(html.UnescapeString(event[1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		href := html.UnescapeString(match[1])
+		checkURL(href, single.Query().Get("to"))
+		first := getInLanguage(t, s, href, lang)
+		next := hrefAfter(t, first, "/audit?")
+		if next == "" || strings.Contains(first, "sample-0<") {
+			t.Fatalf("%s: expected older actions on a second page", lang)
+		}
+		if older := getInLanguage(t, s, next, lang); !strings.Contains(older, "credential.health / sample-0</code>") {
+			t.Fatalf("%s: oldest action missing from Audit", lang)
+		}
+	}
+	rec := webRequest(t, s, path+".csv?days=1")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("export status %d", rec.Code)
+	}
+	rows := exportRows(t, rec.Body.String())
+	notice := rows[len(rows)-1]
+	if !slices.Equal(notice[1:5], []string{"Operator actions", "incomplete", summary, ""}) {
+		t.Fatalf("unexpected final CSV row %v", notice)
+	}
+	checkURL(notice[5], notice[0])
 }

@@ -43,6 +43,8 @@ var forbiddenInterfaceCopy = []string{
 	"移出分母",
 	"離開分母只有一條路",
 	"preview the device total and the one-time secret",
+	"Choose a shorter period to read every operator action",
+	"操作員動作才讀得完這段期間",
 	"retention has removed older rows",
 	"DailyRetentionDays",
 	"WindowRetentionDays",

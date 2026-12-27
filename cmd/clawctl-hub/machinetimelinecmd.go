@@ -92,8 +92,12 @@ func runMachineTimelineSubcommand(ctx context.Context, argv []string, out, errOu
 }
 
 func writeMachineTimeline(out io.Writer, result operator.MachineTimelineResult) error {
-	if _, err := fmt.Fprintf(out, "%s (%s) last %d days, %d rows total; %s → %s (UTC).\n",
-		result.DisplayName, result.MachineID, result.Window.Days, result.Total,
+	period := fmt.Sprintf("last %d days", result.Window.Days)
+	if result.Window.Days == 1 {
+		period = "last day"
+	}
+	if _, err := fmt.Fprintf(out, "%s (%s) %s, %d rows total; %s → %s (UTC).\n",
+		result.DisplayName, result.MachineID, period, result.Total,
 		result.Window.From.Format(time.RFC3339), result.Window.To.Format(time.RFC3339)); err != nil {
 		return err
 	}
@@ -114,8 +118,11 @@ func writeMachineTimeline(out io.Writer, result operator.MachineTimelineResult) 
 		if read.Complete {
 			continue
 		}
-		if _, err := fmt.Fprintf(out, "%s did not finish reading this period. Next step: %s\n",
-			read.Label, read.NextStep); err != nil {
+		message := read.NextStep
+		if read.Source == operator.MachineTimelineSourceAction {
+			message = "Run " + machineTimelineAuditCommand(result) + " to read every operator action for this period."
+		}
+		if _, err := fmt.Fprintf(out, "%s incomplete. %s\n", read.Label, message); err != nil {
 			return err
 		}
 	}
@@ -152,4 +159,12 @@ func writeMachineTimeline(out io.Writer, result operator.MachineTimelineResult) 
 		}
 	}
 	return table.Flush()
+}
+
+// machineTimelineAuditCommand lists every operator action of the timeline's
+// device and period; both bounds are inclusive, as on the Audit page.
+func machineTimelineAuditCommand(result operator.MachineTimelineResult) string {
+	return "clawctl-hub audit list --machine " + shellMachineID(result.MachineID) +
+		" --from " + result.Window.From.UTC().Format(time.RFC3339) +
+		" --to " + result.Window.To.UTC().Format(time.RFC3339) + " --denials all"
 }
