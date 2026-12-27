@@ -290,6 +290,7 @@ func TestNavigationReturnTargetAcceptsOnlyBoundedLocalRequestURIs(t *testing.T) 
 		"http absolute":   "http://evil.example/",
 		"opaque absolute": "http:evil.example",
 		"relative":        "machines",
+		"scheme and path": "javascript:/attention",
 		"scheme relative": "//evil.example/",
 		"backslash":       `/machines\evil`,
 		"newline":         "/machines\n/evil",
