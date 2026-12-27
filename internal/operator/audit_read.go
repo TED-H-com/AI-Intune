@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -140,6 +141,22 @@ func (e AuditEvent) OutcomeKnown() bool { return e.Outcome != nil }
 
 func (e AuditEvent) Succeeded() bool {
 	return e.Outcome != nil && *e.Outcome == store.AuditOutcomeOK
+}
+
+// DetailLimit keeps the complete list of reported identities on an acceptance.
+// A failed action still has an ordinary, bounded diagnostic.
+func (e AuditEvent) DetailLimit() int {
+	if e.Action == string(store.AuditIdentityAccept) && e.Succeeded() {
+		return math.MaxInt
+	}
+	return 2048
+}
+
+func (e AuditEvent) IdentityEvidence() string {
+	if e.Action == string(store.AuditIdentityAccept) && e.Succeeded() && e.Detail != nil {
+		return *e.Detail
+	}
+	return ""
 }
 
 func (e AuditEvent) Failed() bool {
@@ -369,7 +386,7 @@ func projectAuditEvent(record store.AuditReadRecord) AuditEvent {
 	event.AuthDecision = auditSafeTextPointer(record.AuthDecision, 256, "auth_decision", &event.AlteredFields)
 	event.BoundaryDecision = auditSafeTextPointer(record.BoundaryDecision, 256, "boundary_decision", &event.AlteredFields)
 	event.SourceKind = auditSafeTextPointer(record.SourceKind, 256, "source_kind", &event.AlteredFields)
-	event.Detail = auditSafeTextPointer(record.Detail, 2048, "detail", &event.AlteredFields)
+	event.Detail = auditSafeTextPointer(record.Detail, event.DetailLimit(), "detail", &event.AlteredFields)
 	return event
 }
 

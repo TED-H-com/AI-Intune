@@ -6,7 +6,9 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
@@ -202,6 +204,44 @@ func init() {
 	funcs["changeKindText"] = changeKindText
 }
 
+// Translate only the framing and count at the end of each identity. Hints
+// and UTC times are evidence. Preserve an unrecognized detail verbatim.
+var identityReportSuffix = regexp.MustCompile(` \(([0-9]+) reports?(, kept)?\)$`)
+
+type identityEvidenceText string
+
+func (e identityEvidenceText) render(locale navigationLocale) (string, error) {
+	body, ok := strings.CutPrefix(string(e), "Identities reported: ")
+	if !ok {
+		return string(e), nil
+	}
+	var parts []string
+	for item := range strings.SplitSeq(body, "; ") {
+		match := identityReportSuffix.FindStringSubmatch(item)
+		if match == nil {
+			return string(e), nil
+		}
+		count, err := strconv.Atoi(match[1])
+		if err != nil {
+			return string(e), nil
+		}
+		id := "machine.identity.reports"
+		if match[2] != "" {
+			id = "machine.identity.reports_kept"
+		}
+		part, err := locale.text(id, strings.TrimSuffix(item, match[0]), countText{"machine.identity.count_one", "machine.identity.count_many", count})
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, part)
+	}
+	sep, err := locale.text("machine.identity.separator")
+	if err != nil {
+		return "", err
+	}
+	return locale.text("machine.identity.reported", strings.Join(parts, sep))
+}
+
 // auditPage is an HTML adapter over the same safe read service used by the
 // operator JSON API and official CLI. It must not scan or normalize audit rows
 // independently: malformed legacy evidence belongs in the DTO's explicit
@@ -223,6 +263,18 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("failed to read audit page: %v", err)
 		localizedHTTPError(w, r, http.StatusInternalServerError, localized("history.audit.read_failed"))
 		return
+	}
+
+	locale := navigationLocaleFromRequest(r)
+	for i, event := range result.Items {
+		if evidence := event.IdentityEvidence(); evidence != "" {
+			detail, err := identityEvidenceText(evidence).render(locale)
+			if err != nil {
+				localizedHTTPError(w, r, http.StatusInternalServerError, localized("history.audit.read_failed"))
+				return
+			}
+			result.Items[i].Detail = &detail
+		}
 	}
 
 	selected := make(map[store.AuditAction]bool, len(request.Actions))

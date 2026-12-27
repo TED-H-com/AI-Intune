@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -14,6 +15,18 @@ import (
 )
 
 const machineTargetHelp = "Exact device name or machine_id"
+
+type ambiguousMachine string
+
+func (e ambiguousMachine) Error() string { return string(e) }
+
+// The resolution message already quotes its arguments and gives the next step.
+func exitOnAmbiguousMachine(err error) {
+	if message, ok := errors.AsType[ambiguousMachine](err); ok {
+		fmt.Fprintln(os.Stderr, message)
+		os.Exit(1)
+	}
+}
 
 // A retired registration can share the name of its replacement. Require
 // an explicit ID when the operator could be targeting either registration.
@@ -26,7 +39,7 @@ func selectMachine(target string, machines []store.Machine) (store.Machine, erro
 		}
 		if m.DisplayName == target {
 			match = m
-			ids = append(ids, terminalSafe(m.MachineID))
+			ids = append(ids, shellMachineID(m.MachineID))
 		}
 	}
 	switch len(ids) {
@@ -36,7 +49,7 @@ func selectMachine(target string, machines []store.Machine) (store.Machine, erro
 		return match, nil
 	}
 	sort.Strings(ids)
-	return store.Machine{}, fmt.Errorf("Multiple devices share the name %s. Set --machine to one of these IDs: %s.", terminalSafe(target), strings.Join(ids, ", "))
+	return store.Machine{}, ambiguousMachine(fmt.Sprintf("Multiple devices share the name %s. Run the command again with one of these device IDs in place of the name: %s.", shellMachineID(target), strings.Join(ids, ", ")))
 }
 
 func enrolledMachineID(target string) bool {

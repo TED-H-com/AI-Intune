@@ -19,6 +19,7 @@ import (
 
 func cmdMachine(argv []string) {
 	if err := runMachineCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+		exitOnAmbiguousMachine(err)
 		if len(argv) > 0 && argv[0] == "identity" {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -62,6 +63,9 @@ func productionMachineCommandDeps() machineCommandDeps {
 
 func runMachineCommandWithDeps(ctx context.Context, argv []string, out, errOut io.Writer, deps machineCommandDeps) error {
 	err := dispatchMachineCommand(ctx, argv, out, errOut, deps)
+	if message, ok := errors.AsType[ambiguousMachine](err); ok {
+		return message
+	}
 	var api *operatorclient.APIError
 	if errors.As(err, &api) && api.Code == store.OperatorCodeMachineNotFound {
 		return fmt.Errorf("%w. Run clawctl-hub machines list.", err)

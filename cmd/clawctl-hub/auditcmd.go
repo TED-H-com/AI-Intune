@@ -313,6 +313,11 @@ func writeAuditList(out io.Writer, result operator.AuditListResult, jsonOutput b
 			terminalSafe(auditEventPrincipal(event)), terminalSafe(auditEventCorrelation(event))); err != nil {
 			return err
 		}
+		if evidence := event.IdentityEvidence(); evidence != "" {
+			if _, err := fmt.Fprintf(tw, "\t\t%s\n", evidence); err != nil {
+				return err
+			}
+		}
 	}
 	if err := tw.Flush(); err != nil {
 		return err

@@ -174,6 +174,12 @@ func TestIdentityConsoleReceiptAndHistory(t *testing.T) {
 	s, st := newServer(t)
 	id := onlineMachine(t, st, "sample-host-1")
 	conflictObservation(t, st, id)
+	at := time.Now().UTC().Add(-time.Second)
+	report := batch(at)
+	report.Identity.MachineIDHint = "bbbbbbbbbbbb"
+	if err := st.RecordObservation(id, report, at); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.DB().Exec("INSERT INTO hub_accounts(account_id,username,password_hash,created_at) VALUES('sample-id','sample-operator','',?)", time.Now().UTC().Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
@@ -200,6 +206,15 @@ func TestIdentityConsoleReceiptAndHistory(t *testing.T) {
 			for _, want := range []string{label, p.TailnetUserLogin, review.Get("kept_hint"), review.Get("reason")} {
 				if !strings.Contains(page, want) {
 					t.Errorf("%s %s missing %s", lang, path, want)
+				}
+			}
+			evidence := []string{"Identities reported: bbbbbbbbbbbb ", " UTC (2 reports, kept); aaaaaaaaaaaa ", " UTC (1 report)"}
+			if lang == "zh-Hant" {
+				evidence = []string{"回報的身分：bbbbbbbbbbbb ", " UTC（回報 2 次，已保留）；aaaaaaaaaaaa ", " UTC（回報 1 次）"}
+			}
+			for _, want := range evidence {
+				if !strings.Contains(page, want) {
+					t.Errorf("%s %s missing %q", lang, path, want)
 				}
 			}
 			if strings.HasPrefix(path, "/audit") && !strings.Contains(page, p.StableSubject()) {

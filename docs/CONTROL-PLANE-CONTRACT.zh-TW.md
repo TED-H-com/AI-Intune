@@ -321,7 +321,8 @@ provider/source 最多列六個 agent 並回 exact total/truncated。最新 Open
 裝置沒有身分衝突時，預覽及接受身分的 API 都會傳回 HTTP 409 `IDENTITY_NO_CONFLICT`。CLI 會顯示裝置名稱或 `--machine` 指定的值，並說明沒有變更。
 接受裝置身分後，裝置頁收據顯示目前的帳號名稱。找不到帳號時，顯示原先記錄的操作員識別碼。
 稽核與時間軸會顯示操作員、已接受的身分提示（讀取時清理並限制為 256 位元組）及原因。
-`identity-accept` 稽核記錄保留操作員的固定識別碼。
+`identity-accept` 稽核記錄保留操作員的固定識別碼。成功記錄的詳細資料依接受當下的預覽順序列出每個身分、首次與最後回報時間（UTC）及回報次數，並標示保留的身分。兩個時間相同時只顯示一次。僅有註冊資料的身分顯示回報零次，不列時間。
+即使沒有健康狀態變更記錄，時間軸與匯出的 CSV 也會在接受身分的那一列顯示這些資料。重送相同決定會傳回原收據，不會新增記錄。
 
 Devices > Lifecycle 也已落在同一結構：`GET /v1/operator/machines/{id}/lifecycle`、
 `POST /v1/operator/machines/{id}/lifecycle-preview` 與

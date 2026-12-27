@@ -22,10 +22,8 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-// A legal 100-item page can exceed the general 1 MiB response cap. Every
-// string in AuditEvent is bounded by the safe projection, writeJSON disables
-// HTML escaping, and JSON escaping can at most double those bounded bytes;
-// 4 MiB therefore leaves headroom while retaining a hard response limit.
+// A 100-item page can exceed the general 1 MiB response cap. Keep a hard
+// response limit even when a decision lists many reported identities.
 const maxAuditResponseBytes int64 = 4 << 20
 
 func (c *Client) AuditEvents(ctx context.Context, request operator.AuditListRequest) (operator.AuditListResult, error) {
@@ -311,7 +309,7 @@ func validateAuditEvent(item operator.AuditEvent, request operator.AuditListRequ
 		{"auth_subject", item.AuthSubject, 512}, {"auth_node_id", item.AuthNodeID, 512},
 		{"auth_capability", item.AuthCapability, 512}, {"auth_method", item.AuthMethod, 256},
 		{"auth_decision", item.AuthDecision, 256}, {"boundary_decision", item.BoundaryDecision, 256},
-		{"source_kind", item.SourceKind, 256}, {"detail", item.Detail, 2048},
+		{"source_kind", item.SourceKind, 256}, {"detail", item.Detail, item.DetailLimit()},
 	} {
 		if field.value != nil {
 			if err := validateAuditResponseText(field.name, *field.value, field.max, true); err != nil {

@@ -326,6 +326,8 @@ systemd fence。`job create --kind noop` 已使用 canonical diagnostic preview/
 
 `clawctl-hub machines show <name-or-id>` 和 `clawctl-hub machine` 的 `--machine` 都接受裝置 ID 或完全相符的顯示名稱。透過 HTTP 查名稱只需要 `view` 權限。直接使用註冊時取得的 ID 則只需要該動作的權限。
 
+預覽或接受裝置身分需要 `admin` 權限。操作員確認裝置名稱並填寫原因後，稽核記錄與裝置時間軸會顯示操作員、各身分的回報時間與次數，並標示保留的身分。
+
 `clawctl-hub machine lifecycle` 正常模式同樣只走 deterministic discovery HTTP；read、
 `--set active|retired --preview` 與 apply 都使用同一個 strict client。Apply 不會自動把 GET
 的 display name 代填成 confirmation，而是強制操作者明示 `--confirm-name` 與 `--reason`。

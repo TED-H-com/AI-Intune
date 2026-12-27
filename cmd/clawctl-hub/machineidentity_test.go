@@ -90,6 +90,10 @@ func TestIdentityAcceptanceHTTP(t *testing.T) {
 
 func TestIdentityAcceptanceCLI(t *testing.T) {
 	f := identityHub(t)
+	// The full list is longer than an ordinary audit detail.
+	for i := range 10 {
+		identityReport(t, f, strings.Repeat(string(rune('c'+i)), 240))
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mux.ServeHTTP(w, verifiedOperatorRequest(r, operatorauth.Admin))
 	}))
@@ -113,6 +117,29 @@ func TestIdentityAcceptanceCLI(t *testing.T) {
 	var show bytes.Buffer
 	if err := runMachineCommandWithDeps(t.Context(), []string{"show", "--hub-url", base, f.machine.id}, &show, io.Discard, deps); err != nil || !strings.Contains(show.String(), "active=false") || !strings.Contains(show.String(), `kept="bbbbbbbbbbbb"`) {
 		t.Fatalf("machine show missing decision or status: %v", err)
+	}
+	rows, err := f.store.Audit(f.machine.id, 1)
+	if err != nil || len(rows) != 1 || rows[0].Action != "identity-accept" || len(rows[0].Detail) <= 2048 || !strings.Contains(rows[0].Detail, "(1 report, kept)") {
+		t.Fatalf("missing identity audit evidence: %v", err)
+	}
+	evidence := rows[0].Detail
+	for _, args := range [][]string{
+		{"timeline", "--machine", f.machine.id},
+		{"timeline", "--machine", f.machine.id, "--csv"},
+		{"list", "--action", "identity-accept"},
+	} {
+		var out bytes.Buffer
+		run := runMachineCommandWithDeps
+		if args[0] == "list" {
+			run = runAuditCommandWithDeps
+		}
+		if err := run(t.Context(), append(args, "--hub-url", base), &out, io.Discard, deps); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		_, acceptance, found := strings.Cut(out.String(), "identity-accept")
+		if !found || !strings.Contains(acceptance, evidence) {
+			t.Errorf("%v missing the full identity evidence", args)
+		}
 	}
 	ui, err := web.New(f.store, "")
 	if err != nil {

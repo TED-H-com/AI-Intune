@@ -237,7 +237,7 @@ Only an explicit `--db <absolute-canonical-existing-ledger>` enters the stopped-
 
 `clawctl-hub machine identity` uses discovery HTTP by default.
 Web and JSON identity preview and acceptance require exact `admin` on locked routes ineligible for service tokens.
-The operator confirms the display name and supplies a reason. The decision records the authenticated actor.
+The operator confirms the display name and supplies a reason. The decision records the authenticated actor. The audit log and device timeline show each identity’s report times and count and mark the identity kept.
 An explicit `--db` uses the stopped-service writer fence.
 
 In normal mode, `clawctl-hub machine lifecycle` also uses only deterministic discovery over HTTP. Read, `--set active|retired --preview`, and apply all use the same strict client. Apply does not fill in the display name from the GET as the confirmation. It requires the operator to give `--confirm-name` and `--reason` explicitly. After an ambiguous response, the original `--idempotency-key`, `--expected-revision`, and `--preview-digest` may only be reused together, never mixed with a new preview. Only an explicit `--db` enters the same canonical service with the Hub stopped. The old top-level `retire` is only a safe alias. It no longer keeps a direct Store bypass without a revision or preview.

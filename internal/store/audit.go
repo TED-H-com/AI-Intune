@@ -291,6 +291,9 @@ func IsCanonicalOperatorAction(action AuditAction) bool {
 // ⚠ 截斷要留下痕跡（見 truncAudit）—— 悄悄消失的內容比截斷更糟。
 const auditMaxReason = 500
 
+// auditMaxIdentityEvidence bounds the identities listed on one acceptance.
+const auditMaxIdentityEvidence = 8192
+
 // OperatorDenialAuditLimit bounds only unauthenticated/request-boundary noise.
 // Successful and domain-level control actions remain permanent. A network
 // caller must not be able to turn fail-closed authorization into unbounded
@@ -369,6 +372,11 @@ func (s *Store) recordAudit(exec auditExecer, e AuditEntry) error {
 	default:
 		subject = truncAudit(subject, auditMaxReason)
 	}
+	detail := truncAudit(e.Detail, auditMaxReason)
+	if e.Action == AuditIdentityAccept && e.OK {
+		// A successful identity decision records the identities in preview order.
+		detail = truncAudit(e.Detail, auditMaxIdentityEvidence)
+	}
 	_, err := exec.Exec(`
 INSERT INTO audit_log
   (at, action, machine_id, subject, reason, idempotency_key, request_digest,
@@ -383,7 +391,7 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		nullStr(truncAudit(e.UserAgent, 200)),
 		nullStr(e.AuthSubject), nullStr(e.AuthNodeID), nullStr(e.AuthCapability),
 		nullStr(e.AuthMethod), nullStr(e.AuthDecision), nullStr(e.BoundaryDecision), nullStr(e.SourceKind),
-		outcomeOf(e.OK), nullStr(truncAudit(e.Detail, auditMaxReason)))
+		outcomeOf(e.OK), nullStr(detail))
 	if err != nil {
 		return fmt.Errorf("store: audit: %w", err)
 	}

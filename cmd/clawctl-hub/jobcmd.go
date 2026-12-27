@@ -27,10 +27,12 @@ func cmdJob(argv []string) {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}
+			exitOnAmbiguousMachine(err)
 			log.Fatal(terminalSafe(err.Error()))
 		}
 	case "list", "show", "evidence", "diagnostics":
 		if err := runJobReadCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+			exitOnAmbiguousMachine(err)
 			log.Fatal(terminalSafe(err.Error()))
 		}
 	default:

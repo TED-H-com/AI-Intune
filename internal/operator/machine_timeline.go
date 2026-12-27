@@ -436,6 +436,9 @@ func machineTimelineActionDetail(event AuditEvent) string {
 		if event.Reason != nil {
 			parts = append(parts, *event.Reason)
 		}
+		if evidence := event.IdentityEvidence(); evidence != "" {
+			parts = append(parts, evidence)
+		}
 	}
 	return strings.Join(parts, ", ")
 }

@@ -332,7 +332,8 @@ The exact display name, reason, digest and idempotency key authorize one decisio
 `identity-accept` audit entry and receipt in one transaction. Hint history stays intact.
 The device receipt shows the current account username or, if absent, the stored principal.
 Audit and timeline show the operator, accepted hint (scrubbed to 256 bytes on read) and reason.
-The audit record retains the stable principal.
+The audit record retains the stable principal. Its success detail lists every identity in the order shown at acceptance, with first and last report times in UTC, report counts and the kept choice. Equal times appear once. An identity known only from registration has zero reports and no report time.
+The timeline and its CSV export include this detail on the acceptance row, even when no health transition was recorded. Replaying a decision returns the original receipt without adding another entry.
 The latest decision by write order keeps its chosen hint active alongside the registry declaration
 and any identities reported since that decision. A second active identity restores the conflict
 before workload recovery is evaluated, even when its receipt time predates the decision.

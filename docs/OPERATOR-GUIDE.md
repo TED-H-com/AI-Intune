@@ -334,7 +334,7 @@ Omitting both flags makes the CLI preview the current state again, create the jo
 
 ## Act on one machine
 
-Run `clawctl-hub machines show <name-or-id>` (also `machine show`) to see device details. Supply an exact display name or a device ID, for example `clawctl-hub machines show sample-host-1`. The same lookup rules apply to every `clawctl-hub machine` command with `--machine`. IDs take precedence. Looking up a name over HTTP requires `view`. If the name is shared, the command lists the matching IDs, including retired registrations. Repeat the command with the intended ID. If there is no match, run `clawctl-hub machines list`.
+Run `clawctl-hub machines show <name-or-id>` (also `machine show`) to see device details. Supply an exact display name or a device ID, for example `clawctl-hub machines show sample-host-1`. The same lookup rules apply to every `clawctl-hub machine` command with `--machine`. IDs take precedence. Looking up a name over HTTP requires `view`. If the name is shared, the command lists the matching IDs, including retired registrations. Replace the name where it appeared, as in `machines show <id>` or `machine timeline --machine <id>`. If there is no match, run `clawctl-hub machines list`.
 
 The machine page, `clawctl-hub machine actions`, and `GET /v1/operator/machines/{id}/actions` all read the same catalogue.
 
@@ -349,6 +349,7 @@ The machine page, `clawctl-hub machine actions`, and `GET /v1/operator/machines/
 To review a conflict, run `clawctl-hub machine identity --machine 'Lab laptop' --preview`.
 If the preview or confirmation says `Lab laptop has no identity conflict. Nothing changed.`, no identity needs to be accepted.
 For a conflict, [verify which identity to keep](operator-playbook.md#resolve-an-identity-conflict).
+After acceptance, the device timeline, its CSV export and the audit log show the first and last UTC report times and count for each identity, with the kept identity marked. Use `clawctl-hub machine timeline --machine <id>` or `clawctl-hub audit list --action identity-accept` to review decisions.
 
 ## Review Tailnet inventory
 

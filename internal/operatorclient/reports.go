@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // DailyReport reads the exact notification body rendered by the running Hub.
@@ -342,7 +343,11 @@ func validateMachineTimelineEntries(result operator.MachineTimelineResult) error
 			return err
 		}
 		if entry.Detail != "" {
-			if err := validateMachineClientText("machine timeline detail", entry.Detail, 2048); err != nil {
+			limit := 2048
+			if entry.Kind == operator.MachineTimelineOperatorAction && entry.Summary == string(store.AuditIdentityAccept) && strings.HasPrefix(entry.Detail, "ok, ") {
+				limit = maxResponseBytes
+			}
+			if err := validateMachineClientText("machine timeline detail", entry.Detail, limit); err != nil {
 				return err
 			}
 		}

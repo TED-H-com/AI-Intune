@@ -94,6 +94,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - An error record without a version or context reads "Version not reported" and "No context supplied" on the console record detail and in `report errors show`; the API keeps returning the stored values.
 - A sign-in counts as renewed only when the first observation of a new file is configured or expiring soon and shows a later, or newly present, expiry or refresh time. A file whose time changes without that evidence is not a renewal and is not used as evidence that the same provider still renews for other devices; "renewed X ago" uses the latest renewal's file time.
 - Counts of one read "renewed itself once" and "1 more device is renewing too" in findings, history and on the device page. A sign-in that reports neither an expiry nor a refresh time reads "Renewals not reported" on the device page.
+- Each identity acceptance records every reported identity with its first and last UTC report times and report count, with the kept identity marked, on the device timeline (console, `clawctl-hub machine timeline`, CSV export) and in the audit log (console and `clawctl-hub audit list`).
+- When several devices share a name, the CLI replies "Multiple devices share the name Late. Run the command again with one of these device IDs in place of the name: …", which works both for commands that take the device as an argument and for commands that take `--machine`.
 
 ### Performance
 

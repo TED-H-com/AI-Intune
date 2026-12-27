@@ -270,6 +270,9 @@ func decisionTimelineDetail(event operator.AuditEvent, outcome displayText) disp
 	if event.Reason != nil {
 		parts = append(parts, verbatimText(*event.Reason))
 	}
+	if evidence := event.IdentityEvidence(); evidence != "" {
+		parts = append(parts, identityEvidenceText(evidence))
+	}
 	return parts
 }
 

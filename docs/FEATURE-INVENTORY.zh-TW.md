@@ -810,13 +810,13 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 （`add-admin`、`bootstrap-admin`、`reset-admin-password`、`regenerate-recovery-codes`、`set-email`、`rename-user`、`disable-user`、`enable-user`）
 以 `openExisting` 直接開 writable Store，見 `cmd/clawctl-hub/local_accounts.go`。各命令的現況如下：
 
-`clawctl-hub machines show <name-or-id>` 和所有使用 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。同名時請選用列出的 ID。查無裝置時請執行 `clawctl-hub machines list`。
+`clawctl-hub machines show <name-or-id>` 和所有使用 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。同名時請以列出的其中一個 ID 取代名稱，再執行原指令。查無裝置時請執行 `clawctl-hub machines list`。
 
 | CLI | 現有能力 | 應收斂到的 submenu/API |
 |---|---|---|
 | `machines` | machine list / safe detail / typed free-text evidence | Devices > All devices；`machines evidence` 支援逐 section `--limit`；預設以 deterministic discovery 走 HTTP，僅明示 `--db` 進 stopped-service break-glass |
 | `enroll-token --preview` | CLI 先檢查 `--ttl`（`1m` 到 `24h` 的整秒數）。確認裝置總數與到期時間，再將指令中的 `REASON` 換成加上引號的理由。重試時保留原指令的摘要與請求金鑰。達到上限時，請將不再使用的裝置退役或提高上限，再重新預覽。 | 裝置 > 註冊 |
-| `machine identity` | 預覽並接受重建或更換後的裝置身分。若無身分衝突，預覽與套用都會指出裝置並說明沒有變更。 | 裝置動作 > 接受裝置身分 |
+| `machine identity` | 預覽並接受重建或更換後的裝置身分。稽核記錄、時間軸及其 CSV 會列出身分、回報時間與次數，並標示保留的身分。若無身分衝突，預覽與套用都會指出裝置並說明沒有變更。 | 裝置動作 > 接受裝置身分 |
 | `machine lifecycle`；`retire` alias | read/preview/apply active/retired | Machine detail > 生命週期；retire preview 顯示當下開啟的終端工作階段數，apply 前若非零會提示套用時仍開啟者會結束；兩方向都要 typed confirm/reason；僅明示 `--db` 進 stopped-service canonical service |
 | `report`, `report changes`, `tickets` | legacy daily preview、typed Changes、typed Ticket usage text/JSON/CSV；`tickets` 預設 discovery HTTP，明示 `--db` 才進 stopped-service fenced break-glass | Reports |
 | `tailnet` | reconcile、stable-ID ignore/unignore；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Endpoint security > Tailnet |

@@ -884,13 +884,13 @@ the `artifact fetch list/show` operation status),
 (`add-admin`, `add-user`, `bootstrap-admin`, `reset-admin-password`, `regenerate-recovery-codes`, `set-email`, `rename-user`, `disable-user`, `enable-user`, `set-role`)
 open a writable Store directly with `openExisting`, see `cmd/clawctl-hub/local_accounts.go`. The status of each command:
 
-`clawctl-hub machines show <name-or-id>` and every `clawctl-hub machine` subcommand with `--machine` accept an ID or an exact display name. For a shared name, choose one of the listed IDs. For an unknown name, run `clawctl-hub machines list`.
+`clawctl-hub machines show <name-or-id>` and every `clawctl-hub machine` subcommand with `--machine` accept an ID or an exact display name. For a shared name, replace the name with one of the listed IDs and repeat the command. For an unknown name, run `clawctl-hub machines list`.
 
 | CLI | Current capability | Submenu/API it should converge on |
 |---|---|---|
 | `machines` | machine list / safe detail / typed free-text evidence | Devices > All devices; `machines evidence` supports a per-section `--limit`; by default it uses deterministic discovery over HTTP, and only an explicit `--db` enters the stopped-service break-glass |
 | `enroll-token --preview` | Check `--ttl` locally (whole seconds from `1m` to `24h`). Review the device total and expiry. Replace `REASON` with a quoted reason in the printed command. Keep the digest and request key to retry the same ticket. At the limit, retire unused devices or raise the limit and preview again. | Devices > Enrollment |
-| `machine identity` | Preview and accept the identity of a rebuilt or replaced device. If there is no conflict, both commands identify the device and report that nothing changed. | Device actions > Accept identity |
+| `machine identity` | Preview and accept the identity of a rebuilt or replaced device. The audit log, timeline and timeline CSV show the identities, report times, counts and kept choice. If there is no conflict, both commands identify the device and report that nothing changed. | Device actions > Accept identity |
 | `machine lifecycle`; `retire` alias | read/preview/apply active/retired | Machine detail > Lifecycle; the retire preview shows the count of terminal sessions open now, and if it is not zero, apply warns that sessions still open at apply time end; both directions need a typed confirm/reason; only an explicit `--db` enters the stopped-service canonical service |
 | `report`, `report changes`, `tickets` | legacy daily preview, typed Changes, typed Ticket usage text/JSON/CSV; `tickets` uses discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass | Reports |
 | `tailnet` | reconcile, stable-ID ignore/unignore; HTTP by default, and only an explicit `--db` enters the stopped-service canonical service | Endpoint security > Tailnet |

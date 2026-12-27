@@ -91,7 +91,7 @@ func TestMachinesShowTarget(t *testing.T) {
 			}
 			now := time.Now().UTC()
 			for _, sharedID := range []string{"sample-b", "sample-a"} {
-				if err := st.UpsertMachine(store.Machine{MachineID: sharedID, DisplayName: "shared", OS: "linux", CreatedAt: now}); err != nil {
+				if err := st.UpsertMachine(store.Machine{MachineID: sharedID, DisplayName: "Late", OS: "linux", CreatedAt: now}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -128,14 +128,33 @@ func TestMachinesShowTarget(t *testing.T) {
 					}
 				}
 			}
-			for target, want := range map[string]string{
-				"Direct-machine": `Device "Direct-machine" not found. Run clawctl-hub machines list.`,
-				"shared":         `Multiple devices share the name "shared". Set --machine to one of these IDs: "sample-a", "sample-b".`,
-			} {
-				var out, stderr bytes.Buffer
-				err := runMachinesCommandWithDeps(t.Context(), append(args, target), &out, &stderr, deps)
+			var out, stderr bytes.Buffer
+			err = runMachinesCommandWithDeps(t.Context(), append(args, "Direct-machine"), &out, &stderr, deps)
+			if err == nil || err.Error() != `Device "Direct-machine" not found. Run clawctl-hub machines list.` || out.Len() != 0 {
+				t.Errorf("unknown device: got %v and %d output bytes", err, out.Len())
+			}
+			commands := [][]string{args}
+			if mode == "http" {
+				commands = append(commands, []string{"timeline", "--hub-url", args[2], "--machine"})
+			}
+			for _, command := range commands {
+				run := runMachinesCommandWithDeps
+				if command[0] == "timeline" {
+					run = runMachineCommandWithDeps
+				}
+				out.Reset()
+				err := run(t.Context(), append(command, "Late"), &out, &stderr, deps)
+				const want = "Multiple devices share the name Late. Run the command again with one of these device IDs in place of the name: sample-a, sample-b."
 				if err == nil || err.Error() != want || out.Len() != 0 {
-					t.Errorf("show %q: got %v and %d output bytes, want %q and no output", target, err, out.Len(), want)
+					t.Errorf("%s Late: got %v and %d output bytes, want %q and no output", command[0], err, out.Len(), want)
+					continue
+				}
+				_, ids, _ := strings.Cut(err.Error(), ": ")
+				for _, listed := range strings.Split(strings.TrimSuffix(ids, "."), ", ") {
+					out.Reset()
+					if err := run(t.Context(), append(command, listed), &out, &stderr, deps); err != nil || !strings.Contains(out.String(), listed) {
+						t.Errorf("%s did not open listed ID %s: %v", command[0], listed, err)
+					}
 				}
 			}
 		})

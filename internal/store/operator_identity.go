@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/model"
@@ -240,8 +242,50 @@ func (s *Store) ApplyOperatorMachineIdentity(req OperatorMachineIdentityRequest)
 	}
 	result = OperatorMachineIdentityResult{MachineID: req.MachineID, DisplayName: p.DisplayName, PreviewDigest: p.PreviewDigest,
 		IdentityDecision: IdentityDecision{KeptHint: req.KeptHint, DecidedAt: now, Actor: actor}}
-	if err := s.policyCommit(tx, req.IdempotencyKey, operation, req.RequestDigest, &audit, result); err != nil {
+	if err := s.policyCommitDetail(tx, req.IdempotencyKey, operation, req.RequestDigest, &audit, result, identityAcceptanceDetail(p)); err != nil {
 		return OperatorMachineIdentityResult{}, err
 	}
 	return result, nil
+}
+
+// Use the writer's preview, including reports from the chosen identity that
+// arrived after review. A registered identity can have no reports yet.
+func identityAcceptanceDetail(p OperatorMachineIdentityPreviewResult) string {
+	var b strings.Builder
+	b.WriteString("Identities reported: ")
+	for i, h := range p.Hints {
+		if i > 0 {
+			b.WriteString("; ")
+		}
+		// Keep device-supplied text on one line and separate from the next item.
+		hint := h.Hint
+		if strings.Contains(hint, "; ") || strings.IndexFunc(hint, func(r rune) bool { return !unicode.IsGraphic(r) }) >= 0 {
+			hint = strings.ReplaceAll(strconv.QuoteToGraphic(hint), "; ", `\x3b `)
+		}
+		b.WriteString(hint)
+		if h.FirstSeen != nil && h.LastSeen != nil {
+			first, last := h.FirstSeen.UTC(), h.LastSeen.UTC()
+			layout := "01-02 15:04:05"
+			if first.Year() != p.PreviewedAt.Year() || last.Year() != p.PreviewedAt.Year() {
+				layout = "2006-01-02 15:04:05"
+			}
+			b.WriteString(" " + first.Format(layout))
+			if !first.Equal(last) {
+				if first.Year() == last.Year() && first.YearDay() == last.YearDay() {
+					layout = "15:04:05"
+				}
+				b.WriteString("–" + last.Format(layout))
+			}
+			b.WriteString(" UTC")
+		}
+		fmt.Fprintf(&b, " (%d report", h.ReportCount)
+		if h.ReportCount != 1 {
+			b.WriteString("s")
+		}
+		if h.Hint == p.KeptHint {
+			b.WriteString(", kept")
+		}
+		b.WriteString(")")
+	}
+	return b.String()
 }

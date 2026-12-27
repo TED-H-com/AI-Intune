@@ -1463,6 +1463,7 @@ func cmdEnrollToken(argv []string) {
 func cmdMachines(argv []string) {
 	if err := runMachinesCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil &&
 		!errors.Is(err, flag.ErrHelp) {
+		exitOnAmbiguousMachine(err)
 		log.Fatal(terminalSafe(err.Error()))
 	}
 }
@@ -1470,6 +1471,7 @@ func cmdMachines(argv []string) {
 func cmdAudit(argv []string) {
 	if err := runAuditCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil &&
 		!errors.Is(err, flag.ErrHelp) {
+		exitOnAmbiguousMachine(err)
 		log.Fatal(terminalSafe(err.Error()))
 	}
 }
@@ -1480,6 +1482,7 @@ func cmdRetire(argv []string) {
 		log.Fatal(err)
 	}
 	if err := runMachineCommand(context.Background(), translated, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+		exitOnAmbiguousMachine(err)
 		log.Fatal(err)
 	}
 }

@@ -2,7 +2,9 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -363,5 +365,89 @@ func TestIdentityReceiptAccountLookup(t *testing.T) {
 	check(req.Audit.AuthSubject)
 	if countRows(t, s, "SELECT COUNT(*) FROM audit_log WHERE machine_id=? AND action='identity-accept' AND auth_subject=?", id, req.Audit.AuthSubject) != 1 {
 		t.Fatal("missing stable audit principal")
+	}
+}
+
+func TestIdentityAcceptanceAuditEvidence(t *testing.T) {
+	s, id, now := identityFixture(t)
+	first := identityRequest(t, s, id, identityLatchB)
+	recordIdentityLatchObservation(t, s, id, identityLatchB, now.Add(-time.Second))
+	result, err := s.ApplyOperatorMachineIdentity(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const originalReports = "bbbbbbbbbbbb 10-01 11:59:00–11:59:59 UTC (2 reports, kept); aaaaaaaaaaaa 10-01 11:58:00 UTC (1 report)"
+	const initial = "Identities reported: " + originalReports
+	check := func(want ...string) {
+		t.Helper()
+		rows, err := s.Audit(id, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, row := range rows {
+			if row.Action == AuditIdentityAccept && row.OK {
+				got = append(got, row.Detail)
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("audit details = %q, want %q", got, want)
+		}
+		if n := countRows(t, s, "SELECT COUNT(*) FROM machine_identity_decisions WHERE machine_id=?", id); n != len(want) {
+			t.Fatalf("got %d decisions, want %d", n, len(want))
+		}
+	}
+	check(initial)
+	recordIdentityLatchObservation(t, s, id, "cccccccccccc", now.Add(3*time.Second))
+	s.nowFn = func() time.Time { return now.Add(6 * time.Second) }
+	replay, err := s.ApplyOperatorMachineIdentity(first)
+	result.Replayed = true
+	if err != nil || replay != result {
+		t.Fatalf("replay changed the receipt: %v", err)
+	}
+	check(initial)
+	second := identityRequest(t, s, id, identityLatchB)
+	second.IdempotencyKey = "second"
+	if _, err := s.ApplyOperatorMachineIdentity(second); err != nil {
+		t.Fatal(err)
+	}
+	check("Identities reported: cccccccccccc 10-01 12:00:03 UTC (1 report); "+originalReports, initial)
+}
+
+func TestIdentityAcceptanceReportTimes(t *testing.T) {
+	first := time.Date(2026, 1, 1, 7, 59, 59, 0, time.FixedZone("UTC+8", 8*60*60))
+	last := first.Add(time.Second)
+	got := identityAcceptanceDetail(OperatorMachineIdentityPreviewResult{
+		PreviewedAt: last.UTC(), KeptHint: identityLatchA,
+		Hints: []IdentityPreviewHint{
+			{Hint: "sample\nidentity", FirstSeen: &first, LastSeen: &last, ReportCount: 2},
+			{Hint: identityLatchA, FromRegistry: true},
+		},
+	})
+	const want = `Identities reported: "sample\nidentity" 2025-12-31 23:59:59–2026-01-01 00:00:00 UTC (2 reports); aaaaaaaaaaaa (0 reports, kept)`
+	if got != want {
+		t.Fatalf("audit detail = %q, want %q", got, want)
+	}
+}
+
+func TestIdentityAcceptanceAuditDetailIsBounded(t *testing.T) {
+	s := newTestStore(t)
+	long := strings.Repeat("界", auditMaxIdentityEvidence+100)
+	for _, tc := range []struct {
+		ok   bool
+		keep int
+	}{{true, auditMaxIdentityEvidence}, {false, auditMaxReason}} {
+		key := fmt.Sprintf("bounded-%t", tc.ok)
+		if err := s.RecordAudit(AuditEntry{Action: AuditIdentityAccept, Subject: "sample", SourceAddr: "local-test",
+			IdempotencyKey: key, OK: tc.ok, Detail: long}); err != nil {
+			t.Fatal(err)
+		}
+		var detail string
+		if err := s.db.QueryRow(`SELECT detail FROM audit_log WHERE idempotency_key=?`, key).Scan(&detail); err != nil {
+			t.Fatal(err)
+		}
+		if want := strings.Repeat("界", tc.keep) + auditTruncationMarker; detail != want {
+			t.Errorf("ok=%t: stored %d runes, want %d plus the marker", tc.ok, len([]rune(detail)), tc.keep)
+		}
 	}
 }
