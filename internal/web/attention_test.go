@@ -138,6 +138,9 @@ func TestAttentionQueuesAndOrdering(t *testing.T) {
 	exec(`INSERT INTO disk_alerts(id,machine_id,condition_key,severity,opened_at,last_reading) VALUES('sample',?,'space','warn',?,'{}')`, id, stamp)
 	exec(`INSERT INTO loop_episodes(machine_id,process,signature,started_at,last_seen_at,calls,rate) VALUES(?,'worker','sample',?,?,10,1)`, id, stamp, stamp)
 	exec(`INSERT INTO join_requests VALUES('sample',randomblob(32),'sample-host-2','linux','amd64','','',?,?,'pending')`, stamp, now.Add(time.Hour).Format(time.RFC3339))
+	// An expired approval whose installer is not asking is listed on the join
+	// page but not counted there, so Attention does not count it either.
+	exec(`INSERT INTO join_requests VALUES('sample-2',randomblob(32),'sample-host-3','linux','amd64','','',?,?,'approval_expired')`, stamp, now.Add(time.Hour).Format(time.RFC3339))
 	for i := 1; i <= 2; i++ {
 		key := fmt.Sprintf("credential|credential.health|provider-%d", i)
 		exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at) VALUES(?,?,'credential','credential.health','',?,2,?)`, id, key, stamp, stamp)
@@ -971,13 +974,13 @@ func TestAttentionEnrollment(t *testing.T) {
 	check := func(empty bool) {
 		t.Helper()
 		for _, tc := range []struct{ lang, summary, enroll string }{
-			{"en", "Health findings that last five minutes appear here. Acknowledge or defer them for a set time; they return when the time ends or the finding gets worse.", "Enroll devices"},
-			{"zh-TW", "持續五分鐘的健康問題會列在這裡。可在限定時間內確認或暫緩；時間到或問題惡化時會重新列出。", "註冊裝置"},
+			{"en", "Health findings that last five minutes appear here. Acknowledge or defer them for a set time; they return when the time ends or the finding gets worse.", "Join a device"},
+			{"zh-TW", "持續五分鐘的健康問題會列在這裡。可在限定時間內確認或暫緩；時間到或問題惡化時會重新列出。", "加入裝置"},
 		} {
 			body := getInLanguage(t, s, "/attention", tc.lang)
 			_, heading, _ := strings.Cut(body, "</h1>")
 			heading, _, _ = strings.Cut(heading, `class="panel-stack"`)
-			if strings.Count(heading, tc.summary) != 1 || strings.Contains(heading, `href="/machines/enrollment">`+tc.enroll+"</a>") != empty {
+			if strings.Count(heading, tc.summary) != 1 || strings.Contains(heading, `href="/machines/join">`+tc.enroll+"</a>") != empty {
 				t.Errorf("%s: wrong guidance with empty fleet=%v", tc.lang, empty)
 			}
 		}
@@ -1011,5 +1014,25 @@ func TestAttentionPreviewStateRefusals(t *testing.T) {
 		if w.Code != 400 || !strings.Contains(body, `role="alert">`+tc.want) || strings.Contains(body, "since the preview") || strings.Contains(body, "The items or deadline changed") || strings.Contains(body, "項目或期限已變更") {
 			t.Errorf("%s %s: HTTP %d, want %q without a stale warning", tc.lang, tc.route, w.Code, tc.want)
 		}
+	}
+}
+
+// An expired approval whose installer is asking again can be approved now, so
+// Attention counts it like the join page does.
+func TestAttentionCountsAnExpiredApprovalWhoseInstallerAsks(t *testing.T) {
+	s, st := newServer(t)
+	started, err := s.operator.StartJoin(operator.JoinStart{Hostname: "sample-host-2", OS: "linux", Arch: "amd64", User: "operator"}, "192.0.2.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`UPDATE join_requests SET state='approval_expired' WHERE code=?`, started.Code); err != nil {
+		t.Fatal(err)
+	}
+	// The installer asks again; the Hub answers that the approval expired.
+	if _, status, err := s.operator.PollJoin(started.Secret); err != nil || status != 410 {
+		t.Fatal(status, err)
+	}
+	if body := getInLanguage(t, s, "/attention", "en"); !strings.Contains(body, "Join requests waiting for approval (1)") {
+		t.Fatal("an expired approval whose installer asks again is not counted")
 	}
 }

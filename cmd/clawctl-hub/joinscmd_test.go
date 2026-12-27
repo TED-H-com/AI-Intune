@@ -71,7 +71,7 @@ func TestJoinsCLIListsTheDevicesTheConsoleShows(t *testing.T) {
 		"HTTP operator API. 1 device is waiting to join.\n",
 		"CODE", "NAME IF APPROVED", "LAST CONTACT", "STATE",
 		`"AB12-CD34"`, `"lab-gpu-01"`, `"Lab-Gpu-01"`, `"linux/amd64"`, `"ops"`, `"100.64.0.21"`,
-		"The installer has not asked since the Hub started. Reload this page in a few seconds. If it still has not asked, run the join command on the machine again and approve the new code.\n",
+		"The installer has not asked since the Hub started. Run clawctl-hub joins again in a few seconds. If it still has not asked, run the join command on the device again and approve the new code.\n",
 		`"EF56-GH78"`, `"Studio-Mac"`, "Approval expired. The installer has not asked since the Hub started.\n",
 		"in 9 min",
 		"Match the code shown on each new device before you approve it.",
@@ -154,16 +154,18 @@ func TestJoinsCLIStatesExpiryAndHidesTerminalEscapes(t *testing.T) {
 	if strings.Count(text, "2026-12-17T12:00:00Z") != 2 || strings.Contains(text, "INSTALLER WAITING") {
 		t.Error("expected both recorded contact times and no waiting claim")
 	}
-	// Only the pending request that has not asked since the Hub started
-	// counts; the others stay listed.
-	if !strings.HasPrefix(text, "HTTP operator API. 1 device is waiting to join.\n") {
+	// The pending request that has not asked since the Hub started and the
+	// expired approval whose installer is asking again count; the others stay
+	// listed.
+	if !strings.HasPrefix(text, "HTTP operator API. 2 devices are waiting to join.\n") {
 		t.Errorf("count line: %q", text)
 	}
 }
 
 // The headline counts only the requests waiting for approval: pending, with
-// the installer asking or not heard from since the Hub started. A stopped
-// installer, an approval and an expired approval stay listed under it.
+// the installer asking or not heard from since the Hub started, and an
+// expired approval whose installer is asking again. A stopped installer, an
+// approval and an expired approval nobody asks for stay listed under it.
 func TestJoinsCLIHeadlineCountsRequestsWaitingForApproval(t *testing.T) {
 	now := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
 	stopped := now.Add(-time.Minute)
@@ -184,7 +186,7 @@ func TestJoinsCLIHeadlineCountsRequestsWaitingForApproval(t *testing.T) {
 			row("BBBB-0001", "pending", &now, true), row("BBBB-0002", "pending", nil, false),
 			row("BBBB-0003", "pending", &stopped, false), row("BBBB-0004", "approval_expired", &now, true),
 			row("BBBB-0005", "approved", &now, true),
-		}, "HTTP operator API. 2 devices are waiting to join.\n"},
+		}, "HTTP operator API. 3 devices are waiting to join.\n"},
 		{"one", []store.JoinRequest{row("CCCC-0001", "pending", &now, true), row("CCCC-0002", "approved", &stopped, false)},
 			"HTTP operator API. 1 device is waiting to join.\n"},
 	} {
@@ -232,7 +234,7 @@ func TestJoinsCLILastRequestAndDecision(t *testing.T) {
 		{"pending", true, "Waiting for approval.\n"},
 		{"pending", false, "The installer stopped asking at 2026-01-02T15:03:05Z. Run the join command on the device again and approve the new code.\n"},
 		{"approved", true, "Approved. The installer has not collected the approval.\n"},
-		{"approved", false, "Approved. The installer has not collected the approval. Run the join command on the machine again and approve the new code.\n"},
+		{"approved", false, "Approved. The installer has not collected the approval. Run the join command on the device again and approve the new code.\n"},
 	} {
 		at := now
 		if !tc.recent {

@@ -121,7 +121,7 @@ func TestJoinWaitingForApproval(t *testing.T) {
 		{"pending", "stopped", false},
 		{"approved", "waiting", false},
 		{"approved", "unseen", false},
-		{"approval_expired", "waiting", false},
+		{"approval_expired", "waiting", true},
 		{"approval_expired", "unseen", false},
 		{"approval_expired", "stopped", false},
 	} {

@@ -138,10 +138,10 @@ func (s *Store) CheckJoinDecision(ctx context.Context, d JoinDecision, now time.
 	}
 	if d.Approve {
 		if request.State == "approved" {
-			return reject(OperatorCodeJoinNotWaiting, "This machine is already approved and has not collected its ticket yet.")
+			return reject(OperatorCodeJoinNotWaiting, "This device is already approved and has not collected its ticket yet.")
 		}
 		if !d.InstallerWaiting {
-			return reject(OperatorCodeJoinInstallerNotWaiting, "The installer on this machine has not asked the Hub in the last 30 seconds. The list shows whether it is asking again; if it is not, run the join command on the machine again and approve the new code.")
+			return reject(OperatorCodeJoinInstallerNotWaiting, "The installer on this device has not asked the Hub in the last 30 seconds. The list shows whether it is asking again; if it is not, run the join command on the device again and approve the new code.")
 		}
 		if err := validateOperatorEnrollTokenIntent(d.DisplayName, joinDecisionTicketTTL); err != nil {
 			var rejection *OperatorRequestError

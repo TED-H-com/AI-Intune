@@ -601,8 +601,8 @@ func TestMachineIndexEmptyStates(t *testing.T) {
 				if strings.Count(body, text) != 1 || !strings.Contains(rows, text) || strings.Contains(body, catalogText(t, lang, other)) {
 					t.Errorf("%s expected only %q in the device list", lang, text)
 				}
-				if strings.Contains(rows, `href="/machines/enrollment"`) != tc.emptyFleet {
-					t.Errorf("%s enrollment link does not match the empty fleet state", lang)
+				if strings.Contains(rows, `href="/machines/join">`+catalogText(t, lang, "dashboard.join_device")+`</a>`) != tc.emptyFleet {
+					t.Errorf("%s join link does not match the empty fleet state", lang)
 				}
 			}
 		})

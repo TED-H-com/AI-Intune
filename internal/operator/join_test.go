@@ -492,7 +492,7 @@ func TestJoinStaleInstallerRefusal(t *testing.T) {
 	}
 	const hub = "https://hub.example.com"
 	req := JoinDecisionRequest{Code: v.Code, DisplayName: "Sample", Approve: true, PreviewDigest: row.Digest, IdempotencyKey: "join-stale", Hub: hub, Bundle: JoinBundle{hub + "/v1/join/bundle/linux-amd64", strings.Repeat("a", 64)}}
-	const detail = "The installer on this machine has not asked the Hub in the last 30 seconds. The list shows whether it is asking again; if it is not, run the join command on the machine again and approve the new code."
+	const detail = "The installer on this device has not asked the Hub in the last 30 seconds. The list shows whether it is asking again; if it is not, run the join command on the device again and approve the new code."
 	refused := func() {
 		t.Helper()
 		_, err := s.DecideJoin(t.Context(), req)
@@ -673,4 +673,41 @@ func TestJoinPollDuringApproval(t *testing.T) {
 	}
 	s.ConfigureJoinKeys(nil)
 	approveFixture(t, s, b.Code)
+}
+
+// Attention counts join requests the way the join page and the CLI do: an
+// installer asking now counts and one that stopped asking does not. After a
+// Hub restart, every pending request counts until its installer asks again.
+func TestWaitingForApprovalCountMatchesTheJoinList(t *testing.T) {
+	s, st := joinFixture(t)
+	now := time.Now().UTC()
+	s.joins().now = func() time.Time { return now }
+	asking := startFixture(t, s, "192.0.2.1")
+	startFixture(t, s, "192.0.2.2")
+	now = now.Add(31 * time.Second)
+	if _, status, err := s.PollJoin(asking.Secret); status != 202 || err != nil {
+		t.Fatal(status, err)
+	}
+	check := func(s *Service, want int) {
+		t.Helper()
+		got, err := s.WaitingForApprovalCount()
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := s.ListJoins()
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed := 0
+		for _, row := range rows {
+			if row.WaitingForApproval() {
+				listed++
+			}
+		}
+		if len(rows) != 2 || got != want || listed != want {
+			t.Fatalf("rows %d, count %d, list counts %d; want 2 rows and %d waiting", len(rows), got, listed, want)
+		}
+	}
+	check(s, 1)
+	check(New(st), 2)
 }

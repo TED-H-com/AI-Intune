@@ -3,7 +3,7 @@
 <div class="page-heading"><div><h1>{{.Locale.T "nav.attention"}}</h1>
 <p>{{.Locale.T "attention.summary"}}</p>
 {{with $v.Scope}}<p class="identifier">{{$.Locale.Text .}} · <a href="/attention">{{$.Locale.T "attention.whole_fleet"}}</a></p>{{end}}</div>
-{{if $v.EmptyFleet}}<div class="command-bar"><a class="button" href="/machines/enrollment">{{.Locale.T "dashboard.enroll"}}</a></div>{{end}}</div>
+{{if $v.EmptyFleet}}<div class="command-bar"><a class="button" href="/machines/join">{{.Locale.T "dashboard.join_device"}}</a></div>{{end}}</div>
 {{with $v.Preview}}
 <section class="panel">
   <h2>{{if $v.Request.Reopen}}{{$.Locale.T "attention.reopen"}}{{else if eq $v.Request.Decision "deferred"}}{{$.Locale.T "attention.defer"}}{{else}}{{$.Locale.T "attention.ack"}}{{end}}</h2>

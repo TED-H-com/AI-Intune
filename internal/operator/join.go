@@ -196,6 +196,32 @@ func JoinDisplayName(host string) string {
 	}
 	return strings.Join(parts, "-")
 }
+
+// WaitingForApprovalCount counts the requests the join page and
+// `clawctl-hub joins` count as waiting for approval, without the list's
+// housekeeping.
+func (s *Service) WaitingForApprovalCount() (int, error) {
+	j := s.joins()
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	now := j.now()
+	rows, err := s.store.LiveJoins(now)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, row := range rows {
+		if c := j.contact(row.Code); !c.at.IsZero() {
+			row.LastContactAt = &c.at
+			row.InstallerWaiting = c.waiting(now)
+		}
+		if row.WaitingForApproval() {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (s *Service) ListJoins() ([]store.JoinRequest, error) {
 	j := s.joins()
 	j.mu.Lock()

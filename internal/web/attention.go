@@ -507,6 +507,14 @@ func (s *Server) showAttention(w http.ResponseWriter, r *http.Request, status in
 		s.fail(w, r, "Read queues", err)
 		return
 	}
+	// Count join requests as the join page does: only those an operator can
+	// approve now or as soon as the installer asks again.
+	if v.Joins > 0 {
+		if v.Joins, err = s.operator.WaitingForApprovalCount(); err != nil {
+			s.fail(w, r, "Read queues", err)
+			return
+		}
+	}
 	v.markSharedNames()
 	s.renderStatus(w, r, status, "attention.html", page{Nav: "attention", TitleText: localized("nav.attention"), Attention: v})
 }

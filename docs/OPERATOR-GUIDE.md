@@ -41,8 +41,9 @@ For PowerShell, use the
 [Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 Keep the installer running and match its code. An administrator with fresh
 MFA can approve a recent request or reject a request without entering a
-name. The page and `clawctl-hub joins` count only the requests waiting for
-approval. A request whose installer stopped asking offers only **Reject**:
+name. The page, Attention and `clawctl-hub joins` count only the requests
+waiting for approval, including an expired approval whose installer is asking
+again. A request whose installer stopped asking offers only **Reject**:
 run the join command on the device again and approve the new code. An
 approved request shows the name it was approved with until its installer
 collects the approval. After **Reject**, the page names the rejected code and

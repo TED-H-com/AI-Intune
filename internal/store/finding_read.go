@@ -469,10 +469,12 @@ func (s *Store) openFindingSummary(now time.Time, machine string, confirming con
 	return n, byMachine, decisions, rows.Err()
 }
 
-// Count pending requests without running ListJoins' housekeeping or limiting the result to its first page.
+// Count live join requests that may wait for approval without running
+// ListJoins' housekeeping. Attention narrows a non-zero count to the
+// requests the join page counts.
 func (s *Store) AttentionQueueCounts(now time.Time) (loops, joins int, emptyFleet bool, err error) {
 	err = s.rdb.QueryRow(`SELECT (SELECT COUNT(*) FROM loop_episodes WHERE resolved_at IS NULL),
- (SELECT COUNT(*) FROM join_requests WHERE state='pending' AND expires_at>?),
+ (SELECT COUNT(*) FROM join_requests WHERE state IN ('pending','approval_expired') AND expires_at>?),
  NOT EXISTS (SELECT 1 FROM machine_registry m WHERE `+enrollmentDenominatorPredicate+`)`, fmtTime(now)).Scan(&loops, &joins, &emptyFleet)
 	return
 }

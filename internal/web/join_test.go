@@ -226,8 +226,8 @@ func TestJoinCommandsAndRejectButton(t *testing.T) {
 
 func TestJoinRestartRefusalAndApproveAll(t *testing.T) {
 	for _, tc := range []struct{ lang, detail string }{
-		{"en", "The installer on this machine has not asked the Hub in the last 30 seconds. The list shows whether it is asking again; if it is not, run the join command on the machine again and approve the new code."},
-		{"zh-Hant", "這台機器上的安裝程式已經 30 秒沒有詢問 Hub。清單會顯示它是否恢復詢問；如果沒有，請在那台機器上重新執行加入指令，再核准新的代碼。"},
+		{"en", "The installer on this device has not asked the Hub in the last 30 seconds. The list shows whether it is asking again; if it is not, run the join command on the device again and approve the new code."},
+		{"zh-Hant", "這台裝置上的安裝程式已經 30 秒沒有詢問 Hub。清單會顯示它是否恢復詢問；如果沒有，請在裝置上重新執行加入指令，再核准新的代碼。"},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {
 			s, _, _ := configuredAgentBundleServer(t)
@@ -564,8 +564,8 @@ func TestJoinDecisionFormsTakeTheSafeWritePattern(t *testing.T) {
 }
 
 func TestJoinInstallerRows(t *testing.T) {
-	const unseen = "The installer has not asked since the Hub started. Reload this page in a few seconds. If it still has not asked, run the join command on the machine again and approve the new code."
-	const unseenZH = "Hub 啟動後還沒有收到安裝程式的詢問。請過幾秒重新載入這一頁；如果仍然沒有，請在那台機器上重新執行加入指令，再核准新的代碼。"
+	const unseen = "The installer has not asked since the Hub started. Reload this page in a few seconds. If it still has not asked, run the join command on the device again and approve the new code."
+	const unseenZH = "Hub 啟動後還沒有收到安裝程式的詢問。請過幾秒重新載入這一頁；如果仍然沒有，請在裝置上重新執行加入指令，再核准新的代碼。"
 	const roster = " The registration this approval created stays on the roster until you retire it."
 	const rosterZH = "這次核准建立的註冊會留在名冊上，直到你把它退役。"
 	const first = " The registration the first approval created stays on the roster until you retire it."
@@ -586,10 +586,10 @@ func TestJoinInstallerRows(t *testing.T) {
 		{"pending", "stale", false, suggested, none, "The installer stopped asking at 2026-01-02 15:04:05. Run the join command on the device again and approve the new code.", "安裝程式已於 2026-01-02 15:04:05 停止詢問。請在裝置上重新執行加入指令，再核准新的代碼。"},
 		{"pending", "unseen", false, "", one, unseen, unseenZH},
 		{"approved", "waiting", false, approvedAs, none, "Approved as Lab Printer. The installer has not collected the approval. Last request from the installer: 2026-01-02 15:04:05.", "已核准為 Lab Printer。安裝程式尚未領取核准。上次收到安裝程式的請求：2026-01-02 15:04:05。"},
-		{"approved", "stale", false, approvedAs, none, "Approved as Lab Printer. The installer has not collected the approval. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + roster, "已核准為 Lab Printer。安裝程式尚未領取核准。上次收到安裝程式的請求：2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + rosterZH},
+		{"approved", "stale", false, approvedAs, none, "Approved as Lab Printer. The installer has not collected the approval. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the device again and approve the new code." + roster, "已核准為 Lab Printer。安裝程式尚未領取核准。上次收到安裝程式的請求：2026-01-02 15:04:05。請在裝置上重新執行加入指令，再核准新的代碼。" + rosterZH},
 		{"approved", "unseen", false, approvedAs, none, unseen + roster, unseenZH + rosterZH},
-		{"approval_expired", "waiting", true, "", none, "The approval expired before the installer collected it. Last request from the installer: 2026-01-02 15:04:05. Approve again to create a new registration." + first, "核准在安裝程式領取前已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。重新核准會新增一筆註冊。" + firstZH},
-		{"approval_expired", "stale", false, "", none, "The approval expired. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the machine again and approve the new code." + first, "核准已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。請在那台機器上重新執行加入指令，再核准新的代碼。" + firstZH},
+		{"approval_expired", "waiting", true, "", one, "The approval expired before the installer collected it. Last request from the installer: 2026-01-02 15:04:05. Approve again to create a new registration." + first, "核准在安裝程式領取前已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。重新核准會新增一筆註冊。" + firstZH},
+		{"approval_expired", "stale", false, "", none, "The approval expired. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the device again and approve the new code." + first, "核准已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。請在裝置上重新執行加入指令，再核准新的代碼。" + firstZH},
 		{"approval_expired", "unseen", false, "", none, unseen + first, unseenZH + firstZH},
 	} {
 		for lang, want := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {
@@ -641,8 +641,9 @@ func TestJoinInstallerRows(t *testing.T) {
 }
 
 // The headline counts only the requests waiting for approval: pending, with
-// the installer asking or not heard from since the Hub started. Every other
-// request stays listed under it.
+// the installer asking or not heard from since the Hub started, and an
+// expired approval whose installer is asking again. Every other request stays
+// listed under it.
 func TestJoinHeadlineCountsRequestsWaitingForApproval(t *testing.T) {
 	at := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
 	row := func(code, state, contact string) joinRow {
@@ -666,7 +667,7 @@ func TestJoinHeadlineCountsRequestsWaitingForApproval(t *testing.T) {
 			"<h2>No device is waiting for approval.</h2>", "<h2>沒有等待核准的裝置。</h2>"},
 		{"mixed", []joinRow{row("BBBB-0001", "pending", "waiting"), row("BBBB-0002", "pending", "unseen"), row("BBBB-0003", "pending", "stale"),
 			row("BBBB-0004", "approval_expired", "waiting"), row("BBBB-0005", "approved", "waiting")},
-			"<h2>2 devices are waiting to join.</h2>", "<h2>2 台裝置正在等待加入。</h2>"},
+			"<h2>3 devices are waiting to join.</h2>", "<h2>3 台裝置正在等待加入。</h2>"},
 	} {
 		for lang, want := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {
 			t.Run(tc.name+"/"+lang, func(t *testing.T) {

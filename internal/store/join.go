@@ -74,17 +74,30 @@ func JoinQueueFullUntil(rows []JoinRequest) (time.Time, bool) {
 	return first.UTC(), true
 }
 
-// WaitingForApproval reports a pending request whose installer is asking,
-// or has not asked since the Hub started: a running installer asks again
-// within seconds. The console and the CLI count these in their headline.
+// WaitingForApproval reports a request an operator can approve now or as
+// soon as its installer asks again: a pending request whose installer is
+// asking or has not asked since the Hub started (a running installer asks
+// again within seconds), and an expired approval whose installer is asking.
+// The console, Attention and the CLI count these.
 func (j JoinRequest) WaitingForApproval() bool {
-	return j.State == "pending" && (j.InstallerWaiting || j.LastContactAt == nil)
+	switch j.State {
+	case "pending":
+		return j.InstallerWaiting || j.LastContactAt == nil
+	case "approval_expired":
+		return j.InstallerWaiting
+	}
+	return false
 }
 
 func (s *Store) ListJoins(now time.Time) ([]JoinRequest, error) {
 	if _, err := s.execWrite(context.Background(), "join_prune", `DELETE FROM join_requests WHERE expires_at < ?`, fmtTime(now.Add(-7*24*time.Hour))); err != nil {
 		return nil, err
 	}
+	return s.LiveJoins(now)
+}
+
+// LiveJoins reads the requests ListJoins lists, without its housekeeping.
+func (s *Store) LiveJoins(now time.Time) ([]JoinRequest, error) {
 	rows, err := s.rdb.Query(`SELECT code,hostname,os,arch,user,client_ip,created_at,expires_at,state FROM join_requests WHERE state IN ('pending','approved','approval_expired') AND expires_at > ? ORDER BY created_at,code LIMIT ?`, fmtTime(now), JoinQueueCapacity)
 	if err != nil {
 		return nil, err

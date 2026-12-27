@@ -132,7 +132,7 @@ func joinStateText(j store.JoinRequest) string {
 	switch j.State {
 	case "pending":
 		if j.LastContactAt == nil {
-			return "The installer has not asked since the Hub started. Reload this page in a few seconds. If it still has not asked, run the join command on the machine again and approve the new code."
+			return "The installer has not asked since the Hub started. Run clawctl-hub joins again in a few seconds. If it still has not asked, run the join command on the device again and approve the new code."
 		}
 		if !j.InstallerWaiting {
 			return "The installer stopped asking at " + j.LastContactAt.UTC().Format(time.RFC3339) + ". Run the join command on the device again and approve the new code."
@@ -152,7 +152,7 @@ func joinStateText(j store.JoinRequest) string {
 		return state + " The installer has not asked since the Hub started."
 	}
 	if !j.InstallerWaiting {
-		return state + " Run the join command on the machine again and approve the new code."
+		return state + " Run the join command on the device again and approve the new code."
 	}
 	return state
 }
