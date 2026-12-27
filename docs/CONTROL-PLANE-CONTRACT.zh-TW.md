@@ -201,6 +201,10 @@ restore-drill 原本另有一條
 「operator 成功卻沒回 operation ID」的 Web fallback audit；Store fresh／replay 成功都只會在合法
 operation 已寫入並讀回後回傳，因此該分支不可達，已直接移除而不是搬成新的相容路徑。
 
+### Agent 回報時的回應
+
+Hub 接受錯誤記錄上傳時，`POST /v1/checkins` 的成功回應會包含 `"error_ingest":true`，停用收集時則省略此欄位。Agent 以最近一次成功回應為準。啟動後首次收到啟用通知，或在未收到此欄位後再次收到啟用通知時，若 Agent 仍在等待 HTTP 404 後的一小時重試期限，就會取消等待並立即重試。若再次收到 404，Agent 會重新等待一小時。連續收到啟用通知不會取消等待。詳見[錯誤記錄上傳](ERROR_API.zh-TW.md#上傳)。
+
 ## 4. 一個 app update 的閉環
 
 ```text

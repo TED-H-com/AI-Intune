@@ -32,12 +32,12 @@
       <dt>{{$t.T "reports.errors.receipt"}}</dt><dd>{{errorReceiptTime .ReceivedAt}}</dd>
       <dt>{{$t.T "reports.errors.time"}}</dt><dd>{{.TS.Local.Format "2006-01-02 15:04:05.000"}}</dd>
       <dt>{{$t.T "reports.errors.component"}}</dt><dd>{{.Component.Text}}</dd>
-      <dt>{{$t.T "reports.errors.version"}}</dt><dd>{{.Version.Text}}</dd>
+      <dt>{{$t.T "reports.errors.version"}}</dt><dd>{{or .Version.Text ($t.T "reports.errors.version_missing")}}</dd>
       <dt>{{$t.T "reports.errors.level"}}</dt><dd>{{.Level.Text}}</dd>
       <dt>{{$t.T "reports.errors.code"}}</dt><dd class="mono">{{.Code.Text}}</dd>
       <dt>{{$t.T "reports.errors.occurrences"}}</dt><dd>{{.Count}}</dd>
       <dt>{{$t.T "reports.errors.message"}}</dt><dd><pre class="copy wrap">{{.Message.Text}}</pre></dd>
-      <dt>{{$t.T "reports.errors.context"}}</dt><dd><pre class="copy wrap">{{printf "%s" .Context}}</pre>{{if .ContextTruncated}}<span class="small">{{$t.T "reports.errors.truncated"}}</span>{{end}}</dd>
+      <dt>{{$t.T "reports.errors.context"}}</dt><dd>{{if .HasContext}}<pre class="copy wrap">{{printf "%s" .Context}}</pre>{{else}}{{$t.T "reports.errors.context_missing"}}{{end}}{{if .ContextTruncated}}<span class="small">{{$t.T "reports.errors.truncated"}}</span>{{end}}</dd>
     </dl>
   </article>
   {{else}}<p class="empty">{{$t.T "reports.errors.empty"}}</p>{{end}}

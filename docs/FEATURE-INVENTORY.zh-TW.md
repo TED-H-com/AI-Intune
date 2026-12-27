@@ -64,7 +64,7 @@ capability 分成 `view=134`、`operate=34`、`admin=190`。這組數字由 rout
 | # | Method / route | Native source | 人工 action | Operator 呈現方向 |
 |---:|---|---|---|---|
 | 1 | `POST /v1/enrollments` | `cmd/clawctl-hub/api.go` | 否；agent 兌換一次性票券 | Enrollment 顯示票券與 machine 結果，不替 agent 兌換 |
-| 2 | `POST /v1/checkins` | `cmd/clawctl-hub/api.go` | 否；agent callback | Device > Monitor 顯示 freshness、agent instance 與版本 |
+| 2 | `POST /v1/checkins` | `cmd/clawctl-hub/api.go` | 否；agent callback | Device > Monitor 顯示 freshness、agent instance 與版本。啟用錯誤收集時，回應包含 `"error_ingest":true`。 |
 | 3 | `POST /v1/observations:batch` | `cmd/clawctl-hub/api.go` | 否；agent callback | Device inventory / discovered apps / health evidence |
 | 4 | `GET /v1/jobs/next` | `cmd/clawctl-hub/jobs.go` | 否；agent polling | Jobs queue 與每台 machine 的 read-only 狀態；帶 resource kind/ID 供 Agent 選定獨立 revision 水位；合規性動作生效中的機器回 `204` |
 | 5 | `GET /v1/agent/readiness` | `cmd/clawctl-hub/api.go` | 否；bootstrap verification | 回傳 authenticated machine 的最新 Hub-owned check-in receipt；candidate installer 綁本次 process start、exact agent version、jobs-enabled 與 fixed `device_sync_v1` executor capability；舊 agent 該欄為 null |
@@ -499,7 +499,7 @@ domain service 見 `internal/operator/`。
 | 448 | `GET /v1/operator/error-records/summary` | JSON | 讀取 | 開啟收集且具備 `view` 權限。`clawctl-hub report errors top` 依發生次數列出前 200 組指紋。 |
 | 449 | `GET /v1/operator/error-records/devices` | JSON | 讀取 | 開啟收集且具備 `view` 權限。`clawctl-hub report errors devices` 列出前 200 組機器與元件。 |
 | 450 | `GET /v1/operator/error-records/limits` | JSON | 讀取 | 開啟收集且具備 `view` 權限。`clawctl-hub report errors limits` 列出每台機器遭拒收的記錄數和最近受影響的 UTC 時段。 |
-| 451 | `GET /v1/operator/error-records/records` | JSON | 讀取 | 開啟收集且具備 `view` 權限。依 Hub 接收時間由新到舊排列。`clawctl-hub report errors show --fingerprint FINGERPRINT` 的指紋至少含一個非空白字元，最多 128 位元組。[游標無效或過期](ERROR_API.zh-TW.md#重新開啟記錄清單)時，請移除 `cursor` 或 `--cursor` 後重試。 |
+| 451 | `GET /v1/operator/error-records/records` | JSON | 讀取 | 開啟收集且具備 `view` 權限。依 Hub 接收時間由新到舊排列。`clawctl-hub report errors show --fingerprint FINGERPRINT` 或 `show --fingerprint-encoded VALUE` 的指紋至少含一個非空白字元，最多 128 位元組。[游標無效或過期](ERROR_API.zh-TW.md#重新開啟記錄清單)時，請移除 `cursor` 或 `--cursor` 後重試。 |
 
 ## Workload / submenu parity matrix
 

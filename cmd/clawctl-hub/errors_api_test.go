@@ -390,3 +390,27 @@ func TestErrorIngestOffResponses(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckinErrorIngest(t *testing.T) {
+	for _, enabled := range []string{"false", "true"} {
+		t.Run(enabled, func(t *testing.T) {
+			m, call := errorAPIFixtureWithIngest(t, enabled)
+			body, err := json.Marshal(model.Checkin{
+				SchemaVersion: model.SchemaVersion, SentAt: time.Now().UTC(), AgentVersion: "test",
+				BootID: "test-boot", AgentSeq: 1,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := call(http.MethodPost, "/v1/checkins", m.token, body)
+			var response map[string]json.RawMessage
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &response) != nil {
+				t.Fatalf("check-in status %d", w.Code)
+			}
+			value, present := response["error_ingest"]
+			if present != (enabled == "true") || present && string(value) != "true" {
+				t.Errorf("error_ingest present = %t, value = %s", present, value)
+			}
+		})
+	}
+}

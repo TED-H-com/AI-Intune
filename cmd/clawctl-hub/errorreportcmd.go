@@ -7,8 +7,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
+	"strconv"
+	"strings"
 	"text/tabwriter"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
@@ -19,7 +24,7 @@ func runErrorReportCommand(ctx context.Context, argv []string, out, errOut io.Wr
 }
 
 func runErrorReportCommandWithDeps(ctx context.Context, argv []string, out, errOut io.Writer, deps machineCommandDeps) error {
-	const usage = "Use clawctl-hub report errors top|devices|limits|show [--since 24h|7d|30d] [--machine ID] [--component NAME] [--json] [--hub-url URL]. For show, include --fingerprint VALUE."
+	const usage = "Use clawctl-hub report errors top|devices|limits|show [--since 24h|7d|30d] [--machine ID] [--component NAME] [--json] [--hub-url URL]. For show, include --fingerprint VALUE or --fingerprint-encoded VALUE."
 	if len(argv) == 0 {
 		return errors.New(usage)
 	}
@@ -33,7 +38,7 @@ func runErrorReportCommandWithDeps(ctx context.Context, argv []string, out, errO
 		return errors.New(usage)
 	}
 	fs := flag.NewFlagSet("report errors "+cmd, flag.ContinueOnError)
-	var hubURL, since, machine, component, fp, cursor auditStringFlag
+	var hubURL, since, machine, component, fp, encoded, cursor auditStringFlag
 	var asJSON auditBoolFlag
 	fs.Var(&hubURL, "hub-url", "Hub operator API base URL")
 	fs.Var(&since, "since", "Receipt window (24h, 7d or 30d)")
@@ -43,6 +48,7 @@ func runErrorReportCommandWithDeps(ctx context.Context, argv []string, out, errO
 	}
 	if cmd == "show" {
 		fs.Var(&fp, "fingerprint", "Exact fingerprint")
+		fs.Var(&encoded, "fingerprint-encoded", "Percent-encoded fingerprint from top")
 		fs.Var(&cursor, "cursor", "Next page cursor")
 	}
 	fs.Var(&asJSON, "json", "Print JSON")
@@ -53,6 +59,8 @@ func runErrorReportCommandWithDeps(ctx context.Context, argv []string, out, errO
 			valueFlag = "cursor"
 		case "--fingerprint", "-fingerprint":
 			valueFlag = "fingerprint"
+		case "--fingerprint-encoded", "-fingerprint-encoded":
+			valueFlag = "fingerprint-encoded"
 		}
 	}
 	if err := parseCommandFlags(fs, argv[1:], errOut, usage, valueFlag); err != nil {
@@ -66,6 +74,19 @@ func runErrorReportCommandWithDeps(ctx context.Context, argv []string, out, errO
 	}
 	if hubURL.set && validateReportChangeCLIText("hub-url", hubURL.value, 2048) != nil {
 		return errors.New("Enter a valid Hub URL.")
+	}
+	if encoded.set {
+		if fp.set {
+			return errors.New("Use either --fingerprint or --fingerprint-encoded.")
+		}
+		value, err := url.PathUnescape(encoded.value)
+		if err != nil || !utf8.ValidString(value) || strings.TrimSpace(value) == "" {
+			return errors.New("Set --fingerprint-encoded to a percent-encoded fingerprint from top.")
+		}
+		if len(value) > errlog.MaxFingerprintBytes {
+			return fmt.Errorf("Set --fingerprint-encoded to a fingerprint of at most %d bytes before encoding.", errlog.MaxFingerprintBytes)
+		}
+		fp.value = value
 	}
 	q := operator.ErrorReportRequest{Since: since.value, Machine: machine.value, Component: component.value, Fingerprint: fp.value, Cursor: cursor.value}
 	if _, err := operator.ParseErrorReportQuery(q.Query(), cmd == "show"); err != nil {
@@ -124,6 +145,46 @@ func errorDeviceLabel(d operator.ErrorDevice) string {
 	}
 }
 
+func errorFilterArg(value string) string {
+	if strings.IndexFunc(value, func(r rune) bool { return !unicode.IsPrint(r) }) < 0 {
+		return shellMachineID(value)
+	}
+	// Keep control characters out of the terminal and preserve them in the filter.
+	quoted := strconv.QuoteToASCII(value)
+	return "$'" + strings.ReplaceAll(quoted[1:len(quoted)-1], "'", `\'`) + "'"
+}
+
+func writeErrorSelectors(w io.Writer, rows []operator.ErrorSummaryRow) {
+	heading := false
+	for _, row := range rows {
+		if row.FingerprintTooLong {
+			continue
+		}
+		link, err := url.Parse(row.RecordsURL)
+		if err != nil {
+			continue
+		}
+		q := link.Query()
+		fp := q.Get("fingerprint")
+		if fp == row.Fingerprint.Text && fp == strings.TrimSpace(fp) {
+			continue
+		}
+		if !heading {
+			fmt.Fprintln(w, "To list records for fingerprints shown inexactly:")
+			heading = true
+		}
+		// QueryEscape leaves only unreserved bytes, except that spaces become '+'.
+		encoded := strings.ReplaceAll(url.QueryEscape(fp), "+", "%20")
+		fmt.Fprint(w, "clawctl-hub report errors show --fingerprint-encoded ", encoded)
+		for _, name := range []string{"since", "machine", "component"} {
+			if value := q.Get(name); value != "" {
+				fmt.Fprintf(w, " --%s %s", name, errorFilterArg(value))
+			}
+		}
+		fmt.Fprintln(w)
+	}
+}
+
 func writeErrorReport(out io.Writer, report any) error {
 	w := bufio.NewWriter(out)
 	table := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
@@ -157,7 +218,15 @@ func writeErrorReport(out io.Writer, report any) error {
 	case operator.ErrorRecords:
 		empty = len(v.Rows) == 0
 		for _, r := range v.Rows {
-			fmt.Fprintf(w, "Received %s · Record time %s · %s\n%s %s · %s · %s · Occurrences %d\n%s\n%s\n", r.ReceivedAt, r.TS.Format(time.RFC3339Nano), errorDeviceLabel(r.Device), r.Component.Text, r.Version.Text, r.Level.Text, r.Code.Text, r.Count, r.Message.Text, r.Context)
+			version := r.Version.Text
+			if version == "" {
+				version = "Version not reported"
+			}
+			context := string(r.Context)
+			if !r.HasContext() {
+				context = "No context supplied"
+			}
+			fmt.Fprintf(w, "Received %s · Record time %s · %s\n%s %s · %s · %s · Occurrences %d\n%s\n%s\n", r.ReceivedAt, r.TS.Format(time.RFC3339Nano), errorDeviceLabel(r.Device), r.Component.Text, version, r.Level.Text, r.Code.Text, r.Count, r.Message.Text, context)
 			if r.ContextTruncated {
 				fmt.Fprintln(w, "Context truncated.")
 			}
@@ -170,6 +239,9 @@ func writeErrorReport(out io.Writer, report any) error {
 		fmt.Fprintln(w, "No error records in this window.")
 	} else if err := table.Flush(); err != nil {
 		return err
+	}
+	if summary, ok := report.(operator.ErrorSummary); ok {
+		writeErrorSelectors(w, summary.Rows)
 	}
 	if more {
 		fmt.Fprintln(w, "Showing the first 200 rows. Narrow the filters to see more.")

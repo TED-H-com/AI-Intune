@@ -65,7 +65,7 @@ Operator auth boundary、Tailscale grant、deterministic CLI discovery 與 write
 | Method | Route | Authority | 語意 |
 |---|---|---|---|
 | `POST` | `/v1/enrollments` | one-time enroll token | 建立 machine credential |
-| `POST` | `/v1/checkins` | machine bearer | 心跳與 agent instance |
+| `POST` | `/v1/checkins` | machine bearer | 心跳與 agent instance。啟用錯誤收集時，回應包含 `"error_ingest":true`。 |
 | `POST` | `/v1/observations:batch` | machine bearer | append actual-state observation |
 | `POST` | `/api/v1/machines/{id}/errors` | 機器 Bearer 憑證 | 開啟收集後，欄位無效時會[拒收整批記錄](ERROR_API.zh-TW.md#上傳)，回傳 HTTP 400 `INVALID_RECORD`，列出從 1 起算的記錄位置和欄位規則，例如 `Record 2: ts is required.` |
 | `GET` | `/v1/jobs/next` | machine bearer | 只取自己的下一張單；回應帶 resource kind/ID、revision、spec 與 artifact digest；合規性動作生效中的機器回 `204`，恢復報到後不需要任何人解鎖就再領得到 |
@@ -180,7 +180,7 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `GET` | `/v1/operator/error-records/summary` | `/reports/errors` | `report errors top` | 啟用收集後，具備 `view` 權限可依發生次數查看前 200 組指紋和最近一筆記錄的預覽。 |
 | `GET` | `/v1/operator/error-records/devices` | `/reports/errors` | `report errors devices` | 啟用收集後，具備 `view` 權限可查看最多 200 組機器與元件的記錄數、發生次數及最後接收時間。 |
 | `GET` | `/v1/operator/error-records/limits` | `/reports/errors` | `report errors limits` | 啟用收集後，具備 `view` 權限可查看各機器遭拒收的記錄數、發生次數和最近受影響的 UTC 時段。 |
-| `GET` | `/v1/operator/error-records/records` | `/reports/errors/records` | `report errors show --fingerprint FINGERPRINT` | 啟用收集後，具備 `view` 權限可依完整指紋查詢，每頁最多 50 筆。指紋至少含一個非空白字元，最多 128 位元組。[400 BAD_REQUEST](ERROR_API.zh-TW.md#重新開啟記錄清單) 會指出缺少指紋、指紋過長或游標無效。移除 `cursor` 或 `--cursor` 可保留篩選條件並重新開啟第一頁。 |
+| `GET` | `/v1/operator/error-records/records` | `/reports/errors/records` | `report errors show --fingerprint FINGERPRINT` 或 `show --fingerprint-encoded VALUE` | 啟用收集後，具備 `view` 權限可依完整指紋查詢，每頁最多 50 筆。指紋至少含一個非空白字元，最多 128 位元組。[400 BAD_REQUEST](ERROR_API.zh-TW.md#重新開啟記錄清單) 會指出缺少指紋、指紋過長或游標無效。移除 `cursor` 或 `--cursor` 可保留篩選條件並重新開啟第一頁。 |
 | `GET` | `/v1/operator/enrollment-limit` | `/machines/enrollment` 的「註冊上限」那一節 | `enrollment-limit`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的註冊上限。有沒有設上限、上限幾台、名冊上幾台、還可以再納管幾台，以及到了上限要再納管該做什麼。算的台數與註冊報告的分母共用同一條 SQL 判準與同一個 Go 投影，不各自算一次；沒有設上限回的是「沒有上限」，不是上限 0；不接受任何 query parameter |
 | `POST` | `/v1/operator/enrollment-limit/preview` | 改上限的 review 頁 | `enrollment-limit --set N --preview` 或 `--clear --preview`，apply 前自動呼叫 | `admin`；純 preview，驗 0..10000 的台數，回現在的上限、要改成什麼、名冊上幾台、會不會立刻擋住開票，以及一個比目前台數還小的上限退役不了任何一台。digest 綁「要改成什麼」，不綁「現在有幾台」——後者是機隊隨時在動的事實，放進去會讓一份沒有問題的確認在有機器報到時失效 |
 | `POST` | `/v1/operator/enrollment-limit` | review confirm | `enrollment-limit --set N --reason R` 或 `--clear --reason R` | `admin`；要求 preview digest、`expected_revision` 與 `Idempotency-Key`，fresh/replay 均回 `200`。取消上限是把 `limit_set` 寫成 0 的一次 upsert，不是刪列：`revision` 只往前走，才不會在設了又取消之後把一份過期的預覽重新變成有效的；replay 回的是今天的上限，不是當時改成什麼。preview 過期回 `412`，開票撞上限回 `409`——那是機隊現在的事實，不是送錯的 request |

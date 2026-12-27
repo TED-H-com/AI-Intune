@@ -50,7 +50,7 @@ Hub 自動清除接收時間超過 30 天的記錄，以及超過 30 天的 UTC 
 
 ## 操作員查詢
 
-啟用收集後，具有 `view` 權限的操作員可開啟「報告 → 錯誤記錄」(`/reports/errors`)，選取指紋後開啟 `/reports/errors/records`。連結會保留經 URL 編碼的完整指紋。機器頁面上的 24 小時計數會連到該機器的報告。關閉收集時，兩個頁面都回傳 HTTP 200 並顯示啟用步驟，操作員 API 則回傳 HTTP 404 和 `error_records_off`。請設定 `ERROR_INGEST_ENABLED=1` 並重新啟動 Hub。
+啟用收集後，具有 `view` 權限的操作員可開啟「報告 → 錯誤記錄」(`/reports/errors`)，選取指紋後開啟 `/reports/errors/records`。連結會保留經 URL 編碼的完整指紋。機器頁面上的 24 小時計數會連到該機器的報告。關閉收集時，兩個頁面都回傳 HTTP 200 並顯示啟用步驟，操作員 API 則回傳 HTTP 404 和 `error_records_off`。請設定 `ERROR_INGEST_ENABLED=1` 並重新啟動 Hub。裝置會在下次回報時，傳送停用期間保留的錯誤記錄。
 
 | 操作員 GET | `clawctl-hub report errors` 子命令 | 結果 |
 | --- | --- | --- |
@@ -65,6 +65,10 @@ Hub 自動清除接收時間超過 30 天的記錄，以及超過 30 天的 UTC 
 
 CLI 沿用 `report software` 的 Hub 探索方式和 `--hub-url` 選項。使用 `--since`、`--machine`、`--component` 和 `--cursor` 指定對應參數。使用 `--json` 取得操作員 API 的回應。記錄採分頁顯示，無法整份匯出。
 
+若表格顯示的指紋與原值不同，或指紋開頭或結尾有空白字元，`top` 會在表格下方列出指令。貼上該指令即可保留完整指紋和已指定的 `--since`、`--machine`、`--component` 篩選條件。例如，若指紋以空格結尾，可執行 `clawctl-hub report errors show --fingerprint-encoded test%20spaces%20`。
+
+`--fingerprint` 和 `--fingerprint-encoded` 只能擇一使用。編碼時，除了 `A–Z a–z 0–9 . _ ~ -` 以外，每個 UTF-8 位元組都用 `%XX` 表示。空格為 `%20`，加號為 `%2B`。位元組上限以解碼後的指紋為準。
+
 ### 重新開啟記錄清單
 
 下列情況會收到 HTTP 400 和 `BAD_REQUEST`。表中列出 API 和 CLI 的原文。
@@ -78,5 +82,7 @@ CLI 沿用 `report software` 的 Hub 探索方式和 `--hub-url` 選項。使用
 在主控台選取「開啟第一頁」會移除無效的游標，並保留指紋、期間、機器和元件。若指紋無效或連結格式錯誤，請選取「返回錯誤記錄」，到 `/reports/errors` 重新選取指紋。
 
 ### 記錄顯示
+
+版本為空時，主控台會顯示「未回報版本」，CLI 會顯示「Version not reported」。相關資訊為空、`null` 或 `{}` 時，主控台會顯示「未提供相關資訊」，CLI 會顯示「No context supplied」。API 和 `--json` 保留原值。
 
 顯示文字以 `truncated` 標記是否截短。標籤、首行預覽和多行訊息上限分別為 256、512 和 4,096 位元組。相關資訊最多保留六層、64 個項目和編碼後 8,192 位元組，每個鍵或字串最多 1,024 位元組。`context_truncated` 表示相關資訊已截短。機器狀態為 `active`、`retired` 或 `unknown`。未知的機器會顯示 ID。

@@ -201,6 +201,10 @@ restore-drill used to have one more web fallback audit
 for "the operator succeeded but returned no operation ID". A Store fresh or replay success returns only after a valid
 operation has been written and read back, so that branch could not be reached. It was removed outright instead of being moved into a new compatibility path.
 
+### Agent check-in response
+
+A successful `POST /v1/checkins` response includes `"error_ingest":true` when the Hub accepts error uploads and omits the field when collection is off. The Agent uses the latest successful response. The first announcement after startup or after a response without the flag clears a pending one-hour HTTP 404 delay and triggers an immediate retry. A later 404 starts a new delay. Repeated announcements leave it in place. See [error uploads](ERROR_API.md#upload).
+
 ## 4. The closed loop of one app update
 
 ```text

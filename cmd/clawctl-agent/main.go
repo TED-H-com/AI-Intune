@@ -538,7 +538,9 @@ func runAgent() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go runErrorUploads(ctx, cfg)
+	var errorIngest atomic.Bool
+	ingestChanged := make(chan struct{}, 1)
+	go runErrorUploads(ctx, cfg, &errorIngest, ingestChanged)
 
 	st := loadState()
 	// ⚠ boot 之後 seq 從上次接著跑，這樣 Hub 才看得出中間漏了幾顆心跳。
@@ -628,6 +630,12 @@ func runAgent() {
 			hb.SentAt = callStart.UTC()
 			postErr := postJSON(withHubRetryInterval(ctx, applied.Load().checkin), cfg.HubURL+"/v1/checkins", cfg.AgentToken, hb, &resp)
 			if postErr == nil {
+				if errorIngest.Swap(resp.ErrorIngest) != resp.ErrorIngest {
+					select {
+					case ingestChanged <- struct{}{}:
+					default:
+					}
+				}
 				syncDiskActionOutbox(ctx, cfg.HubURL, cfg.AgentToken)
 			}
 			rtt := time.Since(callStart)

@@ -2,7 +2,7 @@
 
 [繁體中文](ERROR_API.zh-TW.md)
 
-The Hub error API is disabled by default. All four routes return 404 until you set `ERROR_INGEST_ENABLED=true`. While ingest is off, a read with a valid `errors:read` credential returns HTTP 404 with `{"code":"ERROR_INGEST_DISABLED","message":"Error records are off on this Hub."}`. All other reads return plain-text `404 page not found`. Uploads return the same plain-text 404 for every caller before checking machine credentials.
+The Hub error API is disabled by default. All four routes return 404 until you set `ERROR_INGEST_ENABLED=true` and restart the Hub. While ingest is off, a read with a valid `errors:read` credential returns HTTP 404 with `{"code":"ERROR_INGEST_DISABLED","message":"Error records are off on this Hub."}`. All other reads return plain-text `404 page not found`. Uploads return the same plain-text 404 for every caller before checking machine credentials.
 
 Set `ERROR_READ_TOKEN_FILE` to a file containing a dedicated opaque bearer token. Restrict file permissions to the Hub service account. The Hub trims surrounding whitespace and loads the token at startup. Restart the Hub after rotation. A missing, unreadable, or empty file denies all reads. The token grants only `errors:read`. Machine and administrator credentials do not grant read access.
 
@@ -68,7 +68,7 @@ With `ERROR_INGEST_ENABLED=true`, operators with View can open **Reports → Err
 `/reports/errors`. Select a fingerprint to open `/reports/errors/records`. The link carries
 the exact fingerprint as a URL-encoded query value. A device's 24-hour count links to that
 device's report. With ingest off, both pages return 200 with instructions to enable collection. The operator API returns 404
-with code `error_records_off`. To enable collection, set `ERROR_INGEST_ENABLED=1` in the Hub environment and restart the Hub. The separate `/api/v1/errors/*` reads still require the
+with code `error_records_off`. To enable collection, set `ERROR_INGEST_ENABLED=1` in the Hub environment and restart the Hub. Devices send records they kept while error records were off at their next check-in. The separate `/api/v1/errors/*` reads still require the
 `errors:read` bearer.
 
 | Operator GET | `clawctl-hub report errors` command | Result |
@@ -90,6 +90,10 @@ The CLI uses the same Hub discovery and `--hub-url` options as `report software`
 Use `--since`, `--machine`, `--component` and `--cursor` for the corresponding parameters
 and `--json` for the operator response. The report is paged and has no whole-report export.
 
+If the table changes a fingerprint or it starts or ends with whitespace, `top` prints a command below the table. Paste that command to keep the exact fingerprint and any `--since`, `--machine` and `--component` filters. For example, a fingerprint ending in a space can be selected with `clawctl-hub report errors show --fingerprint-encoded test%20spaces%20`.
+
+Use either `--fingerprint` or `--fingerprint-encoded`. The encoded form represents each UTF-8 byte outside `A–Z a–z 0–9 . _ ~ -` as `%XX`. A space is `%20` and a literal plus is `%2B`. The byte limit applies to the decoded fingerprint.
+
 ### Reopen a record list
 
 The operator API returns HTTP 400 with `BAD_REQUEST` for these selections.
@@ -103,6 +107,8 @@ The operator API returns HTTP 400 with `BAD_REQUEST` for these selections.
 On the console, **Open the first page** removes the invalid cursor and keeps the fingerprint, period, device and component. For an unusable fingerprint or a malformed link, choose **Back to error records** to select a fingerprint at `/reports/errors`.
 
 ### Record display
+
+The console and CLI text show **Version not reported** for an empty version and **No context supplied** for missing context, `null` or `{}`. The API and `--json` keep the original values.
 
 Display text carries a `truncated` flag. Labels are limited to 256 bytes, first-line previews
 to 512 bytes and multiline messages to 4,096 bytes. Context keeps up to six levels,

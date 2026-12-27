@@ -89,6 +89,9 @@ The release workflow reads that section as the release notes, so keep the headin
 - Machine evidence and changes carry `failure_source` on failed credentials from `claude-automation` or `agy`.
 - A daily summary line for devices that became unreachable together names when they last checked in, when the Hub marked them unreachable (one time or the span between the first and last mark), which devices came back and which are still unreachable, and devices with no earlier check-in on record.
 - A device's unreachable reason reads "No check-in since 15:04 UTC; unreachable since 15:11 UTC", where the second time is the check-in deadline.
+- The check-in response carries `error_ingest: true` while the Hub accepts error records. A device whose upload was refused while error records were off sends its kept records when its next check-in announces ingest, instead of an hour after the refusal; the guidance for turning error records on says so.
+- `clawctl-hub report errors show --fingerprint-encoded VALUE` selects a percent-encoded fingerprint. `report errors top` prints a ready-to-paste `show --fingerprint-encoded` line, with the same `--since`, `--machine` and `--component` filters, for each fingerprint the table cannot show exactly (control characters, leading or trailing spaces).
+- An error record without a version or context reads "Version not reported" and "No context supplied" on the console record detail and in `report errors show`; the API keeps returning the stored values.
 
 ### Performance
 

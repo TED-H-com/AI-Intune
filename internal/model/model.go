@@ -191,6 +191,7 @@ type Checkin struct {
 }
 
 type CheckinResponse struct {
+	ErrorIngest          bool                           `json:"error_ingest,omitempty"`
 	ExecutionPolicy      *ExecutionPolicy               `json:"execution_policy,omitempty"`
 	DiskJobs             []DiskJob                      `json:"disk_jobs,omitempty"`
 	HostProfile          *HostProfile                   `json:"host_profile,omitempty"`

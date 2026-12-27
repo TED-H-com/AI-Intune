@@ -72,7 +72,7 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 | `CLAWCTL_REPORT_PING_FAIL_URL` | `serve` | the ping URL with `/fail` | URL requested when the daily report is not delivered. Set it when the ping URL has a query string. |
 | `CLAWCTL_RESTORE_DRILL_STAMP` | `serve`, `report` | `restore-drill.stamp` next to the database | Stamp file of the last passed restore drill, which the dashboard shows ([RESTORE-DRILL.md](runbooks/RESTORE-DRILL.md)). |
 | `CLAWCTL_HUB_URL` | `machine`, `job`, `artifact` | the Hub URL in `~/.config/clawctl/operator.json` | The Hub these commands call when neither `--hub-url` nor `--db` is given. |
-| `ERROR_INGEST_ENABLED` | `serve` | off | `true` or `1` turns on the error API ([ERROR_API.md](ERROR_API.md)); otherwise its routes return 404. |
+| `ERROR_INGEST_ENABLED` | `serve` | off | Set `ERROR_INGEST_ENABLED=1` or `true` and restart the Hub to enable the [error API](ERROR_API.md). Devices send records they kept while error records were off at their next check-in. Its routes return 404 while off. |
 | `ERROR_READ_TOKEN_FILE` | `serve` | none | File with the bearer token that reads errors. |
 | `XDG_STATE_HOME` | `deployment`, `catalog`, `artifact fetch` | `~/.local/state` | Directory of the recovery files these commands keep in `clawctl/deployment-recovery`; a clean absolute path. |
 | `NOTIFY_SOCKET` | `serve` | set by systemd | Socket of the ready and watchdog notifications. |

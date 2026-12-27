@@ -55,7 +55,7 @@ func TestErrorReportAPI(t *testing.T) {
 			if !enabled {
 				var msg model.APIError
 				if rec.Code != 404 || json.Unmarshal(rec.Body.Bytes(), &msg) != nil || msg.Code != "error_records_off" ||
-					msg.Message != "Error records are off on this Hub. Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub." {
+					msg.Message != "Error records are off on this Hub. Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub. Devices send records they kept while error records were off at their next check-in." {
 					t.Errorf("%s off %d %q", path, rec.Code, msg.Code)
 				}
 				continue

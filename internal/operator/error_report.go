@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	ErrErrorRecordsOff              = errors.New("Error records are off on this Hub. Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub.")
+	ErrErrorRecordsOff              = errors.New("Error records are off on this Hub. Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub. Devices send records they kept while error records were off at their next check-in.")
 	ErrErrorReportPeriod            = errors.New("Set since to 24h, 7d or 30d.")
 	ErrErrorReportFingerprint       = errors.New("Set fingerprint to list records.")
 	ErrErrorReportFingerprintLength = fmt.Errorf("Set fingerprint to at most %d bytes.", errlog.MaxFingerprintBytes)
@@ -360,6 +360,14 @@ type ErrorRecord struct {
 	Count            int             `json:"count"`
 	Context          json.RawMessage `json:"context"`
 	ContextTruncated bool            `json:"context_truncated"`
+}
+
+func (r ErrorRecord) HasContext() bool {
+	switch strings.TrimSpace(string(r.Context)) {
+	case "", "null", "{}":
+		return false
+	}
+	return true
 }
 
 func (s *Service) ErrorRecords(ctx context.Context, q ErrorReportRequest) (ErrorRecords, error) {

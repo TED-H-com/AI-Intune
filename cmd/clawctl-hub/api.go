@@ -292,6 +292,7 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 	}
 	writeJSON(w, http.StatusOK, model.CheckinResponse{ExecutionPolicy: executionPolicy,
 		DiskJobs: diskJobs, HostProfile: hostProfile, HostProfileDigest: hostDigest,
+		ErrorIngest:                 h.operatorReportService().ErrorIngestEnabled(),
 		SigninCommands:              signins,
 		ReadinessConfig:             readinessConfig,
 		DiskTimerTransitions:        transitions,

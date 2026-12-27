@@ -178,9 +178,9 @@ func TestErrorReportRefusals(t *testing.T) {
 				back := "/reports/errors"
 				if tc.status == http.StatusOK {
 					back = "/reports"
-					title, step := "Error records", "Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub."
+					title, step := "Error records", "Set ERROR_INGEST_ENABLED=1 in the Hub's environment and restart the Hub. Devices send records they kept while error records were off at their next check-in."
 					if lang == "zh-TW" {
-						title, step = "錯誤記錄", "在 Hub 的環境變數設定 ERROR_INGEST_ENABLED=1，然後重新啟動 Hub。"
+						title, step = "錯誤記錄", "在 Hub 的環境變數設定 ERROR_INGEST_ENABLED=1，然後重新啟動 Hub。裝置會在下次回報時，傳送停用期間保留的錯誤記錄。"
 					}
 					if !strings.Contains(body, "<h1>"+title+"</h1>") || !strings.Contains(body, step) {
 						t.Errorf("%s missing off heading or enablement step", lang)
@@ -241,5 +241,27 @@ func TestErrorRecordRefusalLinks(t *testing.T) {
 				getInLanguage(t, s, tc.back, lang)
 			}
 		})
+	}
+}
+
+func TestErrorReportMissingFields(t *testing.T) {
+	s, st := newServer(t)
+	s.operator.SetErrorIngestEnabled(true)
+	machine := onlineMachine(t, st, "sample-host")
+	if _, err := st.InsertErrors(t.Context(), []errlog.Record{{
+		TS: st.Now(), MachineID: machine, Component: "agent", Fingerprint: "sample",
+		Msg: "example", Code: "sample.failure", Level: "error", Count: 1,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ lang, version, context string }{
+		{"en", "Version not reported", "No context supplied"},
+		{"zh-TW", "未回報版本", "未提供相關資訊"},
+	} {
+		body := getInLanguage(t, s, "/reports/errors/records?fingerprint=sample", tc.lang)
+		if !strings.Contains(body, "<dd>"+tc.version+"</dd>") || !strings.Contains(body, "<dd>"+tc.context+"</dd>") {
+			t.Errorf("%s missing version or context state", tc.lang)
+		}
+		assertRenderedInterfaceCopy(t, tc.lang+" missing error fields", body)
 	}
 }
