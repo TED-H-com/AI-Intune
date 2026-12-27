@@ -92,6 +92,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - The check-in response carries `error_ingest: true` while the Hub accepts error records. A device whose upload was refused while error records were off sends its kept records when its next check-in announces ingest, instead of an hour after the refusal; the guidance for turning error records on says so.
 - `clawctl-hub report errors show --fingerprint-encoded VALUE` selects a percent-encoded fingerprint. `report errors top` prints a ready-to-paste `show --fingerprint-encoded` line, with the same `--since`, `--machine` and `--component` filters, for each fingerprint the table cannot show exactly (control characters, leading or trailing spaces).
 - An error record without a version or context reads "Version not reported" and "No context supplied" on the console record detail and in `report errors show`; the API keeps returning the stored values.
+- A sign-in counts as renewed only when the first observation of a new file is configured or expiring soon and shows a later, or newly present, expiry or refresh time. A file whose time changes without that evidence is not a renewal and is not used as evidence that the same provider still renews for other devices; "renewed X ago" uses the latest renewal's file time.
+- Counts of one read "renewed itself once" and "1 more device is renewing too" in findings, history and on the device page. A sign-in that reports neither an expiry nor a refresh time reads "Renewals not reported" on the device page.
 
 ### Performance
 

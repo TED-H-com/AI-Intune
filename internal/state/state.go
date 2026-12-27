@@ -416,8 +416,8 @@ type CredFact struct {
 	// Lifetime：expires_at − file_mtime，這種票的**名目壽命**。
 	//   實測：claude 8 小時、grok 6 小時、codex 10 天、gemini 1 小時。
 	//   0 代表算不出來（沒有 mtime 或沒有到期時間）。
-	// RefreshesSeen：我們看著它的這段期間，檔案的 mtime 換了幾次 ——
-	//   也就是它**自己續了幾次**。0 不代表壞了，可能只是我們才剛開始看。
+	// RefreshesSeen：觀測期間，新檔案顯示到期或更新時間往後推的續期次數。
+	//   0 不代表壞了，可能只是我們才剛開始看。
 	// WatchedFor：我們看了它多久（第一筆觀測到現在）。RefreshesSeen 一定要
 	//   跟它一起讀：「3 天續了 8 次」跟「1 小時續了 0 次」講的是完全不同的事。
 	FileMTime     *time.Time
@@ -434,7 +434,7 @@ type CredFact struct {
 type CredPeer struct {
 	DisplayName   string
 	RefreshesSeen int
-	FileMTime     *time.Time
+	FileMTime     *time.Time // File time of the latest observed renewal.
 }
 
 // CredGraceCap：一張過期的票，最多給它多久「等它自己續回來」。
@@ -788,7 +788,11 @@ func Derive(f Facts) Judgement {
 				// 否則一個黃燈跟一個「沒事」在畫面上長得一樣。
 				parts := []phrase.Part{phrase.P(sayCredentialGrace, c.Provider, overdue, c.Lifetime, grace-overdue)}
 				if c.WatchedFor > 0 {
-					parts = append(parts, phrase.P(sayCredentialGraceWatched, c.WatchedFor, c.RefreshesSeen))
+					if c.RefreshesSeen == 1 {
+						parts = append(parts, phrase.P(sayCredentialGraceOnce, c.WatchedFor))
+					} else {
+						parts = append(parts, phrase.P(sayCredentialGraceWatched, c.WatchedFor, c.RefreshesSeen))
+					}
 				}
 				add("credential", "credential.grace", c.Provider, 2, true, say(parts...))
 				continue
@@ -800,14 +804,22 @@ func Derive(f Facts) Judgement {
 			hasOwnHistory := false
 			switch {
 			case c.Lifetime > 0 && c.RefreshesSeen > 0:
-				parts = append(parts, phrase.P(sayCredentialStopped, c.WatchedFor, c.RefreshesSeen))
+				if c.RefreshesSeen == 1 {
+					parts = append(parts, phrase.P(sayCredentialStoppedOnce, c.WatchedFor))
+				} else {
+					parts = append(parts, phrase.P(sayCredentialStopped, c.WatchedFor, c.RefreshesSeen))
+				}
 				hasOwnHistory = true
 			case c.Lifetime > 0 && c.WatchedFor > 0:
 				parts = append(parts, phrase.P(sayCredentialNeverRenewed, c.WatchedFor))
 				hasOwnHistory = true
 			}
 			if peer, activePeers, ok := MostActiveCredPeer(c.Peers); ok {
-				parts = append(parts, phrase.P(sayCredentialPeer, peer.DisplayName, peer.RefreshesSeen))
+				if peer.RefreshesSeen == 1 {
+					parts = append(parts, phrase.P(sayCredentialPeerOnce, peer.DisplayName))
+				} else {
+					parts = append(parts, phrase.P(sayCredentialPeer, peer.DisplayName, peer.RefreshesSeen))
+				}
 				if peer.FileMTime != nil {
 					if since := f.Now.Sub(*peer.FileMTime); since < 0 {
 						parts = append(parts, phrase.P(sayCredentialPeerAhead, since))
@@ -815,7 +827,9 @@ func Derive(f Facts) Judgement {
 						parts = append(parts, phrase.P(sayCredentialPeerRecent, since))
 					}
 				}
-				if activePeers > 1 {
+				if activePeers == 2 {
+					parts = append(parts, phrase.P(sayCredentialPeerOther))
+				} else if activePeers > 2 {
 					parts = append(parts, phrase.P(sayCredentialPeerOthers, activePeers-1))
 				}
 				parts = append(parts, phrase.P(sayCredentialPeerTail, c.Provider))

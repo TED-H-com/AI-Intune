@@ -437,9 +437,9 @@
     <td class="small dim">
       {{if .FileMTime}}{{$.Locale.T "machine.credentials.file_written" (timeOrDash .FileMTime)}}{{if .LifetimeSeconds}}{{$.Locale.T "machine.credentials.lifetime" (duration (secondsDur .LifetimeSeconds))}}{{end}}<br>
         {{if .LastRefresh}}{{$.Locale.T "machine.credentials.last_refresh" (timeOrDash .LastRefresh)}}<br>{{end}}
-        {{if .WatchedForSeconds}}{{$.Locale.T "machine.credentials.watched" (duration (secondsDur .WatchedForSeconds))}} <b>{{.RefreshesSeen}}</b> {{$.Locale.T "machine.credentials.times"}}{{else}}{{$.Locale.T "machine.credentials.just_started"}}{{end}}
+        {{if not (or .ExpiresAt .LastRefresh)}}{{$.Locale.T "machine.credentials.no_renewal_data"}}{{else if .WatchedForSeconds}}{{$.Locale.T "machine.credentials.watched" (duration (secondsDur .WatchedForSeconds))}} {{if eq .RefreshesSeen 1}}<b>{{$.Locale.T "machine.credentials.once"}}</b>{{else}}<b>{{.RefreshesSeen}}</b> {{$.Locale.T "machine.credentials.times"}}{{end}}{{else}}{{$.Locale.T "machine.credentials.just_started"}}{{end}}
       {{else}}—<div class="dim">{{$.Locale.T "machine.credentials.no_file_time"}}</div>{{end}}
-      {{if .Peers}}{{with index .Peers 0}}<div>{{$.Locale.T "machine.credentials.peer_on"}} {{.DisplayName.Text}}{{if .DisplayName.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .DisplayName.Issues}}{{$.Locale.T "machine.replaced"}}{{end}} {{$.Locale.T "machine.credentials.peer_refreshed"}} <b>{{.RefreshesSeen}}</b> {{$.Locale.T "machine.credentials.times"}}</div>{{end}}{{end}}
+      {{if .Peers}}{{with index .Peers 0}}<div>{{$.Locale.T "machine.credentials.peer_on"}} {{.DisplayName.Text}}{{if .DisplayName.Truncated}}{{$.Locale.T "machine.truncated"}}{{end}}{{if evidenceReplaced .DisplayName.Issues}}{{$.Locale.T "machine.replaced"}}{{end}} {{$.Locale.T "machine.credentials.peer_refreshed"}} {{if eq .RefreshesSeen 1}}<b>{{$.Locale.T "machine.credentials.once"}}</b>{{else}}<b>{{.RefreshesSeen}}</b> {{$.Locale.T "machine.credentials.times"}}{{end}}</div>{{end}}{{end}}
     </td>
     <td class="small dim">
       {{if .ActiveAccountSelected}}{{if gt .AccountCount 1}}{{$.Locale.T "machine.credentials.active_accounts" .AccountCount}}{{else}}{{$.Locale.T "machine.credentials.active_account"}}{{end}}{{end}}

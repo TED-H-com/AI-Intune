@@ -300,7 +300,9 @@ Credential rows are also produced by the observer agent under the machine bearer
 method. `configured` means only that the expiry time in the local file has not passed. It is not session validity. The DTO keeps the bounded note/error,
 the file/refresh/expiry clocks, the Hub observation clocks, and an append-only refresh history. For the active account it returns only
 `active_account_selected`/count, never an identifier. Tokens, hashes, and other secret-bearing fields do not exist in the Store/API DTO.
-A peer with the same provider only proves that another device once renewed automatically. It does not prove that the two devices hold the same ticket, and each row lists at most six peers.
+`refreshes_seen` counts new file times whose first observation is `configured` or `expires_soon` and shows a newly available or later expiry or refresh time compared with the preceding file.
+The device's `file_mtime` describes its current file. Each peer's `file_mtime` describes its most recent qualifying renewal.
+Only active peers with at least one renewal appear. A peer with the same provider only proves that another device once renewed automatically. It does not prove that the two devices hold the same ticket, and each row lists at most six peers.
 
 The console and CLI use the credential source to distinguish an invalid saved sign-in from a failed provider request.
 Machine evidence and changes carry `failure_source` on failed credentials from `claude-automation` or `agy`.

@@ -371,8 +371,14 @@ So the Agent reports only `expired` / `configured` / `unknown`, and the verdict 
 > **Expired for less than one lifetime = not used yet: visible, but no downgrade. More than one lifetime without renewal = it cannot renew: downgrade, and ask for a person.**
 > Lifetime = `expires_at − file_mtime` (claude 8h, grok 6h, codex 10d), and the grace is capped at one day.
 > A ticket whose lifetime cannot be computed gets no grace. From the append-only history, the Hub counts "how long it has watched, and how many times the ticket renewed itself".
-> Both numbers appear in the verdict sentence, on the detail page, and in `/metrics`
+> For each device and provider, the Hub takes the first observation it received for each distinct file time by the evaluation cutoff.
+> It walks those observations in file-time order, using the first as a baseline. Each subsequent observation counts once if its status is
+> `configured` or `expires_soon` and either `expires_at` or `last_refresh` is later than in the preceding observation or appears where that value was missing.
+> Changing only the file time adds no renewal. A peer's latest renewal uses the file time of the last qualifying observation.
+> The device's own “File written” time and lifetime use the current file.
+> The watch duration and renewal count appear in the verdict sentence, on the detail page, and in `/metrics`
 > (`clawctl_credential_lifetime_seconds` / `_refreshes_seen` / `_watched_seconds`).
+> A sign-in whose file reports neither `expires_at` nor `last_refresh` reads "Renewals not reported" on the detail page.
 > Effect on launch day: four `Degraded` devices became three, and the remaining three expired tickets (4 days / 16 days / 70 days) all really needed a new sign-in.
 > The cross-device half **was done on 2026-09-06 at the provider level**: for a ticket that is past its grace without renewal, the verdict sentence adds
 > "in that time the same provider's sign-in on hub-01 renewed itself 8 times (latest 2 hours ago)". This rules out "that whole provider is down",

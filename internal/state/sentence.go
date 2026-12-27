@@ -71,14 +71,18 @@ const (
 	sayCredentialExpiryAhead         phrase.Code = "credential_expiry_ahead"
 	sayCredentialGrace               phrase.Code = "credential_grace"
 	sayCredentialGraceWatched        phrase.Code = "credential_grace_watched"
+	sayCredentialGraceOnce           phrase.Code = "credential_grace_once"
 	sayCredentialExpired             phrase.Code = "credential_expired"
 	sayCredentialExpiredAgo          phrase.Code = "credential_expired_ago"
 	sayCredentialStopped             phrase.Code = "credential_renewals_stopped"
+	sayCredentialStoppedOnce         phrase.Code = "credential_stopped_once"
 	sayCredentialNeverRenewed        phrase.Code = "credential_never_renewed"
 	sayCredentialPeer                phrase.Code = "credential_peer"
+	sayCredentialPeerOnce            phrase.Code = "credential_peer_once"
 	sayCredentialPeerAhead           phrase.Code = "credential_peer_ahead"
 	sayCredentialPeerRecent          phrase.Code = "credential_peer_recent"
 	sayCredentialPeerOthers          phrase.Code = "credential_peer_others"
+	sayCredentialPeerOther           phrase.Code = "credential_peer_other"
 	sayCredentialPeerTail            phrase.Code = "credential_peer_tail"
 	sayCredentialSignInAgain         phrase.Code = "credential_sign_in_again"
 	sayCredentialExpiresSoon         phrase.Code = "credential_expires_soon"
@@ -108,7 +112,9 @@ const (
 	historyArtifactStale          phrase.Code = "history_artifact_stale"
 	historyCredentialGrace        phrase.Code = "history_credential_grace"
 	historyCredentialGraceWatched phrase.Code = "history_credential_grace_watched"
+	historyCredentialGraceOnce    phrase.Code = "history_credential_grace_once"
 	historyCredentialStopped      phrase.Code = "history_credential_renewals_stopped"
+	historyCredentialStoppedOnce  phrase.Code = "history_credential_stopped_once"
 	historyCredentialNeverRenewed phrase.Code = "history_credential_never_renewed"
 )
 
@@ -167,14 +173,18 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayCredentialExpiryAhead:         "%s sign-in expiry is %v ahead of now",
 	sayCredentialGrace:               "%s sign-in expired %v ago. This kind of ticket lives %v and renews on use; it counts as stuck only if it has not renewed in another %v",
 	sayCredentialGraceWatched:        " (watched for %v, it renewed itself %d times)",
+	sayCredentialGraceOnce:           " (watched for %v, it renewed itself once)",
 	sayCredentialExpired:             "%s sign-in has expired",
 	sayCredentialExpiredAgo:          "%s sign-in expired %v ago",
 	sayCredentialStopped:             ", in the %v before it renewed itself %d times and has now stopped",
+	sayCredentialStoppedOnce:         ", in the %v before it renewed itself once and has now stopped",
 	sayCredentialNeverRenewed:        ", no renewal in %v of watching",
 	sayCredentialPeer:                " — in that time the same provider's sign-in on %s renewed itself %d times",
+	sayCredentialPeerOnce:            " — in that time the same provider's sign-in on %s renewed itself once",
 	sayCredentialPeerAhead:           " (dated %v ahead of now)",
 	sayCredentialPeerRecent:          " (latest %v ago)",
 	sayCredentialPeerOthers:          ", and %d more devices are renewing too",
+	sayCredentialPeerOther:           ", and 1 more device is renewing too",
 	sayCredentialPeerTail:            "; the %s provider still renews, but this device's session stopped renewing",
 	sayCredentialSignInAgain:         " — sign in again",
 	sayCredentialExpiresSoon:         "%s sign-in expires soon",
@@ -204,7 +214,9 @@ var sentenceTemplates = map[phrase.Code]string{
 	historyArtifactStale:          "%s artifact %s stopped being updated (expected within %v) — %s",
 	historyCredentialGrace:        "%s sign-in expired; this kind of ticket lives %v and renews on use",
 	historyCredentialGraceWatched: " (it had renewed itself %d times)",
+	historyCredentialGraceOnce:    " (it had renewed itself once)",
 	historyCredentialStopped:      ". It renewed itself %d times before stopping",
+	historyCredentialStoppedOnce:  ". It renewed itself once before stopping",
 	historyCredentialNeverRenewed: ", no renewal while watched",
 }
 
@@ -213,30 +225,36 @@ var sentenceShapes = judgeShapes(true)
 func judgeShapes(current bool) []phrase.Shape {
 	unreachable := []phrase.Code{sayUnreachable}
 	restarts := []phrase.Code{sayAgentSystemdRestart}
+	watched := []phrase.Code{sayCredentialGraceWatched}
+	peers := []phrase.Code{sayCredentialPeer}
+	others := []phrase.Code{sayCredentialPeerOthers}
 	renewals := []phrase.Code{sayCredentialStopped, sayCredentialNeverRenewed}
 	if current {
 		unreachable = append(unreachable, sayUnreachableAt, sayUnreachableSince, historyUnreachable)
 		restarts = append(restarts, sayAgentSystemdOnce)
-		renewals = append(renewals, historyCredentialStopped, historyCredentialNeverRenewed)
+		watched = append(watched, sayCredentialGraceOnce)
+		peers = append(peers, sayCredentialPeerOnce)
+		others = append(others, sayCredentialPeerOther)
+		renewals = append(renewals, sayCredentialStoppedOnce, historyCredentialStopped, historyCredentialStoppedOnce, historyCredentialNeverRenewed)
 	}
 	shapes := []phrase.Shape{
 		{{Codes: []phrase.Code{sayEventsUndeclared}}, {Optional: true, Codes: []phrase.Code{sayEventsUndeclaredMore}}},
 		{{Codes: unreachable}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
 		{{Codes: []phrase.Code{sayAgentCrashLoop}}, {Optional: true, Codes: restarts}},
-		{{Codes: []phrase.Code{sayCredentialGrace}}, {Optional: true, Codes: []phrase.Code{sayCredentialGraceWatched}}},
+		{{Codes: []phrase.Code{sayCredentialGrace}}, {Optional: true, Codes: watched}},
 		{
 			{Codes: []phrase.Code{sayCredentialExpired, sayCredentialExpiredAgo}},
 			{Optional: true, Codes: renewals},
-			{Optional: true, Codes: []phrase.Code{sayCredentialPeer}},
+			{Optional: true, Codes: peers},
 			{Optional: true, Codes: []phrase.Code{sayCredentialPeerAhead, sayCredentialPeerRecent}},
-			{Optional: true, Codes: []phrase.Code{sayCredentialPeerOthers}},
+			{Optional: true, Codes: others},
 			{Optional: true, Codes: []phrase.Code{sayCredentialPeerTail, sayCredentialSignInAgain}},
 		},
 		{{Codes: []phrase.Code{sayOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead, sayOnlineTaskAgo}}},
 	}
 	if current {
 		shapes = append(shapes,
-			phrase.Shape{{Codes: []phrase.Code{historyCredentialGrace}}, {Optional: true, Codes: []phrase.Code{historyCredentialGraceWatched}}},
+			phrase.Shape{{Codes: []phrase.Code{historyCredentialGrace}}, {Optional: true, Codes: []phrase.Code{historyCredentialGraceWatched, historyCredentialGraceOnce}}},
 			phrase.Shape{{Codes: []phrase.Code{historyOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead}}},
 		)
 	}

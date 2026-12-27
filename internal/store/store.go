@@ -2960,12 +2960,8 @@ func (s *Store) LatestOpenClawInstalls(machineIDs []string) (map[string]*model.O
 	return out, nil
 }
 
-// latestBySubject 取某個 kind 底下每個 subject 各自最新的一列。
-// 先用 Hub received_at cutoff 排除尚未進帳的證據，再以單次 window ranking
-// 選 measured_at 最新者；同 measured_at 依 received_at、rowid 決勝。
-// credRefresh 是一家登入在一台機器上的續期史：我們從什麼時候開始看、
-// 它換了幾次檔案，以及最近一次檔案時間。票的名冊還沒建，不能把 provider
-// 相同解讀成同一張票。
+// FileMTime is the file time of the last observed renewal. The current
+// credential's file time comes directly from its latest observation.
 type credRefresh struct {
 	DisplayName string
 	Refreshes   int
@@ -2990,15 +2986,10 @@ const credentialMTimeIndex = "ix_observed_credential_mtime"
 // sorts before both blobs.
 const credentialMTimeKey = `CASE WHEN json_valid(o.payload) THEN COALESCE(json_extract(o.payload, '$.file_mtime'), x'') ELSE x'00' END`
 
-// credRefreshHistorySQL visits one index entry per distinct file time.
-//
-// grp steps through the subjects of every registered machine and val through
-// the key values of every subject. seen keeps the values first received at or
-// before ?1; when ?1 is at or after the newest credential observation every
-// value qualifies and that per-value read is skipped.
-//
-// Column 8 is 1 when a payload that is not strict JSON was received at or
-// before ?1.
+// grp walks subjects. val seeks the first row of each successive file time
+// in (file time, received_at, rowid) order. If that row misses the cutoff,
+// the whole value does. Carry the first measurement once per subject for
+// WatchedFor, including observations without a file time.
 const credRefreshHistorySQL = `
 WITH RECURSIVE
 grp(machine_id, subject) AS (
@@ -3014,56 +3005,55 @@ grp(machine_id, subject) AS (
            ORDER BY o.subject LIMIT 1)
     FROM grp g WHERE g.subject IS NOT NULL
 ),
-val(machine_id, subject, mt) AS (
+val(machine_id, subject, first_seen, id) AS (
   SELECT g.machine_id, g.subject,
-         (SELECT ` + credentialMTimeKey + ` FROM observed_state o INDEXED BY ix_observed_credential_mtime
+         (SELECT o.measured_at FROM observed_state o INDEXED BY ix_observed_recent
+           WHERE o.machine_id = g.machine_id AND o.kind = 'credential' AND o.subject = g.subject
+             AND o.received_at <= ?1
+           ORDER BY o.measured_at ASC LIMIT 1),
+         (SELECT o.rowid FROM observed_state o INDEXED BY ix_observed_credential_mtime
            WHERE o.kind = 'credential' AND o.machine_id = g.machine_id AND o.subject = g.subject
-           ORDER BY ` + credentialMTimeKey + ` LIMIT 1)
+           ORDER BY ` + credentialMTimeKey + `, o.received_at, o.rowid LIMIT 1)
     FROM grp g WHERE g.subject IS NOT NULL
+     AND EXISTS (SELECT 1 FROM observed_state o INDEXED BY ix_observed_prune
+                  WHERE o.machine_id = g.machine_id AND o.kind = 'credential' AND o.subject = g.subject
+                    AND o.received_at <= ?1)
   UNION ALL
-  SELECT v.machine_id, v.subject,
-         (SELECT ` + credentialMTimeKey + ` FROM observed_state o INDEXED BY ix_observed_credential_mtime
+  SELECT v.machine_id, v.subject, v.first_seen,
+         (SELECT o.rowid FROM observed_state o INDEXED BY ix_observed_credential_mtime
            WHERE o.kind = 'credential' AND o.machine_id = v.machine_id AND o.subject = v.subject
-             AND ` + credentialMTimeKey + ` > v.mt
-           ORDER BY ` + credentialMTimeKey + ` LIMIT 1)
-    FROM val v WHERE v.mt IS NOT NULL
-),
-seen(machine_id, subject, mt) AS (
-  SELECT v.machine_id, v.subject, v.mt FROM val v
-   WHERE v.mt IS NOT NULL
-     AND (?1 >= (SELECT h.received_at FROM observed_state h INDEXED BY ix_observed_changes WHERE h.kind = 'credential' ORDER BY h.received_at DESC LIMIT 1)
-          OR (SELECT o.received_at FROM observed_state o INDEXED BY ix_observed_credential_mtime
-               WHERE o.kind = 'credential' AND o.machine_id = v.machine_id AND o.subject = v.subject
-                 AND ` + credentialMTimeKey + ` = v.mt
-               ORDER BY o.received_at LIMIT 1) <= ?1)
+             AND ` + credentialMTimeKey + ` > (SELECT ` + credentialMTimeKey + ` FROM observed_state o WHERE o.rowid = v.id)
+           ORDER BY ` + credentialMTimeKey + `, o.received_at, o.rowid LIMIT 1)
+    FROM val v WHERE v.id IS NOT NULL
 )
-SELECT s.machine_id,
-       COALESCE(NULLIF(m.display_name, ''), s.machine_id),
-       s.subject,
-       COUNT(CASE WHEN typeof(s.mt) <> 'blob' THEN 1 END),
-       (SELECT o.measured_at FROM observed_state o INDEXED BY ix_observed_recent
-         WHERE o.machine_id = s.machine_id AND o.kind = 'credential' AND o.subject = s.subject
-           AND o.received_at <= ?1
-         ORDER BY o.measured_at ASC LIMIT 1),
-       MAX(CASE WHEN typeof(s.mt) <> 'blob' THEN s.mt END),
-       CASE WHEN m.retired_at IS NULL THEN 0 ELSE 1 END,
-       MAX(CASE WHEN s.mt = x'00' THEN 1 ELSE 0 END)
-  FROM seen s JOIN machine_registry m ON m.machine_id = s.machine_id
- GROUP BY s.machine_id, s.subject`
+SELECT v.machine_id, COALESCE(NULLIF(m.display_name, ''), v.machine_id),
+       v.subject, CASE WHEN json_valid(o.payload) THEN json_extract(o.payload, '$.file_mtime') END AS mt,
+       v.first_seen, m.retired_at IS NOT NULL,
+       CASE WHEN json_valid(o.payload) THEN o.payload END
+  FROM val v JOIN machine_registry m ON m.machine_id = v.machine_id
+  JOIN observed_state o ON o.rowid = v.id
+ WHERE o.received_at <= ?1
+ ORDER BY v.machine_id, v.subject, mt`
 
 var errCredentialPayloadInvalid = errors.New("store: credential observation payload is invalid")
 
-// credRefreshHistory 一次數出全機隊每台每個 provider 的憑證檔，在
-// observed_state 裡出現過幾個不同的 file_mtime。換了 N 個值 = 自己續了
-// N-1 次。一次拿全機隊，是為了讓 Facts 組同儕證據時不會每台、每家各查一次。
-//
-// ⚠ 這是 observed_state append-only 才答得出來的問題（SPEC §4.2）。
-// credential_on_machine 那張投影表只有最後一個值，從它永遠看不出「停了」。
-//
-// ⚠ 沒有 file_mtime 的觀測（absent / 讀不到）不算 —— 它們在索引裡是空 blob，
-// 計數時略過，所以一張從頭到尾讀不到檔案的票會是 0 次、而不是 1 次。
-// 保存期 30 天（retention.go），所以 FirstSeen 最遠只到 30 天前，
-// 這也是 WatchedFor 的天花板。
+// The index supplies the file time separately. Ignore it while decoding
+// the credential so older numeric or non-RFC3339 keys still participate.
+type credentialHistoryPayload struct {
+	model.Credential
+	FileMTime json.RawMessage `json:"file_mtime"`
+}
+
+func credentialRenewed(previous, current *model.Credential) bool {
+	if current.Status != model.CredConfigured && current.Status != model.CredExpiresSoon {
+		return false
+	}
+	advanced := func(now, before *time.Time) bool {
+		return now != nil && (before == nil || now.After(*before))
+	}
+	return advanced(current.ExpiresAt, previous.ExpiresAt) || advanced(current.LastRefresh, previous.LastRefresh)
+}
+
 func (s *Store) credRefreshHistory(evaluatedAt time.Time) (credRefreshFleet, error) {
 	rows, err := s.rdb.Query(credRefreshHistorySQL, fmtTime(evaluatedAt))
 	if err != nil {
@@ -3071,27 +3061,36 @@ func (s *Store) credRefreshHistory(evaluatedAt time.Time) (credRefreshFleet, err
 	}
 	defer rows.Close()
 	out := credRefreshFleet{}
+	var previous *model.Credential
 	for rows.Next() {
 		var machineID, displayName, subject, first string
-		var distinct, retired, invalid int
-		var fileMTime sql.NullString
-		if err := rows.Scan(&machineID, &displayName, &subject, &distinct, &first, &fileMTime, &retired, &invalid); err != nil {
+		var retired bool
+		var fileMTime, payload sql.NullString
+		if err := rows.Scan(&machineID, &displayName, &subject, &fileMTime, &first, &retired, &payload); err != nil {
 			return nil, fmt.Errorf("store: scan credential refresh history: %w", err)
 		}
-		if invalid != 0 {
+		if !payload.Valid {
 			return nil, errCredentialPayloadInvalid
-		}
-		h := credRefresh{
-			DisplayName: displayName,
-			FirstSeen:   parseTime(first),
-			FileMTime:   parseTimePtr(fileMTime),
-			Retired:     retired != 0,
-		}
-		if distinct > 1 {
-			h.Refreshes = distinct - 1
 		}
 		if out[machineID] == nil {
 			out[machineID] = map[string]credRefresh{}
+		}
+		h, seen := out[machineID][subject]
+		if !seen {
+			h = credRefresh{DisplayName: displayName, FirstSeen: parseTime(first), Retired: retired}
+			previous = nil
+		}
+		if fileMTime.Valid {
+			current, ok := unmarshalInto[credentialHistoryPayload](payload.String)
+			if !ok {
+				previous = nil
+			} else {
+				if previous != nil && credentialRenewed(previous, &current.Credential) {
+					h.Refreshes++
+					h.FileMTime = parseTimePtr(fileMTime)
+				}
+				previous = &current.Credential
+			}
 		}
 		out[machineID][subject] = h
 	}
@@ -3102,7 +3101,7 @@ func (s *Store) credRefreshHistory(evaluatedAt time.Time) (credRefreshFleet, err
 }
 
 // credPeers 只搬結構化的續期史：同 provider、不是自己、未退役，而且真的
-// 看過 file_mtime 改變。排序讓畫面與判決每次都先看到最活躍的一台。
+// 看過續期。排序讓畫面與判決每次都先看到最活躍的一台。
 func credPeers(refresh credRefreshFleet, machineID, provider string) []state.CredPeer {
 	var peers []state.CredPeer
 	for peerID, providers := range refresh {

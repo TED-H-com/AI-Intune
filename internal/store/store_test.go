@@ -856,7 +856,7 @@ func TestFleetToolsPrefersTheHubClockOverAFutureAgentClock(t *testing.T) {
 // Facts 要帶「這張票自己續了幾次」—— 那是 observed_state append-only 才答得出來的
 // 問題，而且是 SPEC §4.3 講的「看 last_refresh 有沒有卡住」的唯一材料。
 //
-// 三次觀測、兩個不同的 file_mtime → 續了 1 次。同一個 mtime 看到兩次不算兩次。
+// 三次觀測、第二個檔案的到期時間較晚 → 續了 1 次。同一個 mtime 看到兩次不算兩次。
 // 讀不到檔案（沒有 mtime）的觀測不算一次「續」。
 func TestFactsCarryCredentialRefreshHistory(t *testing.T) {
 	s := newTestStore(t)
@@ -888,7 +888,7 @@ func TestFactsCarryCredentialRefreshHistory(t *testing.T) {
 	}
 	c := f.Credentials[0]
 	if c.RefreshesSeen != 1 {
-		t.Errorf("RefreshesSeen = %d, want 1（兩個不同的 mtime = 續了一次）", c.RefreshesSeen)
+		t.Errorf("RefreshesSeen = %d, want 1（到期時間延後一次）", c.RefreshesSeen)
 	}
 	if want := 8 * time.Hour; c.WatchedFor != want {
 		t.Errorf("WatchedFor = %s, want %s（第一筆觀測到現在）", c.WatchedFor, want)
@@ -925,8 +925,59 @@ func TestFactsCarryCredentialRefreshHistory(t *testing.T) {
 	}
 }
 
+func TestFailedCredentialTouchIsNotPeerEvidence(t *testing.T) {
+	for _, provider := range []string{"claude", "claude-automation"} {
+		t.Run(provider, func(t *testing.T) {
+			s := newTestStore(t)
+			now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
+			failed := mustEnroll(t, s, "invalid", now.Add(-24*time.Hour))
+			expired := mustEnroll(t, s, "expired", now.Add(-24*time.Hour))
+			record := func(id string, at time.Time, c model.Credential) {
+				t.Helper()
+				b := healthyBatch(at)
+				b.Credentials = []model.Credential{c}
+				if err := s.RecordObservation(id, b, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, at := range []time.Time{now.Add(-time.Hour), now} {
+				record(failed, at, model.Credential{Provider: provider, Source: "claude-automation",
+					Status: model.CredFailed, FileMTime: &at})
+			}
+			if err := s.RecordCheckin(expired, healthyCheckin(now), now); err != nil {
+				t.Fatal(err)
+			}
+			record(expired, now, model.Credential{Provider: provider, Status: model.CredExpired,
+				ExpiresAt: ptrTime(now.Add(-10 * time.Hour)), FileMTime: ptrTime(now.Add(-18 * time.Hour))})
+			history, err := s.credRefreshHistory(now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if h, ok := history[failed][provider]; !ok || h.Refreshes != 0 || h.FileMTime != nil {
+				t.Fatalf("failed sign-in history = %+v, present %t", h, ok)
+			}
+			d, err := s.Detail(expired, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(d.Facts.Credentials) != 1 || len(d.Facts.Credentials[0].Peers) != 0 {
+				t.Fatalf("expected no peers: %+v", d.Facts.Credentials)
+			}
+			for _, finding := range d.Findings {
+				if finding.Kind == "credential" && finding.Subject == provider {
+					if !strings.Contains(finding.Message, "expired") || strings.Contains(finding.Message, "provider") {
+						t.Errorf("unexpected expired sign-in finding %q", finding.Message)
+					}
+					return
+				}
+			}
+			t.Fatal("missing expired sign-in finding")
+		})
+	}
+}
+
 // TestCredentialPeersOnlyUseOtherActiveMachinesWithRefreshes 守的是三種很像、
-// 但證據價值完全不同的資料：同一家在別台真的換過 file_mtime、只是不斷看到
+// 但證據價值完全不同的資料：同一家在別台真的續過期、只是不斷看到
 // 同一個 mtime，以及已經退役機器留下的歷史。後兩種都不准拿來指向這台的
 // session；不然一句跨機器推論會偷渡沒有量到的事實。
 func TestCredentialPeersOnlyUseOtherActiveMachinesWithRefreshes(t *testing.T) {
@@ -958,6 +1009,13 @@ func TestCredentialPeersOnlyUseOtherActiveMachinesWithRefreshes(t *testing.T) {
 		mtRetired := mt.Add(-time.Minute)
 		record(retiredID, base.Add(-age+2*time.Minute), mtRetired)
 	}
+	// A newer write with the same expiry changes the local lifetime only.
+	touch := healthyBatch(base.Add(-time.Minute))
+	touch.Credentials = []model.Credential{{Provider: "claude", Status: model.CredConfigured,
+		ExpiresAt: ptrTime(base.Add(7 * time.Hour)), FileMTime: ptrTime(base.Add(-time.Minute))}}
+	if err := s.RecordObservation(activeID, touch, base.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.RetireMachine(retiredID, base.Add(-30*time.Minute)); err != nil {
 		t.Fatalf("退役 oldbox：%v", err)
 	}
@@ -982,12 +1040,18 @@ func TestCredentialPeersOnlyUseOtherActiveMachinesWithRefreshes(t *testing.T) {
 		t.Fatalf("有在續的 samplehub1 不該把卡住或退役機器當同儕：%+v", activeFacts.Credentials)
 	}
 
+	if c := activeFacts.Credentials[0]; c.FileMTime == nil || !c.FileMTime.Equal(base.Add(-time.Minute)) ||
+		c.Lifetime != 7*time.Hour+time.Minute || c.RefreshesSeen != 3 {
+		t.Errorf("current credential after touch = %+v", c)
+	}
+
 	evidence, err := s.MachineReadEvidence(stuckID, base, MaxMachineEvidencePageSize)
 	if err != nil {
 		t.Fatalf("讀取卡住機器的 typed evidence：%v", err)
 	}
 	if len(evidence.Credentials) != 1 || len(evidence.Credentials[0].Peers) != 1 ||
-		evidence.Credentials[0].Peers[0].DisplayName != "samplehub1" {
+		evidence.Credentials[0].Peers[0].DisplayName != "samplehub1" ||
+		evidence.Credentials[0].Peers[0].FileMTime == nil || !evidence.Credentials[0].Peers[0].FileMTime.Equal(base.Add(-time.Hour)) {
 		t.Errorf("typed evidence 與 Facts 應該拿到同一份同儕證據：%+v", evidence.Credentials)
 	}
 }

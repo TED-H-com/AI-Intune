@@ -297,7 +297,9 @@ Credential rows 同樣由 observer agent 在 machine bearer 下產生，status �
 method；`configured` 只代表本機檔案的到期時間未到，不是 session validity。DTO 保留 bounded note/error、
 file/refresh/expiry clocks、Hub 觀測 clocks 與 append-only refresh history，但 active account 只回
 `active_account_selected`／count，不回識別碼；token、hash 與其他 secret-bearing fields 不存在於 Store/API DTO。
-同 provider 的 peer 只證明另一台曾自動續期，不證明兩台是同一張票，且每列最多六個 peers。
+每個新檔案時間最早收到的觀測，狀態為 `configured` 或 `expires_soon`，且到期或更新時間比前一個檔案晚或從無到有，`refreshes_seen` 才加一次。
+本機的 `file_mtime` 是目前檔案的寫入時間，同儕的 `file_mtime` 則是最近一次符合續期條件的檔案時間。
+只列出至少續期一次且未退役的同儕。同 provider 的 peer 只證明另一台曾自動續期，不證明兩台是同一張票，且每列最多六個 peers。
 
 主控台與 CLI 依憑證來源區分「儲存的登入無效」與「最近一次請求失敗」。
 機器證據和變更中，只有來自 `claude-automation` 或 `agy` 且狀態為 `failed` 的憑證帶有 `failure_source`。

@@ -598,7 +598,7 @@ func TestCredentialPeerEvidenceOnlyExplainsStuckExpiredLogin(t *testing.T) {
 	if j.State != Degraded {
 		t.Fatalf("超過寬限的過期登入仍然應該降級，得到 %s", j.State)
 	}
-	for _, want := range []string{"samplehub1", "renewed itself 8 times", "and 1 more devices are renewing too", "provider still renews", "session stopped renewing"} {
+	for _, want := range []string{"samplehub1", "renewed itself 8 times", "and 1 more device is renewing too", "provider still renews", "session stopped renewing"} {
 		if !strings.Contains(j.Reason, want) {
 			t.Errorf("跨機器證據少了 %q：%s", want, j.Reason)
 		}
@@ -631,6 +631,36 @@ func TestCredentialPeerEvidenceOnlyExplainsStuckExpiredLogin(t *testing.T) {
 			t.Errorf("configured 不該因同儕長出憑證 finding：%+v", finding)
 		}
 	}
+}
+
+func TestCredentialRenewedOnce(t *testing.T) {
+	f := healthy()
+	exp := now.Add(-time.Hour)
+	f.Credentials = []CredFact{{Provider: "sample", Status: "expired", ExpiresAt: &exp,
+		Lifetime: 8 * time.Hour, WatchedFor: 72 * time.Hour, RefreshesSeen: 1,
+		Peers: []CredPeer{{DisplayName: "alpha", RefreshesSeen: 1}, {DisplayName: "beta", RefreshesSeen: 1}},
+	}}
+	check := func(live, history string) {
+		t.Helper()
+		for _, finding := range Derive(f).Findings {
+			if finding.Kind != "credential" {
+				continue
+			}
+			if !strings.Contains(finding.Message, live) {
+				t.Errorf("finding %q, want %q", finding.Message, live)
+			}
+			if got := HistoryReason(finding.Message); !strings.Contains(got, history) {
+				t.Errorf("history %q, want %q", got, history)
+			}
+			return
+		}
+		t.Fatal("missing credential finding")
+	}
+	check(" (watched for 3d, it renewed itself once)", " (it had renewed itself once)")
+	exp = now.Add(-9 * time.Hour)
+	const peers = " — in that time the same provider's sign-in on alpha renewed itself once, and 1 more device is renewing too"
+	check(", in the 3d before it renewed itself once and has now stopped"+peers,
+		". It renewed itself once before stopping"+peers)
 }
 
 func TestThePeerCredentialSentenceNeverCallsAFutureMtimeThePast(t *testing.T) {
@@ -707,7 +737,7 @@ func TestASingleActivePeerDoesNotSayAnotherZeroMachinesAreRenewing(t *testing.T)
 				{DisplayName: "samplehub1", RefreshesSeen: 8, FileMTime: &recent},
 				{DisplayName: "sampleagent4", RefreshesSeen: 2, FileMTime: &recent},
 			},
-			want:   "and 1 more devices are renewing too",
+			want:   "and 1 more device is renewing too",
 			banned: []string{"and 0 more", "and 2 more"},
 		},
 	}

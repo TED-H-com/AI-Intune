@@ -15,10 +15,12 @@ credential history and source-specific identity evidence remain history queries.
 
 Credential refresh history reads `ix_observed_credential_mtime`, a partial index
 over credential rows keyed by machine, subject, the payload's `file_mtime` and
-Hub `received_at`. The read visits one index entry per distinct file time of a
-credential, so its cost follows the number of refreshes, not the number of
-retained observations. The statement names the index: on a ledger without it the
-read returns an error. `Open` creates the index.
+Hub `received_at`. One index seek per distinct file time selects its earliest
+receipt. The Hub skips file times first received after the evaluation cutoff.
+Repeated observations of the same file add no steps to the walk. The Hub compares
+successive observations for [renewal evidence](SPEC.md#43-credentials-five-words-not-one-boolean).
+A change to the file time alone adds a step without adding a renewal.
+`Open` creates the index. The read requires it.
 
 `CLAWCTL_OBS_UNCHANGED_INTERVAL` (or `-obs-unchanged-interval`) defaults to `30m`.
 `0` disables suppression. An identical `cli_tool` or `systemd` payload inside that

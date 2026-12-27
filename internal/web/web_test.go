@@ -2809,14 +2809,44 @@ func TestCredentialTableShowsPeerRefreshEvidence(t *testing.T) {
 		}
 	}
 
-	targetMTime := now.Add(-9 * time.Hour)
-	record(targetID, now.Add(-time.Minute), targetMTime)
-	record(peerID, now.Add(-10*time.Minute), now.Add(-9*time.Hour))
-	record(peerID, now.Add(-30*time.Second), now.Add(-time.Hour))
+	for _, id := range []string{targetID, peerID} {
+		record(id, now.Add(-10*time.Minute), now.Add(-9*time.Hour))
+		record(id, now.Add(-30*time.Second), now.Add(-time.Hour))
+	}
 
-	body := getInLanguage(t, s, "/machines/"+targetID, "zh-Hant")
-	if !strings.Contains(body, "同一家在 samplehub1 續了 <b>1</b> 次") {
-		t.Errorf("詳細頁少了同儕續期證據：\n%s", firstLines(body, 80))
+	for _, tc := range []struct{ lang, own, peer string }{
+		{"en", "refreshed itself <b>once</b>", "Same provider on samplehub1 refreshed <b>once</b>"},
+		{"zh-Hant", "自己續了 <b>一次</b>", "同一家在 samplehub1 續了 <b>一次</b>"},
+	} {
+		body := getInLanguage(t, s, "/machines/"+targetID, tc.lang)
+		for _, want := range []string{tc.own, tc.peer} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing %q", tc.lang, want)
+			}
+		}
+	}
+}
+
+func TestCredentialWithoutRenewalTimesShowsTypedState(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sampleagent2")
+	now := time.Now().UTC()
+	for _, step := range []struct{ at, mt time.Duration }{{-10 * time.Minute, -9 * time.Hour}, {-30 * time.Second, -time.Hour}} {
+		mt := now.Add(step.mt)
+		b := batch(now.Add(step.at))
+		b.Credentials = []model.Credential{{Provider: "gemini", Status: model.CredConfigured, FileMTime: &mt}}
+		if err := st.RecordObservation(id, b, now.Add(step.at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ lang, want, count string }{
+		{"en", "Renewals not reported", "refreshed itself <b>"},
+		{"zh-Hant", "未回報續期", "自己續了 <b>"},
+	} {
+		body := getInLanguage(t, s, "/machines/"+id, tc.lang)
+		if !strings.Contains(body, tc.want) || strings.Contains(body, tc.count) {
+			t.Errorf("%s: want %q and no %q", tc.lang, tc.want, tc.count)
+		}
 	}
 }
 
