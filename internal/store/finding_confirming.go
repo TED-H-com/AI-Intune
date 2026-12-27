@@ -29,13 +29,14 @@ func (c *FindingCounts) confirm(since time.Time) {
 	}
 }
 
-// DashboardFindingCounts returns fleet totals and the number of items needing
-// action on each device from the same read of the open queue.
-func (s *Store) DashboardFindingCounts(now time.Time, machines []MachineRow) (FindingCounts, map[string]int, error) {
+// DashboardFindingCounts returns fleet totals, the number of items needing
+// action on each device and each device's open findings with a decision in
+// effect, from the same read of the open queue.
+func (s *Store) DashboardFindingCounts(now time.Time, machines []MachineRow) (FindingCounts, map[string]int, FindingDecisionsByMachine, error) {
 	candidates := s.confirmingCandidates()
-	n, byMachine, _, err := s.openFindingSummary(now, "", candidates)
+	n, byMachine, decided, err := s.openFindingSummary(now, "", candidates)
 	if err != nil {
-		return FindingCounts{}, nil, err
+		return FindingCounts{}, nil, nil, err
 	}
 	c := FindingCounts{NeedsAction: n}
 	if len(candidates) > 0 {
@@ -46,5 +47,5 @@ func (s *Store) DashboardFindingCounts(now time.Time, machines []MachineRow) (Fi
 			}
 		}
 	}
-	return c, byMachine, nil
+	return c, byMachine, decided, nil
 }

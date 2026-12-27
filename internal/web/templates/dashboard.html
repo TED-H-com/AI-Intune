@@ -155,7 +155,7 @@
       <span class="dot {{sevColor .Severity}}" aria-hidden="true"></span>
       <span class="sr-only">{{$.Locale.T "dashboard.findings.severity" ($.Locale.T (severityLabelID .Severity))}}</span>
       <span class="who"><a href="/machines/{{.MachineID}}">{{template "attention-device" ($.DeviceNames.Device .DisplayName .MachineID)}}</a></span>
-      <span>{{$.Locale.Text (findingText .Finding)}}{{if .Advisory}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "dashboard.findings.advisory"}}</span>{{end}}</span>
+      <span>{{$.Locale.Text (findingText .Finding)}}{{with $.FindingDecisions.Deadline .MachineID .Finding}} · {{$.Locale.Text .}}{{end}}{{if .Advisory}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "dashboard.findings.advisory"}}</span>{{end}}</span>
     </li>
   {{else}}<li class="empty">{{.Locale.T "dashboard.findings.none"}}</li>{{end}}
   </ul>

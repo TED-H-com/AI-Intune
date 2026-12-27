@@ -26,6 +26,15 @@ func FindingEvidenceEnglish(item store.FindingItem) string {
 	return text
 }
 
+// findingDeadline is a decision in effect and its end time.
+func findingDeadline(d store.FindingDecision) displayText {
+	until := d.Until.UTC().Format(attentionTime)
+	if d.Decision == "deferred" {
+		return localized("attention.defer_deadline", until)
+	}
+	return localized("attention.ack_deadline", until)
+}
+
 func findingCurrentState(item store.FindingItem) displayText {
 	switch {
 	case item.Status == "unavailable":
@@ -36,19 +45,15 @@ func findingCurrentState(item store.FindingItem) displayText {
 		return localized("attention.resolved")
 	case item.Decision != nil:
 		d := item.Decision
-		until := d.Until.UTC().Format(attentionTime)
 		// The operator API includes the deadline but no actor or decision time.
 		if d.ActorName == "" || d.DecidedAt.IsZero() {
-			if d.Decision == "deferred" {
-				return localized("attention.defer_deadline", until)
-			}
-			return localized("attention.ack_deadline", until)
+			return findingDeadline(*d)
 		}
 		key := "attention.ack_until"
 		if d.Decision == "deferred" {
 			key = "attention.defer_until"
 		}
-		return localized(key, until, verbatimText(d.ActorName), d.DecidedAt.UTC().Format(attentionTime))
+		return localized(key, d.Until.UTC().Format(attentionTime), verbatimText(d.ActorName), d.DecidedAt.UTC().Format(attentionTime))
 	default:
 		return localized("attention.needs")
 	}

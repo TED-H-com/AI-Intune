@@ -128,7 +128,7 @@ func TestSigninsSignedInHeadingCountsRows(t *testing.T) {
 // sign-in sentence instead of naming no device.
 func TestHeadlineSaysWhenSigninsCannotBeRead(t *testing.T) {
 	ov := store.Overview{Expected: 1, Machines: []store.MachineRow{{Machine: store.Machine{MachineID: "m-1", DisplayName: "Example-deb"}, State: state.Online}}}
-	lines := make(deviceNames).headline(ov, signinRead{Err: errors.New("read failed")})
+	lines := make(deviceNames).headline(ov, signinRead{Err: errors.New("read failed")}, nil)
 	for _, lang := range []struct {
 		locale navigationLocale
 		want   string
@@ -141,7 +141,7 @@ func TestHeadlineSaysWhenSigninsCannotBeRead(t *testing.T) {
 			t.Errorf("headline does not say %q", lang.want)
 		}
 	}
-	for _, line := range make(deviceNames).headline(ov, signinRead{Needs: map[string]bool{"m-1": true}}) {
+	for _, line := range make(deviceNames).headline(ov, signinRead{Needs: map[string]bool{"m-1": true}}, nil) {
 		if line.ID == "signins.refusal.unavailable" {
 			t.Error("headline says Sign-ins are unavailable after reading them")
 		}

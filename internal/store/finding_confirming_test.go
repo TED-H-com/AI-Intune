@@ -1,6 +1,7 @@
 package store
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -65,7 +66,7 @@ func TestFindingConfirmingCurrentRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		dashboard, byMachine, err := s.DashboardFindingCounts(s.Now(), ov.Machines)
+		dashboard, byMachine, _, err := s.DashboardFindingCounts(s.Now(), ov.Machines)
 		if err != nil || dashboard.NeedsAction != open || byMachine[id] != open {
 			t.Fatal(dashboard, byMachine, err)
 		}
@@ -118,23 +119,41 @@ func TestDashboardFindingCountsByMachine(t *testing.T) {
 		findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
  SELECT ?,'disk|disk.space|','disk','disk.space','',first_seen_at,2,changed_at FROM finding_items WHERE item_id=1`, id)
 	}
-	check := func(now time.Time, a, b int) {
+	const decidedKey = "reachability|reachability.never-reported|"
+	check := func(now time.Time, a, b int, decided FindingDecisionsByMachine) {
 		t.Helper()
 		ov, err := s.Overview(now)
 		if err != nil {
 			t.Fatal(err)
 		}
-		counts, devices, err := s.DashboardFindingCounts(now, ov.Machines)
+		counts, devices, got, err := s.DashboardFindingCounts(now, ov.Machines)
 		if err != nil || counts.NeedsAction != a+b || devices[first] != a || devices[second] != b {
 			t.Fatalf("total %d, by device %v, want %d and %d: %v", counts.NeedsAction, devices, a, b, err)
 		}
+		if !reflect.DeepEqual(got, decided) {
+			t.Fatalf("decided %+v, want %+v", got, decided)
+		}
 	}
-	check(s.Now(), 2, 1)
+	check(s.Now(), 2, 1, FindingDecisionsByMachine{})
 	decideFinding(t, s, request, "sample-decision")
-	check(s.Now(), 1, 1)
-	check(*request.Until, 2, 1)
+	decidedAt := s.Now().UTC().Truncate(time.Second)
+	acknowledged := FindingDecisionsByMachine{first: {decidedKey: {
+		Decision: "acknowledged", Actor: "operator", ActorName: "operator", DecidedAt: decidedAt, Until: request.Until.UTC().Truncate(time.Second),
+	}}}
+	check(s.Now(), 1, 1, acknowledged)
+	// The deadline ends the decision.
+	check(*request.Until, 2, 1, FindingDecisionsByMachine{})
+	// A worse finding ends it too.
+	findingExec(t, s, "UPDATE finding_items SET severity=4 WHERE item_id=1")
+	check(s.Now(), 2, 1, FindingDecisionsByMachine{})
+	findingExec(t, s, "UPDATE finding_items SET severity=3 WHERE item_id=1")
+	check(s.Now(), 1, 1, acknowledged)
 	if err := s.RetireMachine(second, s.Now()); err != nil {
 		t.Fatal(err)
 	}
-	check(s.Now(), 1, 0)
+	check(s.Now(), 1, 0, acknowledged)
+	if err := s.RetireMachine(first, s.Now()); err != nil {
+		t.Fatal(err)
+	}
+	check(s.Now(), 0, 0, FindingDecisionsByMachine{})
 }

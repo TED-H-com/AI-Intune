@@ -455,6 +455,7 @@ type page struct {
 	Attention             *attentionPage
 	NeedsAction           int
 	NeedsByMachine        deviceFindingCounts
+	FindingDecisions      fleetFindingDecisions
 	Confirming            displayText
 	ItemDecisions         map[string]store.FindingDecision
 	Loops                 *loopsPage
@@ -1084,7 +1085,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		title = localized("dashboard.devices.heading")
 		machineIndex = true
 	}
-	findings, byMachine, err := s.store.DashboardFindingCounts(now, ov.Machines)
+	findings, byMachine, decided, err := s.store.DashboardFindingCounts(now, ov.Machines)
 	if err != nil {
 		s.fail(w, r, "Read finding count", err)
 		return
@@ -1093,6 +1094,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		DeviceNames:             names,
 		NeedsAction:             findings.NeedsAction,
 		NeedsByMachine:          byMachine,
+		FindingDecisions:        fleetFindingDecisions(decided),
 		Confirming:              confirmingNotice(findings),
 		EnrollmentTickets:       tickets,
 		TitleText:               title,
@@ -1104,7 +1106,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		MachineIndex:            machineIndex,
 		MachineList:             buildMachineIndexPage(machineRequest, machines),
 		RevokedCredentials:      revoked,
-		Headline:                names.headline(ov, s.readSignins()),
+		Headline:                names.headline(ov, s.readSignins(), fleetFindingDecisions(decided)),
 		HubInFleet:              names.hubInFleet(ov, s.hubHost),
 		HubEvents:               health.HubEvents,
 		RestoreDrill:            s.restoreDrill(now),
@@ -1152,7 +1154,7 @@ func (s *Server) tailnetResult(ctx context.Context, ov store.Overview) tailnet.R
 //
 // ⚠ 它刻意回傳「句子」而不是一包數字。第一屏不是一排圓點，
 // 是幾句你不必翻譯就懂的話。
-func (names deviceNames) headline(ov store.Overview, signins signinRead) []localizedText {
+func (names deviceNames) headline(ov store.Overview, signins signinRead, decisions fleetFindingDecisions) []localizedText {
 	var out []localizedText
 	counts := ov.DenominatorCounts()
 
@@ -1215,23 +1217,36 @@ func (names deviceNames) headline(ov store.Overview, signins signinRead) []local
 	//
 	// ⚠ 身分衝突跳過 —— 上面已經有一句專門講它了，再點一次名只是把同一件事
 	// 說兩遍，而第一屏的行數是這個產品最貴的資源。
+	//
+	// 每一條問題都已確認或延後處理的機器不點名：點名的是第一台還有問題沒人
+	// 決定的機器（沒有問題可決定的也算），理由用它最嚴重、還沒決定的那條。
 	var worst store.MachineRow
-	hasWorst := false
+	var reason judgeText
+	hasWorst, decided := false, 0
 	for _, machine := range ov.Machines {
-		if machine.InDenominator() {
-			worst = machine
-			hasWorst = true
-			break
+		if !machine.InDenominator() || machine.State == state.Online || machine.State == state.IdentityConflict {
+			continue
 		}
+		next, undecided, open := decisions.nextUndecided(machine)
+		if open && !undecided {
+			decided++
+			continue
+		}
+		worst, hasWorst, reason = machine, true, judgeReasonText(machine)
+		if undecided {
+			reason = findingText(next)
+		}
+		break
 	}
-	if hasWorst && worst.State != state.Online && worst.State != state.IdentityConflict {
-		if counts[worst.State] == 1 {
-			out = append(out, localized("dashboard.headline.worst", names.mention(worst.DisplayName, worst.MachineID), judgeReasonText(worst)))
-		} else if worst.State == state.Degraded {
-			// 降級沒有出現在第一句的清單裡，所以這裡要講出來。
-			out = append(out, localized("dashboard.headline.degraded",
-				counts[worst.State], names.mention(worst.DisplayName, worst.MachineID), judgeReasonText(worst)))
-		}
+	switch {
+	case hasWorst && counts[worst.State] == 1:
+		out = append(out, localized("dashboard.headline.worst", names.mention(worst.DisplayName, worst.MachineID), reason))
+	case hasWorst && worst.State == state.Degraded:
+		// 降級沒有出現在第一句的清單裡，所以這裡要講出來。
+		out = append(out, localized("dashboard.headline.degraded",
+			counts[worst.State], names.mention(worst.DisplayName, worst.MachineID), reason))
+	case !hasWorst && decided > 0:
+		out = append(out, localized("dashboard.headline.decided", decided))
 	}
 
 	// 第三句：登入。點名的裝置跟 Sign-ins 的計數、clawctl-hub signins 的那一行

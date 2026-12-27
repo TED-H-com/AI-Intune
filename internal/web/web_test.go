@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -1275,7 +1276,7 @@ func TestDashboardStatsPreservesDenominatorAndUnknowns(t *testing.T) {
 	if got.ActiveDeployments != 2 || got.StuckDeployments != 1 || !got.DeploymentsKnown {
 		t.Fatalf("deployment KPI = %+v，want active=2 stuck=1 known=true", got)
 	}
-	first := traditionalTexts(t, make(deviceNames).headline(ov, signinRead{}))[0]
+	first := traditionalTexts(t, make(deviceNames).headline(ov, signinRead{}, nil))[0]
 	if !strings.Contains(first, "名冊上 5 台，4 台正在回報。") {
 		t.Fatalf("headline 跟 KPI 使用不同分母：%q", first)
 	}
@@ -1298,7 +1299,7 @@ func TestStaleIdentityConflictDoesNotClaimCurrentReporting(t *testing.T) {
 	if rows := buildDashboardMachineTable(ov, "reporting").Rows; len(rows) != 0 {
 		t.Fatalf("reporting filter contains stale conflict: %+v", rows)
 	}
-	if first := traditionalTexts(t, make(deviceNames).headline(ov, signinRead{}))[0]; !strings.Contains(first, "名冊上 1 台，0 台正在回報。") {
+	if first := traditionalTexts(t, make(deviceNames).headline(ov, signinRead{}, nil))[0]; !strings.Contains(first, "名冊上 1 台，0 台正在回報。") {
 		t.Fatalf("headline revived stale conflict heartbeat: %q", first)
 	}
 }
@@ -1395,9 +1396,169 @@ func TestHeadlineIncludesEveryActiveIdentityConflict(t *testing.T) {
 		},
 	}
 
-	got := strings.Join(traditionalTexts(t, make(deviceNames).headline(ov, signinRead{})), "\n")
+	got := strings.Join(traditionalTexts(t, make(deviceNames).headline(ov, signinRead{}, nil)), "\n")
 	if !strings.Contains(got, "其中 2 台有身分衝突") {
 		t.Fatalf("active 身分 conflicts 沒有使用生命週期分母：%q", got)
+	}
+}
+
+// TestHeadlineNamesOnlyUndecidedFindings keeps acknowledged and deferred
+// findings out of the device and reason the first screen points to.
+func TestHeadlineNamesOnlyUndecidedFindings(t *testing.T) {
+	until := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
+	disk := state.Finding{Kind: "disk", Code: "disk.space", Severity: 3, Message: "alpha disk full"}
+	agent := state.Finding{Kind: "agent", Code: "agent.restart-loop", Severity: 2, Message: "alpha agent restarting"}
+	clock := state.Finding{Kind: "clock", Code: "clock.skew", Severity: 2, Message: "alpha clock ahead"}
+	linger := state.Finding{Kind: "config", Code: "config.linger-off", Severity: 4, Advisory: true, Message: "linger off"}
+	login := state.Finding{Kind: "credential", Code: "credential.health", Subject: "sample", Severity: 2, Message: "bravo login expiring"}
+	gone := state.Finding{Kind: "reachability", Code: "reachability.unreachable", Severity: 3, Message: "delta unreachable"}
+	conflict := state.Finding{Kind: "agent", Code: "identity.conflict", Severity: 3, Message: "echo shared"}
+	device := func(id string, st state.State, reason string, findings ...state.Finding) store.MachineRow {
+		return store.MachineRow{Machine: store.Machine{MachineID: id, DisplayName: id, Expected: true}, State: st, Reason: reason, Findings: findings}
+	}
+	decided := func(pairs ...any) fleetFindingDecisions {
+		out := fleetFindingDecisions{}
+		for i := 0; i < len(pairs); i += 2 {
+			id, f := pairs[i].(string), pairs[i+1].(state.Finding)
+			if out[id] == nil {
+				out[id] = map[string]store.FindingDecision{}
+			}
+			out[id][f.Key()] = store.FindingDecision{Decision: "deferred", Until: until}
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name      string
+		machines  []store.MachineRow
+		decisions fleetFindingDecisions
+		en, zh    []string
+	}{
+		{
+			"most severe undecided finding",
+			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, linger, disk, agent, clock)},
+			decided("alpha", disk),
+			[]string{"Check alpha first: alpha agent restarting"},
+			[]string{"最該看的是 alpha：代理程式需要注意"},
+		},
+		{
+			"every finding decided",
+			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, linger, disk, agent)},
+			decided("alpha", disk, "alpha", agent),
+			[]string{"Devices that need attention: 1. Their findings are acknowledged or deferred."},
+			[]string{"1 台需要注意，問題都已確認或延後處理。"},
+		},
+		{
+			"first undecided device",
+			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, disk), device("bravo", state.Degraded, login.Message, login)},
+			decided("alpha", disk),
+			[]string{"Devices that need attention: 2. Start with bravo: bravo login expiring"},
+			[]string{"2 台需要注意，先看 bravo：登入需要注意"},
+		},
+		{
+			"no finding to decide",
+			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, disk), device("charlie", state.Degraded, "charlie reason", linger)},
+			decided("alpha", disk),
+			[]string{"Devices that need attention: 2. Start with charlie: charlie reason"},
+			[]string{"2 台需要注意，先看 charlie：請查看狀態原因"},
+		},
+		{
+			"decided device leaves the single worst",
+			[]store.MachineRow{device("delta", state.Unreachable, gone.Message, gone), device("alpha", state.Degraded, disk.Message, disk)},
+			decided("delta", gone),
+			[]string{"Check alpha first: alpha disk full"},
+			[]string{"最該看的是 alpha：磁碟空間不足"},
+		},
+		{
+			"conflicts and online devices are skipped",
+			[]store.MachineRow{device("echo", state.IdentityConflict, conflict.Message, conflict), device("foxtrot", state.Online, ""), device("alpha", state.Degraded, disk.Message, disk)},
+			nil,
+			[]string{"echo has an identity conflict: its reports carry more than one machine identity, so you cannot tell which machine sent them.", "Check alpha first: alpha disk full"},
+			[]string{"其中 echo 有身分衝突 —— 它的回報帶著一個以上的機器身分，所以你不知道那些回報來自哪一台機器。", "最該看的是 alpha：磁碟空間不足"},
+		},
+		{
+			"decided devices of every state",
+			[]store.MachineRow{device("delta", state.Unreachable, gone.Message, gone), device("alpha", state.Degraded, disk.Message, disk, linger)},
+			decided("delta", gone, "alpha", disk),
+			[]string{"Devices that need attention: 2. Their findings are acknowledged or deferred."},
+			[]string{"2 台需要注意，問題都已確認或延後處理。"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ov := store.Overview{Expected: len(tc.machines), Machines: tc.machines}
+			for locale, want := range map[navigationLocale][]string{navigationLocaleEnglish: tc.en, navigationLocaleTraditionalChinese: tc.zh} {
+				lines := make(deviceNames).headline(ov, signinRead{}, tc.decisions)
+				var got []string
+				for _, line := range lines[1:] {
+					got = append(got, mustTextOf(t, line, locale))
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("%s: got %q, want %q", locale, got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestDashboardShowsFindingDecisions follows one device from an open finding
+// to an acknowledged one on the dashboard and the device list: the status
+// summary stops naming it, and the finding shows the decision and its end.
+func TestDashboardShowsFindingDecisions(t *testing.T) {
+	s, st := newServer(t)
+	id := enroll(t, st, "sample-host-1", time.Now().Add(-time.Hour))
+	now := st.Now()
+	for _, at := range []time.Time{now.Add(-5 * time.Minute), now} {
+		if err := st.ReconcileFleet(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var item int64
+	if err := st.DB().QueryRow("SELECT item_id FROM finding_items WHERE machine_id=?", id).Scan(&item); err != nil {
+		t.Fatal(err)
+	}
+	findings := func(body string) string {
+		t.Helper()
+		_, list, ok := strings.Cut(body, `<h2 id="findings"`)
+		list, _, _ = strings.Cut(list, "</ul>")
+		if !ok {
+			t.Fatal("findings list missing")
+		}
+		return list
+	}
+	open := map[string][2]string{
+		"en":      {"<p>Check sample-host-1 first: On the roster but has never checked in</p>", "<span>On the roster but has never checked in</span>"},
+		"zh-Hant": {"<p>最該看的是 sample-host-1：在名冊上但從來沒有成功報到過</p>", "<span>在名冊上但從來沒有成功報到過</span>"},
+	}
+	for _, path := range []string{"/", "/machines"} {
+		for lang, want := range open {
+			body := getInLanguage(t, s, path, lang)
+			if !strings.Contains(firstHeadline(body), want[0]) || !strings.Contains(findings(body), want[1]) {
+				t.Errorf("%s %s before the decision: want %q and %q", path, lang, want[0], want[1])
+			}
+		}
+	}
+	until := now.Add(2 * time.Hour).UTC().Truncate(time.Second)
+	r := store.FindingRequest{ItemIDs: []int64{item}, Decision: "acknowledged", Until: &until, Reason: "review"}
+	preview, err := st.PreviewFindings(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PreviewDigest = preview.PreviewDigest
+	if _, err := st.ApplyFindings(r, "dashboard-decision", store.AuditEntry{AuthSubject: "sample-operator"}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := until.Format(attentionTime)
+	decided := map[string][2]string{
+		"en":      {"<p>Devices that need attention: 1. Their findings are acknowledged or deferred.</p>", "<span>On the roster but has never checked in · Acknowledged until " + deadline + "</span>"},
+		"zh-Hant": {"<p>1 台需要注意，問題都已確認或延後處理。</p>", "<span>在名冊上但從來沒有成功報到過 · 已確認至 " + deadline + "</span>"},
+	}
+	for _, path := range []string{"/", "/machines"} {
+		for lang, want := range decided {
+			body := getInLanguage(t, s, path, lang)
+			head := firstHeadline(body)
+			if !strings.Contains(head, want[0]) || strings.Contains(head, open[lang][0]) || !strings.Contains(findings(body), want[1]) {
+				t.Errorf("%s %s after the decision: want %q and %q in\n%s", path, lang, want[0], want[1], head)
+			}
+		}
 	}
 }
 
@@ -2631,7 +2792,7 @@ func renderDashboardWithTailnet(t *testing.T, res tailnet.Result, deployments ..
 		Nav:    "dashboard", Now: "2026-09-03 07:00",
 		Overview: ov, Dashboard: buildDashboardStats(ov, nil, true),
 		MachineTable: buildDashboardMachineTable(ov, ""),
-		Headline:     make(deviceNames).headline(ov, signinRead{}), Tailnet: res, DeploymentHeadlines: deployments,
+		Headline:     make(deviceNames).headline(ov, signinRead{}, nil), Tailnet: res, DeploymentHeadlines: deployments,
 	}); err != nil {
 		t.Fatalf("render: %v", err)
 	}

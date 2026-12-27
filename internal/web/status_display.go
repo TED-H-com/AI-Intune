@@ -25,6 +25,47 @@ func statusDisplayLabel(s state.State) string {
 
 type deviceFindingCounts map[string]int
 
+// fleetFindingDecisions holds each active device's open findings with an
+// acknowledgement or deferral in effect, by finding key.
+type fleetFindingDecisions store.FindingDecisionsByMachine
+
+func (d fleetFindingDecisions) current(machine string, f state.Finding) (store.FindingDecision, bool) {
+	if f.Advisory {
+		return store.FindingDecision{}, false
+	}
+	decision, ok := d[machine][f.Key()]
+	return decision, ok
+}
+
+// Deadline is the decision in effect on one of a device's findings, in
+// Attention's words, or nil when there is none.
+func (d fleetFindingDecisions) Deadline(machine string, f state.Finding) displayText {
+	decision, ok := d.current(machine, f)
+	if !ok {
+		return nil
+	}
+	return findingDeadline(decision)
+}
+
+// nextUndecided returns the device's most severe finding without a decision
+// in effect, the first of equals. open reports whether the device has any
+// finding that a decision can cover.
+func (d fleetFindingDecisions) nextUndecided(m store.MachineRow) (next state.Finding, undecided, open bool) {
+	for _, f := range m.Findings {
+		if f.Advisory {
+			continue
+		}
+		open = true
+		if _, ok := d.current(m.MachineID, f); ok {
+			continue
+		}
+		if !undecided || f.Severity > next.Severity {
+			next, undecided = f, true
+		}
+	}
+	return next, undecided, open
+}
+
 func (counts deviceFindingCounts) ReviewURL(machine string, reasons []localizedText) string {
 	if counts[machine] > 0 {
 		return attentionURL(machine, "", "")

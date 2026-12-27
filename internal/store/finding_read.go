@@ -427,11 +427,19 @@ const AttentionLimit = 200
 
 // OpenFindingSummary reads only the open keys needed for the dashboard or one device.
 func (s *Store) OpenFindingSummary(now time.Time, machine string) (int, map[string]FindingDecision, error) {
-	n, _, decisions, err := s.openFindingSummary(now, machine, nil)
+	n, _, decided, err := s.openFindingSummary(now, machine, nil)
+	decisions := decided[machine]
+	if decisions == nil {
+		decisions = map[string]FindingDecision{}
+	}
 	return n, decisions, err
 }
 
-func (s *Store) openFindingSummary(now time.Time, machine string, confirming confirmingFindings) (int, map[string]int, map[string]FindingDecision, error) {
+// FindingDecisionsByMachine holds, for each active device, the open finding
+// keys whose acknowledgement or deferral is still in effect.
+type FindingDecisionsByMachine map[string]map[string]FindingDecision
+
+func (s *Store) openFindingSummary(now time.Time, machine string, confirming confirmingFindings) (int, map[string]int, FindingDecisionsByMachine, error) {
 	query := `SELECT i.machine_id,i.finding_key,i.severity,d.decision,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision
  FROM finding_items i JOIN machine_registry m USING(machine_id)
  LEFT JOIN finding_decisions d ON d.machine_id=i.machine_id AND d.finding_key=i.finding_key AND d.ended_at IS NULL
@@ -448,13 +456,13 @@ func (s *Store) openFindingSummary(now time.Time, machine string, confirming con
 	defer rows.Close()
 	n := 0
 	byMachine := map[string]int{}
-	decisions := map[string]FindingDecision{}
+	decided := FindingDecisionsByMachine{}
 	for rows.Next() {
 		var id, key string
 		var severity int
-		var action, actor, actorName, decided, until sql.NullString
+		var action, actor, actorName, decidedAt, until sql.NullString
 		var at sql.NullInt64
-		if err := rows.Scan(&id, &key, &severity, &action, &actor, &actorName, &decided, &until, &at); err != nil {
+		if err := rows.Scan(&id, &key, &severity, &action, &actor, &actorName, &decidedAt, &until, &at); err != nil {
 			return 0, nil, nil, err
 		}
 		delete(confirming, findingIdentity{id, key})
@@ -462,11 +470,14 @@ func (s *Store) openFindingSummary(now time.Time, machine string, confirming con
 		if decisionEnd(now, deadline, severity, int(at.Int64), false) != "" {
 			n++
 			byMachine[id]++
-		} else if machine != "" {
-			decisions[key] = FindingDecision{Decision: action.String, Actor: actor.String, ActorName: actorName.String, DecidedAt: parseTimeNull(decided), Until: deadline}
+			continue
 		}
+		if decided[id] == nil {
+			decided[id] = map[string]FindingDecision{}
+		}
+		decided[id][key] = FindingDecision{Decision: action.String, Actor: actor.String, ActorName: actorName.String, DecidedAt: parseTimeNull(decidedAt), Until: deadline}
 	}
-	return n, byMachine, decisions, rows.Err()
+	return n, byMachine, decided, rows.Err()
 }
 
 // Count live join requests that may wait for approval without running
