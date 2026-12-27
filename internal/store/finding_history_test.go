@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -108,10 +109,69 @@ func TestFindingSyncAcrossOpenItems(t *testing.T) {
 	}
 }
 
+// Jobs other than syncs do not add to the cost of an open item's sync.
+func TestFindingSyncCostFollowsSyncRequests(t *testing.T) {
+	s, id, first := findingFixture(t)
+	const items = 20
+	ids := make([]any, items)
+	for n := range items {
+		res, err := s.db.Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?1,?2,'credential','credential.health',?3,?4,2,?4)`, id, fmt.Sprintf("credential|credential.health|p%d", n), fmt.Sprintf("p%d", n), fmtTime(first))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ids[n], err = res.LastInsertId(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seedFindingSync(t, s, id, "old", 1, first.Add(-2*time.Hour))
+	findingExec(t, s, "UPDATE jobs SET state='succeeded',terminal_at=? WHERE job_id='old'", fmtTime(first.Add(-time.Hour)))
+	query := strings.ReplaceAll(findingHistoryQuery(items), "AND j2.desired_id=ds.desired_id",
+		"AND test_cred_report_visit(j2.rowid) AND j2.desired_id=ds.desired_id")
+	measure := func() int64 {
+		t.Helper()
+		credReportVisits.Store(0)
+		rows, err := s.db.Query(query, ids...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		n := 0
+		for rows.Next() {
+			n++
+		}
+		if err := rows.Err(); err != nil || n != items {
+			t.Fatalf("history rows %d, want %d: %v", n, items, err)
+		}
+		return credReportVisits.Load()
+	}
+	before := measure()
+	findingExec(t, s, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 5000)
+INSERT INTO desired_state SELECT 'other-' || i,'machine',?1,'package','sample',i,'{}',?2,'operator' FROM n`, id, fmtTime(first.Add(-30*time.Minute)))
+	findingExec(t, s, `INSERT INTO jobs(job_id,machine_id,desired_id,revision,state,created_at)
+ SELECT desired_id,?1,desired_id,revision,'succeeded',created_at FROM desired_state WHERE resource_kind='package'`, id)
+	after := measure()
+	t.Logf("job rows read before and after 5000 other jobs: %d, %d", before, after)
+	if before != items || after != before {
+		t.Fatalf("read %d job rows before adding other jobs, %d after; want %d", before, after, items)
+	}
+}
+
+// The latest sync starts from the device's own sync requests. Walking the
+// device's jobs would cost every job it ran since its last sync, for every
+// open item on the page.
 func TestFindingHistoryQueryPlan(t *testing.T) {
 	plan := explainChangeReadPlan(t, newTestStore(t), findingHistoryQuery(2), 1, 2)
-	if !strings.Contains(plan, "SEARCH j2 USING INDEX ix_jobs_read_machine_created (machine_id=?)") {
-		t.Errorf("expected latest sync lookup by machine: %s", plan)
+	for _, want := range []string{
+		"SEARCH ds USING COVERING INDEX ix_desired_state_read_scope (resource_kind=? AND resource_id=? AND scope_type=? AND scope_id=?)",
+		"SEARCH j2 USING INDEX ix_jobs_read_desired_created (desired_id=?)",
+	} {
+		if !strings.Contains(plan, want) {
+			t.Errorf("plan lacks %q:\n%s", want, plan)
+		}
+	}
+	if strings.Contains(plan, "ix_jobs_read_machine_created") {
+		t.Errorf("latest sync walks the device's jobs:\n%s", plan)
 	}
 }
 

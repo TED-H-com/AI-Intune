@@ -556,7 +556,7 @@ authority=`dependency_graph` 的 `DEPENDENCY_FAILED` 事件。相同 resource �
 | `POST` | `/v1/enrollments` | 用一次性 enroll token 換憑證 ⚠ 見下方註 |
 | `GET`  | `/v1/capabilities` | Hub 支援哪些 resource kind / adapter 版本 |
 | `POST` | `/v1/checkins` | 心跳（2 分鐘）。**UPSERT-only**；同一筆帶 nullable executor capability，舊 agent 的 `device_sync_v1` 維持未回報 |
-| `POST` | `/v1/observations:batch` | observed state（10 分鐘）批次。一批超過 64 筆憑證，或任一筆憑證的 JSON 超過 16 KiB（16384 bytes），整批拒收（400 `invalid credential evidence`），不寫入任何內容 |
+| `POST` | `/v1/observations:batch` | observed state（10 分鐘）批次。一批超過 64 筆憑證、任一筆憑證的 JSON 超過 16 KiB（16384 bytes）、同一個 provider 出現兩次，或新的 provider 會讓這台裝置超過 64 個，整批拒收（400 `invalid credential evidence`），不寫入任何內容 |
 | `GET`  | `/v1/jobs/next` | 拉工作單（pull-based） |
 | `POST` | `/v1/jobs/{id}/claims` | 取得 lease + fencing token |
 | `POST` | `/v1/jobs/{id}/lease:renew` | 續租 |

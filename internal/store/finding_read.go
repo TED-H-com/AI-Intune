@@ -321,6 +321,8 @@ func (s *Store) listFindings(now time.Time, filter FindingFilter, selectRows fun
 	return items, counts, more, tx.Commit()
 }
 
+// An open item's sync comes from the device's own sync requests, so the
+// lookup costs what operators requested, not every job the device ran.
 func findingHistoryQuery(size int) string {
 	return `WITH page AS (SELECT item_id FROM finding_items WHERE item_id IN (?` + strings.Repeat(",?", size-1) + `))
  SELECT c.item_id,c.job_id,COALESCE(j.state,c.job_state),c.created_at,COALESCE(j.terminal_at,c.finished_at),
@@ -330,8 +332,9 @@ func findingHistoryQuery(size int) string {
  SELECT i.item_id,j.job_id,j.state,j.created_at,j.terminal_at,
  d.decision_id,d.decision,d.reason,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision,d.ended_at,d.end_reason
  FROM finding_items i
- LEFT JOIN jobs j ON j.job_id=(SELECT j2.job_id FROM jobs j2 JOIN desired_state ds ON ds.desired_id=j2.desired_id
- WHERE j2.machine_id=i.machine_id AND ds.resource_kind='device' AND ds.resource_id='sync'
+ LEFT JOIN jobs j ON j.job_id=(SELECT j2.job_id FROM desired_state ds CROSS JOIN jobs j2
+ WHERE ds.resource_kind='device' AND ds.resource_id='sync' AND ds.scope_type='machine' AND ds.scope_id=i.machine_id
+ AND j2.desired_id=ds.desired_id AND +j2.machine_id=i.machine_id
  ORDER BY j2.created_at DESC,j2.revision DESC,j2.job_id DESC LIMIT 1)
  AND (j.created_at>=i.first_seen_at OR j.terminal_at IS NULL OR j.terminal_at>=i.first_seen_at)
  LEFT JOIN finding_decisions d ON d.decision_id=(SELECT decision_id FROM finding_decisions

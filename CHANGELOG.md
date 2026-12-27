@@ -26,7 +26,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Approving a join is refused with `JOIN_INSTALLER_NOT_WAITING` (HTTP 409) when its installer has not asked in the last 30 seconds. Run the join command on the device again and approve the new request.
 - An identity conflict is described as one device reporting more than one machine identity. History keeps the sentences recorded at the time.
 - Error ingest refuses a record whose fingerprint is longer than 128 bytes, like any other invalid record. Agents send 16-character fingerprints. A fingerprint over the limit that is already stored stays in the report with its counts, without a link to its records.
-- An observation batch with more than 64 credentials, or a credential larger than 16 KiB as JSON, is refused with HTTP 400 `invalid credential evidence` and nothing in it is stored. Agents report a few credentials of a few hundred bytes each.
+- An observation batch with more than 64 credentials, a credential larger than 16 KiB as JSON, a provider named twice, or a new provider that would give the device more than 64, is refused with HTTP 400 `invalid credential evidence` and nothing in it is stored. Agents report one credential per provider, a few hundred bytes each.
 - Device names are limited to 256 bytes when a ticket is created, a join is approved or a device is renamed (`BAD_DISPLAY_NAME`). Longer names stored earlier can be renamed by device ID.
 - Linux join exits 0 when joined or already joined, 1 on a failure, 2 for usage errors or a refused Hub address, 3 when rejected, 4 when the code expired, 5 when the Hub did not answer before the code expired, and 130 or 143 when interrupted. A first Windows installation that is enrolled but has no confirmed first report exits 24 and stays installed.
 - `clawctl-hub` device commands accept an exact device name or an ID, and list the matching IDs when a name is shared.
@@ -36,6 +36,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Fixed
 
+- `clawctl-hub report software` replaces control and formatting characters in device-reported versions, so a version cannot move the cursor, clear the screen or retitle the terminal.
 - The Linux join command runs its Python steps in isolated mode, so it never loads modules from the folder it is run from.
 - The Windows agent and every program it starts run without console windows. Upgrading closes the console windows an earlier agent left open and stops leftover commands. The installer checks the new agent before switching and restores the previous installation if the upgrade fails. Background mode keeps running after sign-out. Use `--task-mode signed-in` for CLI sign-ins in Windows Credential Manager.
 - On Windows, cancelling a command stops its process tree. Ending the agent also ends its descendants and leaves the separately scheduled OpenClaw gateway running.
@@ -115,6 +116,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 - Hub builds the daily report faster by reading outage times directly from device state history.
 - Attention and the findings API read each device's next steps once per view, from the read pool, without taking the Hub's writer.
+- Attention finds each open item's device sync from that device's sync requests, so the list costs the same however many other jobs the device has run.
 
 ## [v0.1.1] - 2026-12-23
 

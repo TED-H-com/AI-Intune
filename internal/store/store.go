@@ -2026,6 +2026,26 @@ func nullInt(n int) any {
 	return n
 }
 
+// credentialProvidersFit reports whether a device keeps at most
+// model.MaxCredentialsPerBatch providers after this batch. Every fleet read
+// walks each device's providers, so one device cannot grow them by naming new
+// ones. The count reads the device's latest rows only.
+func credentialProvidersFit(tx dbTx, machineID string, cs []model.Credential) (bool, error) {
+	if len(cs) == 0 {
+		return true, nil
+	}
+	args := []any{machineID, KindCredential}
+	for _, c := range cs {
+		args = append(args, c.Provider)
+	}
+	var others int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM observed_latest WHERE machine_id=? AND kind=? AND subject NOT IN (?`+
+		strings.Repeat(",?", len(cs)-1)+`)`, args...).Scan(&others); err != nil {
+		return false, fmt.Errorf("store: count stored credential providers: %w", err)
+	}
+	return others+len(cs) <= model.MaxCredentialsPerBatch, nil
+}
+
 func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, receivedAt time.Time) error {
 	if len(b.OOMKills) > 64 {
 		return model.ErrInvalidOOM
@@ -2151,6 +2171,11 @@ func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, re
 			return fmt.Errorf("store: observation from %q: %w", machineID, ErrNotFound)
 		}
 		return fmt.Errorf("store: observation machine: %w", err)
+	}
+	if fit, err := credentialProvidersFit(tx, machineID, b.Credentials); err != nil {
+		return err
+	} else if !fit {
+		return model.ErrInvalidCredential
 	}
 
 	// Read the bounded projection once instead of one query per tool/unit.

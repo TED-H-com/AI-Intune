@@ -865,6 +865,10 @@ CREATE INDEX IF NOT EXISTS ix_jobs_read_desired_created
   ON jobs (desired_id, created_at DESC, revision DESC, job_id DESC);
 CREATE INDEX IF NOT EXISTS ix_desired_state_read_resource
   ON desired_state (resource_kind, resource_id, desired_id);
+-- A device's latest sync starts from that device's sync requests, so the
+-- lookup follows what operators requested, not every job the device ran.
+CREATE INDEX IF NOT EXISTS ix_desired_state_read_scope
+  ON desired_state (resource_kind, resource_id, scope_type, scope_id, desired_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_desired_state_resource_revision
   ON desired_state (resource_kind, resource_id, revision);
 
