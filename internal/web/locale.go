@@ -522,7 +522,8 @@ func navigationReturnTarget(target string) (*url.URL, error) {
 		}
 	}
 	parsed, err := url.ParseRequestURI(target)
-	if err != nil || parsed.Host != "" || parsed.Path == "" {
+	// An encoded slash can rebuild into a scheme-relative address.
+	if err != nil || parsed.Host != "" || parsed.Path == "" || strings.HasPrefix(parsed.RequestURI(), "//") {
 		return nil, errors.New("return target is not a local request URI")
 	}
 	return parsed, nil
