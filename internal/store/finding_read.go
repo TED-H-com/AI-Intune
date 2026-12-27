@@ -321,6 +321,25 @@ func (s *Store) listFindings(now time.Time, filter FindingFilter, selectRows fun
 	return items, counts, more, tx.Commit()
 }
 
+func findingHistoryQuery(size int) string {
+	return `WITH page AS (SELECT item_id FROM finding_items WHERE item_id IN (?` + strings.Repeat(",?", size-1) + `))
+ SELECT c.item_id,c.job_id,COALESCE(j.state,c.job_state),c.created_at,COALESCE(j.terminal_at,c.finished_at),
+ c.decision_id,c.decision,c.reason,c.actor,c.actor_name,c.decided_at,c.until,c.severity_at_decision,c.ended_at,c.end_reason
+ FROM finding_closures c LEFT JOIN jobs j ON j.job_id=c.job_id WHERE c.item_id IN page
+ UNION ALL
+ SELECT i.item_id,j.job_id,j.state,j.created_at,j.terminal_at,
+ d.decision_id,d.decision,d.reason,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision,d.ended_at,d.end_reason
+ FROM finding_items i
+ LEFT JOIN jobs j ON j.job_id=(SELECT j2.job_id FROM jobs j2 JOIN desired_state ds ON ds.desired_id=j2.desired_id
+ WHERE j2.machine_id=i.machine_id AND ds.resource_kind='device' AND ds.resource_id='sync'
+ ORDER BY j2.created_at DESC,j2.revision DESC,j2.job_id DESC LIMIT 1)
+ AND (j.created_at>=i.first_seen_at OR j.terminal_at IS NULL OR j.terminal_at>=i.first_seen_at)
+ LEFT JOIN finding_decisions d ON d.decision_id=(SELECT decision_id FROM finding_decisions
+ WHERE machine_id=i.machine_id AND finding_key=i.finding_key AND decided_at>=i.first_seen_at AND ended_at IS NOT NULL
+ ORDER BY decided_at DESC,decision_id DESC LIMIT 1)
+ ` + findingActorJoin + ` WHERE i.resolved_at IS NULL AND i.item_id IN page`
+}
+
 // Only look up job and decision history for the returned page. A resolved
 // item keeps the job and decision recorded at closure; the job's state is the
 // job's own, so a sync that ends after closure shows how it ended.
@@ -331,21 +350,7 @@ func findingHistory(tx *sql.Tx, items []FindingItem) error {
 		args[i] = items[i].ItemID
 		byID[items[i].ItemID] = &items[i]
 	}
-	rows, err := tx.Query(`WITH page AS (SELECT item_id FROM finding_items WHERE item_id IN (?`+strings.Repeat(",?", len(items)-1)+`))
- SELECT c.item_id,c.job_id,COALESCE(j.state,c.job_state),c.created_at,COALESCE(j.terminal_at,c.finished_at),
- c.decision_id,c.decision,c.reason,c.actor,c.actor_name,c.decided_at,c.until,c.severity_at_decision,c.ended_at,c.end_reason
- FROM finding_closures c LEFT JOIN jobs j ON j.job_id=c.job_id WHERE c.item_id IN page
- UNION ALL
- SELECT i.item_id,j.job_id,j.state,j.created_at,j.terminal_at,
- d.decision_id,d.decision,d.reason,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision,d.ended_at,d.end_reason
- FROM finding_items i
- LEFT JOIN jobs j ON j.job_id=(SELECT j2.job_id FROM jobs j2 JOIN desired_state ds ON ds.desired_id=j2.desired_id
- WHERE j2.machine_id=i.machine_id AND ds.resource_kind='device' AND ds.resource_id='sync'
- AND j2.created_at>=i.first_seen_at ORDER BY j2.created_at DESC,j2.revision DESC,j2.job_id DESC LIMIT 1)
- LEFT JOIN finding_decisions d ON d.decision_id=(SELECT decision_id FROM finding_decisions
- WHERE machine_id=i.machine_id AND finding_key=i.finding_key AND decided_at>=i.first_seen_at AND ended_at IS NOT NULL
- ORDER BY decided_at DESC,decision_id DESC LIMIT 1)
- `+findingActorJoin+` WHERE i.resolved_at IS NULL AND i.item_id IN page`, args...)
+	rows, err := tx.Query(findingHistoryQuery(len(items)), args...)
 	if err != nil {
 		return err
 	}

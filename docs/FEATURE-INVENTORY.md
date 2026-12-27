@@ -568,6 +568,8 @@ The dashboard, Checks (including the Target menu) and the enrollment report show
 
 ### Findings in the CLI and API
 
+An open item shows the device’s latest sync unless it ended before the Hub first saw the finding.
+
 `clawctl-hub findings list` shows clearing and last report times in UTC when known, and explains when an identity conflict pauses evaluation. Every row in the text list shows the first eight characters of the device ID beside the name, for example `Dune · a1b2c3d4`. This includes single-item pages. Previews and receipts show the full ID for names shared by multiple devices in that output, for example `Dune (machine sample-device-a)`. The CLI checks `--status` before sending the request. The API identifies the invalid filter or cursor in a 400 `BAD_REQUEST` response.
 
 For a decision or reopen preview or apply, 400 `FINDING_NOT_OPEN`, 400 `FINDING_NOT_QUIET` and 412 `PRECONDITION_FAILED` include [the selected items’ current states](API-SURFACE.md#finding-decision-errors) in request order. The CLI exits with an error. At preview, the CLI and Attention name unavailable IDs or identify items that still need action. Only acknowledged or deferred items can be reopened. List them with `clawctl-hub findings list --status quiet`. A stale confirmation shows each selected item’s current state.

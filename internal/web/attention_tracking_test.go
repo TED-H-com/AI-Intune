@@ -472,10 +472,11 @@ func TestDeferredAttentionSync(t *testing.T) {
 			const name = "sample-host-1"
 			id := syncCapableMachine(t, st, name)
 			now := st.Now().UTC().Truncate(time.Second)
-			first := now.Add(-time.Minute).Format(time.RFC3339)
+			first := now.Add(-3 * time.Minute).Format(time.RFC3339)
+			second := now.Add(-time.Minute).Format(time.RFC3339)
 			if _, err := st.DB().Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
 				VALUES(?1,'disk|disk.space|','disk','disk.space','',?2,2,?2),
-				(?1,'agent|agent.restart-loop|','agent','agent.restart-loop','',?2,2,?2)`, id, first); err != nil {
+				(?1,'agent|agent.restart-loop|','agent','agent.restart-loop','',?3,2,?3)`, id, first, second); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := st.DB().Exec(`INSERT INTO finding_decisions(machine_id,finding_key,decision,reason,actor,decided_at,until,severity_at_decision)
@@ -490,6 +491,11 @@ func TestDeferredAttentionSync(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The request falls between the quiet and needs-action items' first sightings.
+			requested := now.Add(-2 * time.Minute)
+			if _, err := st.DB().Exec("UPDATE jobs SET created_at=? WHERE job_id=?", requested.Format(time.RFC3339), job.JobID); err != nil {
+				t.Fatal(err)
+			}
 			if state == "finished" {
 				if _, err := st.DB().Exec("UPDATE jobs SET state='succeeded',terminal_at=? WHERE job_id=?", now.Format(time.RFC3339), job.JobID); err != nil {
 					t.Fatal(err)
@@ -497,9 +503,9 @@ func TestDeferredAttentionSync(t *testing.T) {
 			}
 			for _, lang := range []string{"en", "zh-Hant"} {
 				body := getInLanguage(t, s, "/attention?machine="+id, lang)
-				label, when := "Not started", "Requested "+job.CreatedAt.Format(attentionTime)
+				label, when := "Not started", "Requested "+requested.Format(attentionTime)
 				if lang == "zh-Hant" {
-					label, when = "尚未開始", "已於 "+job.CreatedAt.Format(attentionTime)+" 要求"
+					label, when = "尚未開始", "已於 "+requested.Format(attentionTime)+" 要求"
 				}
 				if state == "finished" {
 					label, when = "Succeeded", now.Format(attentionTime)

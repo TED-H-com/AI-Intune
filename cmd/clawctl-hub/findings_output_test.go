@@ -258,6 +258,49 @@ func TestFindingsListSteps(t *testing.T) {
 	}
 }
 
+func TestFindingsCLISharedSync(t *testing.T) {
+	const name = "sample-host-1"
+	f := newJobsFixture(t, name)
+	(&hub{store: f.store}).operatorRoutes(f.mux)
+	run := findingsRunner(t, f)
+	id := f.machine.id
+	now := f.store.Now().UTC().Truncate(time.Second)
+	stamp := func(ago time.Duration) string { return now.Add(-ago).Format(time.RFC3339) }
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := f.store.DB().Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?1,'credential|credential.health|sample','credential','credential.health','sample',?2,2,?2),
+       (?1,'reachability|reachability.unreachable|','reachability','reachability.unreachable','',?3,3,?3)`,
+		id, stamp(3*time.Minute), stamp(time.Minute))
+	requested := stamp(2 * time.Minute)
+	exec(`INSERT INTO desired_state VALUES('sample-sync','machine',?,'device','sync',1,'{}',?,'operator')`, id, requested)
+	exec(`INSERT INTO jobs(job_id,machine_id,desired_id,revision,state,created_at) VALUES('sample-job',?,'sample-sync',1,'not_started',?)`, id, requested)
+	check := func(state, label, when string) {
+		t.Helper()
+		out := run("list", "--machine", name)
+		line := "    Device sync: " + label + "  " + when + "  sample-job\n"
+		if strings.Count(out, line) != 2 {
+			t.Errorf("want %q for both items, got %q", line, out)
+		}
+		var page operator.FindingPage
+		if err := json.Unmarshal([]byte(run("list", "--machine", name, "--json")), &page); err != nil || len(page.Items) != 2 {
+			t.Fatalf("got %d items, want two: %v", len(page.Items), err)
+		}
+		for _, item := range page.Items {
+			if j := item.SyncJob; j == nil || j.JobID != "sample-job" || j.State != state {
+				t.Errorf("%s sync = %+v, want sample-job in %s", item.Code, j, state)
+			}
+		}
+	}
+	check("not_started", "Not started", requested)
+	exec("UPDATE jobs SET state='succeeded',terminal_at=? WHERE job_id='sample-job'", stamp(0))
+	check("succeeded", "Succeeded", stamp(0))
+}
+
 func TestFindingsContactJSON(t *testing.T) {
 	f := findingsHub(t)
 	at := f.store.Now().UTC().Truncate(time.Second).Add(-time.Minute)

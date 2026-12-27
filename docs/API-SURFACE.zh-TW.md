@@ -1281,7 +1281,9 @@ CLI 會在送出要求前檢查 `--status`。若游標無效，請移除 `--curs
 
 Hub 無法讀取某台裝置的操作時，該裝置的未結案項目會包含 `"actions_unavailable": true` 與 `"action_kinds": []`。其他裝置的操作不受影響。已完成評估（包括沒有可用操作）或已結案的項目會省略 `actions_unavailable`。`clawctl-hub findings list` 的文字輸出會在指令的位置顯示 `Next steps unavailable.`。
 
-等待清除時，`absent_since` 是首次發現問題已不存在的時間，`clears_after` 是五分鐘後最早可清除的時間。Hub 每 30 秒檢查一次。Hub 重新啟動後會保留新增項目、變更嚴重程度和清除項目的計時起點。在觀察到問題已不存在之前，省略這兩個欄位。重新啟動後，若證據仍相符，就沿用原本的時間。若已滿五分鐘，該次檢查即生效。`action_kinds` 只列出這台裝置上目前可用的相關操作。若註冊票已過期且裝置可退役，管理員在未結案的 `reachability.never-reported` 項目只會看到 `["retire"]`。等待清除時只可能有 `device_sync`，已排除時為 `[]`。項目開啟後的最近一次同步 `sync_job` 包含要求時間 `created_at`，完成後另有 `finished_at`。
+等待清除時，`absent_since` 是首次發現問題已不存在的時間，`clears_after` 是五分鐘後最早可清除的時間。Hub 每 30 秒檢查一次。Hub 重新啟動後會保留新增項目、變更嚴重程度和清除項目的計時起點。在觀察到問題已不存在之前，省略這兩個欄位。重新啟動後，若證據仍相符，就沿用原本的時間。若已滿五分鐘，該次檢查即生效。`action_kinds` 只列出這台裝置上目前可用的相關操作。若註冊票已過期且裝置可退役，管理員在未結案的 `reachability.never-reported` 項目只會看到 `["retire"]`。等待清除時只可能有 `device_sync`，已排除時為 `[]`。
+
+若裝置最近一次同步的要求時間為 `first_seen_at` 或之後、同步尚未結束，或結束時間為 `first_seen_at` 或之後，未結案項目就會以 `sync_job` 顯示該次同步。`sync_job` 包含要求時間 `created_at`，完成後另有 `finished_at`。
 
 已清除項目的 `resolved_at` 是首次發現問題已不存在的時間，`changed_at` 是項目移出清單的時間。若 `changed_at` 未晚於 `resolved_at`，則清除時間不明。裝置退役時立即結案並結束生效中的決定，兩個時間均為退役時間。恢復裝置後，這些項目仍維持結案。
 

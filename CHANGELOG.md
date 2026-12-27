@@ -102,6 +102,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - The Checks preview names the target device (name and short ID), and each disabled schedule's reason names the check in the page language.
 - A refused decision preview names the unavailable items, or says that only acknowledged or deferred items can be reopened. The API and CLI add the list command to run; the console links to the list. A confirmation whose reviewed preview no longer matches keeps its "changed since the preview" message.
 - "N more devices are renewing too" counts another device only while its latest report of that sign-in, at the time of the evaluation, is configured or expiring soon and not past its expiry.
+- An open Attention item shows the device's latest sync unless it ended before the Hub first saw the finding, so every open item on a device shows a sync that was queued or running when the item appeared. The console, `clawctl-hub findings list` and `sync_job` agree.
 
 ### Performance
 

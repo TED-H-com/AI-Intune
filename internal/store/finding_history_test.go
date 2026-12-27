@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +29,67 @@ func TestFindingCheckinReceipt(t *testing.T) {
 	var wire map[string]any
 	if err != nil || json.Unmarshal(raw, &wire) != nil || wire["last_contact_at"] != fmtTime(receipt) || wire["evidence_at"] != nil || wire["device_state"] == nil {
 		t.Errorf("want receipt %s, got last_contact_at=%v, evidence_at=%v", receipt, wire["last_contact_at"], wire["evidence_at"])
+	}
+}
+
+func seedFindingSync(t *testing.T, s *Store, id, job string, revision int, at time.Time) {
+	t.Helper()
+	findingExec(t, s, `INSERT INTO desired_state VALUES(?,'machine',?,'device','sync',?,'{}',?,'operator')`, job, id, revision, fmtTime(at))
+	findingExec(t, s, `INSERT INTO jobs(job_id,machine_id,desired_id,revision,state,created_at) VALUES(?,?,?,?,'queued',?)`, job, id, job, revision, fmtTime(at))
+}
+
+func TestFindingOpenSync(t *testing.T) {
+	s, id, first := findingFixture(t)
+	findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?1,'reachability|reachability.unreachable|','reachability','reachability.unreachable','',?2,3,?2)`, id, fmtTime(first))
+	created := first.Add(-time.Minute)
+	seedFindingSync(t, s, id, "earlier", 1, created)
+	check := func(want *FindingSyncJob) {
+		t.Helper()
+		items, _, _, err := s.ListFindings(first.Add(time.Hour), FindingFilter{Machine: id})
+		if err != nil || len(items) != 1 {
+			t.Fatalf("got %d items, want one: %v", len(items), err)
+		}
+		if got := items[0].SyncJob; !reflect.DeepEqual(got, want) {
+			t.Errorf("sync = %+v, want %+v", got, want)
+		}
+	}
+	check(&FindingSyncJob{JobID: "earlier", State: "queued", CreatedAt: created})
+	for _, end := range []time.Time{first.Add(time.Second), first, first.Add(-time.Second)} {
+		findingExec(t, s, "UPDATE jobs SET state='succeeded',terminal_at=? WHERE job_id='earlier'", fmtTime(end))
+		if end.Before(first) {
+			check(nil)
+		} else {
+			check(&FindingSyncJob{JobID: "earlier", State: "succeeded", CreatedAt: created, FinishedAt: &end})
+		}
+	}
+	later := first.Add(time.Minute)
+	seedFindingSync(t, s, id, "later", 2, later)
+	check(&FindingSyncJob{JobID: "later", State: "queued", CreatedAt: later})
+}
+
+func TestFindingSyncAcrossOpenItems(t *testing.T) {
+	s, id, at := findingFixture(t)
+	findingExec(t, s, `INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?1,'credential|credential.health|sample','credential','credential.health','sample',?2,2,?2),
+       (?1,'reachability|reachability.unreachable|','reachability','reachability.unreachable','',?3,3,?3)`,
+		id, fmtTime(at.Add(-time.Minute)), fmtTime(at.Add(time.Minute)))
+	seedFindingSync(t, s, id, "shared", 1, at)
+	items, _, _, err := s.ListFindings(at.Add(time.Hour), FindingFilter{Machine: id, Status: "needs-action"})
+	if err != nil || len(items) != 2 {
+		t.Fatalf("got %d open items, want two: %v", len(items), err)
+	}
+	for _, item := range items {
+		if j := item.SyncJob; j == nil || j.JobID != "shared" || j.State != "queued" {
+			t.Errorf("%s sync = %+v, want shared queued job", item.Code, j)
+		}
+	}
+}
+
+func TestFindingHistoryQueryPlan(t *testing.T) {
+	plan := explainChangeReadPlan(t, newTestStore(t), findingHistoryQuery(2), 1, 2)
+	if !strings.Contains(plan, "SEARCH j2 USING INDEX ix_jobs_read_machine_created (machine_id=?)") {
+		t.Errorf("expected latest sync lookup by machine: %s", plan)
 	}
 }
 

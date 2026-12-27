@@ -849,6 +849,8 @@ The copy must be sentences:
 
 The command that actually ran, the exit code, an output excerpt, the verification time. A light you cannot click into is the same as no light.
 
+For open Attention items, **Latest device sync** (`sync_job`) shows the device’s most recent sync unless it ended before the Hub first saw the finding.
+
 ---
 
 ## 9. Three major risks
