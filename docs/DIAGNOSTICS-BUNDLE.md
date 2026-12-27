@@ -77,9 +77,14 @@ Service tokens can do neither, because the bundle holds log lines.
 
 | Step | Web console | JSON API | CLI |
 | --- | --- | --- | --- |
-| Preview | Device page > Collect diagnostics, with a timeout (60 seconds by default) and a reason; the confirmation page shows the device, the latest check-in and whether its Agent said it can collect diagnostics | `POST /v1/operator/machines/{id}/collect-diagnostics-preview` with `execution_timeout_seconds` (no default) | `job create --kind collect-diagnostics --machine <id> --preview` |
-| Create | Type the device name to confirm; the console then opens the job's diagnostics page | `POST /v1/operator/machines/{id}/collect-diagnostics-jobs` with `Idempotency-Key`, the typed name, the preview digest and a reason; fresh `201`, replay `200` | `job create --kind collect-diagnostics --machine <id> --confirm-name <name> --reason <reason>` |
+| Preview | Device page > Collect diagnostics, with a timeout (60 seconds by default) and a reason; the confirmation page shows the device, the latest check-in and whether its Agent said it can collect diagnostics | `POST /v1/operator/machines/{id}/collect-diagnostics-preview` with `execution_timeout_seconds` (no default) | `clawctl-hub job create --kind collect-diagnostics --machine <id> --preview` |
+| Create | Type the device name to confirm; the console then opens the job's diagnostics page | `POST /v1/operator/machines/{id}/collect-diagnostics-jobs` with `Idempotency-Key`, the typed name, the preview digest and a reason; fresh `201`, replay `200` | Replace `REASON` in the printed command with a quoted reason such as `'Investigate missed reports'` and run it. |
 | Read | `/jobs/{id}/diagnostics`, linked from the job page; it says when the bundle has not arrived yet | `GET /v1/operator/jobs/{id}/diagnostics`; `received=false` and a null bundle until it arrives | `job diagnostics <job-id>`, or `--json` for the API's answer |
+
+The CLI shows the device name, ID, timeout and what the redacted bundle will contain. Device settings stay unchanged.
+If the job is blocked, follow each printed next step and preview again. Otherwise, keep the printed `--confirm-name`, `--idempotency-key` and `--preview-digest`.
+The digest limits creation to the job you reviewed. If the device state changes, preview again. If you lose the response, repeat the exact command with the same reason and key to get the same job.
+Use `--preview --json` for the protocol fields.
 
 The create refuses an Agent that never said it can collect diagnostics with `409 COLLECT_DIAGNOSTICS_CAPABILITY_UNCONFIRMED`, and a
 preview that no longer matches the device with `412 COLLECT_DIAGNOSTICS_PREVIEW_STALE`. The Devices catalog

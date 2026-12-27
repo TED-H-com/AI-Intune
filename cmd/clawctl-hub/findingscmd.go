@@ -245,13 +245,18 @@ func findingCell(item operator.FindingItem) string {
 	return findingText(text)
 }
 
-func findingStep(kind operator.MachineActionKind, machine string) string {
+func shellMachineID(machine string) string {
 	id := findingText(machine)
 	if strings.IndexFunc(id, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._-", r)
 	}) >= 0 {
-		id = findingShellArg(id)
+		return findingShellArg(id)
 	}
+	return id
+}
+
+func findingStep(kind operator.MachineActionKind, machine string) string {
+	id := shellMachineID(machine)
 	switch kind {
 	case operator.MachineActionDeviceSync, operator.MachineActionCollectDiagnostics:
 		return "clawctl-hub job create --kind " + strings.ReplaceAll(string(kind), "_", "-") + " --machine " + id + " --preview"

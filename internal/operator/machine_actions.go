@@ -660,6 +660,33 @@ func (s *Service) openTerminalVerdict(req MachineActionsRequest) (machineActionV
 	return machineActionVerdict{}, true, nil
 }
 
+// Job previews show every blocker, using the same situation and next step as
+// the device's action catalogue, which shows just the first.
+func jobBlockerMessages[B ~string, I any](blockers []B, impact I, describe func(B, I) (machineActionVerdict, error)) []string {
+	var messages []string
+	for _, blocker := range blockers {
+		verdict, err := describe(blocker, impact)
+		if err != nil {
+			messages = append(messages, "This job is unavailable. Check the device's actions in the console.")
+			continue
+		}
+		messages = append(messages, verdict.situation+" "+MachineActionBlockerNextStep(verdict.blocker))
+	}
+	return messages
+}
+
+func DiagnosticNoopBlockerMessages(blockers []store.OperatorDiagnosticNoopBlocker, activeJobs int64) []string {
+	return jobBlockerMessages(blockers, activeJobs, diagnosticNoopActionVerdict)
+}
+
+func DeviceSyncBlockerMessages(impact store.OperatorDeviceSyncImpact) []string {
+	return jobBlockerMessages(impact.Blockers, impact, deviceSyncActionVerdict)
+}
+
+func CollectDiagnosticsBlockerMessages(impact store.OperatorCollectDiagnosticsImpact) []string {
+	return jobBlockerMessages(impact.Blockers, impact, collectDiagnosticsActionVerdict)
+}
+
 func diagnosticNoopActionVerdict(blocker store.OperatorDiagnosticNoopBlocker, activeJobs int64) (machineActionVerdict, error) {
 	switch blocker {
 	case store.OperatorDiagnosticNoopBlockerRetired:

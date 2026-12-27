@@ -263,6 +263,23 @@ For scripts, `--preview --json` prints a receipt with `preview_digest`, `idempot
 
 The operator API lists items at `GET /v1/operator/findings`. Both the API and CLI JSON return `counts` for the selected machine and code across all statuses and pages, plus `fleet_counts` for the whole fleet. Both include `confirming`. When it is positive, `confirming_at` gives the earliest five-minute deadline. POST `item_ids`, `decision` (`acknowledged` or `deferred`), `reason` and either `for_seconds` or `until` to `/v1/operator/findings/decision-preview`. Durations start at the Hub clock and range from one hour to seven days for acknowledgement or 30 days for deferral. A future RFC 3339 deadline can be closer than an hour. The Hub truncates fractions to seconds. POST the same targets, decision and reason with the returned `until` and `preview_digest` to `/v1/operator/findings/decisions`. Omit `for_seconds` on apply. For reopening, POST IDs and reason to `/v1/operator/findings/reopen-preview`, then add the digest for `/v1/operator/findings/reopens`. Use an `Idempotency-Key` on each apply and reuse it for retries of the same request.
 
+### Request a fresh report or diagnostics
+
+Run the `job create --preview` command shown by `clawctl-hub findings list`. To start from a device ID, choose one of these commands.
+
+```sh
+clawctl-hub job create --kind device-sync --machine sample-id --preview
+clawctl-hub job create --kind collect-diagnostics --machine sample-id --preview
+```
+
+Device sync requests a fresh, full report. Diagnostics requests a small, redacted bundle of the agent version, disk space, job progress and recent log lines. Neither changes device settings.
+
+1. Check the effect, device name, ID and timeout. Both jobs default to 60 seconds. To change the timeout, add `--timeout SECONDS` to the preview. If the job is blocked, follow each next step and preview again.
+2. Under **To create exactly this job, run**, replace `REASON` with a quoted reason such as `'Investigate missed reports'`. Run the whole command. It includes the quoted device name, any nondefault timeout and your explicit `--hub-url` or `--db` selection.
+3. Keep `--preview-digest` and `--idempotency-key` together. The digest ties the request to the state you reviewed. If that state changed, preview again. If you lost the response, repeat the exact command with the same reason and key to get the same job.
+
+Omitting both flags makes the CLI preview the current state again, create the job, and print the command that repeats that request safely. For scripts, `--preview --json` returns the protocol fields, including `preview_digest`. Supply your own unique key with that digest and reuse it only for the same request.
+
 ## Act on one machine
 
 For every `clawctl-hub machine` command with `--machine`, supply a device ID or an exact display name, for example `clawctl-hub machine lifecycle --machine sample-host-1`. IDs take precedence. Looking up a name over HTTP requires `view`. If the name is shared, the command lists the matching IDs, including retired registrations. Repeat the command with the intended ID. If there is no match, run `clawctl-hub machines list`.

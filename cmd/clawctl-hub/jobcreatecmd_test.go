@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func TestJobCreateCLIUsesHTTPPreviewApplyAndReplay(t *testing.T) {
@@ -103,21 +105,33 @@ func TestJobCreateCLIAutoPreviewReturnsRetryCoordinates(t *testing.T) {
 	server := httptest.NewServer(f.mux)
 	t.Cleanup(server.Close)
 	base, deps := machineHTTPTestDeps(t, server)
+	deps.discoverHubURL = func() (string, error) { return base, nil }
 	var out, errOut bytes.Buffer
 	err := runJobCreateCommandWithDeps(t.Context(), []string{
-		"--hub-url", base, "--kind", "noop", "--machine", f.machine.id,
+		"--kind", "noop", "--machine", f.machine.id,
 		"--timeout", "60", "--reason", "verify protocol", "--confirm-name", "cnode-operator",
 	}, &out, &errOut, deps)
 	if err != nil {
 		t.Fatalf("auto apply: %v stderr=%s", err, errOut.String())
 	}
-	for _, want := range []string{"created job=", "request_key=", "preview_digest=", "config_changed=false"} {
-		if !strings.Contains(out.String(), want) {
-			t.Fatalf("receipt missing %q: %s", want, out.String())
-		}
+	assertPlainJobText(t, out.String()+errOut.String())
+	if !strings.Contains(out.String(), " was created for ") || !strings.Contains(errOut.String(), "changes no settings") {
+		t.Fatalf("receipt=%s preview=%s", out.String(), errOut.String())
 	}
-	if !strings.HasPrefix(errOut.String(), "preview machine=cnode-operator") {
-		t.Fatalf("preview output=%q", errOut.String())
+	if strings.Contains(errOut.String(), "REASON") || strings.Contains(errOut.String(), "To create exactly this job") {
+		t.Fatalf("automatic preview asked for a step this command already took: %s", errOut.String())
+	}
+	args := printedCommandArgs(t, errOut.String(), "To repeat this request safely, run:\n  clawctl-hub job create ")
+	if i := slices.Index(args, "--reason"); i < 0 || i+1 == len(args) || args[i+1] != "verify protocol" {
+		t.Fatalf("printed command does not repeat the reason: %q", args)
+	}
+	if slices.Contains(args, "--hub-url") || slices.Contains(args, "--db") {
+		t.Fatal("preview supplied a target flag the operator did not use")
+	}
+	var replay bytes.Buffer
+	if err := runJobCreateCommandWithDeps(t.Context(), args, &replay, &errOut, deps); err != nil ||
+		replay.String() != strings.Replace(out.String(), " was created for ", " already exists for ", 1) || countJobCreateRows(t, f, "jobs") != 1 {
+		t.Fatalf("automatic preview did not print the same request: %v %s", err, replay.String())
 	}
 }
 
@@ -128,9 +142,10 @@ func TestJobCreateCLIExplicitDBUsesFencedOperatorService(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
+	enabled := true
 	if err := st.RecordCheckin(machineID, model.Checkin{
 		SchemaVersion: model.SchemaVersion, SentAt: now,
-		AgentVersion: "direct-test", BootID: "direct-boot", AgentSeq: 1,
+		AgentVersion: "direct-test", BootID: "direct-boot", AgentSeq: 1, JobsEnabled: &enabled,
 	}, now); err != nil {
 		t.Fatal(err)
 	}
@@ -156,6 +171,20 @@ func TestJobCreateCLIExplicitDBUsesFencedOperatorService(t *testing.T) {
 	}
 	if checks != 1 || !strings.Contains(out.String(), `"preview_digest"`) {
 		t.Fatalf("checks=%d output=%s", checks, out.String())
+	}
+	out.Reset()
+	if err := runJobCreateCommandWithDeps(t.Context(), []string{
+		"--db", dbPath, "--kind", "noop", "--machine", "direct-machine", "--preview",
+	}, &out, &errOut, deps); err != nil {
+		t.Fatal(err)
+	}
+	args := jobCreateArgs(t, out.String(), "verify job dispatch")
+	if !slices.Contains(args, machineID) || !slices.Contains(args, dbPath) || slices.Contains(args, "--timeout") {
+		t.Fatalf("direct command lost its machine or database: %q", args)
+	}
+	out.Reset()
+	if err := runJobCreateCommandWithDeps(t.Context(), args, &out, &errOut, deps); err != nil || checks != 3 || !strings.Contains(out.String(), " was created for ") {
+		t.Fatalf("direct command: %v checks=%d output=%s", err, checks, out.String())
 	}
 }
 
@@ -211,25 +240,14 @@ func TestJobCreateCLISyncsADeviceOverHTTPWithTheDefaultTimeout(t *testing.T) {
 	}, &previewOut, &errOut, deps); err != nil {
 		t.Fatalf("preview: %v stderr=%s", err, errOut.String())
 	}
-	for _, want := range []string{"kind=device-sync", "timeout=60s", "device_sync_v1=true", "blockers=[]", "preview_digest="} {
-		if !strings.Contains(previewOut.String(), want) {
-			t.Fatalf("preview missing %q: %s", want, previewOut.String())
-		}
+	args := jobCreateArgs(t, previewOut.String(), "refresh inventory")
+	if !strings.Contains(previewOut.String(), "full, fresh report") || !strings.Contains(previewOut.String(), "60s") || slices.Contains(args, "--timeout") {
+		t.Fatalf("wrong effect or default timeout: %s", previewOut.String())
 	}
 	if countJobCreateRows(t, f, "jobs") != 0 {
 		t.Fatal("preview created a job")
 	}
-
-	_, digest, ok := strings.Cut(previewOut.String(), "preview_digest=")
-	if !ok {
-		t.Fatalf("no digest in %q", previewOut.String())
-	}
-	digest = strings.TrimSpace(digest)
-	args := []string{
-		"--hub-url", base, "--kind", "device-sync", "--machine", f.machine.id,
-		"--reason", "refresh inventory", "--confirm-name", "cnode-operator",
-		"--idempotency-key", "sync-cli-key", "--preview-digest", digest, "--json",
-	}
+	args = append(args, "--json")
 	var createOut bytes.Buffer
 	if err := runJobCreateCommandWithDeps(t.Context(), args, &createOut, &errOut, deps); err != nil {
 		t.Fatalf("create: %v stderr=%s", err, errOut.String())
@@ -278,7 +296,9 @@ func TestJobCreateCLIDeviceSyncNamesTheBlockerForAnOldAgent(t *testing.T) {
 	if err == nil {
 		t.Fatalf("an Agent that cannot sync got a job: %s", out.String())
 	}
-	if !strings.Contains(errOut.String(), "blockers=[device_sync_capability_unconfirmed]") {
+	assertPlainJobText(t, errOut.String()+err.Error())
+	if !strings.Contains(errOut.String(), "has not said it can sync on request") ||
+		!strings.Contains(errOut.String(), "Update the agent") || strings.Contains(errOut.String(), "clawctl-hub job create") {
 		t.Fatalf("preview did not name the blocker: err=%v stderr=%s", err, errOut.String())
 	}
 	if countJobCreateRows(t, f, "jobs") != 0 {
@@ -314,25 +334,14 @@ func TestJobCreateCLICollectsDiagnosticsOverHTTPWithTheDefaultTimeout(t *testing
 	}, &previewOut, &errOut, deps); err != nil {
 		t.Fatalf("preview: %v stderr=%s", err, errOut.String())
 	}
-	for _, want := range []string{"kind=collect-diagnostics", "timeout=60s", "collect_diagnostics_v1=true", "blockers=[]", "preview_digest="} {
-		if !strings.Contains(previewOut.String(), want) {
-			t.Fatalf("preview missing %q: %s", want, previewOut.String())
-		}
+	args := jobCreateArgs(t, previewOut.String(), "agent stopped reporting")
+	if !strings.Contains(previewOut.String(), "small, redacted bundle") || !strings.Contains(previewOut.String(), "60s") || slices.Contains(args, "--timeout") {
+		t.Fatalf("wrong effect or default timeout: %s", previewOut.String())
 	}
 	if countJobCreateRows(t, f, "jobs") != 0 {
 		t.Fatal("preview created a job")
 	}
-
-	_, digest, ok := strings.Cut(previewOut.String(), "preview_digest=")
-	if !ok {
-		t.Fatalf("no digest in %q", previewOut.String())
-	}
-	digest = strings.TrimSpace(digest)
-	args := []string{
-		"--hub-url", base, "--kind", "collect-diagnostics", "--machine", f.machine.id,
-		"--reason", "agent stopped reporting", "--confirm-name", "cnode-operator",
-		"--idempotency-key", "collect-cli-key", "--preview-digest", digest, "--json",
-	}
+	args = append(args, "--json")
 	var createOut bytes.Buffer
 	if err := runJobCreateCommandWithDeps(t.Context(), args, &createOut, &errOut, deps); err != nil {
 		t.Fatalf("create: %v stderr=%s", err, errOut.String())
@@ -381,7 +390,9 @@ func TestJobCreateCLICollectDiagnosticsNamesTheBlockerForAnOldAgent(t *testing.T
 	if err == nil {
 		t.Fatalf("an Agent that cannot collect diagnostics got a job: %s", out.String())
 	}
-	if !strings.Contains(errOut.String(), "blockers=[diagnostics_capability_unconfirmed]") {
+	assertPlainJobText(t, errOut.String()+err.Error())
+	if !strings.Contains(errOut.String(), "has not said it can collect diagnostics") ||
+		!strings.Contains(errOut.String(), "Update the agent") || strings.Contains(errOut.String(), "clawctl-hub job create") {
 		t.Fatalf("preview did not name the blocker: err=%v stderr=%s", err, errOut.String())
 	}
 	if countJobCreateRows(t, f, "jobs") != 0 {
@@ -444,6 +455,12 @@ func TestJobCreateTimeoutHelp(t *testing.T) {
 	if !errors.Is(err, flag.ErrHelp) || strings.Count(errOut.String(), "600") != 1 || !strings.Contains(errOut.String(), "60 for device-sync") {
 		t.Fatal("help must show each timeout default once")
 	}
+	usage, _, _ := strings.Cut(errOut.String(), "\n")
+	if !strings.Contains(usage, "[--idempotency-key KEY --preview-digest DIGEST]") ||
+		!strings.Contains(errOut.String(), "create exactly the previewed job") ||
+		!strings.Contains(errOut.String(), "repeat the same command safely") || strings.Contains(errOut.String(), "for retry") {
+		t.Fatalf("help must explain both preview flags: %s", errOut.String())
+	}
 }
 
 func TestJobTimeoutAndReportPeriodMessages(t *testing.T) {
@@ -470,6 +487,169 @@ func TestJobTimeoutAndReportPeriodMessages(t *testing.T) {
 			if !errors.As(err, &exit) || exit.ExitCode() != 1 || string(output) != tc.want+"\n" {
 				t.Errorf("exit %v, output %q, want exactly %q", err, output, tc.want)
 			}
+		})
+	}
+}
+
+func assertPlainJobText(t *testing.T, text string) {
+	t.Helper()
+	for _, field := range []string{"device_sync_v1", "collect_diagnostics_v1", "config_changed=", "revision=", "blockers=[", "jobs_enabled=", "preview_digest=", "_capability_unconfirmed", "true", "false"} {
+		if strings.Contains(text, field) {
+			t.Fatalf("text contains protocol field %q", field)
+		}
+	}
+}
+
+func jobCreateArgs(t *testing.T, preview, reason string) []string {
+	t.Helper()
+	assertPlainJobText(t, preview)
+	args := printedCommandArgs(t, preview, "To create exactly this job, run:\n  clawctl-hub job create ")
+	for _, flag := range []string{"--idempotency-key", "--preview-digest"} {
+		if i := slices.Index(args, flag); i < 0 || i+1 == len(args) || args[i+1] == "" {
+			t.Fatalf("printed command missing %s", flag)
+		}
+	}
+	i := slices.Index(args, "--reason")
+	if i < 0 || i+1 == len(args) || args[i+1] != "REASON" {
+		t.Fatal("printed command missing --reason REASON")
+	}
+	args[i+1] = reason
+	return args
+}
+
+func TestJobPreviewCommand(t *testing.T) {
+	for _, tc := range []struct {
+		kind, effect, staleCode string
+	}{
+		{model.DeviceSyncJobKind, "full, fresh report", store.OperatorCodeDeviceSyncPreviewStale},
+		{model.CollectDiagnosticsJobKind, "redacted bundle", store.OperatorCodeCollectDiagnosticsPreviewStale},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			// Include shell metacharacters and a prefix that resembles a removed flag.
+			const name = "--spec=Pat's lab $HOME"
+			f := newJobsFixture(t, name)
+			(&hub{store: f.store, artifactsDir: f.artifactsDir}).operatorRoutes(f.mux)
+			enabled := true
+			if err := f.store.RecordCheckin(f.machine.id, model.Checkin{
+				SchemaVersion: model.SchemaVersion, SentAt: jobsTestNow,
+				AgentVersion: "test", BootID: "boot", AgentSeq: 1,
+				JobsEnabled: &enabled, DeviceSyncV1: true, CollectDiagnosticsV1: true,
+			}, jobsTestNow); err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				// Keep the audit source stable across separate CLI connections.
+				r.RemoteAddr = "127.0.0.1:1234"
+				f.mux.ServeHTTP(w, r)
+			}))
+			t.Cleanup(server.Close)
+			base, deps := machineHTTPTestDeps(t, server)
+			run := func(args []string) string {
+				t.Helper()
+				var out, stderr bytes.Buffer
+				if err := runJobCreateCommandWithDeps(t.Context(), args, &out, &stderr, deps); err != nil || stderr.Len() != 0 {
+					t.Fatalf("command failed or unexpectedly previewed again: %v %s", err, stderr.String())
+				}
+				return out.String()
+			}
+			preview := []string{"--kind", tc.kind, "--machine", f.machine.id, "--timeout", "75", "--preview", "--hub-url", base}
+			var facts struct {
+				Digest      string   `json:"preview_digest"`
+				Blockers    []string `json:"blockers"`
+				JobsEnabled bool     `json:"jobs_enabled"`
+			}
+			raw := run(append(preview, "--json"))
+			if err := json.Unmarshal([]byte(raw), &facts); err != nil || !facts.JobsEnabled || facts.Blockers == nil ||
+				!validLifecycleRetryDigest(facts.Digest) || strings.Contains(raw, "idempotency_key") {
+				t.Fatalf("unexpected JSON preview: %v %s", err, raw)
+			}
+
+			text := run(preview)
+			first, _, _ := strings.Cut(text, "\n")
+			for _, want := range []string{name, f.machine.id, "75s", tc.effect, "settings do not change"} {
+				if !strings.Contains(first, want) {
+					t.Errorf("first line missing %q: %s", want, first)
+				}
+			}
+			args := jobCreateArgs(t, text, "review device")
+			key := args[slices.Index(args, "--idempotency-key")+1]
+			want := []string{"--kind", tc.kind, "--machine", f.machine.id, "--timeout", "75", "--reason", "review device",
+				"--confirm-name", name, "--idempotency-key", key, "--preview-digest", facts.Digest, "--hub-url", base}
+			if !slices.Equal(args, want) {
+				t.Fatalf("printed arguments %q, want %q", args, want)
+			}
+
+			// A second review sees the same state but must get a fresh key.
+			stale := jobCreateArgs(t, run(preview), "review device")
+			if slices.Contains(stale, key) || !slices.Contains(stale, facts.Digest) || countJobCreateRows(t, f, "jobs") != 0 {
+				t.Fatal("second preview changed the device or reused the key")
+			}
+
+			created := run(args)
+			var jobID, digest string
+			err := f.store.DB().QueryRow(`SELECT json_extract(response_json,'$.job_id'), json_extract(response_json,'$.preview_digest')
+				FROM operator_idempotency WHERE idempotency_key=? AND outcome='ok'`, key).Scan(&jobID, &digest)
+			if err != nil || jobID == "" || digest != facts.Digest || !strings.Contains(created, "Job "+jobID+" was created") ||
+				countJobCreateRows(t, f, "jobs") != 1 {
+				t.Fatalf("expected one job with the reviewed digest: %v %s", err, created)
+			}
+			replay := run(args)
+			assertPlainJobText(t, created+replay)
+			if !strings.Contains(replay, "Job "+jobID+" already exists") || countJobCreateRows(t, f, "jobs") != 1 {
+				t.Fatalf("repeat did not return the same job: %s", replay)
+			}
+
+			// The first command queued a job after the second preview.
+			var out, stderr bytes.Buffer
+			err = runJobCreateCommandWithDeps(t.Context(), stale, &out, &stderr, deps)
+			var api *operatorclient.APIError
+			if !errors.As(err, &api) || api.Code != tc.staleCode || out.Len()+stderr.Len() != 0 ||
+				countJobCreateRows(t, f, "jobs") != 1 || countJobCreateRows(t, f, "desired_state") != 1 {
+				t.Fatalf("expected stale preview rejection without another job: %v %s %s", err, out.String(), stderr.String())
+			}
+			assertPlainJobText(t, err.Error())
+			if !strings.Contains(err.Error(), "The preview is stale.") || !strings.Contains(err.Error(), "--timeout 75 --preview --hub-url") {
+				t.Fatalf("missing next preview command: %v", err)
+			}
+		})
+	}
+}
+
+func TestJobPreviewBlocked(t *testing.T) {
+	f := observedOperatorFixture(t)
+	enabled := false
+	if err := f.store.RecordCheckin(f.machine.id, model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: jobsTestNow,
+		AgentVersion: "old", BootID: "boot", AgentSeq: 1, JobsEnabled: &enabled,
+	}, jobsTestNow); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(f.mux)
+	t.Cleanup(server.Close)
+	base, deps := machineHTTPTestDeps(t, server)
+	for _, kind := range []string{model.DeviceSyncJobKind, model.CollectDiagnosticsJobKind} {
+		t.Run(kind, func(t *testing.T) {
+			args := []string{"--hub-url", base, "--kind", kind, "--machine", f.machine.id}
+			var preview, stderr bytes.Buffer
+			if err := runJobCreateCommandWithDeps(t.Context(), append(args, "--preview"), &preview, &stderr, deps); err != nil || stderr.Len() != 0 {
+				t.Fatalf("blocked preview: %v %s", err, stderr.String())
+			}
+			text := preview.String()
+			assertPlainJobText(t, text)
+			for _, want := range []string{"agent has not said it can", "Update the agent", "Job execution is turned off", "Turn on job execution"} {
+				if !strings.Contains(text, want) {
+					t.Errorf("missing blocker or next step %q: %s", want, text)
+				}
+			}
+			if strings.Contains(text, "To create") || strings.Contains(text, "clawctl-hub job create") || strings.Contains(text, "--preview-digest") {
+				t.Fatal("blocked preview printed a create command")
+			}
+			var out bytes.Buffer
+			err := runJobCreateCommandWithDeps(t.Context(), append(args, "--reason", "review device", "--confirm-name", "cnode-operator"), &out, &stderr, deps)
+			if err == nil || out.Len() != 0 || stderr.String() != text || countJobCreateRows(t, f, "jobs") != 0 {
+				t.Fatalf("blocked create: %v %s %s", err, out.String(), stderr.String())
+			}
+			assertPlainJobText(t, err.Error())
 		})
 	}
 }

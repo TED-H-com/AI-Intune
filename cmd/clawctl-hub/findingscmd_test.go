@@ -126,7 +126,12 @@ func TestFindingsCLIDuration(t *testing.T) {
 
 func findingConfirmArgs(t *testing.T, preview string) []string {
 	t.Helper()
-	_, line, ok := strings.Cut(preview, "To apply exactly this decision, run:\n  clawctl-hub findings ")
+	return printedCommandArgs(t, preview, "To apply exactly this decision, run:\n  clawctl-hub findings ")
+}
+
+func printedCommandArgs(t *testing.T, preview, prefix string) []string {
+	t.Helper()
+	_, line, ok := strings.Cut(preview, prefix)
 	if !ok || strings.Contains(strings.TrimSpace(line), "\n") {
 		t.Fatal("missing single confirm command")
 	}

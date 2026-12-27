@@ -22,6 +22,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Changed
 
+- `clawctl-hub job create --preview` for device sync and diagnostics says what the job will do and prints the command that creates exactly that job. The protocol fields stay in `--json`.
 - Approving a join is refused with `JOIN_INSTALLER_NOT_WAITING` (HTTP 409) when its installer has not asked in the last 30 seconds. Run the join command on the device again and approve the new request.
 - An identity conflict is described as one device reporting more than one machine identity. History keeps the sentences recorded at the time.
 - Error ingest refuses a record whose fingerprint is longer than 128 bytes, like any other invalid record. Agents send 16-character fingerprints. A fingerprint over the limit that is already stored stays in the report with its counts, without a link to its records.

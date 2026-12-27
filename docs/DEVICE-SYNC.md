@@ -112,7 +112,12 @@ Each one previews first and then applies with the preview's digest, the device's
 | --- | --- | --- |
 | JSON API (`operate`) | `POST /v1/operator/machines/{id}/device-sync-preview` | `POST /v1/operator/machines/{id}/device-sync-jobs` with `Idempotency-Key`; `201` with `ETag` and `Location`, and a replay returns `200` with the same job |
 | Web console (`operate`) | the "Sync device data" form on `/machines/{id}` posts to `/machines/{id}/device-sync-preview` | the confirm page posts to `/machines/{id}/device-sync-jobs` and redirects to `/jobs/{job-id}` |
-| CLI | `clawctl-hub job create --kind device-sync --machine <name|id> --preview` | the same with `--reason REASON --confirm-name NAME`; a retry passes the original `--idempotency-key` and `--preview-digest` |
+| CLI | `clawctl-hub job create --kind device-sync --machine <id> --preview` | Replace `REASON` in the printed command with a quoted reason such as `'Refresh inventory'` and run it. |
+
+The CLI names the device, shows its ID and timeout, and explains that the agent will send a fresh, full report without changing settings.
+If the job is blocked, follow each printed next step and preview again. Otherwise, keep the printed `--confirm-name`, `--idempotency-key` and `--preview-digest`.
+The digest limits creation to the job you reviewed. If the device state changes, preview again. If you lose the response, repeat the exact command with the same reason and key to get the same job.
+Use `--preview --json` for the protocol fields.
 
 - The JSON API takes no implied timeout: a body without `execution_timeout_seconds` is refused with `400 BAD_DEVICE_SYNC_TIMEOUT`. The console and CLI fill in 60 seconds.
 - A device whose latest check-in does not say `device_sync_v1=true` previews with the `device_sync_capability_unconfirmed` blocker and no create button,
