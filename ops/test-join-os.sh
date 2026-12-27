@@ -59,4 +59,4 @@ until docker exec "$cid" bash -c '[[ $(</proc/1/comm) == systemd ]] && systemctl
   sleep 1
 done
 echo "[$1] systemd is PID 1"
-timeout 210 docker exec -w /acceptance "$cid" ./accept "$target"
+timeout 420 docker exec -w /acceptance "$cid" ./accept "$target"

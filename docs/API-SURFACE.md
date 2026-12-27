@@ -1587,6 +1587,12 @@ Both installers count from receipt of that response, including download time.
 They retry unanswered polls, HTTP 429 and 5xx every five seconds until expiry.
 A 410 with `approval_expired` keeps the installer polling for a new approval.
 
+HTTP 429 on start creates no code. The per-address limit returns
+`{"error":"Too Many Requests"}` with `Retry-After: 60`. A full queue returns
+`{"error":"JOIN_QUEUE_FULL"}` with `Retry-After` set to the seconds until the
+earliest queued expiry (1–900). An administrator can approve or reject waiting
+requests at `/machines/join`.
+
 **Example usage for `POST /v1/join/start`:**
 ```bash
 # Start a new join session from an endpoint

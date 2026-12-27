@@ -63,10 +63,14 @@ function Set-PrivateFile([string]$Path) {
 }
 
 function Finish-Failure {
+  $script:FailureStatus = 1
   $result = "Install failed: $Step."
   $keep = $false
   if ($Rollback) {
-    if ($Step -eq 'agent stop') {
+    if ($Step -eq 'Hub readiness' -and !$HadInstall -and !$HadConfig) {
+      $script:FailureStatus = 24
+      $result = "Install incomplete: Hub readiness. The agent is installed and enrolled. Check $Hub/readiness"
+    } elseif ($Step -eq 'agent stop') {
       if ($WasRunning -and $SavedTask) {
         try { Start-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath | Out-Null } catch {}
       }
@@ -96,7 +100,7 @@ function Finish-Failure {
 
 trap {
   [Console]::Error.WriteLine((Finish-Failure))
-  exit 1
+  exit $script:FailureStatus
 }
 
 function Enter-InstallLock([string]$Sid) {

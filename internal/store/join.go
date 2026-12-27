@@ -38,11 +38,12 @@ func (s *Store) StartJoin(j JoinRequest, hash []byte) error {
 		return err
 	}
 	var count int
-	if err = tx.QueryRow(`SELECT count(*) FROM join_requests WHERE state IN ('pending','approved','approval_expired') AND expires_at > ?`, fmtTime(now)).Scan(&count); err != nil {
+	var first string
+	if err = tx.QueryRow(`SELECT count(*), coalesce(min(expires_at), '') FROM join_requests WHERE state IN ('pending','approved','approval_expired') AND expires_at > ?`, fmtTime(now)).Scan(&count, &first); err != nil {
 		return err
 	}
 	if count >= 20 {
-		return ErrJoinFull
+		return &JoinQueueFullError{RetryAfter: int(min(900, max(1, parseTime(first).Unix()-now.Unix())))}
 	}
 	_, err = tx.Exec(`INSERT INTO join_requests VALUES (?,?,?,?,?,?,?,?,?,'pending')`, j.Code, hash, j.Hostname, j.OS, j.Arch, j.User, j.ClientIP, fmtTime(j.CreatedAt), fmtTime(j.ExpiresAt))
 	if err != nil {

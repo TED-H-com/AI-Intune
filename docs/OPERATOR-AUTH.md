@@ -718,6 +718,12 @@ Start returns `expires_in`, the remaining whole seconds (900 for a new request).
 Both installers count from receipt of that response, including download time.
 They retry unanswered polls, HTTP 429 and 5xx every five seconds until expiry.
 A 410 with `approval_expired` keeps the installer polling for a new approval.
+
+HTTP 429 on start creates no code. The per-address limit returns
+`{"error":"Too Many Requests"}` with `Retry-After: 60`. A full queue returns
+`{"error":"JOIN_QUEUE_FULL"}` with `Retry-After` set to the seconds until the
+earliest queued expiry (1–900). An administrator can approve or reject waiting
+requests at `/machines/join`.
 The script downloads the bundle while pending, then checks its SHA-256 from
 the approved payload before extraction. Bundle access requires the matching
 pending/approved, unexpired device secret, OS and architecture; redemption ends

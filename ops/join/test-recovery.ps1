@@ -15,6 +15,43 @@ $OriginalHttpProxy = $env:HTTP_PROXY
 $OriginalHttpsProxy = $env:HTTPS_PROXY
 $TaskName = 'sample-agent'
 $TaskPath = '\sample\'
+# Run the installer's real trap in a child process, including the exit status.
+foreach ($case in 'first-readiness','config-only','install-only','first-task') {
+  & {
+    $dir = [IO.Directory]::CreateDirectory((Join-Path $Fixtures $case)).FullName
+    $child = Join-Path $dir 'failed.ps1'
+    $prefix = $source.Substring(0, $source.IndexOf('function Enter-InstallLock'))
+    [IO.File]::WriteAllText($child, $prefix + @'
+$Hub = 'https://hub.example.com'
+$HadInstall = $args[0] -eq 'install-only'
+$HadConfig = $args[0] -eq 'config-only'
+$Step = if ($args[0] -eq 'first-task') { 'scheduled task start' } else { 'Hub readiness' }
+$Rollback = $Enrolled = $true
+$WasRunning = $SavedTask = $false
+$PreviousVersion = 'sample'
+$StagedBinary = Join-Path $PSScriptRoot 'stage'
+[IO.File]::WriteAllText($StagedBinary, 'sample')
+function Restore-Agent { [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'restore'), 'called') }
+Fail 'private diagnostic'
+'@)
+    $output = & {
+      $ErrorActionPreference = 'Continue'
+      $PSNativeCommandUseErrorActionPreference = $false
+      & pwsh -NoProfile -NonInteractive -File $child $case 2>&1
+    }
+    $status = $LASTEXITCODE
+    if (Test-Path (Join-Path $dir 'stage')) { throw 'Failure kept staging files' }
+    $restored = Test-Path (Join-Path $dir 'restore')
+    if ($case -eq 'first-readiness') {
+      if ($status -ne 24 -or $restored -or "$output" -cne 'Install incomplete: Hub readiness. The agent is installed and enrolled. Check https://hub.example.com/readiness') {
+        throw "First readiness status $status, restore called $restored"
+      }
+    } elseif ($status -ne 1 -or !$restored -or "$output" -notlike 'Install failed:*') {
+      throw "Wrong rollback for $case"
+    }
+  }
+}
+
 foreach ($case in 'rotation','different','invalid','blank','otherHub') {
   & {
     $SavedConfig = Join-Path $Fixtures "$case.saved"

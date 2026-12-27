@@ -1279,6 +1279,11 @@ Hub 透過受信任的代理伺服器設定判斷來源 IP。代碼和 256 位�
 5xx 時，每五秒重試一次，直到到期。收到 410 `approval_expired` 時會繼續輪詢。
 核准內容只交付一次，Hub 同時將請求標為已領取。所有回應都使用 `no-store`。
 
+開始請求收到 HTTP 429 時不會建立加入代碼。來源 IP 超過上限時，
+回應為 `{"error":"Too Many Requests"}` 和 `Retry-After: 60`。佇列已滿時，
+回應為 `{"error":"JOIN_QUEUE_FULL"}`，`Retry-After` 為最早到期的請求
+剩餘的秒數（1 到 900）。管理員可在 `/machines/join` 核准或拒絕等待中的請求。
+
 The script downloads the bundle while pending, then checks its SHA-256 from
 the approved payload before extraction. Bundle access requires the matching
 pending/approved, unexpired device secret, OS and architecture; redemption ends

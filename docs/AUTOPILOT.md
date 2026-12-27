@@ -89,7 +89,31 @@ Before requesting a code, the script uses apt or dnf to install missing packages
 
 Keep the command running through a short Hub outage. It retries until the code expires. As an administrator, match the displayed code at `/machines/join`, check that the installer contacted the Hub within 30 seconds, choose a name and approve. After a Hub restart, reload the page in a few seconds. If the installer still has not asked, rerun the command and approve the new code. Each approval creates a registration that stays on the roster until retired.
 
-Confirm a fresh check-in at `/readiness`. Running the command again for the same account and Hub reports `Already joined` and exits successfully without a new request, enrollment or registry entry. To move to a different Hub, follow [Move agents](MOVE-AGENTS.md). See the [new host runbook](runbooks/NEW-HOST.md) for package requirements and diagnostics.
+Confirm a fresh check-in at `/readiness`. For the same account and Hub, a repeat join keeps the existing registration and requests no code.
+
+- An active system service or legacy user service reports `Already joined`.
+- If the installed system service is inactive, the command enables and restarts it, then waits up to two minutes for Hub readiness. If that fails, check `systemctl status clawctl-agent.service`.
+- If the system unit is missing and the legacy user service is inactive or absent, retire the device in the Hub, remove the indicated `agent.json` file, then run the join command again.
+
+If the system bus is unavailable, check `systemctl status dbus.socket systemd-logind.service` before retrying. To move to a different Hub, follow [Move agents](MOVE-AGENTS.md). See the [new host runbook](runbooks/NEW-HOST.md) for package requirements and diagnostics.
+
+### Join command results
+
+For Linux, use the exit status of `join.sh` (the Bash command in the pipeline).
+
+| Status | Result |
+| --- | --- |
+| 0 | Joined or already joined. Check `/readiness`. |
+| 1 | Other failure, including a Hub address refused by the installer. Follow the final instruction. |
+| 2 | Invalid arguments or a Hub address refused by `join.sh` itself. Check the command and the public HTTPS URL. |
+| 3 | The Hub rejected the request. Run the command again to request approval. |
+| 4 | The join code expired. Run the command again for a new code. |
+| 5 | The Hub did not answer before the code expired. Check connectivity and run the command again. |
+| 130 / 143 | Interrupted by SIGINT / SIGTERM. Run the command again. |
+
+On Windows, `irm https://hub.example.com/join.ps1 | iex` runs in the current PowerShell session. There is no separate process status. `join.ps1` contains no `exit` statement. It returns normally on success and raises a terminating error with one final message on failure.
+
+If Windows enrollment succeeds and the Hub has yet to confirm the first report, the agent, its configuration and its scheduled task stay in place. Check `/readiness`. A repeat join to the same Hub starts a stopped agent through its registered task. If the task is missing or the user belongs to another Hub, retire the device in the original Hub, remove the file named by the command, then run the command again. See [Windows recovery](WINDOWS-AGENT-VALIDATION.md#upgrade-and-recovery).
 
 ## Quick start A: Docker + Caddy
 

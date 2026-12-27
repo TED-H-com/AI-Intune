@@ -7,22 +7,30 @@ hub='@@CLAWCTL_PUBLIC_URL@@'
 agent_user=${SUDO_USER:-}
 root_prefix=''
 log_file=''
-started=0
+trap 'exit 1' ERR
+interrupted() {
+  echo 'Join interrupted. Run the join command again.' >&2
+  exit "$1"
+}
+trap 'interrupted 130' INT
+trap 'interrupted 143' TERM
+usage() {
+  echo 'Usage: join.sh [--hub https://hub.example.com] [--user NAME]' >&2
+  exit 2
+}
 while (($#)); do
+  [[ -n ${2:-} && $2 != --* ]] || usage
   case "$1" in
-    --hub) hub=${2:?Missing Hub URL}; shift 2 ;;
-    --user) agent_user=${2:?Missing user}; shift 2 ;;
-    --root-prefix) root_prefix=${2:?Missing root prefix}; shift 2 ;;
-    *) echo 'Usage: join.sh [--hub https://hub.example.com] [--user NAME]' >&2; exit 2 ;;
+    --hub) hub=$2; shift 2 ;;
+    --user) agent_user=$2; shift 2 ;;
+    --root-prefix) root_prefix=$2; shift 2 ;;
+    *) usage ;;
   esac
 done
 fail() {
   if [[ -n $log_file ]]; then printf '%s\n' "$1" >>"$log_file"; fi
-  if [[ $started == 1 ]]; then
-    join_failed "${2:-1}"
-  fi
   echo "$1" >&2
-  exit "${2:-1}"
+  exit 1
 }
 [[ $(id -u) == 0 ]] || fail 'Run with sudo or as root with --user NAME.'
 log_path=/var/log/clawctl-join.log
@@ -67,7 +75,7 @@ need() {
 prerequisites() {
   local cmd
   missing=()
-  for cmd in systemctl loginctl systemd-run; do need "$cmd" systemd; done
+  for cmd in systemctl loginctl systemd-run busctl; do need "$cmd" systemd; done
   need /usr/lib/systemd/user/dbus.socket dbus-user-session dbus-broker
   if [[ ! -f $root_prefix/usr/lib/pam.d/systemd-user ]]; then
     need /etc/pam.d/systemd-user libpam-systemd systemd-pam
@@ -127,8 +135,6 @@ cleanup() {
   rm -rf -- "$work"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 step='checking prerequisites'
 step_line=1
 begin_step() {
@@ -139,13 +145,12 @@ begin_step() {
   step_line=$((step_line + 1))
 }
 join_failed() {
-  local rc=$1
   trap - ERR
+  tail -n +"$step_line" "$log_file" | tail -n 20 >&2 || true
   printf 'Joining failed during %s. Details: %s\n' "$step" "$log_path" >&2
-  tail -n +"$step_line" "$log_file" | tail -n 20 >&2
-  exit "$rc"
+  exit 1
 }
-trap 'join_failed "$?"' ERR
+trap 'join_failed' ERR
 # Redact downstream output before it reaches the persistent log or terminal.
 # Credentials stay in private files and are never passed to the filter on argv.
 logged() {
@@ -182,7 +187,9 @@ if ! logged bash "$work/install-agent.sh" --prepare-join --user "$agent_user" --
   exit 1
 fi
 if [[ -f $work/already-joined ]]; then
-  printf 'Already joined to %s. Check %s/readiness\n' "$hub" "$hub"
+  action=''
+  if [[ -f $work/agent-started ]]; then action=' The agent service was started.'; fi
+  printf 'Already joined to %s.%s Check %s/readiness\n' "$hub" "$action" "$hub"
   exit 0
 fi
 begin_step 'configuring SSH' 'Configuring SSH.'
@@ -198,21 +205,57 @@ for unit in ssh.service sshd.service; do
 done
 [[ -n $ssh_service ]] || fail 'Install openssh-server and reload systemd.'
 logged systemctl enable --now "$ssh_service" || fail 'Check openssh-server and start the SSH service.'
-started=1
 begin_step 'starting join' 'Starting the join.'
 # All credential-bearing requests use files, never argv or environment values.
 python3 - "$device_host" "$arch" "$agent_user" >"$work/start.json" <<'PY'
 import json,sys
 json.dump(dict(hostname=sys.argv[1],os='linux',arch=sys.argv[2],user=sys.argv[3]),sys.stdout)
 PY
+wait_outcome() {
+  printf '%s\n' "$1" >>"$log_file"
+  printf '%s\n' "$1" >&2
+  exit "$2"
+}
 request() {
   curl --silent --show-error --connect-timeout 10 --max-time "${3:-30}" --proto '=https' \
     -H 'Content-Type: application/json' --data-binary "@$work/$1" \
-    -o "$work/response.json" -w '%{http_code}' "$hub/v1/join/$2" 2>>"$log_file"
+    -D "$work/response-headers" -o "$work/response.json" -w '%{http_code}' "$hub/v1/join/$2" 2>>"$log_file"
 }
-status=$(request start.json start) || join_failed "$?"
+status=$(request start.json start) || join_failed
 received=$SECONDS
-[[ $status == 200 ]] || fail 'The Hub could not start this join. Try again shortly.'
+if [[ $status != 200 ]]; then
+  message=$(python3 - "$work" "$status" "$hub" <<'PY'
+import json, pathlib, sys
+work, status, hub = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+code = None
+try:
+    if status == "429":
+        code = json.loads((work / "response.json").read_bytes()).get("error")
+except (AttributeError, OSError, ValueError):
+    pass
+seconds = 60
+try:
+    values = []
+    for line in (work / "response-headers").read_bytes().splitlines():
+        if line.startswith(b"HTTP/"):
+            values.clear()
+        elif line.lower().startswith(b"retry-after:"):
+            values.append(line.split(b":", 1)[1].strip())
+    if len(values) == 1 and values[0].isdigit() and 0 < int(values[0]) <= 2147483647:
+        seconds = int(values[0])
+except (OSError, ValueError):
+    pass
+wait = f"{seconds} second" + ("s" if seconds != 1 else "") if seconds < 120 else f"{(seconds+59)//60} minutes"
+if code == "Too Many Requests":
+    print(f"The Hub is receiving too many join requests from this address. No join code was created. Run the join command again in {wait}.")
+elif code == "JOIN_QUEUE_FULL":
+    print(f"The Hub's join queue is full. No join code was created. Approve or reject waiting requests at {hub}/machines/join, or run the join command again in {wait}.")
+else:
+    print("The Hub did not start this join. No join code was created. Run the join command again.")
+PY
+  )
+  wait_outcome "$message" 1
+fi
 logged python3 - "$work" <<'PY'
 import json,pathlib,re,sys
 p=pathlib.Path(sys.argv[1]); d=json.loads((p/'response.json').read_text())
@@ -242,11 +285,6 @@ interval=$(<"$work/interval")
 approval_notice=0
 offline=0
 status=''
-wait_outcome() {
-  printf '%s\n' "$1" >>"$log_file"
-  printf '%s\n' "$1" >&2
-  exit "$2"
-}
 expired="Join code $code expired. Run the join command again."
 while (( (remaining = deadline - SECONDS) > 0 )); do
   # Test the assignment here so curl errors never enter the ERR trap.
@@ -286,7 +324,7 @@ while (( (remaining = deadline - SECONDS) > 0 )); do
   remaining=$((deadline - SECONDS))
   if ((remaining > 0)); then sleep "$((remaining < interval ? remaining : interval))"; fi
 done
-if ((offline)); then wait_outcome "The Hub did not answer before join code $code expired. Run the join command again." 1; fi
+if ((offline)); then wait_outcome "The Hub did not answer before join code $code expired. Run the join command again." 5; fi
 [[ $status == 200 ]] || wait_outcome "$expired" 4
 begin_step 'verifying approved bundle' 'Checking the approved agent.'
 logged python3 - "$work" "$hub" <<'PY'

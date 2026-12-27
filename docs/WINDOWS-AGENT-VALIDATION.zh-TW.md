@@ -79,6 +79,13 @@ Hub 的 bootstrap release 保留 Linux amd64／arm64 必要組；同目錄若出
 
 遇到失敗時，保留 installer 的失敗步驟。Linux 上的編譯與 `go test` 不是這一步。
 
+## 首次安裝與復原
+
+首次安裝且沒有既有設定時，若在 `Hub readiness` 步驟失敗，安裝程式以狀態碼 24 結束，
+並保留代理程式、設定檔和執行中的排程工作。請在 `/readiness` 確認首次回報。
+若在較早的步驟失敗，代理程式停止後會移除新排程工作和執行檔。已完成註冊時會保留設定檔，
+可直接重跑安裝程式。升級失敗時會還原原有檔案及排程工作。
+
 ## Join 已 enrollment，但 scheduled task 安裝失敗時復原
 
 先查看 `%ProgramData%\clawctl\join.log` 的已遮蔽 installer 診斷。若 join 已完成
@@ -113,6 +120,11 @@ irm https://hub.example.com/join.ps1 | iex
 PowerShell 會顯示 Hub 的到期時間，從收到代碼時開始計算剩餘秒數，包含下載套件的時間。輪詢無回應、收到 HTTP 429 或 5xx 時，每五秒重試一次，直到到期。請求被拒絕或到期時，加入程序結束，互動式工作階段仍會保持開啟。使用 `-File` 執行失敗時會傳回非零狀態。
 
 安裝程式會驗證核准套件的檢查碼，並建立排程工作，在開機及登入時以該帳號執行 agent，無人登入時也能運作。Windows 透過公開的 HTTPS Hub 加入，不會設定 Tailscale。
+
+再次加入同一個 Hub 時，若代理程式已停止，加入指令會啟動已註冊的 `\clawctl\clawctl-agent` 排程工作，
+並等候最多 30 秒，確認已安裝的執行檔正在執行。請在 `/readiness` 查看回報。
+若排程工作不存在，或帳號已加入另一個 Hub，請先在原 Hub 將裝置退役，再移除
+`%APPDATA%\clawctl\agent.json` 並重新執行加入指令。若設定檔無法讀取或格式錯誤，請先還原設定檔。
 
 A Windows join defaults to monitor-only (`jobs_enabled=false`). Observations and check-ins continue, and jobs stay off. To turn on supported Windows jobs, download the script and run it with options:
 

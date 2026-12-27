@@ -134,6 +134,92 @@ function Expand-JoinBundle([string]$Archive, [string]$Destination) {
   } finally { $gzip.Dispose(); $inputStream.Dispose() }
 }
 
+function Get-ManagedAgent([string]$BinFile) {
+  Get-CimInstance Win32_Process -Filter "Name='clawctl-agent.exe'" | Where-Object { $_.ExecutablePath -eq $BinFile }
+}
+
+# Return a refusal or set the success message. Neither case requests a code.
+function Get-JoinEnrollment([string]$Hub, [ref]$AlreadyJoined, [int]$TimeoutSeconds = 30) {
+  $invalid = 'Restore the agent configuration before joining.'
+  try {
+    $configFile = Join-Path $env:APPDATA 'clawctl\agent.json'
+    Assert-NoReparsePoint $configFile
+    if (-not (Test-Path -LiteralPath $configFile -ErrorAction Stop)) { return }
+    $json = [IO.File]::ReadAllText($configFile)
+    if ($json -notmatch '^\s*\{') { return $invalid }
+    $config = $json | ConvertFrom-Json -ErrorAction Stop
+    foreach ($key in 'hub_url','machine_id','agent_token') {
+      if ($config.$key -isnot [string] -or [string]::IsNullOrWhiteSpace($config.$key)) { return $invalid }
+    }
+  } catch { return $invalid }
+
+  $recovery = "Retire the device in that Hub, remove $configFile, and run the join command again."
+  if ($config.hub_url.TrimEnd('/') -cne $Hub) { return "This user is enrolled to a different Hub. $recovery" }
+  $TaskName = 'clawctl-agent'
+  $TaskPath = '\clawctl\'
+  $action = ''
+  try {
+    $task = Get-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -ErrorAction Stop
+  } catch {
+    if ($_.CategoryInfo.Category -ne 'ObjectNotFound') {
+      return "Check $TaskPath$TaskName in Task Scheduler and run the join command again."
+    }
+    $task = $null
+  }
+  if (!$task) { return "Already enrolled to $Hub without an agent service. $recovery" }
+
+  $failed = "The agent did not start. Check $TaskPath$TaskName in Task Scheduler and run the join command again."
+  try {
+    $binFile = Join-Path $env:LOCALAPPDATA 'clawctl\bin\clawctl-agent.exe'
+    if (-not (Get-ManagedAgent $binFile)) {
+      Start-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath | Out-Null
+      $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+      while (-not (Get-ManagedAgent $binFile)) {
+        if ([DateTime]::UtcNow -ge $deadline) { return $failed }
+        Start-Sleep -Milliseconds 100
+      }
+      $action = ' The agent was started.'
+    }
+  } catch { return $failed }
+  $AlreadyJoined.Value = "Already joined to $Hub.$action Check $Hub/readiness"
+}
+
+function Get-JoinStartFailure($Failure, [string]$Hub) {
+  $generic = 'The Hub did not start this join. No join code was created. Run the join command again.'
+  try {
+    $response = $Failure.Exception.Response
+    if ([int]$response.StatusCode -ne 429) { return $generic }
+    $body = if ($Failure.ErrorDetails -and $Failure.ErrorDetails.Message) { $Failure.ErrorDetails.Message }
+    elseif ($response.PSObject.Methods['GetResponseStream']) {
+      $reader = [IO.StreamReader]::new($response.GetResponseStream())
+      try { $reader.ReadToEnd() } finally { $reader.Dispose() }
+    } else {
+      $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    }
+    $code = ($body | ConvertFrom-Json -ErrorAction Stop).error
+    if ($code -isnot [string]) { return $generic }
+  } catch { return $generic }
+
+  $seconds = 60
+  try {
+    # Both WebHeaderCollection and HttpResponseHeaders expose GetValues.
+    $values = @($response.Headers.GetValues('Retry-After'))
+    if ($values.Count -eq 1 -and $values[0] -match '^[0-9]+$' -and [int]$values[0] -gt 0) {
+      $seconds = [int]$values[0]
+    }
+  } catch { }
+  $wait = if ($seconds -eq 1) { '1 second' }
+          elseif ($seconds -lt 120) { "$seconds seconds" }
+          else { "$([Math]::Ceiling($seconds / 60)) minutes" }
+  if ($code -ceq 'Too Many Requests') {
+    return "The Hub is receiving too many join requests from this address. No join code was created. Run the join command again in $wait."
+  }
+  if ($code -ceq 'JOIN_QUEUE_FULL') {
+    return "The Hub's join queue is full. No join code was created. Approve or reject waiting requests at $Hub/machines/join, or run the join command again in $wait."
+  }
+  return $generic
+}
+
 function Get-JoinLifetime($Seconds) {
   if (($Seconds -isnot [int] -and $Seconds -isnot [long]) -or $Seconds -lt 1 -or $Seconds -gt 900) {
     throw 'Invalid join expiry.'
@@ -247,7 +333,10 @@ try {
   Assert-NoReparsePoint $work
   [void][IO.Directory]::CreateDirectory($work)
   Set-JoinPrivate $work $true
-  if (Test-Path -LiteralPath (Join-Path $env:APPDATA 'clawctl\agent.json')) { throw 'An agent is already enrolled for this user.' }
+  $alreadyJoined = $null
+  $outcome = Get-JoinEnrollment $Hub ([ref]$alreadyJoined)
+  if ($outcome) { throw $outcome }
+  if ($alreadyJoined) { Write-JoinProgress $alreadyJoined; return }
   $step = 'starting join'
   Write-JoinProgress 'Starting the join.'
   $body = @{hostname = [Environment]::MachineName; os = 'windows'; arch = $arch; user = [Environment]::UserName} | ConvertTo-Json -Compress
@@ -290,6 +379,13 @@ try {
   # Never serialize exceptions/responses: they may contain device/enrollment secrets.
   $message = "Windows join failed during $step."
   if ($step -eq 'preflight') { $message += ' Run as Administrator with a public HTTPS Hub and writable local log path.' }
+  if ($step -eq 'starting join' -and $_.Exception.PSObject.Properties['Response'] -and $null -ne $_.Exception.Response) {
+    $message = Get-JoinStartFailure $_ $Hub
+  }
+  $installerStatus = Get-Variable -Name LASTEXITCODE -Scope Global -ValueOnly -ErrorAction Ignore
+  if ($step -eq 'installing agent' -and $installerStatus -eq 24) {
+    $message = "The agent is installed and enrolled. The Hub has not confirmed its first report. Check $Hub/readiness"
+  }
   if ($outcome) { $message = $outcome }
   if ($work) { Add-Content -LiteralPath $LogFile -Value $message -ErrorAction SilentlyContinue }
   throw $message

@@ -24,6 +24,7 @@ session, Podman and the UID/GID mapping tools. It prepares account directories,
 allocates subordinate IDs, enables linger, checks rootless Podman and starts
 the host's SSH service. These changes persist after rejection or expiry.
 If a check fails, install the named package or correct the service and retry.
+If the system bus does not answer, check `systemctl status dbus.socket systemd-logind.service`.
 See `/var/log/clawctl-join.log` for details.
 
 Keep the command running. It prints each installation step and a join code.
@@ -31,14 +32,17 @@ Open `/machines/join` with a fresh administrator MFA session. Both commands
 above stay visible while devices wait. Match the code, check that the installer
 is waiting, choose a name and click **Approve**. The command verifies the agent bundle,
 optionally connects Tailscale with a Hub-issued key and enrolls the agent.
-A repeat for the same account and Hub exits successfully with `Already joined`.
-It requests no code and creates no new registry entry. Use [Move agents](../MOVE-AGENTS.md)
+A repeat for the same account and Hub requests no code. An active system or
+legacy user service reports `Already joined`. Join restarts an inactive system
+service and verifies a fresh check-in. Without a system unit or active user
+service, retire the device in the Hub, remove the indicated configuration
+file, then run the command again. Use [Move agents](../MOVE-AGENTS.md)
 to change Hubs.
 
 Requests last 15 minutes, including the bundle download. While waiting for
 approval, the installer retries unanswered polls every five seconds until expiry.
 It announces the outage and recovery once each. Rejection exits with status 3, ordinary
-expiry with 4 and an unanswered or failed final check with 1. Run the command
+expiry with 4 and an unanswered final check at expiry with 5. Other poll failures exit with 1. Run the command
 again for a new code after any of these outcomes.
 
 The Hub allows approval only within 30 seconds of installer contact. Check

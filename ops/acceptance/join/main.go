@@ -114,7 +114,66 @@ func run(target string) error {
 		return errors.New("sudo installed during Debian join")
 	}
 	fmt.Println("Already joined, same machine and no new approval or enrollment")
+
+	fmt.Println("Stopping the agent service and running the join command again")
+	if err := systemctl("stop", "clawctl-agent.service"); err != nil {
+		return err
+	}
+	last, err := a.rejoin(target)
+	if err != nil {
+		return fmt.Errorf("join with a stopped service: %w", err)
+	}
+	if want := "Already joined to " + a.base + ". The agent service was started. Check " + a.base + "/readiness"; last != want {
+		return fmt.Errorf("join with a stopped service ended with %q", last)
+	}
+	if err := systemctl("is-active", "--quiet", "clawctl-agent.service"); err != nil {
+		return err
+	}
+	if _, err := a.reporting(id); err != nil {
+		return err
+	}
+	fmt.Println("Agent service restarted, same machine and no new approval or enrollment")
+
+	fmt.Println("Removing the agent service and running the join command again")
+	if err := systemctl("disable", "--now", "clawctl-agent.service"); err != nil {
+		return err
+	}
+	if err := os.Remove("/etc/systemd/system/clawctl-agent.service"); err != nil {
+		return err
+	}
+	if err := systemctl("daemon-reload"); err != nil {
+		return err
+	}
+	last, err = a.rejoin(target)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		return fmt.Errorf("join without an agent service: %v, want exit status 1", err)
+	}
+	if want := "Already enrolled to " + a.base + " without an agent service. Retire the device in that Hub, remove /home/sample-agent/.config/clawctl/agent.json, and run the join command again."; last != want {
+		return fmt.Errorf("join without an agent service ended with %q", last)
+	}
+	if a.scripts.Load() != 4 || a.starts.Load() != 1 || a.approvals.Load() != 1 || a.enrollments.Load() != 1 {
+		return errors.New("expected four script downloads and exactly one start, approval redemption and enrollment")
+	}
+	fmt.Println("No agent service: the join names the recovery and requests no code")
 	return nil
+}
+
+func systemctl(args ...string) error {
+	if out, err := processenv.CommandContext(context.Background(), "systemctl", args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("systemctl %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// rejoin runs the console command on an enrolled device and returns the last
+// line it printed. Starting a stopped service waits for a fresh check-in.
+func (a *acceptance) rejoin(target string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+	defer cancel()
+	out, err := a.command(ctx, target).CombinedOutput()
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	return strings.TrimSpace(lines[len(lines)-1]), err
 }
 
 func (a *acceptance) record(resp *http.Response) error {

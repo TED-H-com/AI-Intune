@@ -11,6 +11,7 @@ set -euo pipefail
 [[ $(stat -c '%a' "$6") == 600 ]]
 # Even a downstream installer printing a credential must stay out of output.
 cat "$6" "${6%/*}/poll.json"
+if [[ $JOIN_TEST_MODE == installer-status-* ]]; then exit "${JOIN_TEST_MODE##*-}"; fi
 if [[ $JOIN_TEST_MODE == installer-failure ]]; then
   for ((i=1; i<=25; i++)); do echo "installer diagnostic $i"; done
   exit 23
@@ -40,12 +41,27 @@ case "${0##*/}" in
   systemctl)
     case $1 in
       daemon-reload) [[ $JOIN_TEST_MODE != reload-failure ]] ;;
-      is-active) [[ $JOIN_TEST_MODE == active-agent ]] ;;
+      --user) [[ $* == '--user is-active --quiet clawctl-agent.service' && $JOIN_TEST_MODE == already-legacy ]] ;;
+      is-active)
+        [[ $JOIN_TEST_MODE == active-agent || $JOIN_TEST_MODE == already-system ||
+           ( -e $JOIN_TEST_DIR/restarted && $JOIN_TEST_MODE != already-inactive ) ]] ;;
+      restart)
+        [[ $JOIN_TEST_MODE != already-restart-failed ]] || exit 1
+        : >"$JOIN_TEST_DIR/restarted" ;;
       show) readlink -f "$JOIN_TEST_DIR/root/usr/lib/systemd/system/$2" ;;
-      enable) [[ $JOIN_TEST_MODE != ssh-failure ]] ;;
+      enable)
+        case $JOIN_TEST_MODE in
+          interrupt-*) kill -s "${JOIN_TEST_MODE#interrupt-}" "$PPID" ;;
+          *) [[ $JOIN_TEST_MODE != ssh-failure && $JOIN_TEST_MODE != already-enable-failed ]] ;;
+        esac ;;
       start) [[ $JOIN_TEST_MODE != manager-failure ]] ;;
     esac ;;
   getent) printf 'operator:x:%s:1001::%s/home:/bin/bash\n' "$(/usr/bin/id -u)" "$JOIN_TEST_DIR" ;;
+  date) printf '2026-01-01T00:00:00Z\n' ;;
+  clawctl-agent)
+    [[ $* == 'verify --hub https://hub.example.com --since 2026-01-01T00:00:00Z --timeout 2m' &&
+       $JOIN_TEST_MODE != already-verify-failed ]] ;;
+  busctl) [[ $* == '--system status' && $JOIN_TEST_MODE != bus-failure ]] ;;
   loginctl)
     [[ $JOIN_TEST_MODE != linger-failure ]] || exit 1
     if [[ $1 == show-user ]]; then echo yes; fi ;;
@@ -71,10 +87,11 @@ case "${0##*/}" in
     echo fixture-tailscale-secret # Must also be suppressed.
     ;;
   curl)
-    output='' url=''
+    output='' url='' headers=''
     while (($#)); do
       case "$1" in
         -o) output=$2;shift 2 ;;
+        -D) headers=$2;shift 2 ;;
         -H) if [[ $2 == @* ]]; then [[ $(stat -c '%a' "${2#@}") == 600 ]]; fi;shift 2 ;;
         --data-binary) [[ $(stat -c '%a' "${2#@}") == 600 ]];shift 2 ;;
         https://*) url=$1;shift ;;
@@ -83,6 +100,29 @@ case "${0##*/}" in
     done
     case "$url" in
       */start)
+        if [[ $JOIN_TEST_MODE == start-* ]]; then
+          code='Too Many Requests' status=429 wait=45
+          case $JOIN_TEST_MODE in
+            start-full) code=JOIN_QUEUE_FULL wait=661 ;;
+            start-minutes) wait=120 ;;
+            start-seconds) wait=119 ;;
+            start-one) wait=1 ;;
+            start-missing) wait='' ;;
+            start-invalid) wait='bad' ;;
+            start-other) code=unknown ;;
+            start-status) status=503 ;;
+          esac
+          if [[ -n $headers ]]; then
+            [[ $headers == "${output%/*}/"* ]]
+            printf 'HTTP/1.1 100 Continue\r\nRetry-After: 8\r\n\r\nHTTP/2 %s\r\n' "$status" >"$headers"
+            if [[ -n $wait ]]; then printf 'rEtRy-AfTeR: %s\r\n' "$wait" >>"$headers"; fi
+            printf '\r\n' >>"$headers"
+          fi
+          printf '{"error":"%s","detail":"private diagnostic"}' "$code" >"$output"
+          if [[ $JOIN_TEST_MODE == start-malformed ]]; then echo 'private diagnostic' >"$output"; fi
+          printf '%s' "$status"
+          exit
+        fi
         expires=900
         case $JOIN_TEST_MODE in
           offline|slow-download) expires=3 ;;
@@ -132,6 +172,8 @@ trial() (
   local mode=$1 expected=$2 rc=0 tool
   export JOIN_TEST_MODE=$mode JOIN_TEST_DIR="$TEST_DIR/$mode"
   local dir=$JOIN_TEST_DIR
+  export CLAWCTL_SYSTEM_UNIT_DIR="$dir/system" CLAWCTL_SYSTEM_BIN_DIR="$dir/system-bin"
+  mkdir -p "$CLAWCTL_SYSTEM_UNIT_DIR" "$CLAWCTL_SYSTEM_BIN_DIR"
   mkdir -p "$dir"/{bin,tmp,home,join,root/etc,root/run/systemd/system,root/usr/lib/systemd/system}
   mkdir -p "$dir/root/usr/lib/systemd/user" "$dir/root/etc/pam.d" "$dir/root/var/log"
   touch "$dir/root/usr/lib/systemd/user/dbus.socket" "$dir/root/etc/pam.d/systemd-user"
@@ -158,7 +200,7 @@ trial() (
   for tool in bash cat chmod cp cut dirname find grep head install ln mkdir mktemp mv readlink rm sed shred stat tail tee test tr wc xargs python3 awk; do
     ln -s "$(type -P "$tool")" "$dir/bin/$tool"
   done
-  for tool in env uname id hostname systemctl sshd chown sleep tailscale curl runuser getent loginctl systemd-run newuidmap newgidmap usermod flock podman ps; do
+  for tool in env uname id hostname systemctl busctl date sshd chown sleep tailscale curl runuser getent loginctl systemd-run newuidmap newgidmap usermod flock podman ps; do
     ln -s "$TEST_DIR/bin/stub" "$dir/bin/$tool"
   done
   case $mode in
@@ -181,14 +223,25 @@ trial() (
     legacy-link)
       mkdir -p "$dir/home/.config/systemd/user"
       ln -s /dev/null "$dir/home/.config/systemd/user/clawctl-agent.service" ;;
-    other-hub|already|invalid-config|unsafe-config)
+    other-hub|already-*|invalid-config|unsafe-config)
       mkdir -p "$dir/home/.config/clawctl"
       local config="$dir/home/.config/clawctl/agent.json"
       printf '{"hub_url":"https://hub.example.com","machine_id":"sample-host-1","agent_token":"fixture"}\n' >"$config"
       if [[ $mode == other-hub ]]; then sed -i 's/hub.example/other.example/' "$config"; fi
       if [[ $mode == invalid-config ]]; then : >"$config"; fi
       chmod 600 "$config"
-      if [[ $mode == unsafe-config ]]; then chmod 644 "$config"; fi ;;
+      if [[ $mode == unsafe-config ]]; then chmod 644 "$config"; fi
+      case $mode in
+        already-no-unit|already-legacy|already-stopped-legacy)
+          if [[ $mode != already-no-unit ]]; then
+            mkdir -p "$dir/home/.config/systemd/user"
+            touch "$dir/home/.config/systemd/user/clawctl-agent.service"
+          fi ;;
+        already-*)
+          touch "$CLAWCTL_SYSTEM_UNIT_DIR/clawctl-agent.service"
+          ln -s "$TEST_DIR/bin/stub" "$CLAWCTL_SYSTEM_BIN_DIR/clawctl-agent" ;;
+      esac ;;
+    missing-value) : ;;
     missing-*) rm "$dir/bin/${mode#missing-}" ;;
   esac
   if [[ $expected == flow ]]; then
@@ -206,8 +259,17 @@ trial() (
   else
     : >"$dir/public.sh"
   fi
-  PATH="$dir/bin" TMPDIR="$dir/tmp" SUDO_USER='' bash "${args[@]}" --user "$user" \
-    --hub https://hub.example.com --root-prefix "$dir/root" <"$dir/public.sh" >"$dir/stdout" 2>"$dir/stderr" || rc=$?
+  local hub=https://hub.example.com
+  case $mode in
+    invalid-url) hub=http://hub.example.com ;;
+    installer-url) hub=https://localhost ;;
+  esac
+  args+=(--user "$user" --hub "$hub" --root-prefix "$dir/root")
+  case $mode in
+    usage) args+=(--unknown) ;;
+    missing-value) args+=(--hub) ;;
+  esac
+  PATH="$dir/bin" TMPDIR="$dir/tmp" SUDO_USER='' bash "${args[@]}" <"$dir/public.sh" >"$dir/stdout" 2>"$dir/stderr" || rc=$?
   cat "$dir/stdout" "$dir/stderr" >"$dir/output"
   if [[ $expected == flow ]]; then
     local log=$dir/root/var/log/clawctl-join.log polls
@@ -222,6 +284,25 @@ Open https://hub.example.com/machines/join and approve this code.
 Downloading the agent.
 Waiting for approval.
 OUT
+    if [[ $mode == start-* ]]; then
+      [[ $rc == 1 && $polls == 0 && ! -e $dir/installed ]]
+      head -n 3 "$dir/want" >"$dir/start-want"
+      local wait='45 seconds'
+      case $mode in
+        start-minutes) wait='2 minutes' ;;
+        start-seconds) wait='119 seconds' ;;
+        start-one) wait='1 second' ;;
+        start-missing|start-invalid) wait='60 seconds' ;;
+      esac
+      case $mode in
+        start-full) echo "The Hub's join queue is full. No join code was created. Approve or reject waiting requests at $hub/machines/join, or run the join command again in 12 minutes." ;;
+        start-other|start-status|start-malformed) echo 'The Hub did not start this join. No join code was created. Run the join command again.' ;;
+        *) echo "The Hub is receiving too many join requests from this address. No join code was created. Run the join command again in $wait." ;;
+      esac >>"$dir/start-want"
+      mv "$dir/start-want" "$dir/want"
+      [[ $(wc -l <"$dir/stderr") == 1 && $(tail -n 1 "$log") == "$(tail -n 1 "$dir/want")" ]]
+      if grep -q 'private diagnostic' "$log"; then return 1; fi
+    fi
     case $mode in
       transport|unavailable|limited)
         echo 'The Hub is not answering. Trying again for up to 15 more minutes.' >>"$dir/want"
@@ -255,7 +336,7 @@ OUT
         if [[ $mode == slow-download ]]; then [[ $polls == 0 ]]; fi
         echo 'Join code ABCD-2345 expired. Run the join command again.' >>"$dir/want" ;;
       offline)
-        [[ $rc == 1 && $polls == 3 ]]
+        [[ $rc == 5 && $polls == 3 ]]
         [[ $(wc -l <"$dir/stderr") == 1 ]]
         echo 'The Hub is not answering. Trying again for up to 1 more minute.' >>"$dir/want"
         echo 'The Hub did not answer before join code ABCD-2345 expired. Run the join command again.' >>"$dir/want" ;;
@@ -263,20 +344,21 @@ OUT
         [[ $rc == 1 && $polls == 1 ]]
         echo 'The Hub could not check this join. Run the join command again.' >>"$dir/want" ;;
       *-duration) [[ $rc != 0 && $polls == 0 && ! -f $dir/installed ]] ;;
-      download-failure|checksum-failure|installer-failure) [[ $rc != 0 && ! -f $dir/installed && ! -f $dir/applied ]] ;;
+      download-failure|checksum-failure|installer-failure|installer-status-*) [[ $rc == 1 && ! -f $dir/installed && ! -f $dir/applied ]] ;;
     esac
     if grep -Eq 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA|fixture-enrollment-secret|fixture-tailscale-secret' "$dir/output" "$dir/argv" "$dir/root/var/log/clawctl-join.log"; then echo "Credential leaked" >&2; exit 1; fi
     [[ $(grep -c '^=== starting join ===$' "$dir/root/var/log/clawctl-join.log") == 2 ]]
     [[ $(stat -c '%a' "$dir/root/var/log/clawctl-join.log") == 600 ]]
     case "$mode" in
       monitor-only|no-fleet) if grep -q 'Installing the fleet applier.' "$dir/output"; then return 1; fi ;;
-      checksum-failure|*-duration) ;;
+      checksum-failure|*-duration|installer-status-*) ;;
       reapprove) cmp -s "$dir/want" "$dir/stdout" ;;
       download-failure)
         grep -q 'Joining failed during downloading agent bundle. Details: /var/log/clawctl-join.log' "$dir/output"
         grep -q 'Could not download the pending join bundle for linux/amd64' "$dir/output" ;;
       installer-failure)
         grep -q 'Joining failed during installing agent' "$dir/output"
+        [[ $(tail -n 1 "$dir/output") == 'Joining failed during installing agent. Details: /var/log/clawctl-join.log' ]]
         grep -q 'installer diagnostic 25' "$dir/output"
         ! grep -q 'installer diagnostic 5$' "$dir/output" ;;
       *) cmp -s "$dir/want" "$dir/output" ;;
@@ -292,20 +374,47 @@ OUT
     grep -q '^runuser -u operator -- ' "$dir/argv" || return 1
   else
     if grep -q '^curl ' "$dir/argv"; then echo "$mode reached the Hub" >&2; return 1; fi
-    if [[ $mode == already ]]; then [[ $rc == 0 ]] || return 1; else [[ $rc != 0 ]] || return 1; fi
+    case $mode in
+      already-system|already-legacy|already-start) [[ $rc == 0 ]] || return 1 ;;
+      usage|missing-value|invalid-url) [[ $rc == 2 ]] || return 1 ;;
+      interrupt-INT) [[ $rc == 130 ]] || return 1 ;;
+      interrupt-TERM) [[ $rc == 143 ]] || return 1 ;;
+      *) [[ $rc == 1 ]] || return 1 ;;
+    esac
+    case $mode in
+      already-system|already-legacy|already-no-unit|already-stopped-legacy)
+        if grep -Eq '^systemctl (reset-failed|enable|restart)|^clawctl-agent verify' "$dir/argv"; then return 1; fi ;;
+      already-start|already-verify-failed)
+        grep -E '^(systemctl (reset-failed|enable|restart)|date |clawctl-agent verify)' "$dir/argv" | sed 's/ $//' | cmp -s - <(cat <<'ORDER'
+systemctl reset-failed clawctl-agent.service
+systemctl enable clawctl-agent.service
+date -u +%Y-%m-%dT%H:%M:%SZ
+systemctl restart clawctl-agent.service
+clawctl-agent verify --hub https://hub.example.com --since 2026-01-01T00:00:00Z --timeout 2m
+ORDER
+        ) || return 1
+        grep -q '^runuser -u operator -- .*clawctl-agent verify ' "$dir/argv" || return 1 ;;
+      already-*) if grep -q '^clawctl-agent verify' "$dir/argv"; then return 1; fi ;;
+      bus-failure) if grep -q '^loginctl enable-linger' "$dir/argv"; then return 1; fi ;;
+    esac
     local progress=()
     case $mode in
       apt-failure|apt-incomplete|reload-failure) progress=('Installing packages: openssh-server.') ;;
-      no-unit|ssh-failure) progress=('Checking this machine.' 'Configuring SSH.') ;;
-      active-agent|legacy-link|unsafe-config|linger-failure|manager-failure|podman-failure|podman-error|bad-home|bad-path|already|other-hub|invalid-config)
+      no-unit|ssh-failure|interrupt-*) progress=('Checking this machine.' 'Configuring SSH.') ;;
+      installer-url|active-agent|legacy-link|unsafe-config|linger-failure|manager-failure|podman-failure|podman-error|bad-home|bad-path|already-*|bus-failure|other-hub|invalid-config)
         progress=('Checking this machine.') ;;
     esac
     [[ $(wc -l <"$dir/output") == $((${#progress[@]} + 1)) ]] || return 1
     if (( ${#progress[@]} )); then
       head -n "${#progress[@]}" "$dir/output" | cmp -s - <(printf '%s\n' "${progress[@]}") || return 1
     fi
-    tail -n 1 "$dir/output" | grep -Fiq "$expected" || return 1
-    [[ $(stat -c '%a' "$dir/root/var/log/clawctl-join.log") == 600 ]] || return 1
+    case $mode in
+      already-*|bus-failure|linger-failure|interrupt-*) [[ $(tail -n 1 "$dir/output") == "${expected/CONFIG_PATH/${config:-}}" ]] || return 1 ;;
+      *) tail -n 1 "$dir/output" | grep -Fiq "$expected" || return 1 ;;
+    esac
+    if [[ $mode != usage && $mode != missing-value ]]; then
+      [[ $(stat -c '%a' "$dir/root/var/log/clawctl-join.log") == 600 ]] || return 1
+    fi
   fi
   [[ -z $(find "$dir/tmp" -mindepth 1 -print -quit) ]]
 )
@@ -319,12 +428,19 @@ dnf success
 apt-failure openssh-server
 apt-incomplete openssh-server
 reload-failure daemon-reload
+usage Usage:
+missing-value Usage:
+invalid-url public HTTPS Hub URL
+installer-url DNS hostname
+interrupt-INT Join interrupted. Run the join command again.
+interrupt-TERM Join interrupted. Run the join command again.
 bad-user non-root agent account
 active-agent agent is running
 legacy-link legacy agent unit
 unsafe-config ownership
 no-systemd systemd
 missing-systemctl systemd
+missing-busctl systemd
 missing-loginctl systemd
 missing-systemd-run systemd
 missing-runuser util-linux
@@ -349,20 +465,29 @@ missing-newgidmap uidmap
 missing-podman podman
 no-unit openssh-server
 ssh-failure openssh-server
-linger-failure systemd
+bus-failure The system bus is not answering. Check: systemctl status dbus.socket systemd-logind.service
+linger-failure Check systemd-logind and enable linger for operator.
 manager-failure systemd
 podman-failure podman
 podman-error podman
 bad-hostname hostname
 bad-home home
 bad-path home
-already Already joined
+already-system Already joined to https://hub.example.com. Check https://hub.example.com/readiness
+already-legacy Already joined to https://hub.example.com. Check https://hub.example.com/readiness
+already-start Already joined to https://hub.example.com. The agent service was started. Check https://hub.example.com/readiness
+already-enable-failed The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service
+already-restart-failed The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service
+already-inactive The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service
+already-verify-failed The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service
+already-no-unit Already enrolled to https://hub.example.com without an agent service. Retire the device in that Hub, remove CONFIG_PATH, and run the join command again.
+already-stopped-legacy Already enrolled to https://hub.example.com without an agent service. Retire the device in that Hub, remove CONFIG_PATH, and run the join command again.
 other-hub different Hub
 invalid-config config
 CASES
 (( failed == 0 )) || exit 1
 printf 'join preflight: Debian without sudo, SSH units, packages, account, runtime and repeat join passed\n'
-for mode in approved monitor-only no-tailscale no-fleet transport unavailable limited offline slow-download missing reapprove rejected expired bad-duration zero-duration long-duration download-failure checksum-failure installer-failure; do
+for mode in start-address start-full start-seconds start-minutes start-one start-missing start-invalid start-other start-status start-malformed approved monitor-only no-tailscale no-fleet transport unavailable limited offline slow-download missing reapprove rejected expired bad-duration zero-duration long-duration download-failure checksum-failure installer-failure installer-status-3 installer-status-4 installer-status-5; do
   trial "$mode" flow
 done
 printf 'join script: approval, optional installer, private files, argv/output secrecy, rejection, expiry and failure cleanup passed\n'

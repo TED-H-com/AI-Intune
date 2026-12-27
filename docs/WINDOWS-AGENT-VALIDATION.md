@@ -99,8 +99,12 @@ The new agent must report fresh platform evidence to the Hub within 120 seconds.
 
 If installation fails, the installer exits with an error. It restores the previous files and task and
 restarts the agent if it was running. Check the version on the final line. If restoration fails, correct
-the reported step and run the installer again. On first install, a failure removes the new task and
-binary. When enrollment succeeded, the private configuration stays in place. Retry without a token.
+the reported step and run the installer again.
+
+On a first install with no previous configuration, a failure at `Hub readiness` leaves the agent,
+configuration and running task in place. The installer exits with status 24. Check `/readiness`
+for the first report. At earlier steps, rollback removes the new task and binary after the agent stops.
+If enrollment succeeded, the private configuration stays in place. Retry the installer without a token.
 
 Recovery keeps a rotated credential for the same device and Hub. Read the final line to decide
 what to do next.
@@ -297,6 +301,12 @@ irm https://hub.example.com/join.ps1 | iex
 Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join` and approve before expiry while the installer is waiting. The Hub requires contact within 30 seconds. After a restart, reload the page in a few seconds. If contact has not resumed, rerun the command and approve the new code. If the approval expires first, approve again while the installer waits. Each approval creates a registration that remains on the roster until retired.
 
 PowerShell displays the Hub's expiry and counts the remaining seconds from receipt of the code, including the bundle download. It retries unanswered polls, HTTP 429 and 5xx every five seconds until expiry. A rejected or expired request ends the join and leaves the interactive session open. A failed `-File` run returns a nonzero status.
+
+A repeat join to the same Hub uses the registered `\clawctl\clawctl-agent` task. It starts a stopped
+agent and waits up to 30 seconds for the installed executable to run. Check `/readiness`.
+If the task is missing or the account belongs to another Hub, retire the device in the original
+Hub, remove `%APPDATA%\clawctl\agent.json`, then run the join command again. Restore an unreadable
+or invalid configuration before joining.
 
 The bootstrap verifies the approved bundle checksum and installs a scheduled task that runs the agent as that account at startup and at sign-in, whether or not anyone is signed in. Windows joins use the public HTTPS Hub and do not configure Tailscale.
 

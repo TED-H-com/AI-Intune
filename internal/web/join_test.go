@@ -2,9 +2,11 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -580,5 +582,59 @@ func TestJoinCommandsSelectOnTap(t *testing.T) {
 		if strings.Count(body, hint) != 1 || strings.Index(body, hint) > strings.Index(body, `<pre class="copy wrap">`) {
 			t.Errorf("%s: missing selection hint before commands", lang)
 		}
+	}
+}
+
+func TestJoinStartRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		count int
+		code  string
+	}{
+		{"address", 5, "Too Many Requests"},
+		{"queue", 20, "JOIN_QUEUE_FULL"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := configuredAgentBundleServer(t)
+			s.SetHubBase("https://hub.example.com")
+			mux := http.NewServeMux()
+			s.JoinPublicRoutes(mux)
+			const body = `{"hostname":"sample-host-1","os":"linux","arch":"amd64","user":"sample-agent"}`
+			for i := range tc.count {
+				r := httptest.NewRequest("POST", "/v1/join/start", strings.NewReader(body))
+				r.Header.Set("Content-Type", "application/json")
+				r.RemoteAddr = "192.0.2.10:1234"
+				if tc.name == "queue" {
+					r.RemoteAddr = fmt.Sprintf("192.0.2.%d:1234", 20+i)
+				}
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, r)
+				if w.Code != 200 {
+					t.Fatalf("start %d returned %d", i+1, w.Code)
+				}
+			}
+			rows, err := s.operator.ListJoins()
+			if err != nil || len(rows) != tc.count {
+				t.Fatal("waiting requests", len(rows), err)
+			}
+			before := time.Now().Unix()
+			w := joinHTTPRequest(mux, "POST", "/v1/join/start", body)
+			after := time.Now().Unix()
+			var refusal map[string]string
+			if w.Code != 429 || json.Unmarshal(w.Body.Bytes(), &refusal) != nil || len(refusal) != 1 || refusal["error"] != tc.code {
+				t.Errorf("expected 429 with %q, got status %d and matching code %t", tc.code, w.Code, refusal["error"] == tc.code)
+			}
+			low, high := int64(60), int64(60)
+			if tc.name == "queue" {
+				low, high = rows[0].ExpiresAt.Unix()-after, rows[0].ExpiresAt.Unix()-before
+			}
+			wait, err := strconv.ParseInt(w.Header().Get("Retry-After"), 10, 64)
+			if err != nil || wait < low || wait > high {
+				t.Errorf("Retry-After = %d, want %d..%d", wait, low, high)
+			}
+			if rows, err = s.operator.ListJoins(); err != nil || len(rows) != tc.count {
+				t.Fatal("refusal changed queue", len(rows), err)
+			}
+		})
 	}
 }

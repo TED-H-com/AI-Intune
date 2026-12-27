@@ -643,16 +643,28 @@ tailscale_connected() {
 STEP="privilege check"
 if [[ -z "$TARGET_AGENT_USER" ]]; then as_root -n true 2>/dev/null || as_root -v; fi
 
+CONFIG_HOME="$AGENT_HOME/.config"
+CONFIG_DIR="$CONFIG_HOME/clawctl"
+UNIT_PARENT="$CONFIG_HOME/systemd"
+UNIT_DIR="$UNIT_PARENT/user"
+SYSTEM_UNIT_DIR="${CLAWCTL_SYSTEM_UNIT_DIR:-/etc/systemd/system}"
+CONFIG_FILE="$CONFIG_DIR/agent.json"
+LEGACY_UNIT_FILE="$UNIT_DIR/clawctl-agent.service"
+SYSTEM_UNIT_FILE="$SYSTEM_UNIT_DIR/clawctl-agent.service"
+# Ops test hook, like CLAWCTL_SYSTEM_UNIT_DIR; not an operator option.
+SYSTEM_BIN_DIR="${CLAWCTL_SYSTEM_BIN_DIR:-/usr/local/bin}"
+[[ "$SYSTEM_BIN_DIR" =~ ^/[a-zA-Z0-9._/-]+$ && "$SYSTEM_BIN_DIR" != *"/../"* && "$SYSTEM_BIN_DIR" != */.. ]] || fail "Unsafe system binary directory"
+BIN_FILE="$SYSTEM_BIN_DIR/clawctl-agent"
+
 if [[ "$PREPARE_JOIN" == 1 ]]; then
   if [[ ! -d "$AGENT_HOME" ]] || ! as_agent test -w "$AGENT_HOME"; then
     fail "Choose an account with a writable home directory."
   fi
-  config="$AGENT_HOME/.config/clawctl/agent.json"
-  if [[ -e "$config" || -L "$config" ]]; then
-    [[ -f "$config" && ! -L "$config" && $(stat -c '%u:%a' "$config") == "$AGENT_UID:600" ]] ||
+  if [[ -e "$CONFIG_FILE" || -L "$CONFIG_FILE" ]]; then
+    [[ -f "$CONFIG_FILE" && ! -L "$CONFIG_FILE" && $(stat -c '%u:%a' "$CONFIG_FILE") == "$AGENT_UID:600" ]] ||
       fail "Check agent.json ownership and set its mode to 0600."
     # Read account files only as their owner. Never echo config values.
-    as_agent python3 -I - "$config" "$HUB" <<'PY' || exit 1
+    as_agent python3 -I - "$CONFIG_FILE" "$HUB" <<'PY' || exit 1
 import json, sys
 try:
     with open(sys.argv[1]) as f:
@@ -664,14 +676,27 @@ except (AttributeError, ValueError, OSError):
 if config["hub_url"].rstrip("/") != sys.argv[2]:
     sys.exit("Already enrolled to a different Hub. Run install-agent.sh --reenroll as the agent account.")
 PY
+    if ! systemctl is-active --quiet clawctl-agent.service &&
+       ! as_agent systemctl --user is-active --quiet clawctl-agent.service; then
+      [[ -f "$SYSTEM_UNIT_FILE" && ! -L "$SYSTEM_UNIT_FILE" ]] ||
+        fail "Already enrolled to $HUB without an agent service. Retire the device in that Hub, remove $CONFIG_FILE, and run the join command again."
+      as_root systemctl reset-failed clawctl-agent.service 2>/dev/null || true
+      if ! as_root systemctl enable clawctl-agent.service ||
+         ! SERVICE_STARTED_AT="$(date -u '+%Y-%m-%dT%H:%M:%SZ')" ||
+         ! as_root systemctl restart clawctl-agent.service ||
+         ! systemctl is-active --quiet clawctl-agent.service ||
+         ! as_agent "$BIN_FILE" verify --hub "$HUB" --since "$SERVICE_STARTED_AT" --timeout 2m; then
+        fail "The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service"
+      fi
+      : >"$SCRIPT_DIR/agent-started"
+    fi
     : >"$SCRIPT_DIR/already-joined"
     exit 0
   fi
   if systemctl is-active --quiet clawctl-agent.service; then
     fail "An agent is running. Use its account with --user NAME."
   fi
-  legacy="$AGENT_HOME/.config/systemd/user/clawctl-agent.service"
-  [[ ! -L "$legacy" && ( ! -e "$legacy" || -f "$legacy" ) ]] || fail "Check the legacy agent unit path."
+  [[ ! -L "$LEGACY_UNIT_FILE" && ( ! -e "$LEGACY_UNIT_FILE" || -f "$LEGACY_UNIT_FILE" ) ]] || fail "Check the legacy agent unit path."
 fi
 
 STEP="container runtime"
@@ -722,11 +747,6 @@ else
 fi
 
 BIN_DIR="$AGENT_HOME/.local/bin"
-CONFIG_HOME="$AGENT_HOME/.config"
-CONFIG_DIR="$CONFIG_HOME/clawctl"
-UNIT_PARENT="$CONFIG_HOME/systemd"
-UNIT_DIR="$UNIT_PARENT/user"
-SYSTEM_UNIT_DIR="${CLAWCTL_SYSTEM_UNIT_DIR:-/etc/systemd/system}"
 LOCAL_HOME="$AGENT_HOME/.local"
 SHARE_DIR="$LOCAL_HOME/share"
 RUNTIME_DIR="$SHARE_DIR/clawctl"
@@ -739,15 +759,8 @@ HERMES_DATA_DIR="$HERMES_DIR/data"
 OPENCLAW_DIR="$RUNTIME_DIR/openclaw"
 OPENCLAW_DROPIN_DIR="$UNIT_DIR/openclaw-gateway.service.d"
 OPENCLAW_STATE_DIR="$AGENT_HOME/.openclaw"
-CONFIG_FILE="$CONFIG_DIR/agent.json"
-LEGACY_UNIT_FILE="$UNIT_DIR/clawctl-agent.service"
-SYSTEM_UNIT_FILE="$SYSTEM_UNIT_DIR/clawctl-agent.service"
 HERMES_UNIT_FILE="$UNIT_DIR/clawctl-hermes.service"
 OPENCLAW_UNIT_FILE="$UNIT_DIR/openclaw-gateway.service"
-# Ops test hook, like CLAWCTL_SYSTEM_UNIT_DIR; not an operator option.
-SYSTEM_BIN_DIR="${CLAWCTL_SYSTEM_BIN_DIR:-/usr/local/bin}"
-[[ "$SYSTEM_BIN_DIR" =~ ^/[a-zA-Z0-9._/-]+$ && "$SYSTEM_BIN_DIR" != *"/../"* && "$SYSTEM_BIN_DIR" != */.. ]] || fail "Unsafe system binary directory"
-BIN_FILE="$SYSTEM_BIN_DIR/clawctl-agent"
 
 [[ ! -L "$OPENCLAW_UNIT_FILE" ]] || fail "OpenClaw unit path is a symlink: $OPENCLAW_UNIT_FILE"
 [[ ! -e "$OPENCLAW_UNIT_FILE" || -f "$OPENCLAW_UNIT_FILE" ]] || fail "OpenClaw unit path is not a regular file: $OPENCLAW_UNIT_FILE"
@@ -775,6 +788,8 @@ ensure_owned_directory "$OPENCLAW_STATE_DIR" 0700
 # services。先開 linger 並拉起 user manager，agent 才能透過上面的 bus
 # 環境變數在登出後繼續管理它們。
 STEP="user manager persistence"
+as_root busctl --system status >/dev/null 2>&1 ||
+  fail "The system bus is not answering. Check: systemctl status dbus.socket systemd-logind.service"
 as_root loginctl enable-linger "$AGENT_USER" || fail "Check systemd-logind and enable linger for $AGENT_USER."
 [[ "$(loginctl show-user "$AGENT_USER" --property=Linger --value)" == "yes" ]] || fail "linger is not enabled for $AGENT_USER"
 as_root systemctl start "user@$AGENT_UID.service" || fail "Start the systemd user manager for $AGENT_USER."

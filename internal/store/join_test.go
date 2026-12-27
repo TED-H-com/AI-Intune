@@ -2,7 +2,10 @@ package store
 
 import (
 	"crypto/sha256"
+	"errors"
+	"fmt"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -60,5 +63,43 @@ func TestJoinExpiryPruningAndAtomicAudit(t *testing.T) {
 	j, err = st.LookupJoin(activeHash[:], now)
 	if err != nil || j.State != "pending" {
 		t.Fatal("authority changed without audit", err)
+	}
+}
+
+func TestJoinQueueRetryAfter(t *testing.T) {
+	for _, tc := range []struct{ lifetime, want int }{{1, 1}, {691, 691}, {901, 900}} {
+		t.Run(strconv.Itoa(tc.lifetime), func(t *testing.T) {
+			now := time.Date(2026, 1, 1, 0, 0, 0, 900000000, time.UTC)
+			st, err := OpenWithClock(filepath.Join(t.TempDir(), "hub.db"), func() time.Time { return now })
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			start := func(i, seconds int) error {
+				code := fmt.Sprintf("ABCD-%04d", i)
+				hash := sha256.Sum256([]byte(code))
+				return st.StartJoin(JoinRequest{Code: code, Hostname: "sample-host-1", OS: "linux", Arch: "amd64", User: "sample-agent", CreatedAt: now, ExpiresAt: now.Add(time.Duration(seconds) * time.Second)}, hash[:])
+			}
+			if err := start(0, 0); err != nil {
+				t.Fatal(err)
+			}
+			for i := 1; i <= 20; i++ {
+				if err := start(i, tc.lifetime+i-1); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := st.TransitionJoin("ABCD-0001", "pending", "approved", nil); err != nil {
+				t.Fatal(err)
+			}
+			err = start(21, 900)
+			var full *JoinQueueFullError
+			if !errors.Is(err, ErrJoinFull) || !errors.As(err, &full) || full.RetryAfter != tc.want {
+				t.Fatalf("expected full queue with %d second retry, got %v", tc.want, err)
+			}
+			now = now.Add(time.Duration(tc.lifetime) * time.Second)
+			if err := start(22, 900); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -144,7 +145,13 @@ func (s *Server) joinStart(w http.ResponseWriter, r *http.Request) {
 	result, err := s.operator.StartJoin(req, s.joinClientIP.Resolve(r))
 	if err != nil {
 		status := 500
-		if errors.Is(err, operator.ErrJoinRate) || errors.Is(err, store.ErrJoinFull) {
+		var full *store.JoinQueueFullError
+		if errors.As(err, &full) {
+			w.Header().Set("Retry-After", strconv.Itoa(full.RetryAfter))
+			joinJSON(w, 429, map[string]string{"error": "JOIN_QUEUE_FULL"})
+			return
+		}
+		if errors.Is(err, operator.ErrJoinRate) {
 			status = 429
 			w.Header().Set("Retry-After", "60")
 		}
