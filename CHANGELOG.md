@@ -19,6 +19,9 @@ The release workflow reads that section as the release notes, so keep the headin
 - Join commands tell a full join queue (`JOIN_QUEUE_FULL`, HTTP 429) from too many starts from one address and say when to try again. For a full queue, `Retry-After` counts down to the earliest expiry.
 - **Sign-ins** identifies saved credentials that need attention on devices without the matching CLI and gives the steps to run on the device.
 - Selecting a copyable console command selects all of it.
+- The daily report names every undecided finding of a reporting device once: as the cause on its status line, in a sign-in or workload line, or on its own `<device> — <finding>` line, also for a device that recovered or checked in for the first time. A `Sign in again on …` line names the devices the dashboard asks you to sign in on.
+- Device sync, collect diagnostics and noop previews say when the device has not checked in since a given time: the job starts when the device next asks the Hub for work, and its timeout counts from that start (`not_reporting_since`). They name a compliance policy that withholds jobs from the device and each rule it fails (`compliance_hold`), and the page of a job that has not started says the same.
+- Retire previews say how many Attention items the retirement closes, split into needing action and acknowledged or deferred (`attention_items_closed`, `attention_items_quiet`). Restore previews say current findings return as new Attention items after five minutes.
 
 ### Changed
 
@@ -50,6 +53,15 @@ The release workflow reads that section as the release notes, so keep the headin
 - `clawctl-hub machine lifecycle` previews state each effect in one sentence and end with the exact Apply command. Apply prints one sentence (`Retired <name> (<id>).`, `Restored <name> (<id>).` or `No change: …`). A refusal says nothing changed, and an apply whose answer is lost, or answered with a Hub error (HTTP 5xx) other than busy, prints the exact Retry command. The retry states the recorded outcome and, when the device has changed since, its current state and the command that applies the requested state again, addressed by machine ID and confirmed with the device's current name.
 - The Chinese dashboard and error records say 裝置 like the rest of the console, and the monitor-only profile says "This device".
 - `clawctl-hub fleet-health` prints "none found." for an empty section. The device page reads "No run summaries reported." and "No recent OOM kills reported." and shows the memory-limit step next to OOM kills. Disk pages give the unit and the scan threshold without estimate caveats.
+- The dashboard's status summary, a device's current assessment and the daily report name the same problem for a device. Among equally severe problems it is the first one the Hub checks: Agent, reboot, observation and disk checks come before workload, sign-ins and memory.
+- Offline and recovery alerts name the device and its machine ID, give the UTC time it became unreachable and link to the device page from the daily report's base URL.
+- **Reports → Daily report** and `--report-at` say that a Hub starting after the report time sends that day's report about a minute after it starts, when it has not gone out yet. The dashboard, the offline alert settings and `clawctl-hub report` help say "daily report".
+- Device sync, collect diagnostics and noop previews stay valid across routine check-ins and jobs on other devices. A rename, a retire or restore, a job on the same device, or a changed capability, `jobs_enabled` or timeout still needs a new preview. The confirmations no longer show a revision row.
+- Each device named in the dashboard's "Sign in again on …" links to **Sign-ins**, and each device in a tool's "behind" line links to the CLI tools on its device page. **Software inventory** names the devices behind in each drifted tool's row ("Upgrade <devices> to <version>."), and the device page marks the tool "behind <version>".
+- On the device page, a CLI installed without a credential shows its **Sign-ins** status instead of "Not installed", with a link to **Sign-ins** when the device needs a sign-in. A device without OpenClaw shows only "OpenClaw is not installed on this device." Disk pages are headed with the device name, and the device list shows no revision for a device without a channel.
+- Approving or rejecting a join request that is no longer waiting says where it stands and what to do next: approved as a named device and whether its installer still asks, collected, rejected or expired with the time, or no request with that code.
+- An operator API request with an unknown JSON field is refused with the fields that route accepts, and with the field's spelling when only the letter case differs. Finding decision and reopen previews accept only their own fields.
+- The console's **Assign to** forms for compliance and device configuration take a machine ID or the exact name of one active device, and refuse an unknown or shared name at preview with the next step. The assignment preview API refuses an unregistered or retired machine ID as the assignment does.
 
 ### Fixed
 
@@ -137,6 +149,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - Linux join and `install-agent.sh --user` name an account that does not exist on the device and how to continue.
 - Finding decision refusals name the field to fix: "Choose a duration or an end time, not both." or "Enter the reason on one line without control characters."
 - After a retire or restore, the device page no longer fills the other lifecycle form with the reason just used.
+- After a Hub stop, a saved Attention timer of a device that has not checked in again waits for that device's next check-in instead of opening an item on the Hub's first pass.
+- One malformed event line reads "1 line", and the join page no longer describes how suggested names are capitalized.
 
 ### Performance
 

@@ -165,9 +165,9 @@ func TestSigninStatusAgreesOnEveryPageOnceTheCLIIsInstalled(t *testing.T) {
 	if err := st.RecordObservation(id, b, first); err != nil {
 		t.Fatal(err)
 	}
-	credentialRow := func(lang, heading string) string {
+	credentialRowOf := func(machine, lang, heading string) string {
 		t.Helper()
-		section := sectionOf(t, getInLanguage(t, s, "/machines/"+id, lang), heading, `<h2 id="cli-tools"`)
+		section := sectionOf(t, getInLanguage(t, s, "/machines/"+machine, lang), heading, `<h2 id="cli-tools"`)
 		start := strings.Index(section, "<td>claude</td>")
 		if start < 0 {
 			t.Fatalf("%s credential table lacks claude:\n%s", lang, section)
@@ -178,6 +178,14 @@ func TestSigninStatusAgreesOnEveryPageOnceTheCLIIsInstalled(t *testing.T) {
 		}
 		return section[start : start+end]
 	}
+	credentialRow := func(lang, heading string) string {
+		t.Helper()
+		return credentialRowOf(id, lang, heading)
+	}
+	// Another device with the same CLI keeps its own Sign-ins row.
+	other := onlineMachine(t, st, "Example-other")
+	recordSignin(t, s, other, st.Now().UTC().Add(-time.Second), absent,
+		model.AuthHealth{CLI: "claude", Slot: 1, Status: "ok", Account: "ops@example.com"})
 	if row := credentialRow("en", "<h2>Sign-in credentials</h2>"); !strings.Contains(row, `class="st grey">Not installed</td>`) {
 		t.Fatalf("before the CLI is installed the row reads:\n%s", row)
 	}
@@ -200,6 +208,10 @@ func TestSigninStatusAgreesOnEveryPageOnceTheCLIIsInstalled(t *testing.T) {
 		if !strings.Contains(row, `<td>`+status+`<p class="small"><a href="/signins">`+lang.manage+`</a></p></td>`) ||
 			strings.Contains(row, lang.notInstalled) {
 			t.Errorf("%s device page row disagrees with Sign-ins:\n%s", lang.tag, row)
+		}
+		if row := credentialRowOf(other, lang.tag, lang.heading); strings.Contains(row, lang.status) ||
+			strings.Contains(row, lang.notInstalled) || strings.Contains(row, lang.manage) {
+			t.Errorf("%s Example-other's row shows another device's sign-in:\n%s", lang.tag, row)
 		}
 	}
 }
