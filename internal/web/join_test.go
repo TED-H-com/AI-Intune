@@ -557,6 +557,9 @@ func TestJoinInstallerRows(t *testing.T) {
 				if !strings.Contains(body, `value="reject" formnovalidate`) {
 					t.Error("missing Reject without validation")
 				}
+				if expires := map[string]string{"en": "Expires in 5 min", "zh-Hant": "5 分鐘後到期"}[lang]; !strings.Contains(body, expires) {
+					t.Errorf("missing time left %q", expires)
+				}
 			})
 		}
 	}
