@@ -709,6 +709,8 @@ var messages = map[string]message{
 	"flows.back.join":                                  {"Back to waiting devices", "回等待加入"},
 	"flows.back.apps":                                  {"Back to apps", "回應用程式"},
 	"flows.back.tailnet":                               {"Back to Tailnet", "回 Tailnet"},
+	"flows.assignment.target_missing":                  {"%s is not the machine ID or name of an active device. Enter the machine ID shown on the device page.", "%s 不是使用中裝置的機器 ID 或名稱。請輸入裝置頁面上顯示的機器 ID。"},
+	"flows.assignment.target_shared":                   {"%s is the name of %d active devices. Enter the machine ID shown on the device page.", "%s 是 %d 台使用中裝置的名稱。請輸入裝置頁面上顯示的機器 ID。"},
 	"flows.assignment.preview_failed":                  {"Assignment preview not created", "未建立指派預覽"},
 	"flows.compliance.policy_preview_failed":           {"Compliance policy preview not created", "未建立合規性原則預覽"},
 	"flows.compliance.policy_failed":                   {"Compliance policy not published", "未發佈合規性原則"},

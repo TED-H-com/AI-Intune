@@ -80,6 +80,8 @@ type complianceAssignmentReviewPage struct {
 	Reason         string
 	IdempotencyKey string
 	ScopeLabel     localizedText
+	// DeviceName names the device a machine-scope assignment targets.
+	DeviceName string
 }
 
 // complianceRuleTextIDs are the catalog name and form help of every rule.
@@ -506,8 +508,15 @@ func (s *Server) previewComplianceAssignment(w http.ResponseWriter, r *http.Requ
 		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, complianceBack, localized("flows.assignment.preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
+	scope, deviceName := compliance.Scope(r.FormValue("scope")), ""
+	if scope == compliance.ScopeMachine {
+		var ok bool
+		if scopeID, deviceName, ok = s.assignmentMachineID(w, r, scopeID, complianceBack); !ok {
+			return
+		}
+	}
 	preview, err := s.operator.PreviewComplianceAssignment(operator.ComplianceAssignmentPreviewRequest{
-		Scope: compliance.Scope(r.FormValue("scope")), ScopeID: scopeID,
+		Scope: scope, ScopeID: scopeID,
 		PolicyID: strings.TrimSpace(r.FormValue("policy_id")), Revision: revision,
 	})
 	if err != nil {
@@ -525,7 +534,7 @@ func (s *Server) previewComplianceAssignment(w http.ResponseWriter, r *http.Requ
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		ComplianceAssignmentReview: &complianceAssignmentReviewPage{
 			Preview: preview, Reason: reason, IdempotencyKey: key,
-			ScopeLabel: complianceScopeText(preview.Scope),
+			ScopeLabel: complianceScopeText(preview.Scope), DeviceName: deviceName,
 		},
 	})
 }

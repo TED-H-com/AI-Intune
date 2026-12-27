@@ -163,6 +163,11 @@ type ComplianceAssignmentRequest struct {
 type ComplianceAssignmentResult = store.OperatorComplianceAssignmentResult
 
 func (s *Service) PreviewComplianceAssignment(req ComplianceAssignmentPreviewRequest) (ComplianceAssignmentPreviewResult, error) {
+	if req.Scope == compliance.ScopeMachine {
+		if err := s.assignmentMachine(req.ScopeID, "Reactivate it before judging its compliance."); err != nil {
+			return ComplianceAssignmentPreviewResult{}, err
+		}
+	}
 	revs, err := s.store.CompliancePolicyRevisions(req.PolicyID)
 	if err != nil {
 		if errors.Is(err, store.ErrCompliancePolicyNotFound) {
@@ -416,6 +421,24 @@ func (s *Service) compliancePolicyReach(policyID string) (int, error) {
 
 // complianceScopeReach counts the machines one scope covers, so the
 // confirmation page states the blast radius before the operator presses.
+// assignmentMachine refuses a preview for a device the assignment would
+// refuse: a machine ID that is not registered, or a retired registration.
+func (s *Service) assignmentMachine(machineID, reactivate string) error {
+	matches, err := s.store.MachineTarget(machineID)
+	if err != nil {
+		return err
+	}
+	if len(matches) != 1 || matches[0].MachineID != machineID {
+		return &store.OperatorRequestError{Code: store.OperatorCodeMachineNotFound,
+			Detail: "This device is not in the registry. Enter the machine ID shown on the device page."}
+	}
+	if retired := matches[0].RetiredAt; retired != "" {
+		return &store.OperatorRequestError{Code: store.OperatorCodeMachineRetired,
+			Detail: fmt.Sprintf("%s was retired at %s. %s", machineID, retired, reactivate)}
+	}
+	return nil
+}
+
 func (s *Service) complianceScopeReach(scope compliance.Scope, scopeID string) (int, error) {
 	if scope == compliance.ScopeMachine {
 		return 1, nil

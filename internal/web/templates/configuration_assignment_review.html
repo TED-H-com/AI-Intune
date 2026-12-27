@@ -1,7 +1,7 @@
 {{define "configuration_assignment_review.html"}}{{template "head" .}}
 {{$r := .SettingAssignmentReview}}{{$p := $r.Preview}}
 <div class="page-heading"><div>
-  <h1>{{$.Locale.T "configuration.assignment_review.heading" $r.ScopeLabel $p.ScopeID}}</h1>
+  <h1>{{$.Locale.T "configuration.assignment_review.heading" $r.ScopeLabel (or $r.DeviceName $p.ScopeID)}}</h1>
   {{if $p.Unchanged}}
   <p>{{$.Locale.T "configuration.assignment_review.unchanged" $p.PolicyID $p.Revision}}</p>
   {{else}}
@@ -10,9 +10,9 @@
 </div></div>
 
 <div class="panel">
-<div class="table-scroll" role="region" aria-label="{{$.Locale.T "configuration.assignment_review.heading" $r.ScopeLabel $p.ScopeID}}" tabindex="0">
+<div class="table-scroll" role="region" aria-label="{{$.Locale.T "configuration.assignment_review.heading" $r.ScopeLabel (or $r.DeviceName $p.ScopeID)}}" tabindex="0">
 <table><tbody>
-  <tr><th class="col-270">{{$.Locale.T "configuration.assignment_review.target"}}</th><td>{{$.Locale.Text $r.ScopeLabel}} <span class="mono">{{$p.ScopeID}}</span></td></tr>
+  <tr><th class="col-270">{{$.Locale.T "configuration.assignment_review.target"}}</th><td>{{$.Locale.Text $r.ScopeLabel}} {{with $r.DeviceName}}{{.}} · {{end}}<span class="mono">{{$p.ScopeID}}</span></td></tr>
   <tr><th>{{$.Locale.T "configuration.assignment_review.current"}}</th><td>{{if $p.CurrentPolicyID}}<span class="mono">{{$p.CurrentPolicyID}}</span> {{$.Locale.T "configuration.rev" $p.CurrentRevision}}{{else}}{{$.Locale.T "configuration.defaults"}}{{end}}</td></tr>
   <tr><th>{{$.Locale.T "configuration.assignment_review.assigned"}}</th><td><span class="mono">{{$p.PolicyID}}</span> {{$.Locale.T "configuration.rev" $p.Revision}}</td></tr>
   <tr><th>{{$.Locale.T "configuration.field.checkin"}}</th><td>{{$.Locale.T "time.seconds" $p.Settings.CheckinIntervalSeconds}}</td></tr>

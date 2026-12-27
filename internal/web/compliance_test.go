@@ -172,7 +172,7 @@ func TestComplianceWebPublishesAssignsAndShowsTheEvidence(t *testing.T) {
 	}
 
 	assignBody := assignCompliancePolicyWeb(t, s, "machine", id, "fleet-floor", 1, reason)
-	for _, want := range []string{"確認 裝置 " + id + " 的合規性條件", "未指派", "fleet-floor", "1 台"} {
+	for _, want := range []string{"確認 裝置 compliance-target 的合規性條件", `compliance-target · <span class="mono">` + id + `</span>`, "未指派", "fleet-floor", "1 台"} {
 		if !strings.Contains(assignBody, want) {
 			t.Errorf("指派預覽缺少 %q", want)
 		}

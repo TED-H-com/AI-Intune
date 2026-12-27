@@ -128,7 +128,7 @@ func complianceLanguagePages(t *testing.T, acceptLanguage string) []complianceLa
 			"scope": {"machine"}, "scope_id": {healthy}, "policy_id": {"job-floor"},
 			"policy_revision": {"1"}, "reason": {"locale"},
 		}), []localizedText{
-			localized("compliance.assignment_review.heading", localized("compliance.scope.machine"), healthy),
+			localized("compliance.assignment_review.heading", localized("compliance.scope.machine"), "locale-healthy"),
 			localized("compliance.assignment_review.changes", localized("compliance.devices.one"), "job-floor", 1),
 			localized("compliance.not_assigned"),
 		}},
