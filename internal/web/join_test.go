@@ -589,7 +589,7 @@ func TestJoinInstallerRows(t *testing.T) {
 		{"approved", "stale", false, approvedAs, none, "Approved as Lab Printer. The installer has not collected the approval. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the device again and approve the new code." + roster, "已核准為 Lab Printer。安裝程式尚未領取核准。上次收到安裝程式的請求：2026-01-02 15:04:05。請在裝置上重新執行加入指令，再核准新的代碼。" + rosterZH},
 		{"approved", "unseen", false, approvedAs, none, unseen + roster, unseenZH + rosterZH},
 		{"approval_expired", "waiting", true, "", one, "The approval expired before the installer collected it. Last request from the installer: 2026-01-02 15:04:05. Approve again to create a new registration." + first, "核准在安裝程式領取前已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。重新核准會新增一筆註冊。" + firstZH},
-		{"approval_expired", "stale", false, "", none, "The approval expired. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the device again and approve the new code." + first, "核准已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。請在裝置上重新執行加入指令，再核准新的代碼。" + firstZH},
+		{"approval_expired", "stale", false, suggested, none, "The approval expired. Last request from the installer: 2026-01-02 15:04:05. Run the join command on the device again and approve the new code." + first, "核准已過期。上次收到安裝程式的請求：2026-01-02 15:04:05。請在裝置上重新執行加入指令，再核准新的代碼。" + firstZH},
 		{"approval_expired", "unseen", false, "", none, unseen + first, unseenZH + firstZH},
 	} {
 		for lang, want := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {

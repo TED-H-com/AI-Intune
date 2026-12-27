@@ -218,11 +218,11 @@ func (r joinRow) CanApprove() bool {
 }
 
 // TakesName reports whether the row's form asks for a display name. An
-// approved request already has its name, and an installer that stopped
-// asking before approval can only be rejected.
+// approved request already has its name, and a request whose installer
+// stopped asking can only be rejected.
 func (r joinRow) TakesName() bool {
 	stopped := r.LastContactAt != nil && !r.InstallerWaiting
-	return r.State != "approved" && !(r.State == "pending" && stopped)
+	return r.State != "approved" && !stopped
 }
 
 // Name is the device a decision on the row names: the approved name once
