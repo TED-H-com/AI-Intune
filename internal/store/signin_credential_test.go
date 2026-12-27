@@ -137,6 +137,7 @@ func TestSigninNeededIsOneRule(t *testing.T) {
 		{"expired, renews on next use", "claude", true, ptr(expired(time.Hour, 8*time.Hour)), "logged_out", false},
 		{"unreadable agy sign-in", "agy", true, &model.Credential{Provider: "gemini", Source: "agy", Status: model.CredUnknown, Note: "bad_json: unparseable agy credential"}, "unknown", true},
 		{"last request failed", "codex", true, &model.Credential{Provider: "codex", Status: model.CredFailed}, "failing", true},
+		{"last request failed, no credential reported", "codex", true, nil, "failing", true},
 		{"expires soon", "grok", true, &model.Credential{Provider: "grok", Status: model.CredConfigured}, "expiring", false},
 		{"signed in", "codex", true, &model.Credential{Provider: "codex", Status: model.CredConfigured}, "ok", false},
 		{"signed in after the last reading failed", "claude", true, &model.Credential{Provider: "claude", Source: "claude-automation", Status: model.CredFailed}, "ok", false},

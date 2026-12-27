@@ -5,7 +5,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/channels"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
-	"github.com/TED-H-com/AI-Intune/internal/state"
+	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"html"
 	"net/http"
@@ -355,11 +355,35 @@ func TestSigninsExpiredWithoutCLI(t *testing.T) {
 }
 
 // A queued sign-in names the device it waits for and when that device's next
-// check-in is due: the last check-in received plus the check-in interval.
+// check-in is due: the last check-in received plus the device's own check-in
+// interval, here a 600 s policy.
 func TestSigninQueuedSaysWhoseCheckInItWaitsFor(t *testing.T) {
 	s, st := newServer(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	seen := enroll(t, st, "Example-deb", now.Add(-time.Hour))
+	slow := settingpolicy.Settings{SchemaVersion: settingpolicy.SchemaVersion,
+		CheckinIntervalSeconds: 600, ObservationIntervalSeconds: 1800}
+	expected := int64(0)
+	preview, err := store.SettingPolicyPreviewDigest("slow", expected, slow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	published, err := st.ApplyOperatorSettingPolicy(store.OperatorSettingPolicyRequest{
+		PolicyID: "slow", Settings: slow, ExpectedRevision: &expected, PreviewDigest: preview,
+		ConfirmPolicyID: "slow", Reason: "test", PublishedBy: "tester", IdempotencyKey: "publish-slow",
+		RequestDigest: "sha256:" + strings.Repeat("a", 64), Audit: store.AuditEntry{SourceAddr: "test"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ApplyOperatorSettingAssignment(store.OperatorSettingAssignmentRequest{
+		Scope: settingpolicy.ScopeMachine, ScopeID: seen, PolicyID: "slow", PolicyRevision: published.Revision,
+		PreviewDigest:  store.SettingAssignmentPreviewDigest(settingpolicy.ScopeMachine, seen, "slow", published.Revision),
+		ConfirmScopeID: seen, Reason: "test", AssignedBy: "tester", IdempotencyKey: "assign-slow",
+		RequestDigest: "sha256:" + strings.Repeat("b", 64), Audit: store.AuditEntry{SourceAddr: "test"},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	received := now.Add(-30 * time.Second)
 	if err := st.RecordCheckin(seen, checkin(received), received); err != nil {
 		t.Fatal(err)
@@ -372,7 +396,7 @@ func TestSigninQueuedSaysWhoseCheckInItWaitsFor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	due := received.Add(state.CheckinInterval).Local().Format("15:04:05")
+	due := received.Add(10 * time.Minute).Local().Format("15:04:05")
 	for _, tc := range []struct {
 		language string
 		want     []string

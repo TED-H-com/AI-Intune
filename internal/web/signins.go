@@ -14,7 +14,6 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/signin"
-	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -174,13 +173,9 @@ func (s *Server) signinsPage(w http.ResponseWriter, r *http.Request) {
 // signinQueued says whose check-in a queued sign-in waits for and when that
 // check-in is due, by the schedule the device page shows.
 func (s *Server) signinQueued(machine, name string, now time.Time) *localizedText {
-	facts := state.Facts{CheckinInterval: state.CheckinInterval}
-	if at, ok, err := s.store.LastCheckinReceived(machine, now); err == nil && ok {
-		facts.EverCheckedIn, facts.LastCheckinReceived = true, at
-	}
 	text := localized("signins.queued", name)
-	if schedule := scheduleOf(facts, now); schedule.Known {
-		text = localized("signins.queued.due", name, schedule.DueAt.Local().Format("15:04:05"))
+	if due, ok, err := s.store.NextCheckinDue(machine, now); err == nil && ok {
+		text = localized("signins.queued.due", name, due.Local().Format("15:04:05"))
 	}
 	return &text
 }

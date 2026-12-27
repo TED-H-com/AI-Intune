@@ -115,20 +115,34 @@ func (s *Store) SigninSessions() ([]SigninSession, error) {
 	return out, rows.Err()
 }
 
-// LastCheckinReceived is when the Hub last received a check-in from machine,
-// by the same reading Facts makes; ok is false when it never checked in.
-func (s *Store) LastCheckinReceived(machine string, now time.Time) (at time.Time, ok bool, err error) {
+// NextCheckinDue is when machine's next check-in is due: the latest check-in
+// the Hub has received by now plus the check-in interval the Hub judges the
+// machine by. ok is false when it never checked in.
+func (s *Store) NextCheckinDue(machine string, now time.Time) (due time.Time, ok bool, err error) {
+	tx, err := s.rdb.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	defer tx.Rollback()
 	var received string
-	err = s.rdb.QueryRow(`SELECT received_at FROM machine_checkins WHERE machine_id = ? AND received_at <= ?
- ORDER BY received_at DESC, rowid DESC LIMIT 1`, machine, fmtTime(now.UTC())).Scan(&received)
+	var digest sql.NullString
+	err = tx.QueryRow(`SELECT received_at, settings_digest FROM machine_checkins WHERE machine_id = ? AND received_at <= ?
+ ORDER BY received_at DESC, rowid DESC LIMIT 1`, machine, fmtTime(now.UTC())).Scan(&received, &digest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, false, nil
 	}
 	if err != nil {
 		return time.Time{}, false, err
 	}
-	at = parseTime(received)
-	return at, !at.IsZero(), nil
+	at := parseTime(received)
+	if at.IsZero() {
+		return time.Time{}, false, nil
+	}
+	intervals, err := effectiveMachineIntervals(tx, machine, digest.String)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return at.Add(intervals.checkin), true, nil
 }
 
 func (s *Store) StartSignin(ctx context.Context, machine, cli string, slot int, a AuditEntry) (SigninSession, error) {

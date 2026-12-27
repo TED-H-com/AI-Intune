@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/TED-H-com/AI-Intune/internal/channels"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -224,12 +225,13 @@ func testSigninChannel() channels.Config {
 	return channels.Config{ID: "example", Kind: "webhook", URLRef: "env://EXAMPLE_WEBHOOK", SecretRef: "env://EXAMPLE_SECRET"}
 }
 
-// A queued sign-in reads the latest check-in the Hub has received by now,
-// the same one Facts reads.
-func TestLastCheckinReceivedIsTheLatestByNow(t *testing.T) {
+// A queued sign-in's next check-in is due at the latest check-in the Hub has
+// received by now plus the check-in interval the device's verdict uses: the
+// default two minutes, or 600 s once the device is assigned a slower policy.
+func TestNextCheckinDueUsesTheDevicesOwnInterval(t *testing.T) {
 	s, m := signinFixture(t)
 	now := time.Now().UTC().Truncate(time.Second)
-	if _, ok, err := s.LastCheckinReceived(m, now); err != nil || ok {
+	if _, ok, err := s.NextCheckinDue(m, now); err != nil || ok {
 		t.Fatalf("never checked in: ok=%v err=%v", ok, err)
 	}
 	for _, at := range []time.Time{now.Add(-3 * time.Minute), now.Add(-40 * time.Second), now.Add(-2 * time.Minute), now.Add(time.Minute)} {
@@ -237,13 +239,30 @@ func TestLastCheckinReceivedIsTheLatestByNow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	at, ok, err := s.LastCheckinReceived(m, now)
-	if err != nil || !ok || !at.Equal(now.Add(-40*time.Second)) {
-		t.Fatalf("last check-in = %v ok=%v err=%v", at, ok, err)
+	last := now.Add(-40 * time.Second)
+	due, ok, err := s.NextCheckinDue(m, now)
+	if err != nil || !ok || !due.Equal(last.Add(2*time.Minute)) {
+		t.Fatalf("default policy: due = %v ok=%v err=%v", due, ok, err)
+	}
+	slow := publishSetting(t, s, "slow", 0, settingsAt(600, 1800), "p1")
+	assignSetting(t, s, settingpolicy.ScopeMachine, m, "slow", slow.Revision, "a1")
+	due, ok, err = s.NextCheckinDue(m, now)
+	if err != nil || !ok || !due.Equal(last.Add(10*time.Minute)) {
+		t.Fatalf("600 s policy: due = %v ok=%v err=%v", due, ok, err)
 	}
 	facts, err := s.Facts(m, now)
-	if err != nil || !facts.LastCheckinReceived.Equal(at) {
-		t.Fatalf("Facts read %v, sign-ins read %v (%v)", facts.LastCheckinReceived, at, err)
+	if err != nil || !facts.LastCheckinReceived.Add(facts.CheckinInterval).Equal(due) {
+		t.Fatalf("Facts read %v + %v, sign-ins read %v (%v)", facts.LastCheckinReceived, facts.CheckinInterval, due, err)
+	}
+	// Reassigned to a two-minute policy, a device whose latest check-in still
+	// reports the 600 s settings keeps the later due time.
+	fast := publishSetting(t, s, "fast", 0, settingsAt(120, 600), "p2")
+	assignSetting(t, s, settingpolicy.ScopeMachine, m, "fast", fast.Revision, "a2")
+	last = now.Add(-20 * time.Second)
+	checkinWithSettings(t, s, m, slow.Digest, last)
+	due, ok, err = s.NextCheckinDue(m, now)
+	if err != nil || !ok || !due.Equal(last.Add(10*time.Minute)) {
+		t.Fatalf("device still reporting 600 s: due = %v ok=%v err=%v", due, ok, err)
 	}
 }
 
