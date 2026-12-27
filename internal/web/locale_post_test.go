@@ -127,7 +127,7 @@ func deviceLanguagePosts(t *testing.T, s *Server, st *store.Store) []languagePos
 	reason := url.Values{"reason": {"review"}}
 	timed := url.Values{"timeout": {"60"}, "reason": {"review"}}
 	return []languagePost{
-		{"/enrollments/preview", url.Values{"name": {"another-device"}}, "/machines/enrollment", 200},
+		{"/enrollments/preview", url.Values{"name": {"another-device"}, "monitor_only": {"false"}}, "/machines/enrollment", 200},
 		{"/enrollments", issue, "/machines/enrollment", 200},
 		{"/machines/enrollment/limit-preview", url.Values{"max_machines": {"50"}, "reason": {"capacity"}}, "/machines/enrollment", 200},
 		{"/machines/" + pending + "/revoke-token/preview", reason, "/machines/" + pending + "?section=actions", 200},
