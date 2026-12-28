@@ -226,3 +226,34 @@ func TestEnrollmentTicketLabelsOnDevicePages(t *testing.T) {
 		})
 	}
 }
+
+// A retired device that checked in shows its last check-in on the enrollment
+// report, the time its device page gives, never "Never checked in".
+func TestARetiredDeviceShowsItsLastCheckinOnTheEnrollmentReport(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "retired-after-reporting")
+	if err := st.RetireMachine(id, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := operator.New(st).MachineDetail(id, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Item.LastCheckinReceivedAt == nil {
+		t.Fatal("device detail has no last check-in")
+	}
+	want := detail.Item.LastCheckinReceivedAt.Local().Format("2006-01-02 15:04")
+	body := html.UnescapeString(get(t, s, "/reports/enrollment"))
+	row := strings.Index(body, "/machines/"+id)
+	if row < 0 {
+		t.Fatalf("the report does not list the retired device:\n%s", body)
+	}
+	end := strings.Index(body[row:], "</tr>")
+	if end < 0 {
+		t.Fatal("the retired device's row does not end")
+	}
+	cells := body[row : row+end]
+	if strings.Contains(cells, "Never checked in") || !strings.Contains(cells, want) {
+		t.Fatalf("retired row %q, want last check-in %s", cells, want)
+	}
+}

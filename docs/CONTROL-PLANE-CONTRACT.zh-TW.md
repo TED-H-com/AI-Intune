@@ -339,8 +339,10 @@ Preview 綁定這些影響、exact revision 與非終態 job 數；它另回
 impact、preview digest、apply response 或 immutable receipt，工作階段開關不會讓被退役者把
 preview 刷成 stale。退役 preview 另回 `attention_items_closed`（preview 時開啟的待處理事項數）與
 `attention_items_quiet`（其中已確認或延後處理的數量），兩者都不進 digest 或 receipt。退役在同一 transaction
-關閉所有開啟的項目並結束其決定；恢復不重開任何項目，仍存在的問題五分鐘後開成新項目。active→retired 有任何非終態 job 時以 `nonterminal_jobs` blocker 拒絕，
-因為退役後 agent 會立即失去身分驗證。
+關閉所有開啟的項目並結束其決定；恢復不重開任何項目，仍存在的問題五分鐘後開成新項目。退役 preview 另回 `queued_jobs_withdrawn`：
+排給這台機器、它還沒領取的裝置動作（同步裝置資料、收集診斷資料、診斷工作單）數量。退役在同一 transaction 把它們結束為 `rejected`，
+這個數字不進 digest 或 receipt。active→retired 有其他非終態 job 時以 `nonterminal_jobs` blocker 拒絕，
+因為退役後 agent 會立即失去身分驗證。機器領取了 preview 計入的排隊動作後，那份 preview 就失效。
 
 Retire 閣住 machine bearer 驗證與未過期 pending enrollment-ticket 兌換，並結束套用時仍開啟的
 終端工作階段；preview 顯示的數字不承諾套用時恰好結束同樣數量。它保留

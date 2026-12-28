@@ -218,7 +218,7 @@ func TestBuildReportFindings(t *testing.T) {
 					t.Errorf("before %q steady %q", before, steady)
 				}
 			case "unreachable":
-				const cause = ": Workload output problem · one.service / /var/lib/sample/one — open, the device is not reporting, +2 more open" + suffix + "\n"
+				const cause = " (1 acknowledged or deferred); Workload output problem · one.service / /var/lib/sample/one — open, the device is not reporting, +2 more open\n"
 				if !strings.Contains(steady, id+" unreachable"+cause) || !strings.Contains(changed, id+" degraded → unreachable"+cause) {
 					t.Errorf("changed %q steady %q", changed, steady)
 				}
@@ -271,9 +271,24 @@ func TestBuildReportClearingCause(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := h.buildReport(now, first.Add(-time.Hour))
-	const want = "sample-host-1 started reporting, now degraded: Missing or stale observation — absent now, clears after five minutes of absence (+1 acknowledged or deferred)\n"
+	const want = "sample-host-1 started reporting, now degraded (1 acknowledged or deferred); Missing or stale observation — absent now, clears after five minutes of absence\n"
 	if err != nil || !strings.Contains(got, want) {
 		t.Errorf("got %q, want %q: %v", got, want, err)
+	}
+	// Once a pass has timed the absence, the line says when the item clears,
+	// as Attention does.
+	if err := st.ReconcileFleet(now); err != nil {
+		t.Fatal(err)
+	}
+	items, _, _, err = st.ListFindings(now, store.FindingFilter{Status: "needs-action"})
+	if err != nil || len(items) != 1 || items[0].ClearsAfter == nil {
+		t.Fatalf("clearing item %+v: %v", items, err)
+	}
+	got, err = h.buildReport(now, first.Add(-time.Hour))
+	timed := "sample-host-1 started reporting, now degraded (1 acknowledged or deferred); Missing or stale observation — absent now, clears after " +
+		items[0].ClearsAfter.UTC().Format("15:04 MST") + " if it stays absent\n"
+	if err != nil || !strings.Contains(got, timed) || !items[0].ClearsAfter.Equal(now.Add(5*time.Minute)) {
+		t.Errorf("got %q, want %q (clears after %v): %v", got, timed, items[0].ClearsAfter, err)
 	}
 }
 

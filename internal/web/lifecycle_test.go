@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -303,6 +304,44 @@ func TestLifecycleWebPreviewBlocksRetireWithNonterminalJob(t *testing.T) {
 	}
 	if counts := tableCounts(t, st, "audit_log", "operator_idempotency"); counts["audit_log"] != 0 || counts["operator_idempotency"] != 0 {
 		t.Fatalf("blocked preview wrote decision state: %v", counts)
+	}
+}
+
+// A device action queued for a device that never claimed it does not hold
+// back its retirement: the preview says the retirement withdraws it, and the
+// retirement does.
+func TestLifecycleWebRetireWithdrawsAQueuedDeviceAction(t *testing.T) {
+	s, st := newServer(t)
+	machineID := onlineMachine(t, st, "lifecycle-queued")
+	desiredID, revision, err := st.CreateDesiredState("machine", machineID, model.DeviceSyncResourceKind,
+		model.DeviceSyncResourceID, model.DeviceSyncSpecJSON, "operator:test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobID, err := st.CreateJob(machineID, desiredID, revision, store.NewJob{ArtifactDigest: "sha256:queued"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zh, _ := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "retire offline device", "zh-Hant")
+	if !strings.Contains(zh.Body.String(), "撤回 1 張尚未開始的排隊工作單。") {
+		t.Fatalf("zh retire preview does not say it withdraws the queued job: %s", zh.Body.String())
+	}
+	preview, form := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "retire offline device", "en")
+	body := preview.Body.String()
+	if !strings.Contains(body, "Withdraws 1 queued job that has not started.") ||
+		strings.Contains(body, "This device has jobs that are still running.") {
+		t.Fatalf("retire preview with a queued job: %s", body)
+	}
+	form.Set("confirm", "lifecycle-queued")
+	if rec := postForm(t, s, "/machines/"+machineID+"/retire", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("retire = %d: %s", rec.Code, rec.Body.String())
+	}
+	job, err := st.Job(jobID)
+	if err != nil || job.State != deploy.Rejected {
+		t.Fatalf("queued job after retirement=%+v err=%v, want rejected", job, err)
+	}
+	if after, err := st.GetMachine(machineID); err != nil || after.RetiredAt == nil {
+		t.Fatalf("device after retirement=%+v err=%v", after, err)
 	}
 }
 

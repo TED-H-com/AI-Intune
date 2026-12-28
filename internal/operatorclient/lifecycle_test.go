@@ -440,3 +440,61 @@ func TestMachineLifecycleClientRejectsContradictoryOrNoncanonicalSuccess(t *test
 		})
 	}
 }
+
+// A retire preview names the queued device actions it withdraws. The client
+// accepts it only when the job blocker is present exactly for the unfinished
+// jobs the retirement does not withdraw, and an applied retirement that
+// withdrew every unfinished job has no blocker.
+func TestMachineLifecycleClientChecksWithdrawnQueuedJobs(t *testing.T) {
+	request := MachineLifecyclePreviewRequest{DesiredState: store.MachineLifecycleRetired, ExpectedRevision: 4}
+	canonical := lifecycleClientJSON(t, lifecycleClientTestPreview())
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(canonical, &fields); err != nil {
+		t.Fatal(err)
+	}
+	delete(fields, "queued_jobs_withdrawn")
+	if _, err := decodeMachineLifecyclePreview(lifecycleClientJSON(t, fields)); err == nil {
+		t.Fatal("lifecycle preview decoder accepted missing queued_jobs_withdrawn")
+	}
+	for _, tc := range []struct {
+		name              string
+		active, withdrawn int64
+		blocked, ok       bool
+	}{
+		{"every unfinished job is withdrawn", 2, 2, false, true},
+		{"one unfinished job is not withdrawn", 2, 1, true, true},
+		{"a blocker for jobs that are all withdrawn", 1, 1, true, false},
+		{"no blocker for a job that is not withdrawn", 1, 0, false, false},
+		{"more withdrawn than unfinished", 1, 2, false, false},
+		{"negative withdrawn", 1, -1, true, false},
+	} {
+		preview := lifecycleClientTestPreview()
+		preview.ActiveJobCount, preview.QueuedJobsWithdrawn = tc.active, tc.withdrawn
+		if tc.blocked {
+			preview.Blockers = []string{"nonterminal_jobs"}
+		}
+		decoded, err := decodeMachineLifecyclePreview(lifecycleClientJSON(t, preview))
+		if err != nil || decoded.QueuedJobsWithdrawn != tc.withdrawn {
+			t.Fatalf("%s: decode=%+v err=%v", tc.name, decoded, err)
+		}
+		if err := validateMachineLifecyclePreview(decoded, "machine-1", request); (err == nil) != tc.ok {
+			t.Errorf("%s: validate err=%v, want ok=%t", tc.name, err, tc.ok)
+		}
+	}
+	restore := lifecycleClientTestPreview()
+	restore.CurrentState, restore.DesiredState = store.MachineLifecycleRetired, store.MachineLifecycleActive
+	restore.MachineLifecycleImpact = lifecycleClientTestImpact(store.MachineLifecycleRetired, store.MachineLifecycleActive)
+	restore.ActiveJobCount, restore.QueuedJobsWithdrawn = 1, 1
+	if err := validateMachineLifecyclePreview(restore, "machine-1",
+		MachineLifecyclePreviewRequest{DesiredState: store.MachineLifecycleActive, ExpectedRevision: 4}); err == nil {
+		t.Error("a restore preview that withdraws jobs was accepted")
+	}
+	applied := lifecycleClientTestApply()
+	applied.ActiveJobCount = 1
+	if err := validateMachineLifecycleResponse(applied, "machine-1", MachineLifecycleRequest{
+		DesiredState: store.MachineLifecycleRetired, ExpectedRevision: 4, ConfirmDisplayName: "cnode",
+		PreviewDigest: lifecycleClientTestDigest(),
+	}); err != nil {
+		t.Errorf("an applied retirement that withdrew its queued job was refused: %v", err)
+	}
+}

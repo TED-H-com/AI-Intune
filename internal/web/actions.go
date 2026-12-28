@@ -961,25 +961,32 @@ type lifecyclePreviewView struct {
 	PendingEnrollmentRedemptionBefore, PendingEnrollmentRedemptionAfter bool
 	ActiveJobCount, OpenAgentSessionCount                               int64
 	Blockers                                                            []localizedText
-	Attention                                                           []localizedText
+	Effects                                                             []localizedText
 }
 
-// lifecycleAttentionTexts says what the change does to the device's
-// Attention items.
-func lifecycleAttentionTexts(preview operator.MachineLifecyclePreviewResult) []localizedText {
+// lifecycleEffectTexts says what the change does to the device's Attention
+// items and to its queued jobs.
+func lifecycleEffectTexts(preview operator.MachineLifecyclePreviewResult) []localizedText {
+	var texts []localizedText
 	switch {
 	case preview.CurrentState == preview.DesiredState:
 		return nil
 	case preview.DesiredState == store.MachineLifecycleActive:
 		return []localizedText{localized("flows.lifecycle_preview.restore_attention")}
 	case preview.AttentionItemsClosed == 1:
-		return []localizedText{localized("flows.lifecycle_preview.retire_attention_one",
-			preview.AttentionItemsClosed-preview.AttentionItemsQuiet, preview.AttentionItemsQuiet)}
+		texts = append(texts, localized("flows.lifecycle_preview.retire_attention_one",
+			preview.AttentionItemsClosed-preview.AttentionItemsQuiet, preview.AttentionItemsQuiet))
 	case preview.AttentionItemsClosed > 1:
-		return []localizedText{localized("flows.lifecycle_preview.retire_attention", preview.AttentionItemsClosed,
-			preview.AttentionItemsClosed-preview.AttentionItemsQuiet, preview.AttentionItemsQuiet)}
+		texts = append(texts, localized("flows.lifecycle_preview.retire_attention", preview.AttentionItemsClosed,
+			preview.AttentionItemsClosed-preview.AttentionItemsQuiet, preview.AttentionItemsQuiet))
 	}
-	return nil
+	switch {
+	case preview.QueuedJobsWithdrawn == 1:
+		texts = append(texts, localized("flows.lifecycle_preview.retire_queued_one"))
+	case preview.QueuedJobsWithdrawn > 1:
+		texts = append(texts, localized("flows.lifecycle_preview.retire_queued", preview.QueuedJobsWithdrawn))
+	}
+	return texts
 }
 
 // lifecycleBlockerTexts says why a lifecycle change cannot be applied yet.
@@ -1050,7 +1057,7 @@ func (s *Server) previewMachineLifecycle(w http.ResponseWriter, r *http.Request)
 			ActiveJobCount:                     preview.ActiveJobCount,
 			OpenAgentSessionCount:              preview.OpenAgentSessionCount,
 			Blockers:                           lifecycleBlockerTexts(preview.Blockers),
-			Attention:                          lifecycleAttentionTexts(preview),
+			Effects:                            lifecycleEffectTexts(preview),
 		},
 	})
 }

@@ -22,7 +22,7 @@
 <input type="hidden" name="join_id" value="{{.Code}}">
 <input type="hidden" name="preview_digest" value="{{.Digest}}">
 <input type="hidden" name="idempotency_key" value="{{.Key}}">
-{{if .TakesName}}<label><span class="field-label">{{$l.T "flows.join.display_name"}}</span><input name="display_name" value="{{.DisplayName}}" data-byte-limit="{{deviceNameMaxBytes}}" maxlength="{{deviceNameMaxBytes}}" required></label>{{else}}<input type="hidden" name="display_name" value="{{.Name}}">{{end}}
+{{if .CanApprove}}<label><span class="field-label">{{$l.T "flows.join.display_name"}}</span><input name="display_name" value="{{.DisplayName}}" data-byte-limit="{{deviceNameMaxBytes}}" maxlength="{{deviceNameMaxBytes}}" required></label>{{else}}<input type="hidden" name="display_name" value="{{.Name}}">{{end}}
 {{if .CanApprove}}<label><span class="field-label">{{$l.T "flows.join.profile"}}</span><select name="monitor_only"><option value="false">{{$l.T "flows.join.managed"}}</option><option value="true">{{$l.T "flows.join.monitor_only"}}</option></select></label><button name="decision" value="approve">{{$l.T "flows.join.approve"}}</button>{{end}}
 <button class="secondary" name="decision" value="reject" formnovalidate>{{$l.T "flows.join.reject"}}</button>
 </form>

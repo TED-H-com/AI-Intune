@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 type MachineLifecycleState string
@@ -95,6 +96,10 @@ type OperatorMachineLifecyclePreviewResult struct {
 	// or deferred. Both are zero for a restore.
 	AttentionItemsClosed int64 `json:"attention_items_closed"`
 	AttentionItemsQuiet  int64 `json:"attention_items_quiet"`
+	// QueuedJobsWithdrawn counts the device's queued device actions that no
+	// device has claimed (see queuedDeviceActionJobs); a retirement withdraws
+	// them. It is zero for a restore.
+	QueuedJobsWithdrawn int64 `json:"queued_jobs_withdrawn"`
 	OperatorMachineLifecycleImpact
 	PreviewDigest string `json:"preview_digest"`
 }
@@ -144,6 +149,7 @@ type operatorMachineLifecycleSnapshot struct {
 	PendingExpiredCount   int64
 	pendingIdentityDigest string
 	ActiveJobCount        int64
+	QueuedActionJobCount  int64
 	OpenAgentSessionCount int64
 }
 
@@ -264,6 +270,9 @@ func operatorMachineLifecyclePreview(snapshot operatorMachineLifecycleSnapshot, 
 		OpenAgentSessionCount:          snapshot.OpenAgentSessionCount,
 		OperatorMachineLifecycleImpact: impact,
 	}
+	if snapshot.State == MachineLifecycleActive && desired == MachineLifecycleRetired {
+		result.QueuedJobsWithdrawn = snapshot.QueuedActionJobCount
+	}
 	result.PreviewDigest = operatorMachineLifecyclePreviewDigest(snapshot, desired, impact)
 	return result
 }
@@ -286,10 +295,62 @@ func operatorMachineLifecycleImpact(snapshot operatorMachineLifecycleSnapshot, d
 		ActiveJobCount:                     snapshot.ActiveJobCount,
 		Blockers:                           []MachineLifecycleBlocker{},
 	}
-	if beforeActive && !afterActive && snapshot.ActiveJobCount > 0 {
+	if beforeActive && !afterActive && snapshot.ActiveJobCount > snapshot.QueuedActionJobCount {
 		impact.Blockers = append(impact.Blockers, MachineLifecycleBlockerNonterminalJobs)
 	}
 	return impact
+}
+
+// queuedDeviceActionJobs selects, among jobs j, the device actions queued for
+// j's device (sync device data, collect diagnostics and the diagnostic job)
+// that no device has claimed. A retirement withdraws them; every other
+// unfinished job keeps the device from being retired. Its arguments are
+// queuedDeviceActionJobArgs.
+const queuedDeviceActionJobs = `j.state=? AND j.lease_token IS NULL AND EXISTS (SELECT 1 FROM desired_state d
+ WHERE d.desired_id=j.desired_id AND d.scope_type='machine' AND d.scope_id=j.machine_id
+   AND ((d.resource_kind=? AND d.resource_id=?) OR (d.resource_kind=? AND d.resource_id=?)
+     OR (d.resource_kind=? AND d.resource_id=? AND d.spec=?)))`
+
+func queuedDeviceActionJobArgs() []any {
+	return []any{deploy.NotStarted,
+		model.DeviceSyncResourceKind, model.DeviceSyncResourceID,
+		model.CollectDiagnosticsResourceKind, model.CollectDiagnosticsResourceID,
+		OperatorDiagnosticNoopResourceKind, OperatorDiagnosticNoopResourceID, OperatorDiagnosticNoopSpec}
+}
+
+// withdrawQueuedDeviceActionsTx ends the device's queued device actions as
+// rejected and returns their IDs in the order they were queued.
+func withdrawQueuedDeviceActionsTx(tx dbTx, machineID string, now time.Time) ([]string, error) {
+	rows, err := tx.Query(`SELECT j.job_id FROM jobs j WHERE j.machine_id=? AND `+queuedDeviceActionJobs+`
+	 ORDER BY j.created_at,j.job_id`, append([]any{machineID}, queuedDeviceActionJobArgs()...)...)
+	if err != nil {
+		return nil, fmt.Errorf("store: list queued device actions: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("store: scan queued device action: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("store: list queued device actions: %w", err)
+	}
+	rows.Close()
+	for _, id := range ids {
+		res, err := tx.Exec(`UPDATE jobs SET state=?,terminal_at=?,lease_token=NULL,lease_expires_at=NULL
+		 WHERE job_id=? AND state=? AND lease_token IS NULL`, deploy.Rejected, fmtTime(now), id, deploy.NotStarted)
+		if err != nil {
+			return nil, fmt.Errorf("store: withdraw queued device action: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return nil, errors.New("store: queued device action changed during retirement")
+		}
+	}
+	return ids, nil
 }
 
 func loadOperatorMachineLifecycleSnapshot(q operatorRowQuerier, machineID string, now time.Time) (operatorMachineLifecycleSnapshot, error) {
@@ -306,13 +367,14 @@ func loadOperatorMachineLifecycleSnapshot(q operatorRowQuerier, machineID string
 	 COALESCE((SELECT group_concat(e.token_hash || ':' || e.created_at || ':' || e.expires_at, '|' ORDER BY e.token_hash)
 	   FROM enrollment_tokens e WHERE e.used_by=m.machine_id AND e.used_at IS NULL),''),
 	 (SELECT COUNT(*) FROM jobs j WHERE j.machine_id=m.machine_id AND j.state NOT IN (?,?,?,?,?)),
+	 (SELECT COUNT(*) FROM jobs j WHERE j.machine_id=m.machine_id AND `+queuedDeviceActionJobs+`),
 	 (SELECT COUNT(*) FROM agent_sessions a WHERE a.machine_id=m.machine_id AND a.closed_at IS NULL)
-	 FROM machine_registry m WHERE m.machine_id=?`, fmtTime(now),
-		deploy.Succeeded, deploy.Failed, deploy.Rejected, deploy.LeaseExpired, deploy.ManualIntervention,
-		machineID).Scan(&snapshot.DisplayName, &createdRaw, &channel, &snapshot.ChannelRevision,
+	 FROM machine_registry m WHERE m.machine_id=?`, append(append([]any{fmtTime(now),
+		deploy.Succeeded, deploy.Failed, deploy.Rejected, deploy.LeaseExpired, deploy.ManualIntervention},
+		queuedDeviceActionJobArgs()...), machineID)...).Scan(&snapshot.DisplayName, &createdRaw, &channel, &snapshot.ChannelRevision,
 		&snapshot.Revision, &retiredRaw, &agentHash, &snapshot.PendingCount,
 		&snapshot.PendingExpiredCount, &pendingIdentity, &snapshot.ActiveJobCount,
-		&snapshot.OpenAgentSessionCount)
+		&snapshot.QueuedActionJobCount, &snapshot.OpenAgentSessionCount)
 	if errors.Is(err, sql.ErrNoRows) {
 		return snapshot, operatorError(OperatorCodeMachineNotFound, "Machine not found.")
 	}
@@ -322,6 +384,7 @@ func loadOperatorMachineLifecycleSnapshot(q operatorRowQuerier, machineID string
 	if snapshot.DisplayName == "" || snapshot.Revision < 0 || snapshot.Revision >= MaxMachineLifecycleRevision ||
 		snapshot.ChannelRevision < 0 || snapshot.PendingCount < 0 || snapshot.PendingExpiredCount < 0 ||
 		snapshot.PendingExpiredCount > snapshot.PendingCount || snapshot.ActiveJobCount < 0 ||
+		snapshot.QueuedActionJobCount < 0 || snapshot.QueuedActionJobCount > snapshot.ActiveJobCount ||
 		snapshot.OpenAgentSessionCount < 0 {
 		if snapshot.Revision < 0 || snapshot.Revision >= MaxMachineLifecycleRevision {
 			return snapshot, operatorError(OperatorCodeLifecycleRevisionLimit,
@@ -561,6 +624,13 @@ func (s *Store) ApplyOperatorMachineLifecycle(req OperatorMachineLifecycleReques
 			closedSessionIDs, err = closeOpenAgentSessionsForMachine(tx, req.MachineID, writerNow, AgentSessionCloseReasonMachineRetired)
 			if err != nil {
 				return OperatorMachineLifecycleResult{}, fmt.Errorf("store: close sessions after operator machine retirement: %w", err)
+			}
+			withdrawn, err := withdrawQueuedDeviceActionsTx(tx, req.MachineID, writerNow)
+			if err != nil {
+				return OperatorMachineLifecycleResult{}, err
+			}
+			if int64(len(withdrawn)) != preview.QueuedJobsWithdrawn {
+				return OperatorMachineLifecycleResult{}, errors.New("store: queued device actions changed during retirement")
 			}
 		}
 		receipt.LifecycleRevision++

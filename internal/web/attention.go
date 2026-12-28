@@ -584,9 +584,10 @@ func (s *Server) attentionForm(w http.ResponseWriter, r *http.Request, apply boo
 }
 
 // A refusal includes every selection. Name only the items that block this
-// preview. The console links to the list; the API and CLI name the command.
-func findingPreviewRefusal(code string, items []operator.FindingState) (localizedText, string) {
-	const listCommand = "Run clawctl-hub findings list to see current items."
+// preview. quiet reports whether the next step is to list the acknowledged and
+// deferred items. The console links to the list; the CLI names its command and
+// the API names the list to read.
+func findingPreviewRefusal(code string, items []operator.FindingState) (text localizedText, quiet bool) {
 	var unavailable, needs localizedList
 	for _, item := range items {
 		switch item.CurrentState {
@@ -612,18 +613,33 @@ func findingPreviewRefusal(code string, items []operator.FindingState) (localize
 		if len(unavailable) > 0 {
 			action = localized("attention.preview.both", action, detail)
 		}
-		return localized("attention.preview.reopen", action), "Run clawctl-hub findings list --status quiet."
+		return localized("attention.preview.reopen", action), true
 	}
 	if len(unavailable) > 0 {
-		return localized("attention.preview.unavailable", detail), listCommand
+		return localized("attention.preview.unavailable", detail), false
 	}
 	// The selection can become eligible again before its current state is read.
-	return localized("attention.preview.refresh"), listCommand
+	return localized("attention.preview.refresh"), false
 }
 
-// FindingPreviewRefusalEnglish is the preview message shared by the API and CLI.
-func FindingPreviewRefusalEnglish(code string, items []operator.FindingState) string {
-	text, next := findingPreviewRefusal(code, items)
+// FindingPreviewRefusalCLI is the preview refusal the CLI prints.
+func FindingPreviewRefusalCLI(code string, items []operator.FindingState) string {
+	next := "Run clawctl-hub findings list to see current items."
+	text, quiet := findingPreviewRefusal(code, items)
+	if quiet {
+		next = "Run clawctl-hub findings list --status quiet."
+	}
+	rendered, _ := text.render(navigationLocaleEnglish)
+	return rendered + " " + next
+}
+
+// FindingPreviewRefusalAPI is the preview refusal the operator API returns.
+func FindingPreviewRefusalAPI(code string, items []operator.FindingState) string {
+	next := "List findings and preview again."
+	text, quiet := findingPreviewRefusal(code, items)
+	if quiet {
+		next = "List findings with status quiet and preview again."
+	}
 	rendered, _ := text.render(navigationLocaleEnglish)
 	return rendered + " " + next
 }

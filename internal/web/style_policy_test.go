@@ -438,3 +438,49 @@ func TestSiteInstallStepsDoNotGrowToTheirCommandLines(t *testing.T) {
 		t.Error(".steps names no columns: its one column is as wide as the widest command line")
 	}
 }
+
+// On a phone the device list and the dashboard Registry keep their columns
+// wide enough to show a device name and a state in one piece: each table
+// scrolls sideways inside its panel instead of squeezing its columns. The
+// second line of a cell (.sub) starts on its own line in every table.
+func TestDeviceTablesScrollInsideTheirPanelOnAPhone(t *testing.T) {
+	rules := consoleStylesheetRules(t)
+	phoneMinWidth := func(class string) string {
+		value := ""
+		for _, rule := range rules {
+			if !rule.widthOnly || rule.maxWidth != 760 || rule.minWidth != 0 {
+				continue
+			}
+			for _, sel := range rule.selectors {
+				if v, ok := rule.declarations["min-width"]; ok && sel == "."+class {
+					value = v
+				}
+			}
+		}
+		return value
+	}
+	for class, want := range map[string]string{"device-list-table": "1000px", "registry-table": "860px"} {
+		if got := phoneMinWidth(class); got != want {
+			t.Errorf(".%s has min-width %q at 760px, want %q", class, got, want)
+		}
+	}
+	block := map[string]bool{}
+	for _, rule := range rules {
+		if rule.minWidth != 0 || rule.maxWidth != 0 || !rule.widthOnly || rule.declarations["display"] != "block" {
+			continue
+		}
+		for _, sel := range rule.selectors {
+			block[sel] = true
+		}
+	}
+	if !block["td .sub"] || !block["th .sub"] {
+		t.Errorf("a cell's second line is not a block at every width; block selectors: %v", block)
+	}
+	s, st := newServer(t)
+	onlineMachine(t, st, "Example-phone")
+	for path, class := range map[string]string{"/machines": "device-list-table", "/": "registry-table"} {
+		if body := get(t, s, path); !strings.Contains(body, `<table class="`+class+`">`) {
+			t.Errorf("%s does not draw its device table with class %s", path, class)
+		}
+	}
+}

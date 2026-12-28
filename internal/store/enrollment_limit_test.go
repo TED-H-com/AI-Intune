@@ -616,7 +616,7 @@ func TestTheSameKeyWithADifferentReasonIsAConflictNotAReplay(t *testing.T) {
 	}
 	// ⚠ 要看清楚是哪一種 conflict。收據內容對不上會走另一條路，那一條認不出
 	// 「台數一樣、理由不一樣」——兩個都回 IDEMPOTENCY_CONFLICT，只有說明分得出來。
-	if !strings.Contains(rejection.Detail, "request body") {
+	if rejection.Detail != "This key was used for another request. Send this request with a new Idempotency-Key." {
 		t.Fatalf("擋下它的不是 request digest 那一關：%s", rejection.Detail)
 	}
 }

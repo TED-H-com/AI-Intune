@@ -179,6 +179,7 @@ func runMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Client,
 		RedemptionBefore: preview.PendingEnrollmentRedemptionBefore, RedemptionAfter: preview.PendingEnrollmentRedemptionAfter,
 		OpenSessions: preview.OpenAgentSessionCount, Blockers: preview.Blockers,
 		AttentionClosed: preview.AttentionItemsClosed, AttentionQuiet: preview.AttentionItemsQuiet,
+		QueuedWithdrawn: preview.QueuedJobsWithdrawn,
 	}
 	if inputs.Preview {
 		if inputs.JSON {
@@ -296,6 +297,7 @@ func runMachineLifecycleDirect(ctx context.Context, dbPath string, inputs machin
 				RedemptionBefore: preview.PendingEnrollmentRedemptionBefore, RedemptionAfter: preview.PendingEnrollmentRedemptionAfter,
 				OpenSessions: preview.OpenAgentSessionCount, Blockers: blockers,
 				AttentionClosed: preview.AttentionItemsClosed, AttentionQuiet: preview.AttentionItemsQuiet,
+				QueuedWithdrawn: preview.QueuedJobsWithdrawn,
 			}
 			if inputs.Preview {
 				if inputs.JSON {
@@ -414,6 +416,7 @@ type lifecycleReview struct {
 	RedemptionBefore, RedemptionAfter bool
 	OpenSessions                      int64
 	AttentionClosed, AttentionQuiet   int64
+	QueuedWithdrawn                   int64
 	Blockers                          []string
 }
 
@@ -487,6 +490,11 @@ func writeLifecyclePreview(out io.Writer, r lifecycleReview, transportFlag, tran
 		}
 		fmt.Fprintf(&b, "Closes %d %s (%d needing action, %d acknowledged or deferred).\n",
 			r.AttentionClosed, items, r.AttentionClosed-r.AttentionQuiet, r.AttentionQuiet)
+	}
+	if r.Desired == store.MachineLifecycleRetired && r.QueuedWithdrawn == 1 {
+		b.WriteString("Withdraws 1 queued job that has not started.\n")
+	} else if r.Desired == store.MachineLifecycleRetired && r.QueuedWithdrawn > 1 {
+		fmt.Fprintf(&b, "Withdraws %d queued jobs that have not started.\n", r.QueuedWithdrawn)
 	}
 	if r.Desired == store.MachineLifecycleActive {
 		b.WriteString("Current findings return as new Attention items after five minutes.\n")

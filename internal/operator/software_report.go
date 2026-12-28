@@ -88,7 +88,7 @@ var softwareStateShapes = map[SoftwareState]softwareStateShape{
 	SoftwareBehind: {
 		title:     "Older than the newest on the fleet",
 		meaning:   "This device has an older version than the newest seen on this fleet.",
-		nextStep:  "Upgrade this device to catch up. This Hub does not know upstream releases, so it reports only the gap within the fleet.",
+		nextStep:  "Upgrade this tool on this device to the newest version on the fleet.",
 		installed: true,
 	},
 	SoftwareIncomparable: {

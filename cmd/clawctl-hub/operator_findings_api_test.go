@@ -297,11 +297,11 @@ func TestFindingsAPIStale(t *testing.T) {
 				want[0]["current_state"] = scenario
 				check("decisions", 400, "FINDING_NOT_OPEN", req)
 				req.PreviewDigest = ""
-				message = "Nothing changed. Item 3 is unavailable. Run clawctl-hub findings list to see current items."
+				message = "Nothing changed. Item 3 is unavailable. List findings and preview again."
 				check("decision-preview", 400, "FINDING_NOT_OPEN", req)
 				req.ItemIDs = append(req.ItemIDs, 99)
 				want = append(want, map[string]any{"item_id": float64(99), "machine_id": "", "display_name": "", "code": "", "current_state": "unavailable"})
-				message = "Nothing changed. Items 3, 99 are unavailable. Run clawctl-hub findings list to see current items."
+				message = "Nothing changed. Items 3, 99 are unavailable. List findings and preview again."
 				check("decision-preview", 400, "FINDING_NOT_OPEN", req)
 			case "decision changed":
 				for i, decision := range []string{"deferred", "acknowledged"} {
@@ -318,7 +318,7 @@ func TestFindingsAPIStale(t *testing.T) {
 				success("reopens", "resume", reopen)
 				check("reopens", 400, "FINDING_NOT_QUIET", reopen)
 				reopen.PreviewDigest = ""
-				message = "Nothing changed. Only acknowledged or deferred items can be reopened. Items 3, 1 need action. Run clawctl-hub findings list --status quiet."
+				message = "Nothing changed. Only acknowledged or deferred items can be reopened. Items 3, 1 need action. List findings with status quiet and preview again."
 				check("reopen-preview", 400, "FINDING_NOT_QUIET", reopen)
 			}
 		})
@@ -540,9 +540,9 @@ func TestFindingsAPIPreviewRefusals(t *testing.T) {
 		id                                int64
 	}{
 		{"decision-preview", `{"item_ids":[999999],"decision":"acknowledged","for_seconds":3600,"reason":"audit"}`, "FINDING_NOT_OPEN",
-			"Nothing changed. Item 999999 is unavailable. Run clawctl-hub findings list to see current items.", "unavailable", 999999},
+			"Nothing changed. Item 999999 is unavailable. List findings and preview again.", "unavailable", 999999},
 		{"reopen-preview", `{"item_ids":[2],"reason":"audit"}`, "FINDING_NOT_QUIET",
-			"Nothing changed. Only acknowledged or deferred items can be reopened. Item 2 needs action. Run clawctl-hub findings list --status quiet.", "needs-action", 2},
+			"Nothing changed. Only acknowledged or deferred items can be reopened. Item 2 needs action. List findings with status quiet and preview again.", "needs-action", 2},
 	} {
 		rec := operatorRequest(t, f.mux, "POST", "/v1/operator/findings/"+tc.route, "", tc.body)
 		assertAPIError(t, rec, 400, tc.code)

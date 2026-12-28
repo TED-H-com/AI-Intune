@@ -624,7 +624,10 @@ func (s *Service) MachineDetail(machineID string, asOf time.Time) (MachineDetail
 		detail: &detail,
 	}
 	if detail.Machine.RetiredAt != nil {
-		result.Item = machineSummary(detail.Machine, nil, nil, nil, nil, nil)
+		result.Item = machineSummary(detail.Machine, nil, nil, nil,
+			knownMachineTime(detail.Facts.LastCheckinReceived, detail.Facts.EverCheckedIn),
+			knownMachineTime(detail.Facts.LastObservation, detail.Facts.HasObservation),
+		)
 		projectMachineDetailSections(&result, detail)
 		return result, nil
 	}
@@ -638,6 +641,20 @@ func (s *Service) MachineDetail(machineID string, asOf time.Time) (MachineDetail
 	)
 	projectMachineDetailSections(&result, detail)
 	return result, nil
+}
+
+// severityOrderedFindings lists a device's findings the way the dashboard and
+// Attention list them: the most severe first and, at one severity, a finding
+// that affects the device's state before a note; otherwise in check order.
+func severityOrderedFindings(findings []state.Finding) []state.Finding {
+	ordered := append([]state.Finding(nil), findings...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		if ordered[i].Severity != ordered[j].Severity {
+			return ordered[i].Severity > ordered[j].Severity
+		}
+		return !ordered[i].Advisory && ordered[j].Advisory
+	})
+	return ordered
 }
 
 func projectMachineDetailSections(result *MachineDetailResult, detail store.Detail) {
@@ -692,7 +709,7 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 			Items: make([]MachineFinding, 0, min(len(detail.Findings), MachineDetailFindingLimit)),
 		},
 	}
-	for _, finding := range detail.Findings {
+	for _, finding := range severityOrderedFindings(detail.Findings) {
 		if !validMachineFindingKind(finding.Kind) || finding.Severity < 1 || finding.Severity > 4 || finding.Message == "" {
 			result.Judgement.Findings.Invalid++
 			continue
@@ -1165,7 +1182,10 @@ func machineSummariesFrom(overview store.Overview, evaluatedAt time.Time) []Mach
 		))
 	}
 	for _, machine := range overview.Retired {
-		all = append(all, machineSummary(machine, nil, nil, nil, nil, nil))
+		receipts := overview.RetiredReceipts[machine.MachineID]
+		all = append(all, machineSummary(machine, nil, nil, nil,
+			knownMachineTime(receipts.LastCheckin, true), knownMachineTime(receipts.LastObservation, true),
+		))
 	}
 	return all
 }
@@ -1173,10 +1193,9 @@ func machineSummariesFrom(overview store.Overview, evaluatedAt time.Time) []Mach
 // Roster reads the registry and nothing else: every machine, retired ones
 // included, in the order of the machine list. Each summary is the projection
 // machineSummariesFrom gives the same registry row, without what was observed:
-// State, Reporting and the last-seen times are nil, as they are for a retired
-// machine. A reader that asks which machines there are and what they are
-// called uses this. The fleet overview answers how each machine is doing, at
-// a dozen statements a machine.
+// State, Reporting and the last-seen times are nil. A reader that asks which
+// machines there are and what they are called uses this. The fleet overview
+// answers how each machine is doing, at a dozen statements a machine.
 func (s *Service) Roster() ([]MachineSummary, error) {
 	machines, err := s.store.ListMachines()
 	if err != nil {

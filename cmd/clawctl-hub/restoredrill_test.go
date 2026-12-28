@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/restoredrill"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -90,5 +91,27 @@ func TestMetricsExposeRestoreDrillOnlyWhenStamped(t *testing.T) {
 	body := getMetrics(t, m)
 	if !strings.Contains(body, "clawctl_restore_drill_timestamp_seconds "+"1788696000") {
 		t.Errorf("有章卻沒吐對：\n%s", body)
+	}
+}
+
+// The daily report gives a Hub without a restore drill its first step: a
+// backup while the Hub has none, then the drill on Maintenance.
+func TestDailyReportGivesTheFirstRestoreDrillStep(t *testing.T) {
+	h := newHub(t, "")
+	h.drillStamp = filepath.Join(t.TempDir(), "restore-drill.stamp")
+	directory := filepath.Join(t.TempDir(), "backups")
+	service := operator.New(h.store)
+	service.ConfigureRestoreDrill(restoredrill.Runner{BackupsDir: directory, StampPath: h.drillStamp, Live: h.store})
+	h.operatorService = service
+	now := h.store.Now().UTC()
+	got, err := h.buildReport(now, now.Add(-24*time.Hour))
+	const first = "no restore drill on record; put a clawctl-*.sqlite backup in the backups directory next to the Hub database, then run the drill on Maintenance\n"
+	if err != nil || !strings.Contains(got, first) || strings.Contains(got, "overdue") {
+		t.Fatalf("without a backup got %q: %v", got, err)
+	}
+	makeBackup(t, directory, "clawctl-20260911T120000Z-before-report.sqlite", now, 1)
+	got, err = h.buildReport(now, now.Add(-24*time.Hour))
+	if err != nil || !strings.Contains(got, "no restore drill on record; run the drill on Maintenance\n") || strings.Contains(got, "overdue") {
+		t.Fatalf("with a backup got %q: %v", got, err)
 	}
 }

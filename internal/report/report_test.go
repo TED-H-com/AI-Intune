@@ -734,18 +734,40 @@ func TestOpenFindingCauses(t *testing.T) {
 					t.Errorf("got %q, want %q", got, want)
 				}
 			}
-			const prefix = "sample-host-1 online → degraded: "
-			const suffix = " (+1 acknowledged or deferred)"
+			// The decided finding is the cause of the state; the absent item
+			// follows it and is never named as the cause.
+			const prefix = "sample-host-1 online → degraded"
+			const decided = " (1 acknowledged or deferred); "
 			const name = "Credential needs review · sample-cli"
 			m.OpenAbsent = []OpenFinding{{Name: name, Severity: 3, EvidenceState: tc.evidence}}
-			check(prefix + name + " — " + tc.words + suffix)
+			check(prefix + decided + name + " — " + tc.words)
 			m.OpenAbsent = append([]OpenFinding{{Name: "Low disk space", Severity: 2, EvidenceState: "clearing"}}, m.OpenAbsent...)
-			check(prefix + name + " — " + tc.words + ", +1 more open" + suffix)
+			check(prefix + decided + name + " — " + tc.words + ", +1 more open")
 			m.Findings = append(m.Findings, state.Finding{Code: "workload.artifact", Severity: 2, Message: "missing output"})
-			check(prefix + "missing output" + suffix)
+			check(prefix + ": missing output (+1 acknowledged or deferred)")
 			m.Findings, m.Decided = nil, nil
-			check(prefix + name + " — " + tc.words + ", +1 more open")
+			check(prefix + "; " + name + " — " + tc.words + ", +1 more open")
 		})
+	}
+}
+
+// A clearing item the Hub has timed says when it clears, in UTC as Attention
+// says it, whatever zone the report is written in.
+func TestClearingItemSaysWhenItClears(t *testing.T) {
+	f := state.Finding{Kind: "credential", Code: "credential.health", Subject: "claude", Severity: 3, Message: "claude sign-in expired"}
+	taipei := time.FixedZone("CST", 8*60*60)
+	in := base()
+	in.Now = in.Now.In(taipei)
+	in.Machines = []Machine{{
+		DisplayName: "Ora-1", State: state.Degraded, PreviousState: state.IdentityConflict, Changed: true,
+		Reason: f.Message, Findings: []state.Finding{f}, Decided: map[string]bool{f.Key(): true},
+		OpenAbsent: []OpenFinding{{Name: "Device identity conflict", Severity: 3, EvidenceState: "clearing",
+			ClearsAfter: now.Add(3 * time.Minute).In(taipei)}},
+	}}
+	_, got, _ := strings.Cut(Render(in), "\n")
+	const want = "Ora-1 identity conflict → degraded (1 acknowledged or deferred); Device identity conflict — absent now, clears after 08:03 UTC if it stays absent\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
@@ -762,7 +784,7 @@ func TestIdentityConflictLines(t *testing.T) {
 		{"first", state.NeverReported, "Ora started reporting: " + reason},
 		{"blink", state.Unreachable, "Ora: " + reason},
 		{"other state", "", "Ora degraded: " + reason},
-		{"absent", "", "Ora identity conflict: Low disk space — open, not evaluated during the identity conflict"},
+		{"absent", "", "Ora identity conflict; Low disk space — open, not evaluated during the identity conflict"},
 		{"decided", state.Online, "Ora online → identity conflict (1 acknowledged or deferred)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

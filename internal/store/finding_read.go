@@ -127,6 +127,9 @@ type FindingItem struct {
 type AbsentFinding struct {
 	Code, Subject, EvidenceState string
 	Severity                     int
+	// ClearsAfter is when a clearing item leaves the queue if its finding
+	// stays absent. It is zero when the Hub has not timed the absence.
+	ClearsAfter time.Time
 }
 
 // QuietDevices returns the earliest decision deadline for each device with
@@ -134,12 +137,13 @@ type AbsentFinding struct {
 // returns each device's decided keys and absent open items without decisions.
 // Decided keys include clearing items and live recurrences before an item opens.
 func (s *Store) QuietDevices(now time.Time, machines []MachineRow) (map[string]time.Time, map[string]map[string]bool, map[string][]AbsentFinding, error) {
-	rows, err := s.rdb.Query(`SELECT i.machine_id,i.finding_key,i.code,i.subject,i.severity,COALESCE(d.until,''),COALESCE(d.severity_at_decision,0)
+	absences := s.findings.absences.Load()
+	rows, err := s.rdb.Query(`SELECT i.item_id,i.machine_id,i.finding_key,i.code,i.subject,i.severity,COALESCE(d.until,''),COALESCE(d.severity_at_decision,0)
  FROM finding_items i JOIN machine_registry m USING(machine_id)
  LEFT JOIN finding_decisions d ON d.machine_id=i.machine_id AND d.finding_key=i.finding_key AND d.ended_at IS NULL
  WHERE i.resolved_at IS NULL AND m.retired_at IS NULL
  UNION ALL
- SELECT d.machine_id,d.finding_key,'','',NULL,d.until,d.severity_at_decision
+ SELECT 0,d.machine_id,d.finding_key,'','',NULL,d.until,d.severity_at_decision
  FROM finding_decisions d JOIN machine_registry m USING(machine_id)
  WHERE d.ended_at IS NULL AND m.retired_at IS NULL AND NOT EXISTS (
  SELECT 1 FROM finding_items i WHERE i.machine_id=d.machine_id AND i.finding_key=d.finding_key AND i.resolved_at IS NULL)`)
@@ -157,9 +161,10 @@ func (s *Store) QuietDevices(now time.Time, machines []MachineRow) (map[string]t
 	decided := map[string]map[string]bool{}
 	for rows.Next() {
 		var machine, key, code, subject, raw string
+		var itemID int64
 		var severity sql.NullInt64
 		var atDecision int
-		if err := rows.Scan(&machine, &key, &code, &subject, &severity, &raw, &atDecision); err != nil {
+		if err := rows.Scan(&itemID, &machine, &key, &code, &subject, &severity, &raw, &atDecision); err != nil {
 			return nil, nil, nil, err
 		}
 		finding, present := live[findingIdentity{machine, key}]
@@ -176,9 +181,15 @@ func (s *Store) QuietDevices(now time.Time, machines []MachineRow) (map[string]t
 			continue
 		}
 		if !present && until.IsZero() {
-			absent[machine] = append(absent[machine], AbsentFinding{
+			item := AbsentFinding{
 				Code: code, Subject: subject, Severity: int(severity.Int64), EvidenceState: absentEvidence(code, states[machine]),
-			})
+			}
+			if item.EvidenceState == "clearing" && absences != nil {
+				if since, ok := (*absences)[itemID]; ok {
+					item.ClearsAfter = since.Add(findingDelay)
+				}
+			}
+			absent[machine] = append(absent[machine], item)
 		}
 		if prior, ok := quiet[machine]; !ok || until.Before(prior) {
 			quiet[machine] = until

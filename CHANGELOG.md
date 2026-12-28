@@ -62,6 +62,12 @@ The release workflow reads that section as the release notes, so keep the headin
 - Approving or rejecting a join request that is no longer waiting says where it stands and what to do next: approved as a named device and whether its installer still asks, collected, rejected or expired with the time, or no request with that code.
 - An operator API request with an unknown JSON field is refused with the fields that route accepts, and with the field's spelling when only the letter case differs. Finding decision and reopen previews accept only their own fields.
 - The console's **Assign to** forms for compliance and device configuration take a machine ID or the exact name of one active device, and refuse an unknown or shared name at preview with the next step. The assignment preview API refuses an unregistered or retired machine ID as the assignment does.
+- **Software inventory**'s next step for a tool behind the fleet reads "Upgrade this tool on this device to the newest version on the fleet."
+- A finding decision preview that the operator API refuses ends with the API step, "List findings and preview again." (or "List findings with status quiet and preview again."). `clawctl-hub findings` names the command to run.
+- An `Idempotency-Key` reused for a different request is refused with `IDEMPOTENCY_CONFLICT` and "This key was used for another request. Send this request with a new Idempotency-Key."
+- **Device compliance** opens with "Compliance policies set the conditions every device must meet."
+- In the daily report, a device whose current findings are all acknowledged or deferred gives that count first. An open item whose finding is absent follows after a semicolon instead of standing as the cause of the device's state, and a clearing item gives the UTC time it clears, as **Attention** does.
+- A Hub without a restore drill on record is no longer called overdue. The daily report says "no restore drill on record; put a clawctl-*.sqlite backup in the backups directory next to the Hub database, then run the drill on Maintenance", or "run the drill on Maintenance" once a backup exists. The dashboard gives administrators the same step with a link to **Maintenance**.
 
 ### Fixed
 
@@ -154,6 +160,11 @@ The release workflow reads that section as the release notes, so keep the headin
 - Each daily report item stays on one line whatever a device reports. Control and formatting characters and line or paragraph separators in a sign-in note or other device text appear as U+FFFD in the scheduled message, **Reports → Daily report**, the API and `clawctl-hub report`.
 - **Sign-ins** and the device page replace control and formatting characters in the sign-in reason, account and CLI name a device reports. Sign-in alerts do the same for the account and CLI name and stay on one line.
 - The software and install reports, their API and CLI replace control and formatting characters in the tool names, versions and file paths a device reports and shorten a path to 1024 bytes. Spaces around a tool name show as U+FFFD, and a tool without a name is left out.
+- **Reports → Enrollment** and the operator API's device list and device details show a retired device's last check-in and observation times instead of none.
+- On a phone, the device list and the dashboard's Registry scroll sideways inside their panel instead of squeezing their columns. A second line in a table cell, such as the effect under a compliance action, starts on its own line.
+- The device page lists findings most severe first, as the dashboard and Attention do.
+- Join requests that can only be rejected no longer show a display name field.
+- Retiring a device withdraws its **Sync device data**, **Collect diagnostics** and diagnostic jobs that it has not started, so a device that stopped reporting with such a job queued can be retired. The preview counts them (`queued_jobs_withdrawn`) and the jobs end as rejected. Any other unfinished job still keeps **Retire** unavailable.
 
 ### Performance
 

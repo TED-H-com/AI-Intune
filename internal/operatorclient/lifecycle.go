@@ -69,6 +69,7 @@ type MachineLifecyclePreviewResponse struct {
 	OpenAgentSessionCount int64                       `json:"open_agent_session_count"`
 	AttentionItemsClosed  int64                       `json:"attention_items_closed"`
 	AttentionItemsQuiet   int64                       `json:"attention_items_quiet"`
+	QueuedJobsWithdrawn   int64                       `json:"queued_jobs_withdrawn"`
 	MachineLifecycleImpact
 	PreviewDigest string `json:"preview_digest"`
 }
@@ -307,13 +308,14 @@ func decodeMachineLifecyclePreview(raw []byte) (MachineLifecyclePreviewResponse,
 	fields["lifecycle_revision"], fields["previewed_at"] = &result.LifecycleRevision, &result.PreviewedAt
 	fields["open_agent_session_count"] = &result.OpenAgentSessionCount
 	fields["attention_items_closed"], fields["attention_items_quiet"] = &result.AttentionItemsClosed, &result.AttentionItemsQuiet
+	fields["queued_jobs_withdrawn"] = &result.QueuedJobsWithdrawn
 	fields["preview_digest"] = &result.PreviewDigest
 	seen, err := decodeExactJSONObject(raw, "machine lifecycle preview", fields)
 	if err != nil {
 		return result, err
 	}
 	required := append([]string{"machine_id", "display_name", "current_state", "desired_state", "lifecycle_revision", "previewed_at", "open_agent_session_count",
-		"attention_items_closed", "attention_items_quiet", "preview_digest"}, lifecycleImpactRequired...)
+		"attention_items_closed", "attention_items_quiet", "queued_jobs_withdrawn", "preview_digest"}, lifecycleImpactRequired...)
 	if err := requireResponseFields("machine lifecycle preview", seen, required...); err != nil {
 		return result, err
 	}
@@ -384,9 +386,13 @@ func validateMachineLifecycleRead(result MachineLifecycleReadResponse, machineID
 	return nil
 }
 
-func validateMachineLifecycleImpact(impact MachineLifecycleImpact, before, after store.MachineLifecycleState) error {
+// validateMachineLifecycleImpact checks an impact whose change withdraws
+// withdrawn of the device's unfinished jobs: a retirement is blocked exactly
+// when the device has unfinished jobs it does not withdraw.
+func validateMachineLifecycleImpact(impact MachineLifecycleImpact, before, after store.MachineLifecycleState, withdrawn int64) error {
 	if impact.Blockers == nil || !impact.RegistryRetained || !impact.HistoryPreserved || !impact.ChannelPreserved ||
 		impact.ChannelRevision < 0 || !validLifecycleChannel(impact.Channel) || impact.ActiveJobCount < 0 ||
+		withdrawn < 0 || withdrawn > impact.ActiveJobCount ||
 		impact.PendingEnrollmentTokenCount < 0 || impact.PendingEnrollmentTokenExpiredCount < 0 ||
 		impact.PendingEnrollmentTokenExpiredCount > impact.PendingEnrollmentTokenCount {
 		return errors.New("operator client: lifecycle impact fields are invalid")
@@ -401,7 +407,7 @@ func validateMachineLifecycleImpact(impact MachineLifecycleImpact, before, after
 		impact.PendingEnrollmentRedemptionAfter != (after == store.MachineLifecycleActive && impact.PendingEnrollmentTokenCount > impact.PendingEnrollmentTokenExpiredCount) {
 		return errors.New("operator client: lifecycle impact transition is incoherent")
 	}
-	wantBlocker := before == store.MachineLifecycleActive && after == store.MachineLifecycleRetired && impact.ActiveJobCount > 0
+	wantBlocker := before == store.MachineLifecycleActive && after == store.MachineLifecycleRetired && impact.ActiveJobCount > withdrawn
 	if wantBlocker {
 		if len(impact.Blockers) != 1 || impact.Blockers[0] != "nonterminal_jobs" {
 			return errors.New("operator client: lifecycle preview omitted its nonterminal job blocker")
@@ -421,10 +427,13 @@ func validateMachineLifecyclePreview(result MachineLifecyclePreviewResponse, mac
 	}
 	if !validLifecycleState(result.CurrentState) || result.DesiredState != request.DesiredState ||
 		result.LifecycleRevision != request.ExpectedRevision || !canonicalLifecycleTime(result.PreviewedAt) ||
-		result.OpenAgentSessionCount < 0 || !validSHA256Digest(result.PreviewDigest) {
+		result.OpenAgentSessionCount < 0 || !validSHA256Digest(result.PreviewDigest) ||
+		(result.QueuedJobsWithdrawn != 0 && (result.CurrentState != store.MachineLifecycleActive ||
+			result.DesiredState != store.MachineLifecycleRetired)) {
 		return errors.New("operator client: lifecycle preview identity, time, or digest is invalid")
 	}
-	return validateMachineLifecycleImpact(result.MachineLifecycleImpact, result.CurrentState, result.DesiredState)
+	return validateMachineLifecycleImpact(result.MachineLifecycleImpact, result.CurrentState, result.DesiredState,
+		result.QueuedJobsWithdrawn)
 }
 
 func validateMachineLifecycleResponse(result MachineLifecycleResponse, machineID string,
@@ -458,7 +467,10 @@ func validateMachineLifecycleResponse(result MachineLifecycleResponse, machineID
 	} else if result.RetiredAt != nil {
 		return errors.New("operator client: active lifecycle receipt contains retired_at")
 	}
-	return validateMachineLifecycleImpact(result.MachineLifecycleImpact, result.PreviousState, result.State)
+	// An applied change has no blocker: every unfinished job it counted was a
+	// queued device action that a retirement withdrew.
+	return validateMachineLifecycleImpact(result.MachineLifecycleImpact, result.PreviousState, result.State,
+		result.ActiveJobCount)
 }
 
 func canonicalLifecycleTime(value time.Time) bool {

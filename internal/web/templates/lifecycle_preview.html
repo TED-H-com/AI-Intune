@@ -11,11 +11,11 @@
 </div>
 {{else if eq $p.DesiredState "active"}}
 <div class="caveat">
-  {{$.Locale.T "flows.lifecycle_preview.restore_note"}}{{range $p.Attention}} {{$.Locale.Text .}}{{end}}
+  {{$.Locale.T "flows.lifecycle_preview.restore_note"}}{{range $p.Effects}} {{$.Locale.Text .}}{{end}}
 </div>
 {{else}}
 <div class="caveat">
-  {{$.Locale.T "flows.lifecycle_preview.retire_note"}}{{range $p.Attention}} {{$.Locale.Text .}}{{end}}
+  {{$.Locale.T "flows.lifecycle_preview.retire_note"}}{{range $p.Effects}} {{$.Locale.Text .}}{{end}}
 </div>
 {{end}}
 

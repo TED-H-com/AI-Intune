@@ -72,7 +72,7 @@
   {{end}}
 </div>
 <div class="panel table-panel" role="region" aria-label="{{.Locale.T "dashboard.registry.heading"}}" tabindex="0">
-<table>
+<table class="registry-table">
 <thead><tr>
   <th class="col-200">{{.Locale.T "dashboard.registry.device"}}</th><th class="col-110">{{.Locale.T "dashboard.registry.state"}}</th>
   <th>{{.Locale.T "dashboard.registry.assessment"}}</th><th class="col-130">{{.Locale.T "dashboard.registry.last_checkin"}}</th><th class="col-150">{{.Locale.T "dashboard.registry.last_task"}}</th>
@@ -276,7 +276,7 @@
 {{if not .RestoreDrill.Known}}
   {{.Locale.T "dashboard.restore_drill.unknown"}}
 {{else if not .RestoreDrill.Done}}
-  <b>{{.Locale.T "dashboard.restore_drill.none"}}</b>
+  <b>{{.Locale.T "dashboard.restore_drill.none"}}</b>{{if .Access.CanAdmin}} {{if .RestoreDrill.HasBackup}}{{.Locale.T "dashboard.restore_drill.run"}}{{else}}{{.Locale.T "dashboard.restore_drill.backup_first"}}{{end}} <a href="/tenant/maintenance">{{.Locale.T "dashboard.restore_drill.open"}}</a>{{end}}
 {{else if .RestoreDrill.Overdue}}
   {{.Locale.T "dashboard.restore_drill.overdue" (.RestoreDrill.At.Local.Format "2006-01-02") .RestoreDrill.Days}}
 {{else}}

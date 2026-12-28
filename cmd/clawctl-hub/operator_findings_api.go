@@ -185,7 +185,7 @@ func (h *hub) writeFindingError(w http.ResponseWriter, req store.FindingRequest,
 	items := operator.FindingStates(states)
 	message := "Nothing changed. Some selected items changed since the preview. List findings and preview again."
 	if req.PreviewDigest == "" {
-		message = web.FindingPreviewRefusalEnglish(code, items)
+		message = web.FindingPreviewRefusalAPI(code, items)
 	}
 	writeJSON(w, status, operator.FindingStateError{APIError: model.APIError{Code: code, Message: message}, Items: items})
 }

@@ -42,7 +42,7 @@
 <div class="panel table-panel" lang="{{$.Locale.Tag}}" role="region" aria-label="{{$.Locale.T $view.HeadingID}}" tabindex="0">
 {{range $view.Groups}}
 {{with .HeadingID}}<h3 class="table-group-heading">{{$.Locale.T .}}</h3>{{end}}
-<table>
+<table class="device-list-table">
 <thead><tr>
   <th class="col-220">{{$.Locale.T "devices.column.device"}}</th><th class="col-120">{{$.Locale.T "devices.column.state"}}</th>
   <th class="col-105">{{$.Locale.T "devices.column.managed"}}</th><th class="col-115">{{$.Locale.T "devices.column.reporting"}}</th>

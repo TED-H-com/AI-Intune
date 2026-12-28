@@ -78,6 +78,9 @@ type RestoreDrill struct {
 	Tracked bool
 	Done    bool
 	At      time.Time
+	// HasBackup says the Hub has a backup to drill. It decides the next step
+	// while no drill is on record.
+	HasBackup bool
 }
 
 // RestoreDrillEvery 是多久要演練一次。
@@ -93,6 +96,9 @@ type HubEvent struct {
 type OpenFinding struct {
 	Name, EvidenceState string
 	Severity            int
+	// ClearsAfter is when a clearing item leaves the queue if its finding
+	// stays absent; zero when the Hub has not timed the absence.
+	ClearsAfter time.Time
 }
 
 type Outage struct {
@@ -536,9 +542,12 @@ func restoreDrillLine(in Input) (line, bool) {
 		return line{}, false
 	}
 	if !rd.Done {
-		return line{rank: 4, tiebreak: "\x00restore-drill", text: fmt.Sprintf(
-			"restore drill overdue: no restore drill on record; cycle %s",
-			state.HumanDur(RestoreDrillEvery))}, true
+		// Never drilled is not overdue: it says what to do first.
+		next := "put a clawctl-*.sqlite backup in the backups directory next to the Hub database, then run the drill on Maintenance"
+		if rd.HasBackup {
+			next = "run the drill on Maintenance"
+		}
+		return line{rank: 4, tiebreak: "\x00restore-drill", text: "no restore drill on record; " + next}, true
 	}
 	age := in.Now.Sub(rd.At)
 	if age <= RestoreDrillEvery {
@@ -572,7 +581,9 @@ func (m Machine) strongestUndecided() *state.Finding {
 
 // cause returns the part after the state and the finding message it states
 // ("" when it states none). Keep the judge's reason intact when there are no
-// decisions or absent open items.
+// decisions or absent open items. An open item whose finding is absent is
+// never the cause of the state: it follows the decided count after a
+// semicolon, with the time it clears when the Hub has timed its absence.
 func (m Machine) cause() (text, named string, allDecided bool) {
 	if len(m.Decided) == 0 && len(m.OpenAbsent) == 0 {
 		return ": " + m.Reason, m.Reason, false
@@ -592,10 +603,17 @@ func (m Machine) cause() (text, named string, allDecided bool) {
 			open = f
 		}
 	}
-	text = ": " + open.Name
+	if len(m.Decided) > 0 {
+		text = fmt.Sprintf(" (%d acknowledged or deferred)", len(m.Decided))
+	}
+	text += "; " + open.Name
 	switch open.EvidenceState {
 	case "clearing":
-		text += " — absent now, clears after five minutes of absence"
+		if open.ClearsAfter.IsZero() {
+			text += " — absent now, clears after five minutes of absence"
+		} else {
+			text += " — absent now, clears after " + open.ClearsAfter.UTC().Format("15:04 MST") + " if it stays absent"
+		}
 	case "not-reporting":
 		text += " — open, the device is not reporting"
 	case "not-evaluated":
@@ -603,9 +621,6 @@ func (m Machine) cause() (text, named string, allDecided bool) {
 	}
 	if n := len(m.OpenAbsent) - 1; n > 0 {
 		text += fmt.Sprintf(", +%d more open", n)
-	}
-	if len(m.Decided) > 0 {
-		text += m.decisionSuffix()
 	}
 	return text, "", true
 }

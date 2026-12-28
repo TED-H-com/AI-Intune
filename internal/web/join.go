@@ -213,16 +213,11 @@ func joinExpires(left time.Duration) localizedText {
 	return localized("flows.join.expires_minutes", int(left/time.Minute))
 }
 
+// CanApprove reports whether the row can be approved: its installer is
+// waiting and the request is not approved yet. Only such a row asks for a
+// display name; every other row can only be rejected.
 func (r joinRow) CanApprove() bool {
 	return r.InstallerWaiting && r.State != "approved"
-}
-
-// TakesName reports whether the row's form asks for a display name. An
-// approved request already has its name, and a request whose installer
-// stopped asking can only be rejected.
-func (r joinRow) TakesName() bool {
-	stopped := r.LastContactAt != nil && !r.InstallerWaiting
-	return r.State != "approved" && !stopped
 }
 
 // Name is the device a decision on the row names: the approved name once

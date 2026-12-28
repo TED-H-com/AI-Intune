@@ -199,6 +199,36 @@ type Overview struct {
 	// ⚠ 退役的機器刻意**不算狀態燈**：對一台你故意關掉的機器算出紅燈，
 	// 那盞燈不代表任何事，只會讓真的紅燈變便宜。
 	Retired []Machine `json:"retired,omitempty"`
+	// RetiredReceipts is, for each retired machine, what the Hub last received
+	// from it. A retired machine has no state light, but when it last checked
+	// in stays a fact.
+	RetiredReceipts map[string]Receipts `json:"-"`
+}
+
+// Receipts are the last check-in and the last full observation the Hub
+// received from one machine. A zero time means the Hub received none.
+type Receipts struct {
+	LastCheckin     time.Time
+	LastObservation time.Time
+}
+
+// lastCheckinReceivedSQL and lastObservationReceivedSQL read the latest Hub
+// receipt of one machine, each through the machine's range of one index.
+const (
+	lastCheckinReceivedSQL     = `SELECT MAX(received_at) FROM machine_checkins WHERE machine_id = ? AND received_at <= ?`
+	lastObservationReceivedSQL = `SELECT MAX(received_at) FROM observed_state WHERE machine_id = ? AND received_at <= ?`
+)
+
+// receiptsAt is what the Hub last received from one machine up to now.
+func (s *Store) receiptsAt(machineID string, now time.Time) (Receipts, error) {
+	var checkin, observation sql.NullString
+	if err := s.rdb.QueryRow(lastCheckinReceivedSQL, machineID, fmtTime(now)).Scan(&checkin); err != nil {
+		return Receipts{}, fmt.Errorf("store: last checkin: %w", err)
+	}
+	if err := s.rdb.QueryRow(lastObservationReceivedSQL, machineID, fmtTime(now)).Scan(&observation); err != nil {
+		return Receipts{}, fmt.Errorf("store: last observation: %w", err)
+	}
+	return Receipts{LastCheckin: parseTimeNull(checkin), LastObservation: parseTimeNull(observation)}, nil
 }
 
 // StateCounts 把 Counts 依嚴重度由高到低攤成有序的列，給 UI 用。
@@ -3449,8 +3479,7 @@ SELECT COUNT(DISTINCT agent_started_at), COUNT(agent_started_at) FROM machine_ch
 	f.RecentOOMKills = len(events)
 	// --- 完整觀測最後一次收到的時間。
 	var lastObs sql.NullString
-	if err := s.rdb.QueryRow(
-		`SELECT MAX(received_at) FROM observed_state WHERE machine_id = ? AND received_at <= ?`, machineID, fmtTime(now)).
+	if err := s.rdb.QueryRow(lastObservationReceivedSQL, machineID, fmtTime(now)).
 		Scan(&lastObs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return state.Facts{}, fmt.Errorf("store: last observation: %w", err)
 	}
@@ -3732,6 +3761,14 @@ func (s *Store) Overview(now time.Time) (Overview, error) {
 		if m.RetiredAt != nil {
 			// 離開分母，但**不離開畫面**。理由見 Overview.Retired 的註解。
 			ov.Retired = append(ov.Retired, m)
+			receipts, err := s.receiptsAt(m.MachineID, now)
+			if err != nil {
+				return Overview{}, err
+			}
+			if ov.RetiredReceipts == nil {
+				ov.RetiredReceipts = map[string]Receipts{}
+			}
+			ov.RetiredReceipts[m.MachineID] = receipts
 			continue
 		}
 		f, err := s.factsForMachine(m, now, refresh)

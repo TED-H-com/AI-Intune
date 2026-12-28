@@ -10283,6 +10283,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "queued_jobs_withdrawn": {
+            "type": "integer"
+          },
           "registry_retained": {
             "type": "boolean"
           }
@@ -10297,6 +10300,7 @@
           "open_agent_session_count",
           "attention_items_closed",
           "attention_items_quiet",
+          "queued_jobs_withdrawn",
           "in_denominator_before",
           "in_denominator_after",
           "denominator_delta",

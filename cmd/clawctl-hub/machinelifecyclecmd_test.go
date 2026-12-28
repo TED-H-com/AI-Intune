@@ -418,6 +418,17 @@ func TestMachineLifecycleCLIPreviewStatesEachEffect(t *testing.T) {
 					"Its history is kept.\nThis device has jobs that are still running. Retire it after they end.\n"
 			},
 		},
+		{
+			name: "queued device action", desired: store.MachineLifecycleRetired,
+			prepare: func(t *testing.T, f *jobsFixture) target {
+				f.newJobWithSpec(t, "sha256:a", store.OperatorDiagnosticNoopSpec)
+				return target{f.machine.id, "cnode-operator"}
+			},
+			want: func(id, base string) string {
+				return "Device cnode-operator (" + id + ")\nIt leaves the device total.\nIts agent can no longer sign in.\n" +
+					"Its history is kept.\nWithdraws 1 queued job that has not started.\n" + apply(id, "retired", "cnode-operator", base)
+			},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

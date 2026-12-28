@@ -210,6 +210,10 @@ var forbiddenInterfaceCopy = []string{
 	"不進早報",
 	"each morning",
 	"每天早上",
+	"does not know upstream",
+	"不知道上游",
+	"cannot declare itself",
+	"不能自己宣告",
 }
 
 // interfaceEvidenceMarkup matches markup whose text is code or a protocol

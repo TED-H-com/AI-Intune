@@ -7,8 +7,8 @@ import (
 
 // Sentences several operator families write the same way.
 const (
-	idempotencyConflictDetail = "idempotency key was already used for a different operation or request body"
-	idempotencyConflictAudit  = "idempotency conflict: " + idempotencyConflictDetail
+	idempotencyConflictDetail = "This key was used for another request. Send this request with a new Idempotency-Key."
+	idempotencyConflictAudit  = "idempotency conflict: idempotency key was already used for a different operation or request body"
 	replayedDecisionPrefix    = "original decision: "
 	// idempotencyKeyRequiredDetail is what a write that needs a key says when
 	// the key is missing or too long.

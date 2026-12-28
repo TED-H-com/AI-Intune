@@ -346,6 +346,11 @@ func TestOperatorEnrollmentTokenRevocationGETPreviewCreateAndReplay(t *testing.T
 	conflict := operatorRequest(t, f.mux, http.MethodPost, base+"/revocations", "api-revoke-key",
 		fmt.Sprintf(`{"preview_digest":%q,"reason":"different"}`, preview.PreviewDigest))
 	assertAPIError(t, conflict, http.StatusConflict, "IDEMPOTENCY_CONFLICT")
+	var conflictErr model.APIError
+	if err := json.Unmarshal(conflict.Body.Bytes(), &conflictErr); err != nil ||
+		conflictErr.Message != "This key was used for another request. Send this request with a new Idempotency-Key." {
+		t.Fatalf("reused key message %q err=%v", conflictErr.Message, err)
+	}
 	if _, _, err := f.store.RedeemEnrollToken(token, model.EnrollRequest{
 		SchemaVersion: model.SchemaVersion, EnrollToken: token,
 		Hostname: "api-revoke", OS: "linux", Arch: "amd64",

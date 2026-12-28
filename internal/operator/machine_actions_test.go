@@ -331,18 +331,37 @@ func TestRetirementClosesChannelAndDiagnosticsAndSaysWhen(t *testing.T) {
 	}
 }
 
+// An unfinished job holds back the drill and a channel change. Retiring
+// withdraws a queued device action, so Retire stays available until the device
+// claims the job; a claimed job holds Retire back too.
 func TestAnUnfinishedJobHoldsBackBothTheDrillAndRetirement(t *testing.T) {
 	service, st, machineID, now := machineActionsFixture(t, "active-job", enabledCheckin())
 	recordMachineConnectObservation(t, st, machineID, model.Identity{Hostname: "sample-host-1", OS: "linux", Arch: "amd64"}, model.BAT{}, now, now)
 	startDiagnosticJob(t, service, machineID)
-	catalogue := catalogueOf(t, service, machineID, now, allGrants())
-	for _, kind := range []MachineActionKind{MachineActionDiagnosticNoop, MachineActionRetire, MachineActionChannel} {
-		action := actionIn(t, catalogue, kind)
-		if action.Available || action.Blocker != MachineActionBlockerActiveJobs ||
-			action.Situation != "This device has 1 unfinished job." || action.NextStep == "" {
-			t.Fatalf("%s=%+v", kind, action)
+	blocked := func(catalogue MachineActionCatalogue, kinds ...MachineActionKind) {
+		t.Helper()
+		for _, kind := range kinds {
+			action := actionIn(t, catalogue, kind)
+			if action.Available || action.Blocker != MachineActionBlockerActiveJobs ||
+				action.Situation != "This device has 1 unfinished job." || action.NextStep == "" {
+				t.Fatalf("%s=%+v", kind, action)
+			}
 		}
 	}
+	catalogue := catalogueOf(t, service, machineID, now, allGrants())
+	blocked(catalogue, MachineActionDiagnosticNoop, MachineActionChannel)
+	if retire := actionIn(t, catalogue, MachineActionRetire); !retire.Available || retire.Blocker != "" {
+		t.Fatalf("retire with a queued diagnostic job=%+v, want available", retire)
+	}
+	var jobID string
+	if err := st.DB().QueryRow(`SELECT job_id FROM jobs WHERE machine_id=?`, machineID).Scan(&jobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ClaimJob(jobID, machineID, now, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	blocked(catalogueOf(t, service, machineID, now, allGrants()),
+		MachineActionDiagnosticNoop, MachineActionRetire, MachineActionChannel)
 }
 
 func TestTheDrillRepeatsItsOwnPreviewsVerdictAtEveryTimeout(t *testing.T) {

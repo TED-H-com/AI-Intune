@@ -1343,6 +1343,7 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 	if h.drillStamp != "" {
 		in.RestoreDrill.Tracked = true
 		in.RestoreDrill.At, in.RestoreDrill.Done = readDrillStamp(h.drillStamp)
+		in.RestoreDrill.HasBackup = !in.RestoreDrill.Done && h.operatorService.HasRestoreDrillBackup()
 	}
 	// Hub 自己的日誌：早報要拿它對「同時失聯」。窗口往前多拉一小時，
 	// 因為上一則早報之前的一次重啟，也可能是這一輪窗口開頭那次眨眼的成因。
@@ -1405,6 +1406,7 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 			name := web.FindingNameEnglish(store.FindingItem{Code: item.Code, Subject: item.Subject})
 			rm.OpenAbsent = append(rm.OpenAbsent, report.OpenFinding{
 				Name: findingText(name), Severity: item.Severity, EvidenceState: item.EvidenceState,
+				ClearsAfter: item.ClearsAfter,
 			})
 		}
 		if m.StateSince != nil {

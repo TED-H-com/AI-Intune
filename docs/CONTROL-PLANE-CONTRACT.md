@@ -354,8 +354,11 @@ impact, the preview digest, the apply response, or the immutable receipt, so a d
 preview stale by opening and closing sessions. A retire preview also returns `attention_items_closed`, the device's open
 Attention items at preview time, and `attention_items_quiet`, those of them acknowledged or deferred; neither enters the digest or receipt.
 Retirement closes every open item and ends its decisions in the same transaction, and a restore reopens none: a finding still present opens a
-new item after five minutes. active→retired is refused with the `nonterminal_jobs` blocker when any non-terminal job exists,
-because the agent loses authentication as soon as the device is retired.
+new item after five minutes. A retire preview also returns `queued_jobs_withdrawn`: the device actions queued for the device
+(sync device data, collect diagnostics, the diagnostic job) that it has not claimed. Retirement ends them as `rejected` in the
+same transaction, and the count does not enter the digest or receipt. active→retired is refused with the `nonterminal_jobs`
+blocker when any other non-terminal job exists, because the agent loses authentication as soon as the device is retired. A
+preview that counted a queued device action becomes stale when the device claims it.
 
 Retire blocks machine bearer authentication and redemption of an unexpired pending enrollment ticket, and it ends the
 terminal sessions that are still open at apply time. The number shown in the preview does not promise that exactly that many sessions end at apply time. Retire keeps the

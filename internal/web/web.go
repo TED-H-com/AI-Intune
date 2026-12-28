@@ -978,6 +978,9 @@ type restoreDrillNote struct {
 	At      time.Time
 	Overdue bool // 超過 90 天
 	Days    int
+	// HasBackup says the Hub has a backup to drill; read only while no drill
+	// is on record, where it decides the next step.
+	HasBackup bool
 }
 
 // DrillStampReader 讓 main 把「讀章」塞進來；web 刻意不知道章長什麼樣、放在哪。
@@ -999,6 +1002,7 @@ func (s *Server) restoreDrill(now time.Time) restoreDrillNote {
 	n.Known = true
 	at, ok := s.drill()
 	if !ok {
+		n.HasBackup = s.operator.HasRestoreDrillBackup()
 		return n
 	}
 	n.Done, n.At = true, at
