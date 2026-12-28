@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
@@ -205,5 +206,40 @@ func TestUndecidedLinesFollowTheDeviceLine(t *testing.T) {
 	got := lineTexts(in)
 	if len(got) != 2 || !strings.Contains(got[0], "the Hub marked them unreachable") || got[1] != "bravo — OpenClaw is not running; the process scan is unavailable" {
 		t.Errorf("after a Hub blink: %q", got)
+	}
+}
+
+// A device's own words stay on the device's line: a credential note with
+// control, format and line-separator characters, as the judge's lead and as an
+// undecided finding next to a disk lead, adds no line and no such character.
+func TestDeviceTextStaysOnItsReportLine(t *testing.T) {
+	note := "invalid token\u202eshape\x1b[2J\u2028alpha recovered\nbravo\a"
+	healthy := state.Facts{
+		Now: now, EverCheckedIn: true, LastCheckinReceived: now.Add(-30 * time.Second),
+		CheckinInterval: state.CheckinInterval, HasObservation: true, LastObservation: now.Add(-2 * time.Minute),
+		DiskFreeBytes: 500 << 30, DiskTotalBytes: 1000 << 30,
+		OpenClawObserved: true, OpenClawPresent: true, OpenClawRunning: true, OpenClawProcessScan: "complete",
+		HasTaskSignal: true, LastTaskEnded: now.Add(-10 * time.Minute),
+		Credentials: []state.CredFact{{Provider: "claude", Source: "claude-automation", Status: "failed", Note: note}},
+	}
+	lowDisk := healthy
+	lowDisk.DiskFreeBytes = 100 << 20
+	for _, tc := range []struct {
+		name  string
+		facts state.Facts
+		lines int
+	}{{"lead", healthy, 2}, {"undecided", lowDisk, 3}} {
+		j := state.Derive(tc.facts)
+		in := base()
+		in.Machines = []Machine{{ID: "alpha", DisplayName: "alpha", State: j.State, Reason: j.Reason, StateSince: now.Add(-time.Hour), Findings: j.Findings}}
+		got := Render(in)
+		if n := strings.Count(got, "\n"); n != tc.lines || !strings.Contains(got, "invalid token\uFFFDshape\uFFFD[2J\uFFFDalpha recovered\uFFFDbravo\uFFFD") {
+			t.Errorf("%s: %d lines, want %d:\n%q", tc.name, n, tc.lines, got)
+		}
+		for _, r := range got {
+			if r != '\n' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029') {
+				t.Errorf("%s: report carries %U:\n%q", tc.name, r, got)
+			}
+		}
 	}
 }

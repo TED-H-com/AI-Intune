@@ -151,6 +151,8 @@ The release workflow reads that section as the release notes, so keep the headin
 - After a retire or restore, the device page no longer fills the other lifecycle form with the reason just used.
 - After a Hub stop, a saved Attention timer of a device that has not checked in again waits for that device's next check-in instead of opening an item on the Hub's first pass.
 - One malformed event line reads "1 line", and the join page no longer describes how suggested names are capitalized.
+- Each daily report item stays on one line whatever a device reports. Control and formatting characters and line or paragraph separators in a sign-in note or other device text appear as U+FFFD in the scheduled message, **Reports → Daily report**, the API and `clawctl-hub report`.
+- **Sign-ins** and the device page replace control and formatting characters in the sign-in reason, account and CLI name a device reports. The software and install reports, their API and CLI do the same for tool names, versions and file paths and shorten a path to 1024 bytes, so `clawctl-hub report software` and `report install` print reports that include such text.
 
 ### Performance
 

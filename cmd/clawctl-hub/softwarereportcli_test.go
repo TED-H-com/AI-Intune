@@ -458,10 +458,47 @@ func TestSoftwareCLIPrintsDeviceTextWithoutTerminalControls(t *testing.T) {
 			t.Fatalf("terminal control %U at byte %d in:\n%q", r, i, text)
 		}
 	}
-	for _, want := range []string{"2.1.195", "2026.6.10 ]0;retitled", "upgrade the devices that are behind to 2.1.195", "all on 0.165.0",
+	for _, want := range []string{"2.1.195", "2026.6.10\uFFFD]0;retitled\uFFFD", "upgrade the devices that are behind to 2.1.195", "all on 0.165.0",
 		softwareCLIMeasuredFile, softwareCLIRunningFile} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("report lost %q:\n%s", want, text)
 		}
+	}
+}
+
+// A path a device reports with control characters or beyond the length the
+// client accepts still lets the software report print, with the characters
+// replaced and the path cut short.
+func TestSoftwareCLIPrintsDevicePathsItCanShow(t *testing.T) {
+	f, now := reportFixture(t)
+	long := "/opt/" + strings.Repeat("d", 1100) + "/cli.js"
+	tools := []model.CLITool{
+		{Name: "openclaw", Present: true, OnPath: true, PresentEvidence: "path",
+			VersionReported: "2026.6.10", Path: softwareCLIMeasuredFile, RealPath: softwareCLIMeasuredFile,
+			PathSource: "login", RunningPID: 9182, RunningScript: "/opt/claw\x1b]0;retitled\a/cli.js"},
+		{Name: "codex", Present: true, OnPath: true, PresentEvidence: "path",
+			VersionReported: "0.165.0", Path: "/usr/bin/codex", RealPath: "/usr/bin/codex",
+			PathSource: "login", RunningPID: 9183, RunningScript: long},
+		// A version read from disk with a line ending is the same version.
+		{Name: "claude", Present: true, OnPath: true, PresentEvidence: "path", VersionPackageJSON: "2.1.195\r\n"},
+	}
+	if err := f.store.RecordObservation(f.machine.id, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now, CLITools: tools,
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	base, deps := reportCLIServer(t, f)
+	var out, errOut bytes.Buffer
+	if err := runSoftwareReportCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps); err != nil {
+		t.Fatalf("err=%v errOut=%s", err, errOut.String())
+	}
+	text := out.String()
+	for _, want := range []string{"/opt/claw\uFFFD]0;retitled\uFFFD/cli.js", "/opt/" + strings.Repeat("d", 900), "claude: installed on 1 of 1 device, all on 2.1.195."} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("report lost %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, long) {
+		t.Fatalf("report printed the whole %d-byte path", len(long))
 	}
 }

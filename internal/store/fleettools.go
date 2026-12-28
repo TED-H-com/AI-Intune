@@ -10,8 +10,10 @@ package store
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
@@ -26,6 +28,9 @@ type FleetToolRow struct {
 	MeasuredAt time.Time `json:"measured_at"`
 	ReceivedAt time.Time `json:"received_at"`
 }
+
+// fleetToolTextMaxBytes bounds a tool name or version a device reported.
+const fleetToolTextMaxBytes = 256
 
 // FleetTools 回全機隊每一台 × 每一個工具的最新一筆 cli_tool 觀測。
 //
@@ -65,6 +70,12 @@ SELECT o.machine_id, o.subject, o.payload, o.measured_at, o.received_at
 			// 現在補一個猜的分支，會是一個永遠沒有人驗證過的分支。
 			continue
 		}
+		// The device wrote the name and versions; the reports show them as text.
+		// Versions are compared without surrounding whitespace, so trimming it
+		// first keeps every comparison the same.
+		t.Name, _, _ = boundedtext.Scrub(t.Name, fleetToolTextMaxBytes)
+		t.VersionReported, _, _ = boundedtext.Scrub(strings.TrimSpace(t.VersionReported), fleetToolTextMaxBytes)
+		t.VersionPackageJSON, _, _ = boundedtext.Scrub(strings.TrimSpace(t.VersionPackageJSON), fleetToolTextMaxBytes)
 		out = append(out, FleetToolRow{
 			MachineID:  machineID,
 			CLITool:    t,

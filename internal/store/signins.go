@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/signin"
 	"github.com/TED-H-com/AI-Intune/internal/state"
@@ -490,6 +491,9 @@ type SigninGroup struct {
 	SavedSigninIssue model.CredStatus `json:"saved_signin_issue,omitempty"`
 }
 
+// signinTextMaxBytes bounds the sign-in text a device reported for display.
+const signinTextMaxBytes = 256
+
 func (s *Store) Signins() ([]SigninGroup, error) {
 	now := s.Now()
 	// The agy executable and its primary credential have different subjects.
@@ -525,6 +529,10 @@ SELECT o.machine_id, m.display_name, m.execution_policy<>'managed', o.payload,
 		if json.Unmarshal([]byte(payload), &h.AuthHealth) != nil {
 			continue
 		}
+		// The device wrote these; pages and the daily report show them as text.
+		h.CLI, _, _ = boundedtext.Scrub(h.CLI, signinTextMaxBytes)
+		h.Account, _, _ = boundedtext.Scrub(h.Account, signinTextMaxBytes)
+		h.Reason, _, _ = boundedtext.Scrub(h.Reason, signinTextMaxBytes)
 		key := groupKey{cli: h.CLI, account: strings.ToLower(h.Account)}
 		if h.Account == "" {
 			key.slot = h.Slot
