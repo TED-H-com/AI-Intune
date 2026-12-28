@@ -329,7 +329,8 @@ func TestLifecycleWebRetireWithdrawsAQueuedDeviceAction(t *testing.T) {
 	preview, form := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "retire offline device", "en")
 	body := preview.Body.String()
 	if !strings.Contains(body, "Withdraws 1 queued job that has not started.") ||
-		strings.Contains(body, "This device has jobs that are still running.") {
+		!strings.Contains(body, "<tr><th>Unfinished jobs</th><td>1</td></tr>") ||
+		strings.Contains(body, "This device has jobs that are still running.") || strings.Contains(body, "Jobs still running") {
 		t.Fatalf("retire preview with a queued job: %s", body)
 	}
 	form.Set("confirm", "lifecycle-queued")

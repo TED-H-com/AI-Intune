@@ -160,7 +160,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - Each daily report item stays on one line whatever a device reports. Control and formatting characters and line or paragraph separators in a sign-in note or other device text appear as U+FFFD in the scheduled message, **Reports → Daily report**, the API and `clawctl-hub report`.
 - **Sign-ins** and the device page replace control and formatting characters in the sign-in reason, account and CLI name a device reports. Sign-in alerts do the same for the account and CLI name and stay on one line.
 - The software and install reports, their API and CLI replace control and formatting characters in the tool names, versions and file paths a device reports and shorten a path to 1024 bytes. Spaces around a tool name show as U+FFFD, and a tool without a name is left out.
-- **Reports → Enrollment** and the operator API's device list and device details show a retired device's last check-in and observation times instead of none.
+- **Reports → Enrollment**, `clawctl-hub machines show` and the operator API's device list and device details show a retired device's last check-in and observation times instead of none.
 - On a phone, the device list and the dashboard's Registry scroll sideways inside their panel instead of squeezing their columns. A second line in a table cell, such as the effect under a compliance action, starts on its own line.
 - The device page lists findings most severe first, as the dashboard and Attention do.
 - Join requests that can only be rejected no longer show a display name field.

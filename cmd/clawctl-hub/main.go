@@ -36,7 +36,6 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/operatorendpoint"
 	"github.com/TED-H-com/AI-Intune/internal/report"
-	"github.com/TED-H-com/AI-Intune/internal/restoredrill"
 	"github.com/TED-H-com/AI-Intune/internal/secrets"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -760,11 +759,7 @@ func serve(argv []string) {
 	operatorService := operator.NewControlPlane(st, artifactsDir, tailnetCache)
 	errorIngestEnabled, _ := strconv.ParseBool(os.Getenv("ERROR_INGEST_ENABLED"))
 	operatorService.SetErrorIngestEnabled(errorIngestEnabled)
-	operatorService.ConfigureRestoreDrill(restoredrill.Runner{
-		BackupsDir: filepath.Join(filepath.Dir(*dbPath), "backups"),
-		StampPath:  drillStampPath(*dbPath),
-		Live:       st,
-	})
+	operatorService.ConfigureRestoreDrill(hubRestoreDrillRunner(*dbPath, st))
 	if objectBlobs != nil {
 		operatorService.SetArtifactBlobPublisher(objectref.Publisher{Backend: objectBlobs, Store: st})
 		log.Printf("object storage: %s", objectBlobSummary)

@@ -845,7 +845,7 @@ var messages = map[string]message{
 	"flows.lifecycle_preview.pending":                  {"Pending enrollment", "待完成的註冊"},
 	"flows.lifecycle_preview.pending_count":            {"%d tickets (%d expired)", "%d 張（其中 %d 張已過期）"},
 	"flows.lifecycle_preview.redemption":               {"; redemption", "；兌換"},
-	"flows.lifecycle_preview.active_jobs":              {"Jobs still running", "非終態工作單"},
+	"flows.lifecycle_preview.active_jobs":              {"Unfinished jobs", "非終態工作單"},
 	"flows.lifecycle_preview.sessions":                 {"Open terminal sessions", "開啟中的終端工作階段"},
 	"flows.lifecycle_preview.apply_hint":               {"Type the display name to apply.", "輸入顯示名稱以套用。"},
 	"flows.lifecycle_preview.confirm":                  {"Confirm the device name", "確認機器名稱"},

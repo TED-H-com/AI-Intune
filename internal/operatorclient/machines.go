@@ -773,10 +773,10 @@ func validateMachineMonitor(result operator.MachineDetailResult) error {
 			return err
 		}
 	}
-	if result.Item.RetiredAt == nil && !sameOptionalTime(m.LastCheckinReceivedAt, result.Item.LastCheckinReceivedAt) {
+	if !sameOptionalTime(m.LastCheckinReceivedAt, result.Item.LastCheckinReceivedAt) {
 		return errors.New("operator client: machine monitor and summary check-in clocks disagree")
 	}
-	if result.Item.RetiredAt == nil && !sameOptionalTime(m.LastObservationReceivedAt, result.Item.LastObservationReceivedAt) {
+	if !sameOptionalTime(m.LastObservationReceivedAt, result.Item.LastObservationReceivedAt) {
 		return errors.New("operator client: machine monitor and summary observation clocks disagree")
 	}
 	return validateOptionalMachineDetailText(m.AgentVersion, result.Disclosure.MaxTextBytes, "monitor.agent_version")
@@ -1100,8 +1100,7 @@ func validateMachineSummary(item operator.MachineSummary, evaluatedAt time.Time)
 		return fmt.Errorf("operator client: machine summary has invalid channel %q", *item.Channel)
 	}
 	if item.RetiredAt != nil {
-		if item.State != nil || item.StateSince != nil || item.Reporting != nil ||
-			item.LastCheckinReceivedAt != nil || item.LastObservationReceivedAt != nil {
+		if item.State != nil || item.StateSince != nil || item.Reporting != nil {
 			return errors.New("operator client: retired machine claims a live health evaluation")
 		}
 		return nil

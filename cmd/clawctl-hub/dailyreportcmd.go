@@ -96,7 +96,9 @@ func runDailyReportDirect(ctx context.Context, dbPath, listen string, window tim
 		if _, err := st.CurrentWorkloadPolicyToken("operator-daily-report-read-policy-proof"); err != nil {
 			return fmt.Errorf("report: shell CLAWCTL_EXPECTATIONS does not match workload policy last published by Hub; direct DB decision rejected: %w", err)
 		}
-		h := &hub{store: st, drillStamp: drillStampPath(dbPath)}
+		service := operator.New(st)
+		service.ConfigureRestoreDrill(hubRestoreDrillRunner(dbPath, st))
+		h := &hub{store: st, drillStamp: drillStampPath(dbPath), operatorService: service}
 		var why string
 		if h.publicURL, why = publicBase(listen); why != "" {
 			fmt.Fprintf(errOut, "(daily report will not include links: %s)\n", why)
