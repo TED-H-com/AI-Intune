@@ -1,11 +1,14 @@
 package web
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // Text a device reports about its sign-ins reaches the console without
@@ -54,6 +57,37 @@ func TestDeviceSigninTextReachesNoPageWithControlCharacters(t *testing.T) {
 	for _, want := range []string{"Sign-in is missing\uFFFDexe.txt\uFFFD[2J\uFFFD", "ops\uFFFD@example.com\uFFFD", "cli\uFFFDname\uFFFD"} {
 		if !strings.Contains(signins, want) {
 			t.Errorf("Sign-ins does not show %q with its characters replaced", want)
+		}
+	}
+}
+
+// A sign-in alert keeps the device name, CLI name and account a device reported
+// on one line, without control or format characters, and bounded.
+func TestSigninNotificationKeepsDeviceTextOnOneLine(t *testing.T) {
+	s, _ := newServer(t)
+	s.hubBase = "https://hub.example.com"
+	p := &fakeSigninProvider{}
+	s.sendSigninNotification(context.Background(), p, store.SigninNotification{
+		DisplayName: "Example host",
+		CLI:         "codex\nExample-other: claude ops@example.com",
+		Account:     "ops@example.com\u202e\x1b[2J\u2028All devices signed in.\u2029" + strings.Repeat("a", 400),
+	})
+	if len(p.sent) != 1 {
+		t.Fatalf("sent %d alerts", len(p.sent))
+	}
+	text := p.sent[0].Text
+	for i, r := range text {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+			t.Fatalf("alert carries %U at byte %d: %q", r, i, text)
+		}
+	}
+	for _, want := range []string{
+		"Example host: codex\uFFFDExample-other: claude ops@example.com ",
+		"ops@example.com\uFFFD\uFFFD[2J\uFFFDAll devices signed in.\uFFFDaaa",
+		"a\u2026 needs sign-in. https://hub.example.com/signins",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("alert %q does not contain %q", text, want)
 		}
 	}
 }

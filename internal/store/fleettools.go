@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/model"
@@ -31,6 +33,23 @@ type FleetToolRow struct {
 
 // fleetToolTextMaxBytes bounds a tool name or version a device reported.
 const fleetToolTextMaxBytes = 256
+
+// fleetToolName is a tool name as the reports show it. Control and format
+// characters and the whitespace around the name become U+FFFD, so a shown name
+// never equals another tool's name. A tool without a name is not a row.
+func fleetToolName(name string) (string, bool) {
+	if name == "" {
+		return "", false
+	}
+	name = strings.ToValidUTF8(name, string(utf8.RuneError))
+	left := strings.TrimLeftFunc(name, unicode.IsSpace)
+	core := strings.TrimRightFunc(left, unicode.IsSpace)
+	lead := utf8.RuneCountInString(name[:len(name)-len(left)])
+	trail := utf8.RuneCountInString(left[len(core):])
+	name = strings.Repeat(string(utf8.RuneError), lead) + core + strings.Repeat(string(utf8.RuneError), trail)
+	name, _, _ = boundedtext.Scrub(name, fleetToolTextMaxBytes)
+	return name, true
+}
 
 // FleetTools 回全機隊每一台 × 每一個工具的最新一筆 cli_tool 觀測。
 //
@@ -73,7 +92,11 @@ SELECT o.machine_id, o.subject, o.payload, o.measured_at, o.received_at
 		// The device wrote the name and versions; the reports show them as text.
 		// Versions are compared without surrounding whitespace, so trimming it
 		// first keeps every comparison the same.
-		t.Name, _, _ = boundedtext.Scrub(t.Name, fleetToolTextMaxBytes)
+		name, ok := fleetToolName(t.Name)
+		if !ok {
+			continue
+		}
+		t.Name = name
 		t.VersionReported, _, _ = boundedtext.Scrub(strings.TrimSpace(t.VersionReported), fleetToolTextMaxBytes)
 		t.VersionPackageJSON, _, _ = boundedtext.Scrub(strings.TrimSpace(t.VersionPackageJSON), fleetToolTextMaxBytes)
 		out = append(out, FleetToolRow{

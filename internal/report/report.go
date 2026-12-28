@@ -19,8 +19,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/scheduledcheck"
@@ -201,7 +199,7 @@ func Render(in Input) string {
 		shown = shown[:MaxLines]
 	}
 	for _, l := range shown {
-		b.WriteString(oneLine(l.text))
+		b.WriteString(boundedtext.OneLine(l.text))
 		b.WriteString("\n")
 	}
 	if n := len(lines) - len(shown); n > 0 {
@@ -224,18 +222,6 @@ func Render(in Input) string {
 		fmt.Fprintf(&b, "→ %s/\n", in.BaseURL)
 	}
 	return b.String()
-}
-
-// oneLine keeps a line one line long whatever text a device reported in it:
-// a control or format character, or a line or paragraph separator, becomes
-// U+FFFD.
-func oneLine(text string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
-			return utf8.RuneError
-		}
-		return r
-	}, text)
 }
 
 // Count before grouping or folding. A quiet device can share its name

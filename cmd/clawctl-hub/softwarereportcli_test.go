@@ -502,3 +502,38 @@ func TestSoftwareCLIPrintsDevicePathsItCanShow(t *testing.T) {
 		t.Fatalf("report printed the whole %d-byte path", len(long))
 	}
 }
+
+// A tool name a device reports with surrounding spaces shows them as U+FFFD and
+// a tool without a name is left out, so the software report still prints.
+func TestSoftwareCLIPrintsToolNamesItCanShow(t *testing.T) {
+	f, now := reportFixture(t)
+	tools := []model.CLITool{
+		{Name: "codex", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "0.165.0"},
+		{Name: "codex ", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "0.1.0"},
+		{Name: "\u00a0claude", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "0.2.0"},
+		{Name: "", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "0.3.0"},
+	}
+	if err := f.store.RecordObservation(f.machine.id, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now, CLITools: tools,
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	base, deps := reportCLIServer(t, f)
+	var out, errOut bytes.Buffer
+	if err := runSoftwareReportCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps); err != nil {
+		t.Fatalf("err=%v errOut=%s", err, errOut.String())
+	}
+	text := out.String()
+	for _, want := range []string{
+		"codex: installed on 1 of 1 device, all on 0.165.0.",
+		"codex\uFFFD: installed on 1 of 1 device, all on 0.1.0.",
+		"\uFFFDclaude: installed on 1 of 1 device, all on 0.2.0.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("report lost %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "0.3.0") {
+		t.Fatalf("report lists a tool without a name:\n%s", text)
+	}
+}

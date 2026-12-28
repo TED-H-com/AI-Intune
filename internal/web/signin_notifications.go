@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/channels"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 	"time"
@@ -47,7 +48,19 @@ func (s *Server) deliverSigninNotifications(ctx context.Context) {
 func (s *Server) sendSigninNotification(ctx context.Context, p channels.Provider, n store.SigninNotification) {
 	sendctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	text := fmt.Sprintf("%s: %s %s needs sign-in. %s/signins", n.DisplayName, n.CLI, n.Account, s.hubBase)
+	text := fmt.Sprintf("%s: %s %s needs sign-in. %s/signins",
+		signinAlertText(n.DisplayName), signinAlertText(n.CLI), signinAlertText(n.Account), s.hubBase)
 	e := p.Send(sendctx, channels.Message{Kind: "signin", Text: text})
 	_ = s.store.RecordSigninNotificationResult(n.MachineID, p.Name(), e == nil)
+}
+
+// signinAlertTextMaxBytes bounds each device name, CLI name and account in a
+// sign-in alert.
+const signinAlertTextMaxBytes = 256
+
+// signinAlertText is device-reported text as a sign-in alert shows it: on one
+// line, without control or format characters, and bounded.
+func signinAlertText(value string) string {
+	value, _, _ = boundedtext.Scrub(boundedtext.OneLine(value), signinAlertTextMaxBytes)
+	return value
 }
