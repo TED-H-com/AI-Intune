@@ -171,7 +171,7 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 	},
 	MachineActionDeviceSync: {
 		label:      "Sync device data",
-		effect:     "Asks the agent to send a full, fresh report of this device now. The device's settings do not change.",
+		effect:     "Creates one sync job. When it finishes, the agent collects a full report of the device and sends it. Device settings do not change.",
 		capability: MachineActionCapabilityOperate,
 		surface:    MachineActionSurfaceOperatorAPI,
 		method:     "POST", path: "/v1/operator/machines/{id}/device-sync-jobs",

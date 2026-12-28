@@ -22027,7 +22027,7 @@
             "style": "form"
           },
           {
-            "description": "Lifecycle filter. The default lists active machines.",
+            "description": "Lifecycle filter. The default lists active and retired machines.",
             "in": "query",
             "name": "lifecycle",
             "schema": {

@@ -315,9 +315,9 @@ type Facts struct {
 	ObservationInterval time.Duration
 
 	// HubStops are the Hub's own recorded stops, oldest first. A machine
-	// cannot check in while the Hub is down, so CheckinDeadline restarts a
-	// deadline that had not run out when a stop began from the moment the
-	// Hub listened again.
+	// cannot check in or send an observation while the Hub is down, so
+	// CheckinDeadline and ObservationDeadline restart a deadline that had not
+	// run out when a stop began from the moment the Hub listened again.
 	HubStops []HubStop
 
 	ClockSkew time.Duration
@@ -961,8 +961,14 @@ func checkinIntervalOf(f Facts) time.Duration {
 func CheckinDeadline(f Facts) time.Time {
 	interval := checkinIntervalOf(f)
 	wait := interval + CheckinGrace(interval)
-	d := f.LastCheckinReceived.Add(wait)
-	for _, stop := range f.HubStops {
+	return carryPastHubStops(f.LastCheckinReceived.Add(wait), wait, f.HubStops)
+}
+
+// carryPastHubStops restarts deadline d, which allows wait after a machine's
+// last receipt, from the moment the Hub listened again after each stop that
+// began before d ran out, oldest stop first.
+func carryPastHubStops(d time.Time, wait time.Duration, stops []HubStop) time.Time {
+	for _, stop := range stops {
 		if stop.DownFrom.IsZero() || !stop.DownFrom.Before(stop.ListeningSince) || !d.After(stop.DownFrom) {
 			continue
 		}
@@ -971,6 +977,16 @@ func CheckinDeadline(f Facts) time.Time {
 		}
 	}
 	return d
+}
+
+// ObservationDeadline is the last moment a machine's latest full observation
+// is still current: two of its measurement intervals after the Hub received
+// it, never less than ObservationStale. A machine cannot send an observation
+// while the Hub is down, so the deadline is carried past the Hub's own stops
+// as CheckinDeadline is.
+func ObservationDeadline(f Facts) time.Time {
+	limit := max(ObservationStale, 2*f.ObservationInterval)
+	return carryPastHubStops(f.LastObservation.Add(limit), limit, f.HubStops)
 }
 
 // CheckinDueBy is the latest moment a machine that keeps its interval checks
@@ -1104,7 +1120,5 @@ func humanBytes(b int64) string {
 // ⚠ 用嚴格大於。等於門檻不算過期 —— 一個「剛好卡在門檻上」的觀測，
 // 兩種解讀都說得通，而在說得通的兩種之間，這個專案一律選不吵人的那種。
 func isObservationStale(f Facts) bool {
-	// Two of this machine's measurement intervals, and never below ObservationStale.
-	limit := max(ObservationStale, 2*f.ObservationInterval)
-	return f.HasObservation && f.Now.Sub(f.LastObservation) > limit
+	return f.HasObservation && f.Now.After(ObservationDeadline(f))
 }

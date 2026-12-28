@@ -453,7 +453,7 @@ func TestTheActionCatalogueSaysTheseExactWords(t *testing.T) {
 		{MachineActionConnect, "Connect to this device's BAT", "Gets this device's bat-server address and records the action. The device does not change."},
 		{MachineActionOpenTerminal, "Open terminal", "Opens a terminal on this device for you to type in. Closing or refreshing the terminal page, or losing the connection, ends whatever runs in it."},
 		{MachineActionDiagnosticNoop, "Open a diagnostic job", "Opens a job that changes no settings and runs the whole dispatch and report path."},
-		{MachineActionDeviceSync, "Sync device data", "Asks the agent to send a full, fresh report of this device now. The device's settings do not change."},
+		{MachineActionDeviceSync, "Sync device data", "Creates one sync job. When it finishes, the agent collects a full report of the device and sends it. Device settings do not change."},
 		{MachineActionCollectDiagnostics, "Collect diagnostics", "Asks the agent for a small, redacted bundle of its version, disk space, job progress and recent log lines. The device's settings do not change."},
 		{MachineActionRename, "Rename", "Changes the Hub registry name and name-based expectations. The device ID, the agent, and the device's hostname stay the same."},
 		{MachineActionNotes, "Edit registry notes", "Updates the notes in the Hub registry. The device settings and the agent do not change."},

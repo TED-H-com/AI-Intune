@@ -241,7 +241,7 @@ func TestJobCreateCLISyncsADeviceOverHTTPWithTheDefaultTimeout(t *testing.T) {
 		t.Fatalf("preview: %v stderr=%s", err, errOut.String())
 	}
 	args := jobCreateArgs(t, previewOut.String(), "refresh inventory")
-	if !strings.Contains(previewOut.String(), "full, fresh report") || !strings.Contains(previewOut.String(), "60s") || slices.Contains(args, "--timeout") {
+	if !strings.Contains(previewOut.String(), "collects a full report of the device and sends it") || !strings.Contains(previewOut.String(), "60s") || slices.Contains(args, "--timeout") {
 		t.Fatalf("wrong effect or default timeout: %s", previewOut.String())
 	}
 	if countJobCreateRows(t, f, "jobs") != 0 {
@@ -525,7 +525,7 @@ func TestJobPreviewCommand(t *testing.T) {
 	for _, tc := range []struct {
 		kind, effect, staleCode string
 	}{
-		{model.DeviceSyncJobKind, "full, fresh report", store.OperatorCodeDeviceSyncPreviewStale},
+		{model.DeviceSyncJobKind, "collects a full report of the device and sends it", store.OperatorCodeDeviceSyncPreviewStale},
 		{model.CollectDiagnosticsJobKind, "redacted bundle", store.OperatorCodeCollectDiagnosticsPreviewStale},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {

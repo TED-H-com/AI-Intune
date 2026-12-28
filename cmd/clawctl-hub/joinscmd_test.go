@@ -72,7 +72,7 @@ func TestJoinsCLIListsTheDevicesTheConsoleShows(t *testing.T) {
 		"CODE", "NAME IF APPROVED", "LAST CONTACT", "STATE",
 		`"AB12-CD34"`, `"lab-gpu-01"`, `"Lab-Gpu-01"`, `"linux/amd64"`, `"ops"`, `"100.64.0.21"`,
 		"The installer has not asked since the Hub started. Run clawctl-hub joins again in a few seconds. If it still has not asked, run the join command on the device again and approve the new code.\n",
-		`"EF56-GH78"`, `"Studio-Mac"`, "Approval expired. The installer has not asked since the Hub started.\n",
+		`"EF56-GH78"`, `"Studio-Mac"`, "Approval expired. The installer has not asked since the Hub started. The registration the first approval created stays on the roster until you retire it.\n",
 		"in 9 min",
 		"Match the code shown on each new device before you approve it.",
 	} {
@@ -140,7 +140,7 @@ func TestJoinsCLIStatesExpiryAndHidesTerminalEscapes(t *testing.T) {
 		t.Fatalf("terminal escape reached the output: %q", text)
 	}
 	for _, want := range []string{
-		"Approval expired. Approve again to create a new registration.",
+		"Approval expired. Approve again to create a new registration. The registration the first approval created stays on the roster until you retire it.\n",
 		"Approved. The installer has not collected the approval.",
 		"in under a minute", "2026-12-17T12:00:00Z",
 		"in 5 min",
@@ -234,7 +234,7 @@ func TestJoinsCLILastRequestAndDecision(t *testing.T) {
 		{"pending", true, "Waiting for approval.\n"},
 		{"pending", false, "The installer stopped asking at 2026-01-02T15:03:05Z. Run the join command on the device again and approve the new code.\n"},
 		{"approved", true, "Approved. The installer has not collected the approval.\n"},
-		{"approved", false, "Approved. The installer has not collected the approval. Run the join command on the device again and approve the new code.\n"},
+		{"approved", false, "Approved. The installer has not collected the approval. Run the join command on the device again and approve the new code. The registration this approval created stays on the roster until you retire it.\n"},
 	} {
 		at := now
 		if !tc.recent {

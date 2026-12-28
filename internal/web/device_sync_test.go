@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -51,7 +52,8 @@ func TestDeviceSyncWebPreviewApplyAndReplay(t *testing.T) {
 	})
 	body := preview.Body.String()
 	if preview.Code != http.StatusOK || !strings.Contains(body, "Confirm a sync of sync-web") ||
-		!strings.Contains(body, "Creates one sync job.") || !strings.Contains(body, "<td>Yes</td>") ||
+		!strings.Contains(body, "<p>"+operator.MachineActionEffect(operator.MachineActionDeviceSync)+"</p>") ||
+		!strings.Contains(body, "<td>Yes</td>") ||
 		!strings.Contains(body, `action="/machines/`+id+`/device-sync-jobs"`) ||
 		preview.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("preview status=%d headers=%v body=%s", preview.Code, preview.Header(), body)

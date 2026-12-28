@@ -50,7 +50,7 @@ func operatorOpenAPIOperations() []openAPIOperation {
 				queryMachineID(),
 				queryString("display_name", "Only include machines with this display name.", 256),
 				repeated(queryEnum("state", "Only include machines in these connection states.", state.AllStates...)),
-				queryEnum("lifecycle", "Lifecycle filter. The default lists active machines.", "any", "active", "retired"),
+				queryEnum("lifecycle", "Lifecycle filter. The default lists active and retired machines.", "any", "active", "retired"),
 				queryEnum("reporting", "Filter on whether the machine reports evidence.", "any", "true", "false", "unknown"),
 				queryEnum("channel", "Filter on the update channel.", "any", "none", "canary", "stable"),
 				queryLimit(operator.MaxMachineReadLimit),

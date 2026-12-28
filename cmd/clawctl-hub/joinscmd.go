@@ -131,7 +131,9 @@ func joinsHeadline(rows []store.JoinRequest) string {
 	return fmt.Sprintf("%d devices are waiting to join.", n)
 }
 
-// joinStateText says where a request stands, in the console's words.
+// joinStateText says where a request stands, in the console's words. An
+// approval the installer has not collected created a registration that stays
+// on the roster, and the row says so as the console does.
 func joinStateText(j store.JoinRequest) string {
 	var state string
 	switch j.State {
@@ -142,25 +144,33 @@ func joinStateText(j store.JoinRequest) string {
 		if !j.InstallerWaiting {
 			return "The installer stopped asking at " + j.LastContactAt.UTC().Format(time.RFC3339) + ". Run the join command on the device again and approve the new code."
 		}
-		state = "Waiting for approval."
+		return "Waiting for approval."
 	case "approved":
 		state = "Approved. The installer has not collected the approval."
 	case "approval_expired":
 		if j.InstallerWaiting && j.LastContactAt != nil {
-			return "Approval expired. Approve again to create a new registration."
+			return "Approval expired. Approve again to create a new registration. " + joinFirstRegistrationText
 		}
 		state = "Approval expired."
 	default:
 		return terminalSafe(j.State)
 	}
-	if j.LastContactAt == nil {
-		return state + " The installer has not asked since the Hub started."
+	switch {
+	case j.LastContactAt == nil:
+		state += " The installer has not asked since the Hub started."
+	case !j.InstallerWaiting:
+		state += " Run the join command on the device again and approve the new code."
+	default:
+		// Approved while the installer waits: it collects the approval next.
+		return state
 	}
-	if !j.InstallerWaiting {
-		return state + " Run the join command on the device again and approve the new code."
+	if j.State == "approved" {
+		return state + " The registration this approval created stays on the roster until you retire it."
 	}
-	return state
+	return state + " " + joinFirstRegistrationText
 }
+
+const joinFirstRegistrationText = "The registration the first approval created stays on the roster until you retire it."
 
 // joinExpiresText states the time left the way the console does: whole
 // minutes, never rounded up, and "in under a minute" in the last minute, so

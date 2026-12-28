@@ -113,3 +113,75 @@ func TestDeriveDoesNotCountTheHubsStopAgainstADevice(t *testing.T) {
 		t.Fatalf("one second past the restarted deadline: %s, %q; want Unreachable, %q", j.State, j.Reason, want)
 	}
 }
+
+// An observation deadline that had not run out when the Hub went down
+// restarts from the moment the Hub listened again, with the machine's own
+// limit: two of its measurement intervals, never less than ObservationStale.
+// One that ran out before the Hub went down stays where it was.
+func TestObservationDeadlineRestartsFromTheHubsRestart(t *testing.T) {
+	observed := time.Date(2026, 12, 27, 17, 0, 0, 0, time.UTC)
+	stop := HubStop{DownFrom: observed.Add(5 * time.Minute), ListeningSince: observed.Add(20 * time.Minute)}
+	for _, tc := range []struct {
+		name     string
+		last     time.Time
+		interval time.Duration
+		stops    []HubStop
+		want     time.Time
+	}{
+		{"deadline after the stop", observed, 0, []HubStop{stop}, stop.ListeningSince.Add(ObservationStale)},
+		{"the device's own interval counts from the restart", observed, 15 * time.Minute, []HubStop{stop},
+			stop.ListeningSince.Add(30 * time.Minute)},
+		{"deadline before the stop", observed.Add(-30 * time.Minute), 0, []HubStop{stop},
+			observed.Add(-30*time.Minute + ObservationStale)},
+		{"deadline exactly at the stop", stop.DownFrom.Add(-ObservationStale), 0, []HubStop{stop}, stop.DownFrom},
+		{"no recorded stop", observed, 0, nil, observed.Add(ObservationStale)},
+		{"stop without a down time", observed, 0, []HubStop{{ListeningSince: stop.ListeningSince}},
+			observed.Add(ObservationStale)},
+		{"a second restart carries the deadline again", observed, 0, []HubStop{stop,
+			{DownFrom: observed.Add(30 * time.Minute), ListeningSince: observed.Add(31 * time.Minute)}},
+			observed.Add(31*time.Minute + ObservationStale)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := Facts{HasObservation: true, LastObservation: tc.last, ObservationInterval: tc.interval, HubStops: tc.stops}
+			if got := ObservationDeadline(f); !got.Equal(tc.want) {
+				t.Fatalf("ObservationDeadline = %s, want %s", got.Format(time.RFC3339), tc.want.Format(time.RFC3339))
+			}
+			f.Now = tc.want
+			if isObservationStale(f) {
+				t.Fatalf("stale at its deadline %s", tc.want.Format(time.RFC3339))
+			}
+			f.Now = tc.want.Add(time.Second)
+			if !isObservationStale(f) {
+				t.Fatalf("not stale a second after its deadline %s", tc.want.Format(time.RFC3339))
+			}
+		})
+	}
+}
+
+// A device that reports normally does not turn Degraded because the Hub was
+// down for 15 minutes: its observation, sent before the stop, is current until
+// the restart plus its limit, and stale only after that.
+func TestDeriveDoesNotCountTheHubsStopAgainstADevicesObservation(t *testing.T) {
+	f := healthy()
+	f.LastObservation = now.Add(-26 * time.Minute)
+	f.HubStops = []HubStop{{DownFrom: now.Add(-24 * time.Minute), ListeningSince: now.Add(-9 * time.Minute)}}
+	if j := Derive(f); j.State != Online {
+		t.Fatalf("nine minutes after the Hub returned: %s (%s), want Online", j.State, j.Reason)
+	}
+
+	f.Now = f.HubStops[0].ListeningSince.Add(ObservationStale)
+	f.LastCheckinReceived = f.Now.Add(-30 * time.Second)
+	if j := Derive(f); j.State != Online {
+		t.Fatalf("at the restarted deadline: %s (%s), want Online", j.State, j.Reason)
+	}
+
+	f.Now = f.Now.Add(time.Second)
+	j := Derive(f)
+	const want = "The agent is online, but its state data has not been updated for 37m"
+	if j.State != Degraded || j.Reason != want {
+		t.Fatalf("one second past the restarted deadline: %s, %q; want Degraded, %q", j.State, j.Reason, want)
+	}
+	if len(j.Findings) == 0 || j.Findings[0].Code != "agent.observation-stale" {
+		t.Fatalf("findings %+v, want agent.observation-stale first", j.Findings)
+	}
+}
