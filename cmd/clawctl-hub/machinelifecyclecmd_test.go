@@ -1177,6 +1177,15 @@ func TestMachineLifecycleCLIExplicitDirectDBIsFencedAndAudited(t *testing.T) {
 	}
 	insertMachineLifecycleCLIOpenSession(t, seed, machineID, "direct-cli-open")
 	insertLifecycleCLIAttentionItem(t, seed, machineID, "direct-open", "", time.Time{})
+	desiredID, revision, err := seed.CreateDesiredState("machine", machineID, model.DeviceSyncResourceKind,
+		model.DeviceSyncResourceID, model.DeviceSyncSpecJSON, "operator:test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	queuedJob, err := seed.CreateJob(machineID, desiredID, revision, store.NewJob{ArtifactDigest: "sha256:direct-sync"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := seed.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -1230,6 +1239,7 @@ func TestMachineLifecycleCLIExplicitDirectDBIsFencedAndAudited(t *testing.T) {
 		"Its pending enrollment ticket cannot be used while it is retired.\n" +
 		"Its open terminal session ends.\n" +
 		"Closes 1 Attention item (1 needing action, 0 acknowledged or deferred).\n" +
+		"Withdraws 1 queued job that has not started.\n" +
 		"Apply: clawctl-hub machine lifecycle --machine '" + machineID + "' --set retired --reason REASON --confirm-name 'direct-machine' --db '" + dbPath + "'\n"
 	if previewOut.String() != wantPreview || previewErr.Len() != 0 {
 		t.Fatalf("direct lifecycle preview=%q stderr=%q, want %q", previewOut.String(), previewErr.String(), wantPreview)
@@ -1255,6 +1265,12 @@ func TestMachineLifecycleCLIExplicitDirectDBIsFencedAndAudited(t *testing.T) {
 	if err != nil || len(applied) != 1 || !strings.HasPrefix(applied[0].IdempotencyKey, "cli-machine-lifecycle-") {
 		_ = interim.Close()
 		t.Fatalf("direct lifecycle apply audit=%+v err=%v", applied, err)
+	}
+	var jobState string
+	if err := interim.DB().QueryRow(`SELECT state FROM jobs WHERE job_id=?`, queuedJob).Scan(&jobState); err != nil ||
+		jobState != "rejected" {
+		_ = interim.Close()
+		t.Fatalf("direct lifecycle left the queued sync job %q err=%v, want rejected", jobState, err)
 	}
 	key := applied[0].IdempotencyKey
 	if err := interim.UnretireMachine(machineID, interimMachine.RetiredAt.Add(time.Second)); err != nil {
