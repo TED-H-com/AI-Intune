@@ -82,8 +82,9 @@ func TestWindowsCancelProcessTree(t *testing.T) {
 		defer windows.CloseHandle(h)
 		defer windows.TerminateProcess(h, 1)
 		defer func() {
-			if result, err := windows.WaitForSingleObject(h, 0); err != nil || result != windows.WAIT_OBJECT_0 {
-				t.Errorf("process %d still running after cancellation", id)
+			// TerminateProcess returns before the process has ended.
+			if result, err := windows.WaitForSingleObject(h, 5000); err != nil || result != windows.WAIT_OBJECT_0 {
+				t.Errorf("process %d still running 5s after cancellation", id)
 			}
 		}()
 	}
