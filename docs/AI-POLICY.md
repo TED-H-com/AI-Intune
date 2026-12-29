@@ -81,17 +81,64 @@ Open **Devices > AI policy** to check the signing key, published roles, assignme
 
 Select a device to open its **AI policy** section. It shows the effective role, assignment source and delivery receipt. The latest issue includes its issue time, expiry and mode. Administrators can use **Change role** here when signing is configured.
 
-## Read Delivered
+## Read the policy report
 
-The receipt tracks the latest signed envelope at check-in. An accepted digest confirms agent receipt. It does not establish file contents or enforcement. Retired devices are excluded from the report. A single-machine report includes the latest issue revision, execution mode, envelope digest, issue time and expiry.
+Run `clawctl-hub ai-policy report` to see **Delivered**, **Applied**, **Checked**, **In effect** and **Helper** for each active device. Retired devices are excluded. A receipt with an error shows `state:error`.
+
+Use `clawctl-hub ai-policy report --machine box1` to inspect the latest issue revision, execution mode, envelope digest, issue time and expiry. When **Delivered** has a state other than `none`, the report lists three files in order.
+
+- `claude-code/managed-settings` covers the settings the role owns.
+- `codex/requirements` is checked separately. Its result does not affect **Checked** or **In effect**.
+- `clawctl/ai-role` holds the role document.
+
+Each file line shows the helper result and authority, the path state, content comparison and secret check. A dash means no value for this issue. Use `--json` for drift and secret categories.
+
+### Delivered
+
+The agent reports which signed envelope it accepted at check-in.
 
 | State | Meaning |
 |---|---|
-| `none` | No role awaits delivery, or the agent accepted a revocation. |
+| `none` | No role awaits delivery, or revocation is complete. |
 | `agent_update_required` | A role is assigned and the machine has yet to report AI policy support. |
 | `monitor_only` | The machine is monitoring only. A first role is withheld or the agent accepted a monitor-only envelope. |
 | `pending` | The role awaits issuance or the latest issue awaits acknowledgement. |
 | `rejected` | The agent rejected the latest envelope. Review the reported error code. |
-| `delivered` | The agent echoed the latest managed role envelope digest. |
+| `delivered` | The agent accepted the latest managed role or a revocation that still awaits completion. |
 
-The Hub issues during check-in. Envelopes last seven days and refresh at check-in after 24 hours. Changing the role digest or execution mode also triggers issuance for an existing issue. The Hub retains issue history for 90 days and always keeps the latest issue per device. It retains published revisions and assignment history without an age limit.
+The Hub issues during check-in. Envelopes last seven days and refresh at check-in after 24 hours. Refresh stops for a revocation once the agent holds it and the helper has applied it or is absent. Changing the role digest or execution mode also triggers issuance for an existing issue. The Hub retains issue history for 90 days and always keeps the latest issue per device. It retains published revisions and assignment history without an age limit.
+
+### Applied
+
+| State | Meaning | Next step |
+|---|---|---|
+| `none` | No issue requires action. | No action needed. |
+| `pending` | The Hub awaits an issue or a helper result for it. | Check **Delivered** and **Helper** after the next observation. |
+| `monitor_only` | The issue allows monitoring only. | Select managed execution to allow writes. |
+| `helper_not_installed` | The helper configuration is absent. | Install and configure the policy helper on the device. |
+| `disabled` | The helper is disabled. | Enable the helper on the device to apply the role. |
+| `expired` | The helper reports an expired envelope. | Check the device clock and the latest issue at the next check-in. |
+| `rejected` | The helper rejected the envelope or its configuration. | Review the code. For `config_invalid`, correct the helper configuration. |
+| `problem:status_unreadable` | The agent cannot read a valid helper status. | Check the status file and its permissions on the device. |
+| `problem:partial` | The helper completed only part of the issue. | Inspect the file results with `--machine` and resolve the reported errors. |
+| `applied` | The helper applied the latest issue. | Review **Checked** for the file comparison. |
+
+**Helper** shows the last reported helper state and version. The status states are `applied`, `partial`, `expired`, `monitor_only`, `disabled`, `rejected` and `no_bundle`. For `no_bundle`, check **Delivered**. The JSON report includes the observation time and any rejection code.
+
+| Helper state | Meaning | Next step |
+|---|---|---|
+| `unreported` | No helper observation has arrived. | Check the next agent observation. |
+| `not_installed` | The configuration is absent. | Install the helper if the device needs a role. |
+| `config_unusable` | The configuration cannot be used. | Check its contents and permissions. |
+| `status_unavailable` | The status file is absent or unreadable. | Check that the helper runs and the agent can read its status. |
+
+### Checked
+
+| State | Meaning | Next step |
+|---|---|---|
+| `none` | There is no role to check. A revocation releases the files. | No file check is needed. |
+| `pending` | The latest issue, helper result or file check is still pending. | Check **Applied** and review the next agent observation. |
+| `matches` | Both the managed Claude settings and the role file match. | Review **In effect**. |
+| `problem` | At least one of those files differs or could not be verified. | Use `--machine` to inspect the path state and content for each file. |
+
+**In effect** is `yes` when **Delivered** is `delivered`, **Applied** is `applied` and **Checked** is `matches`. For `no`, review the three receipts in order. A completed revocation shows `no` because the device has no active role.

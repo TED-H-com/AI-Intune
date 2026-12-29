@@ -171,12 +171,62 @@
         ],
         "type": "object"
       },
-      "AIDeliveryReceipt": {
+      "AIFileReport": {
+        "properties": {
+          "authority": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "drift": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "path_state": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "secret_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "file_id"
+        ],
+        "type": "object"
+      },
+      "AIHelperReport": {
         "properties": {
           "error": {
             "type": "string"
           },
+          "observed_at": {
+            "type": "string"
+          },
           "state": {
+            "type": "string"
+          },
+          "version": {
             "type": "string"
           }
         },
@@ -187,14 +237,35 @@
       },
       "AIMachineReport": {
         "properties": {
+          "applied": {
+            "$ref": "#/components/schemas/AIReceipt"
+          },
+          "checked": {
+            "$ref": "#/components/schemas/AIReceipt"
+          },
           "delivered": {
-            "$ref": "#/components/schemas/AIDeliveryReceipt"
+            "$ref": "#/components/schemas/AIReceipt"
           },
           "display_name": {
             "type": "string"
           },
           "effective": {
             "$ref": "#/components/schemas/EffectiveAIRole"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/AIFileReport"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "helper": {
+            "$ref": "#/components/schemas/AIHelperReport"
+          },
+          "in_effect": {
+            "type": "boolean"
           },
           "latest_issue": {
             "anyOf": [
@@ -214,7 +285,11 @@
           "machine_id",
           "display_name",
           "effective",
-          "delivered"
+          "delivered",
+          "applied",
+          "checked",
+          "in_effect",
+          "helper"
         ],
         "type": "object"
       },
@@ -259,6 +334,20 @@
         },
         "required": [
           "machines"
+        ],
+        "type": "object"
+      },
+      "AIReceipt": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
         ],
         "type": "object"
       },

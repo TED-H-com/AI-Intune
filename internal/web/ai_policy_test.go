@@ -475,7 +475,7 @@ func TestAIDeliveredView(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.state+"/"+tc.code, func(t *testing.T) {
-			cell := aiDeliveredView(store.AIDeliveryReceipt{State: tc.state, Error: tc.code})
+			cell := aiDeliveredView(store.AIReceipt{State: tc.state, Error: tc.code})
 			label := "ai_policy.delivered." + tc.label
 			if cell.Tone != tc.tone || cell.Label.ID != label || (cell.Detail == nil) != (tc.detail == "") {
 				t.Fatalf("unexpected delivery cell: %+v", cell)

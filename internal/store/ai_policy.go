@@ -51,17 +51,40 @@ type AIPolicyIssue struct {
 	RoleDigest string `json:"-"`
 }
 
-type AIDeliveryReceipt struct {
+type AIReceipt struct {
 	State string `json:"state"`
 	Error string `json:"error,omitempty"`
 }
 
+type AIHelperReport struct {
+	State      string `json:"state"`
+	Version    string `json:"version,omitempty"`
+	Error      string `json:"error,omitempty"`
+	ObservedAt string `json:"observed_at,omitempty"`
+}
+
+type AIFileReport struct {
+	FileID           string   `json:"file_id"`
+	Result           string   `json:"result,omitempty"`
+	Authority        string   `json:"authority,omitempty"`
+	PathState        string   `json:"path_state,omitempty"`
+	Content          string   `json:"content,omitempty"`
+	Drift            []string `json:"drift,omitempty"`
+	Secret           string   `json:"secret,omitempty"`
+	SecretCategories []string `json:"secret_categories,omitempty"`
+}
+
 type AIMachineReport struct {
-	MachineID   string            `json:"machine_id"`
-	DisplayName string            `json:"display_name"`
-	Effective   EffectiveAIRole   `json:"effective"`
-	Delivered   AIDeliveryReceipt `json:"delivered"`
-	Latest      *AIPolicyIssue    `json:"latest_issue,omitempty"`
+	MachineID   string          `json:"machine_id"`
+	DisplayName string          `json:"display_name"`
+	Effective   EffectiveAIRole `json:"effective"`
+	Delivered   AIReceipt       `json:"delivered"`
+	Applied     AIReceipt       `json:"applied"`
+	Checked     AIReceipt       `json:"checked"`
+	InEffect    bool            `json:"in_effect"`
+	Helper      AIHelperReport  `json:"helper"`
+	Files       []AIFileReport  `json:"files,omitempty"`
+	Latest      *AIPolicyIssue  `json:"latest_issue,omitempty"`
 }
 
 type AIPolicyReport struct {
@@ -74,6 +97,10 @@ type aiMachine struct {
 	machineRule, channelRule     AIRoleAssignment
 	report                       model.AIPolicyReport
 	latest                       AIPolicyIssue
+
+	apply                                    *model.AIPolicyApply
+	check                                    *model.AIFileCheck
+	applyAt, applySince, checkAt, checkSince string
 }
 
 // Load both scopes in the same snapshot as the last receipt and issue.
@@ -83,6 +110,8 @@ const aiMachineQuery = `SELECT m.machine_id,m.display_name,ifnull(m.channel,''),
  ifnull(a.mode,''),ifnull(a.role,''),ifnull(a.role_revision,0),ifnull(ar.digest,''),ifnull(a.assignment_revision,0),
  ifnull(c.mode,''),ifnull(c.role,''),ifnull(c.role_revision,0),ifnull(cr.digest,''),ifnull(c.assignment_revision,0),
  ifnull(s.reported_digest,''),ifnull(s.reported_state,''),ifnull(s.reported_error,''),ifnull(s.reported_rejected_digest,''),
+ ifnull(s.apply_json,''),ifnull(s.apply_received_at,''),ifnull(s.apply_since,''),
+ ifnull(s.check_json,''),ifnull(s.check_received_at,''),ifnull(s.check_since,''),
  ifnull(i.issue_revision,0),ifnull(i.issued_at,''),ifnull(i.expires_at,''),ifnull(i.execution,''),ifnull(i.envelope_digest,''),ifnull(i.role_digest,'')
  FROM machine_registry m
  LEFT JOIN ai_policy_machine_state s ON s.machine_id=m.machine_id
@@ -96,13 +125,28 @@ const aiMachineQuery = `SELECT m.machine_id,m.display_name,ifnull(m.channel,''),
 
 func (m *aiMachine) scan(row interface{ Scan(...any) error }) error {
 	a, c, r, l := &m.machineRule, &m.channelRule, &m.report, &m.latest
+	var applyJSON, checkJSON string
 	err := row.Scan(&m.id, &m.name, &m.channel, &m.execution, &m.retired, &m.capable,
 		&a.Mode, &a.Role, &a.RoleRevision, &a.RoleDigest, &a.AssignmentRevision,
 		&c.Mode, &c.Role, &c.RoleRevision, &c.RoleDigest, &c.AssignmentRevision,
-		&r.Digest, &r.State, &r.Error, &r.RejectedDigest, &l.Revision, &l.IssuedAt, &l.ExpiresAt, &l.Execution, &l.Digest, &l.RoleDigest)
+		&r.Digest, &r.State, &r.Error, &r.RejectedDigest,
+		&applyJSON, &m.applyAt, &m.applySince, &checkJSON, &m.checkAt, &m.checkSince,
+		&l.Revision, &l.IssuedAt, &l.ExpiresAt, &l.Execution, &l.Digest, &l.RoleDigest)
+	if err != nil {
+		return err
+	}
 	a.ScopeType, a.ScopeID = "machine", m.id
 	c.ScopeType, c.ScopeID = "channel", m.channel
-	return err
+	m.apply, m.check = nil, nil
+	var apply model.AIPolicyApply
+	if applyJSON != "" && aipolicy.DecodeStrict([]byte(applyJSON), &apply) == nil && apply.Valid() {
+		m.apply = &apply
+	}
+	var check model.AIFileCheck
+	if checkJSON != "" && aipolicy.DecodeStrict([]byte(checkJSON), &check) == nil && check.Valid() {
+		m.check = &check
+	}
+	return nil
 }
 
 func (m aiMachine) effectiveRole() EffectiveAIRole {
@@ -117,30 +161,156 @@ func (m aiMachine) effectiveRole() EffectiveAIRole {
 		ScopeID: a.ScopeID, AssignmentRevision: a.AssignmentRevision}
 }
 
-func (m aiMachine) delivered(e EffectiveAIRole) AIDeliveryReceipt {
-	l, r := m.latest, m.report
+// A revocation is done when the agent holds it and the helper either is
+// not installed or reports it applied.
+func (m aiMachine) revocationDone(accepted string) bool {
+	l, a := m.latest, m.apply
+	if l.Revision <= 0 || l.RoleDigest != "" || accepted != l.Digest || a == nil {
+		return false
+	}
+	s := a.Status
+	return a.Helper == model.AIHelperNotInstalled ||
+		(s != nil && s.IssueRevision == l.Revision && s.EnvelopeDigest == l.Digest && s.State == "applied")
+}
+
+// The latest issue is outdated when the role or execution mode changed after
+// it. The next check-in replaces it.
+func (m aiMachine) outdated(e EffectiveAIRole) bool {
+	l := m.latest
+	return l.Revision > 0 && (l.RoleDigest != e.Digest || l.Execution != m.execution)
+}
+
+type aiReceipts struct {
+	Delivered, Applied, Checked AIReceipt
+	InEffect                    bool
+	Helper                      AIHelperReport
+	Files                       []AIFileReport
+}
+
+func (m aiMachine) receipts(e EffectiveAIRole) aiReceipts {
+	l, r, a, c := m.latest, m.report, m.apply, m.check
+	outdated := m.outdated(e)
+	var out aiReceipts
+	var s *model.AIHelperStatus
+	if a == nil {
+		out.Helper.State = "unreported"
+	} else {
+		s = a.Status
+		out.Helper.ObservedAt = m.applyAt
+		switch {
+		case a.Helper == model.AIHelperNotInstalled || a.Helper == model.AIHelperConfigUnusable:
+			out.Helper.State = a.Helper
+		case s == nil:
+			out.Helper.State = "status_unavailable"
+		default:
+			out.Helper.State, out.Helper.Version, out.Helper.Error = s.State, s.HelperVersion, s.Error
+		}
+	}
+
+	out.Delivered.State = "pending"
 	switch {
 	case !m.capable && e.Role != "":
-		return AIDeliveryReceipt{State: "agent_update_required"}
+		out.Delivered.State = "agent_update_required"
 	case l.Revision == 0:
 		if e.Role == "" {
-			return AIDeliveryReceipt{State: "none"}
+			out.Delivered.State = "none"
+		} else if m.execution == aipolicy.ExecutionMonitorOnly {
+			out.Delivered.State = "monitor_only"
 		}
-		if m.execution == aipolicy.ExecutionMonitorOnly {
-			return AIDeliveryReceipt{State: "monitor_only"}
-		}
+	case outdated:
+		out.Delivered.State = "pending"
 	case r.State == model.AIPolicyStateRejected && r.RejectedDigest == l.Digest:
-		return AIDeliveryReceipt{State: "rejected", Error: r.Error}
+		out.Delivered = AIReceipt{State: "rejected", Error: r.Error}
 	case r.Digest == l.Digest:
-		if l.RoleDigest == "" {
-			return AIDeliveryReceipt{State: "none"}
+		switch {
+		case m.revocationDone(r.Digest):
+			out.Delivered.State = "none"
+		case l.RoleDigest != "" && l.Execution == aipolicy.ExecutionMonitorOnly:
+			out.Delivered.State = "monitor_only"
+		default:
+			out.Delivered.State = "delivered"
 		}
-		if l.Execution == aipolicy.ExecutionMonitorOnly {
-			return AIDeliveryReceipt{State: "monitor_only"}
-		}
-		return AIDeliveryReceipt{State: "delivered"}
 	}
-	return AIDeliveryReceipt{State: "pending"}
+	if out.Delivered.State == "none" {
+		out.Applied.State, out.Checked.State = "none", "none"
+		return out
+	}
+
+	switch {
+	case l.Revision == 0 || outdated:
+		out.Applied.State = "pending"
+	case l.Execution == aipolicy.ExecutionMonitorOnly:
+		out.Applied.State = "monitor_only"
+	case a == nil:
+		out.Applied.State = "pending"
+	case a.Helper == model.AIHelperNotInstalled:
+		out.Applied.State = "helper_not_installed"
+	case a.Helper == model.AIHelperConfigUnusable:
+		out.Applied = AIReceipt{State: "rejected", Error: "config_invalid"}
+	case s == nil:
+		if a.StatusState == "absent" {
+			out.Applied.State = "pending"
+		} else {
+			out.Applied = AIReceipt{State: "problem", Error: "status_unreadable"}
+		}
+	case s.State == "disabled":
+		out.Applied.State = "disabled"
+	case s.State == "rejected":
+		out.Applied = AIReceipt{State: "rejected", Error: s.Error}
+	case s.State == "expired":
+		out.Applied.State = "expired"
+	case s.EnvelopeDigest != l.Digest:
+		out.Applied.State = "pending"
+	case s.State == "applied":
+		out.Applied.State = "applied"
+	case s.State == "partial":
+		out.Applied = AIReceipt{State: "problem", Error: "partial"}
+	default:
+		out.Applied.State = "pending"
+	}
+
+	currentCheck := l.Revision > 0 && !outdated && l.RoleDigest != "" && c != nil && c.EnvelopeDigest == l.Digest
+	switch {
+	case l.Revision == 0 || outdated:
+		out.Checked.State = "pending"
+	case l.RoleDigest == "":
+		out.Checked.State = "none"
+	case !currentCheck || out.Applied.State == "pending":
+		out.Checked.State = "pending"
+	default:
+		out.Checked.State = "matches"
+		for _, file := range c.Files {
+			if file.FileID != "codex/requirements" && file.Content != "matches" {
+				out.Checked.State = "problem"
+				break
+			}
+		}
+	}
+	out.InEffect = out.Delivered.State == "delivered" && out.Applied.State == "applied" && out.Checked.State == "matches"
+
+	out.Files = make([]AIFileReport, len(model.AIFileIDs))
+	for i, id := range model.AIFileIDs {
+		file := &out.Files[i]
+		file.FileID = id
+		if l.Revision > 0 && !outdated && s != nil && s.EnvelopeDigest == l.Digest {
+			for _, result := range s.Files {
+				if result.FileID == id {
+					file.Result, file.Authority = result.Result, result.Authority
+					break
+				}
+			}
+		}
+		if currentCheck {
+			// Valid file checks include every file in policy order.
+			f := c.Files[i]
+			file.PathState, file.Content = f.PathState, f.Content
+			if f.Drift != nil {
+				file.Drift = f.Drift.Categories
+			}
+			file.Secret, file.SecretCategories = f.Secret.Status, f.Secret.Categories
+		}
+	}
+	return out
 }
 
 func (s *Store) AIPolicyReport(machine string) (AIPolicyReport, error) {
@@ -156,9 +326,14 @@ func (s *Store) AIPolicyReport(machine string) (AIPolicyReport, error) {
 			return result, err
 		}
 		e := m.effectiveRole()
-		item := AIMachineReport{MachineID: m.id, DisplayName: m.name, Effective: e, Delivered: m.delivered(e)}
-		if machine != "" && m.latest.Revision > 0 {
-			item.Latest = &m.latest
+		r := m.receipts(e)
+		item := AIMachineReport{MachineID: m.id, DisplayName: m.name, Effective: e,
+			Delivered: r.Delivered, Applied: r.Applied, Checked: r.Checked, InEffect: r.InEffect, Helper: r.Helper}
+		if machine != "" {
+			item.Files = r.Files
+			if m.latest.Revision > 0 {
+				item.Latest = &m.latest
+			}
 		}
 		result.Machines = append(result.Machines, item)
 	}
@@ -167,7 +342,7 @@ func (s *Store) AIPolicyReport(machine string) (AIPolicyReport, error) {
 
 // Revision zero denotes an absent issue. The Hub never advances the clock
 // synthetically, including when recovering an envelope missing after a restore.
-func needsAIIssue(e EffectiveAIRole, execution string, latest AIPolicyIssue, accepted, rejected string, known bool, now time.Time) bool {
+func needsAIIssue(e EffectiveAIRole, execution string, latest AIPolicyIssue, accepted, rejected string, known, revocationDone bool, now time.Time) bool {
 	if now.UnixMilli() <= latest.Revision {
 		return false
 	}
@@ -177,7 +352,8 @@ func needsAIIssue(e EffectiveAIRole, execution string, latest AIPolicyIssue, acc
 	if latest.Revision == 0 {
 		return e.Role != "" && execution == aipolicy.ExecutionManaged
 	}
-	return latest.RoleDigest != e.Digest || latest.Execution != execution || now.Sub(parseTime(latest.IssuedAt)) >= 24*time.Hour
+	return latest.RoleDigest != e.Digest || latest.Execution != execution ||
+		(now.Sub(parseTime(latest.IssuedAt)) >= 24*time.Hour && !revocationDone)
 }
 
 func (s *Store) recordAIPolicy(tx dbTx, id string, c model.Checkin, now time.Time) (*model.AIPolicyDelivery, error) {
@@ -210,7 +386,7 @@ func (s *Store) recordAIPolicy(tx dbTx, id string, c model.Checkin, now time.Tim
 			}
 		}
 		e := m.effectiveRole()
-		if needsAIIssue(e, m.execution, m.latest, report.Digest, report.RejectedDigest, known, now) {
+		if needsAIIssue(e, m.execution, m.latest, report.Digest, report.RejectedDigest, known, m.revocationDone(report.Digest), now) {
 			m.latest, err = s.aiSigner.issue(tx, id, e, m.execution, now)
 			if err != nil {
 				return nil, err

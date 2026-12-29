@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -485,7 +486,8 @@ func TestAIMachineDeletion(t *testing.T) {
 }
 
 func TestAIDelivered(t *testing.T) {
-	role := EffectiveAIRole{Role: "client"}
+	role := EffectiveAIRole{Role: "client", Digest: "role"}
+	other := EffectiveAIRole{Role: "client", Digest: "other"}
 	none := EffectiveAIRole{}
 	latest := AIPolicyIssue{Revision: 1, Digest: "latest", RoleDigest: "role", Execution: "managed"}
 	revocation, monitor := latest, latest
@@ -502,16 +504,337 @@ func TestAIDelivered(t *testing.T) {
 		{none, aiMachine{}, "none", ""},
 		{role, aiMachine{capable: true, execution: "monitor_only"}, "monitor_only", ""},
 		{role, aiMachine{capable: true, execution: "managed"}, "pending", ""},
-		{role, aiMachine{capable: true, latest: latest, report: rejected}, "rejected", "expired"},
-		{none, aiMachine{latest: revocation, report: accepted}, "none", ""},
-		{role, aiMachine{capable: true, latest: monitor, report: accepted}, "monitor_only", ""},
-		{role, aiMachine{capable: true, latest: latest, report: accepted}, "delivered", ""},
-		{none, aiMachine{latest: revocation}, "pending", ""},
-		{role, aiMachine{capable: true, latest: latest, report: model.AIPolicyReport{State: "active", Digest: "older"}}, "pending", ""},
-		{role, aiMachine{capable: true, latest: latest, report: model.AIPolicyReport{State: "rejected", RejectedDigest: "older"}}, "pending", ""},
+		{other, aiMachine{execution: "managed", latest: latest, report: accepted}, "agent_update_required", ""},
+		{other, aiMachine{capable: true, execution: "managed", latest: latest, report: accepted}, "pending", ""},
+		{role, aiMachine{capable: true, execution: "monitor_only", latest: latest, report: accepted}, "pending", ""},
+		{none, aiMachine{capable: true, execution: "managed", latest: latest, report: accepted}, "pending", ""},
+		{role, aiMachine{capable: true, execution: "managed", latest: revocation, report: accepted}, "pending", ""},
+		{other, aiMachine{capable: true, execution: "managed", latest: latest, report: rejected}, "pending", ""},
+		{role, aiMachine{capable: true, execution: "managed", latest: latest, report: rejected}, "rejected", "expired"},
+		{none, aiMachine{execution: "managed", latest: revocation, report: accepted}, "delivered", ""},
+		{role, aiMachine{capable: true, execution: "monitor_only", latest: monitor, report: accepted}, "monitor_only", ""},
+		{role, aiMachine{capable: true, execution: "managed", latest: latest, report: accepted}, "delivered", ""},
+		{none, aiMachine{execution: "managed", latest: revocation}, "pending", ""},
+		{role, aiMachine{capable: true, execution: "managed", latest: latest, report: model.AIPolicyReport{State: "active", Digest: "older"}}, "pending", ""},
+		{role, aiMachine{capable: true, execution: "managed", latest: latest, report: model.AIPolicyReport{State: "rejected", RejectedDigest: "older"}}, "pending", ""},
 	} {
-		if got := tc.m.delivered(tc.e); got.State != tc.state || got.Error != tc.code {
-			t.Errorf("got %v want %s", got, tc.state)
+		if got := tc.m.receipts(tc.e).Delivered; got.State != tc.state || got.Error != tc.code {
+			t.Errorf("unexpected delivery receipt, want %s", tc.state)
+		}
+	}
+}
+
+func TestAIOutdatedNeedsAnIssue(t *testing.T) {
+	role := EffectiveAIRole{Role: "client", Digest: "role"}
+	if (aiMachine{execution: "managed"}).outdated(role) {
+		t.Fatal("a missing issue is not outdated")
+	}
+	latest := AIPolicyIssue{Revision: 1, Digest: "latest", RoleDigest: "role", Execution: "managed"}
+	if (aiMachine{execution: "managed", latest: latest}).outdated(role) {
+		t.Fatal("an issue for the current role is not outdated")
+	}
+}
+
+func TestAIRevocationRefresh(t *testing.T) {
+	f := newAIFixture(t)
+	f.sign()
+	f.publish(aiTestDraft)
+	f.assign(f.id, "role", 1)
+	role := f.issue("client", "managed", "machine", nil)
+	f.assign(f.id, "none", 0)
+	f.now = f.now.Add(time.Second)
+	revoked := f.issue("", "managed", "machine", acceptedAI(role))
+	for _, tc := range []string{"missing", "older revision", "older digest", "partial", "applied", "not installed"} {
+		apply := aiTestApply(revoked.Envelope.IssueRevision, revoked.Digest)
+		switch tc {
+		case "missing":
+			apply = nil
+		case "older revision":
+			apply.Status.IssueRevision--
+		case "older digest":
+			apply.Status.EnvelopeDigest = role.Digest
+		case "partial":
+			apply.Status.State = "partial"
+		case "not installed":
+			apply = &model.AIPolicyApply{Helper: model.AIHelperNotInstalled}
+		}
+		f.observe(apply, nil)
+		f.now = f.now.Add(24 * time.Hour)
+		if tc == "applied" || tc == "not installed" {
+			if f.check(true, acceptedAI(revoked)) != nil {
+				t.Fatalf("refreshed completed revocation with helper %s", tc)
+			}
+		} else {
+			next := f.check(true, acceptedAI(revoked))
+			if next == nil || next.Envelope.IssueRevision != f.now.UnixMilli() || next.Role != nil {
+				t.Fatalf("missing daily revocation refresh with helper %s", tc)
+			}
+			revoked = next
+		}
+	}
+
+	// The previous check-in accepted this revocation, but this one does not.
+	f.now = f.now.Add(time.Second)
+	revoked = f.issue("", "managed", "machine", nil)
+	if f.check(true, acceptedAI(revoked)) != nil {
+		t.Fatal("resent accepted revocation")
+	}
+	f.assign(f.id, "role", 1)
+	f.now = f.now.Add(time.Second)
+	role = f.issue("client", "managed", "machine", acceptedAI(revoked))
+	f.now = f.now.Add(24 * time.Hour)
+	role = f.issue("client", "managed", "machine", acceptedAI(role))
+	f.observe(aiTestApply(role.Envelope.IssueRevision, role.Digest), nil)
+	f.now = f.now.Add(24 * time.Hour)
+	f.issue("client", "managed", "machine", acceptedAI(role))
+}
+
+func TestAIReceipts(t *testing.T) {
+	const observed = "2026-12-10T13:15:00Z"
+	digest := digestOf("latest")
+	stale := digestOf("older")
+	status := func(state, envelope string) *model.AIPolicyApply {
+		a := aiTestApply(2, envelope)
+		a.Status.State = state
+		switch state {
+		case "rejected":
+			a.Status.Error = "key_mismatch"
+			a.Status.Files = nil
+		case "disabled", "no_bundle":
+			a.Status.Files = nil
+		}
+		return a
+	}
+	unavailable := func(state string) *model.AIPolicyApply {
+		return &model.AIPolicyApply{Helper: model.AIHelperInstalled, StatusState: state}
+	}
+	rejected := func(m *aiMachine) {
+		m.report.State, m.report.RejectedDigest, m.report.Error = "rejected", digest, "expired"
+	}
+	revoke := func(m *aiMachine) { m.latest.RoleDigest = "" }
+	receipt := func(value string) AIReceipt {
+		state, code, _ := strings.Cut(value, ":")
+		return AIReceipt{State: state, Error: code}
+	}
+	other := &EffectiveAIRole{Role: "client", Digest: "other"}
+	for _, tc := range []struct {
+		name                                string
+		change                              func(*aiMachine)
+		delivered, applied, checked, helper string
+		inEffect                            bool
+		effective                           *EffectiveAIRole // overrides the role the issue carries
+		bare                                bool             // every file row carries only its id
+	}{
+		{"codex mismatch", nil, "delivered", "applied", "matches", "applied", true, nil, false},
+		{"role changed", nil, "pending", "pending", "pending", "applied", false, other, true},
+		{"execution changed", func(m *aiMachine) { m.execution = "monitor_only" },
+			"pending", "pending", "pending", "applied", false, nil, true},
+		{"role removed", nil, "pending", "pending", "pending", "applied", false, &EffectiveAIRole{}, true},
+		{"role after revocation", revoke, "pending", "pending", "pending", "applied", false,
+			&EffectiveAIRole{Role: "client", Digest: "role"}, true},
+		{"outdated rejection", rejected, "pending", "pending", "pending", "applied", false, other, true},
+		{"agent update outdated", func(m *aiMachine) { m.capable = false },
+			"agent_update_required", "pending", "pending", "applied", false, other, true},
+		{"agent update", func(m *aiMachine) { m.capable = false },
+			"agent_update_required", "applied", "matches", "applied", false, nil, false},
+		{"no issue", func(m *aiMachine) { m.latest = AIPolicyIssue{} },
+			"pending", "pending", "pending", "applied", false, nil, true},
+		{"monitor before issue", func(m *aiMachine) {
+			m.latest, m.execution = AIPolicyIssue{}, "monitor_only"
+		}, "monitor_only", "pending", "pending", "applied", false, nil, true},
+		{"rejection before acceptance", rejected, "rejected:expired", "applied", "matches", "applied", false, nil, false},
+		{"not accepted", func(m *aiMachine) { m.report.Digest = stale },
+			"pending", "applied", "matches", "applied", false, nil, false},
+		{"monitor issue", func(m *aiMachine) { m.latest.Execution, m.execution = "monitor_only", "monitor_only" },
+			"monitor_only", "monitor_only", "matches", "applied", false, nil, false},
+		{"unreported", func(m *aiMachine) { m.apply = nil },
+			"delivered", "pending", "pending", "unreported", false, nil, false},
+		{"not installed", func(m *aiMachine) { m.apply = &model.AIPolicyApply{Helper: model.AIHelperNotInstalled} },
+			"delivered", "helper_not_installed", "matches", "not_installed", false, nil, false},
+		{"config before applied", func(m *aiMachine) { m.apply.Helper = model.AIHelperConfigUnusable },
+			"delivered", "rejected:config_invalid", "matches", "config_unusable", false, nil, false},
+		{"config before absent", func(m *aiMachine) {
+			m.apply = &model.AIPolicyApply{Helper: model.AIHelperConfigUnusable, StatusState: "absent"}
+		}, "delivered", "rejected:config_invalid", "matches", "config_unusable", false, nil, false},
+		{"absent status", func(m *aiMachine) { m.apply = unavailable("absent") },
+			"delivered", "pending", "pending", "status_unavailable", false, nil, false},
+		{"unreadable status", func(m *aiMachine) { m.apply = unavailable("invalid") },
+			"delivered", "problem:status_unreadable", "matches", "status_unavailable", false, nil, false},
+		{"stale disabled", func(m *aiMachine) { m.apply = status("disabled", stale) },
+			"delivered", "disabled", "matches", "disabled", false, nil, false},
+		{"stale rejected", func(m *aiMachine) { m.apply = status("rejected", stale) },
+			"delivered", "rejected:key_mismatch", "matches", "rejected", false, nil, false},
+		{"stale expired", func(m *aiMachine) { m.apply = status("expired", stale) },
+			"delivered", "expired", "matches", "expired", false, nil, false},
+		{"stale applied", func(m *aiMachine) { m.apply = status("applied", stale) },
+			"delivered", "pending", "pending", "applied", false, nil, false},
+		{"stale partial", func(m *aiMachine) { m.apply = status("partial", stale) },
+			"delivered", "pending", "pending", "partial", false, nil, false},
+		{"partial", func(m *aiMachine) { m.apply = status("partial", digest) },
+			"delivered", "problem:partial", "matches", "partial", false, nil, false},
+		{"monitor status", func(m *aiMachine) { m.apply = status("monitor_only", digest) },
+			"delivered", "pending", "pending", "monitor_only", false, nil, false},
+		{"no bundle", func(m *aiMachine) { m.apply = status("no_bundle", digest) },
+			"delivered", "pending", "pending", "no_bundle", false, nil, false},
+		{"missing check", func(m *aiMachine) { m.check = nil },
+			"delivered", "applied", "pending", "applied", false, nil, false},
+		{"stale check", func(m *aiMachine) { m.check.EnvelopeDigest = stale },
+			"delivered", "applied", "pending", "applied", false, nil, false},
+		{"role mismatch", func(m *aiMachine) { m.check.Files[2].Content = "format_only" },
+			"delivered", "applied", "problem", "applied", false, nil, false},
+		{"revocation done", revoke, "none", "none", "none", "applied", false, nil, false},
+		{"revocation without helper", func(m *aiMachine) {
+			revoke(m)
+			m.apply = &model.AIPolicyApply{Helper: model.AIHelperNotInstalled}
+		}, "none", "none", "none", "not_installed", false, nil, false},
+		{"revocation partial", func(m *aiMachine) {
+			revoke(m)
+			m.apply = status("partial", digest)
+		}, "delivered", "problem:partial", "none", "partial", false, nil, false},
+		{"revocation older revision", func(m *aiMachine) {
+			revoke(m)
+			m.apply.Status.IssueRevision--
+		}, "delivered", "applied", "none", "applied", false, nil, false},
+		{"revocation not accepted", func(m *aiMachine) {
+			revoke(m)
+			m.report.Digest = stale
+		}, "pending", "applied", "none", "applied", false, nil, false},
+		{"revocation monitoring", func(m *aiMachine) {
+			revoke(m)
+			m.latest.Execution, m.execution, m.apply = "monitor_only", "monitor_only", nil
+		}, "delivered", "monitor_only", "none", "unreported", false, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := aiMachine{capable: true, execution: "managed", applyAt: observed,
+				latest: AIPolicyIssue{Revision: 2, Digest: digest, RoleDigest: "role", Execution: "managed"},
+				report: model.AIPolicyReport{State: "active", Digest: digest},
+				apply:  status("applied", digest), check: aiTestFileCheck(2, digest)}
+			if tc.change != nil {
+				tc.change(&m)
+			}
+			e := EffectiveAIRole{Role: "client", Digest: "role"}
+			if m.latest.Revision > 0 && m.latest.RoleDigest == "" {
+				e = EffectiveAIRole{}
+			}
+			if tc.effective != nil {
+				e = *tc.effective
+			}
+			got := m.receipts(e)
+			if got.Delivered != receipt(tc.delivered) || got.Applied != receipt(tc.applied) ||
+				got.Checked != receipt(tc.checked) || got.InEffect != tc.inEffect {
+				t.Fatal("unexpected receipts or in-effect state")
+			}
+			helper := AIHelperReport{State: tc.helper}
+			if tc.helper != "unreported" {
+				helper.ObservedAt = observed
+			}
+			if m.apply != nil && m.apply.Helper == model.AIHelperInstalled && m.apply.Status != nil {
+				helper.Version = "1.2.3"
+			}
+			if tc.helper == "rejected" {
+				helper.Error = "key_mismatch"
+			}
+			if got.Helper != helper {
+				t.Fatal("unexpected helper report")
+			}
+			if tc.delivered == "none" {
+				if len(got.Files) != 0 {
+					t.Fatal("files on completed revocation")
+				}
+				return
+			}
+			if len(got.Files) != len(model.AIFileIDs) {
+				t.Fatal("missing file rows")
+			}
+			for i, file := range got.Files {
+				if file.FileID != model.AIFileIDs[i] {
+					t.Fatal("incorrect file order")
+				}
+				if tc.bare && !reflect.DeepEqual(file, AIFileReport{FileID: model.AIFileIDs[i]}) {
+					t.Fatal("file details without a current issue")
+				}
+				if m.apply == nil || m.apply.Status == nil || m.apply.Status.EnvelopeDigest != m.latest.Digest {
+					if file.Result != "" || file.Authority != "" {
+						t.Fatal("file result without current status")
+					}
+				}
+				if m.check == nil || m.check.EnvelopeDigest != m.latest.Digest || m.latest.RoleDigest == "" {
+					if file.PathState != "" || file.Content != "" || file.Drift != nil || file.Secret != "" || file.SecretCategories != nil {
+						t.Fatal("file details without current role check")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestAIPolicyReport(t *testing.T) {
+	f := newAIFixture(t)
+	f.sign()
+	f.publish(aiTestDraft)
+	f.assign(f.id, "role", 1)
+	issue := f.issue("client", "managed", "machine", nil)
+	f.now = f.now.Add(time.Second)
+	if err := f.s.RecordCheckin(f.id, model.Checkin{SentAt: f.now, AIPolicyV1: true, AIPolicy: acceptedAI(issue)}, f.now); err != nil {
+		t.Fatal(err)
+	}
+	report := func(id string) AIMachineReport {
+		t.Helper()
+		r, err := f.s.AIPolicyReport(id)
+		if err != nil || len(r.Machines) != 1 || r.Machines[0].MachineID != f.id {
+			t.Fatalf("missing machine: %v", err)
+		}
+		return r.Machines[0]
+	}
+	apply := aiTestApply(issue.Envelope.IssueRevision, issue.Digest)
+	check := aiTestFileCheck(issue.Envelope.IssueRevision, issue.Digest)
+	f.observe(apply, check)
+	m := report(f.id)
+	if m.Delivered.State != "delivered" || m.Applied.State != "applied" || m.Checked.State != "matches" || !m.InEffect ||
+		m.Helper.State != "applied" || m.Helper.Version != "1.2.3" || m.Helper.ObservedAt != fmtTime(f.now) {
+		t.Fatal("matching owned files should put the role in effect")
+	}
+	if m.Latest == nil || m.Latest.Digest != issue.Digest || len(m.Files) != 3 ||
+		m.Files[0].Result != "applied" || m.Files[0].Authority != "created" || m.Files[0].Drift != nil ||
+		m.Files[1].Result != "" || m.Files[1].Authority != "" || m.Files[1].Content != "not_enforced" ||
+		m.Files[2].Result != "adopted" || m.Files[2].Authority != "taken_over" {
+		t.Fatal("missing issue or incorrect per-file results")
+	}
+	fleet := report("")
+	if fleet.Files != nil || fleet.Latest != nil || fleet.Helper != m.Helper || fleet.Delivered != m.Delivered ||
+		fleet.Applied != m.Applied || fleet.Checked != m.Checked || !fleet.InEffect {
+		t.Fatal("fleet report must include the same summary without issue or files")
+	}
+
+	f.now = f.now.Add(time.Minute)
+	check.Files[0].Content = "drifted"
+	check.Files[0].Drift = &model.AIFileDrift{Categories: []string{"mcp_added", "key_missing"}, Count: 3}
+	check.Files[0].Secret = model.AIFileSecret{Status: "found", Categories: []string{"bearer"}, Count: 1}
+	f.observe(nil, check)
+	drifted := report(f.id)
+	if drifted.Checked.State != "problem" || drifted.InEffect || drifted.Helper != m.Helper || len(drifted.Files) != 3 {
+		t.Fatal("drift should change Checked and In effect")
+	}
+	file := drifted.Files[0]
+	if file.PathState != "regular" || file.Content != "drifted" || strings.Join(file.Drift, ",") != "mcp_added,key_missing" ||
+		file.Secret != "found" || strings.Join(file.SecretCategories, ",") != "bearer" || file.Result != "applied" {
+		t.Fatal("missing file details after drift")
+	}
+
+	// Until the next check-in replaces the issue, it describes the previous role.
+	f.observe(nil, aiTestFileCheck(issue.Envelope.IssueRevision, issue.Digest))
+	if !report(f.id).InEffect {
+		t.Fatal("matching files should restore In effect")
+	}
+	f.assign(f.id, "none", 0)
+	removed := report(f.id)
+	if removed.Delivered.State != "pending" || removed.Applied.State != "pending" || removed.Checked.State != "pending" ||
+		removed.InEffect || len(removed.Files) != len(model.AIFileIDs) {
+		t.Fatal("a role change must hold the receipts until the next issue")
+	}
+	for i, file := range removed.Files {
+		if !reflect.DeepEqual(file, AIFileReport{FileID: model.AIFileIDs[i]}) {
+			t.Fatal("file details for a replaced issue")
 		}
 	}
 }

@@ -247,6 +247,92 @@ func validEffectiveAI(e store.EffectiveAIRole) bool {
 	return e.Revision > 0 && validSHA256Digest(e.Digest)
 }
 
+func validAIApplied(r store.AIReceipt) bool {
+	switch r.State {
+	case "none", "pending", "monitor_only", "helper_not_installed", "disabled", "expired", "applied":
+		return r.Error == ""
+	case "rejected":
+		return r.Error == "config_invalid" || slices.Contains(model.AIPolicyRejectCodes, r.Error)
+	case "problem":
+		return r.Error == "partial" || r.Error == "status_unreadable"
+	}
+	return false
+}
+
+func validAIHelper(h store.AIHelperReport) bool {
+	switch h.State {
+	case "unreported":
+		return h == (store.AIHelperReport{State: "unreported"})
+	case model.AIHelperNotInstalled, model.AIHelperConfigUnusable, "status_unavailable":
+		if h.Version != "" {
+			return false
+		}
+	default:
+		if !slices.Contains(model.AIHelperStates, h.State) || len(h.Version) > 64 {
+			return false
+		}
+		for i := range len(h.Version) {
+			if h.Version[i] < ' ' || h.Version[i] > '~' {
+				return false
+			}
+		}
+	}
+	if h.Error != "" && h.State != "rejected" {
+		return false
+	}
+	observed, err := time.Parse(time.RFC3339, h.ObservedAt)
+	return err == nil && observed.Location() == time.UTC
+}
+
+func validAIFile(f store.AIFileReport) bool {
+	if f.Result != "" && (f.FileID == "codex/requirements" || !slices.Contains(model.AIHelperFileResults, f.Result)) {
+		return false
+	}
+	if f.Authority != "" && (f.Result == "" || (f.Authority != "created" && f.Authority != "taken_over" && f.Authority != "none")) {
+		return false
+	}
+	hasPath := f.PathState != ""
+	if (hasPath && !model.AIFileContentValid(f.FileID, f.PathState, f.Content)) ||
+		(f.Content != "") != hasPath || (f.Secret != "") != hasPath {
+		return false
+	}
+	for _, category := range f.Drift {
+		if !slices.Contains(model.AIDriftCategories, category) {
+			return false
+		}
+	}
+	switch f.Secret {
+	case "", "none", "not_checked":
+		return len(f.SecretCategories) == 0
+	case "found":
+		for _, category := range f.SecretCategories {
+			if !slices.Contains(model.AISecretCategories, category) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func validAIFiles(m store.AIMachineReport, filtered bool) bool {
+	if !filtered {
+		return m.Files == nil
+	}
+	if m.Delivered.State == "none" {
+		return len(m.Files) == 0
+	}
+	if len(m.Files) != len(model.AIFileIDs) {
+		return false
+	}
+	for i, f := range m.Files {
+		if f.FileID != model.AIFileIDs[i] || !validAIFile(f) {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *Client) AIPolicyReport(ctx context.Context, machine string) (store.AIPolicyReport, error) {
 	var out store.AIPolicyReport
 	path := "ai-policy"
@@ -280,6 +366,20 @@ func (c *Client) AIPolicyReport(ctx context.Context, machine string) (store.AIPo
 				return out, errAIResponse
 			}
 		default:
+			return out, errAIResponse
+		}
+		if !validAIApplied(m.Applied) || m.Checked.Error != "" {
+			return out, errAIResponse
+		}
+		switch m.Checked.State {
+		case "none", "pending", "matches", "problem":
+		default:
+			return out, errAIResponse
+		}
+		if m.InEffect && (m.Delivered.State != "delivered" || m.Applied.State != "applied" || m.Checked.State != "matches") {
+			return out, errAIResponse
+		}
+		if !validAIHelper(m.Helper) || !validAIFiles(m, machine != "") {
 			return out, errAIResponse
 		}
 	}

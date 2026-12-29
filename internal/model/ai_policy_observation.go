@@ -202,19 +202,8 @@ func (f AIFileCheckFile) valid() bool {
 		(f.CheckToken != "" && !aiCheckTokenPattern.MatchString(f.CheckToken)) {
 		return false
 	}
-	switch f.PathState {
-	case "regular":
-		if !slices.Contains(aiRegularContents[f.FileID], f.Content) {
-			return false
-		}
-	case "absent":
-		if !slices.Contains(aiAbsentContents[f.FileID], f.Content) {
-			return false
-		}
-	default:
-		if f.Content != "not_checked" {
-			return false
-		}
+	if !AIFileContentValid(f.FileID, f.PathState, f.Content) {
+		return false
 	}
 	if f.Drift != nil {
 		if f.FileID != "claude-code/managed-settings" || f.Content != "drifted" ||
@@ -234,6 +223,18 @@ func (f AIFileCheckFile) valid() bool {
 		return f.PathState != "regular" && f.Secret.Categories == nil && f.Secret.Count == 0
 	}
 	return false
+}
+
+// AIFileContentValid reports whether content is a comparison result for the
+// file in this path state.
+func AIFileContentValid(fileID, pathState, content string) bool {
+	switch pathState {
+	case "regular":
+		return slices.Contains(aiRegularContents[fileID], content)
+	case "absent":
+		return slices.Contains(aiAbsentContents[fileID], content)
+	}
+	return slices.Contains(AIPathStates, pathState) && content == "not_checked"
 }
 
 // aiOrderedSubset reports whether got is a non-empty subset of all, without

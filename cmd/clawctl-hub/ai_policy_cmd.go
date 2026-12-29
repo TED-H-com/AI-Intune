@@ -209,13 +209,44 @@ Hub commands accept --hub-url URL and --json.`)
 		if *flags.json {
 			return writeSettingsJSON(out, report)
 		}
-		fmt.Fprintln(table, "MACHINE\tNAME\tROLE\tREVISION\tSOURCE\tDELIVERED\tERROR")
+		fmt.Fprintln(table, "MACHINE\tNAME\tROLE\tREVISION\tSOURCE\tDELIVERED\tAPPLIED\tCHECKED\tIN EFFECT\tHELPER")
 		for _, m := range report.Machines {
-			fmt.Fprintf(table, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", terminalSafe(m.MachineID), terminalSafe(m.DisplayName), terminalSafe(m.Effective.Role), m.Effective.Revision, m.Effective.Source, m.Delivered.State, m.Delivered.Error)
+			inEffect := "no"
+			if m.InEffect {
+				inEffect = "yes"
+			}
+			// The client accepts only closed-set states, codes, file ids and
+			// issue fields, so those print as they are.
+			helper := m.Helper.State
+			if m.Helper.Version != "" {
+				helper += " " + terminalSafe(m.Helper.Version)
+			}
+			fmt.Fprintf(table, "%s\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n",
+				terminalSafe(m.MachineID), terminalSafe(m.DisplayName), terminalSafe(m.Effective.Role),
+				m.Effective.Revision, m.Effective.Source, aiReceiptCell(m.Delivered),
+				aiReceiptCell(m.Applied), aiReceiptCell(m.Checked), inEffect, helper)
 			if l := m.Latest; l != nil {
 				fmt.Fprintln(table, "Issue", l.Revision, l.Execution, l.Digest, "issued", l.IssuedAt, "expires", l.ExpiresAt)
+			}
+			for _, f := range m.Files {
+				fmt.Fprintln(table, "File", f.FileID, aiFileCell(f.Result), aiFileCell(f.Authority),
+					aiFileCell(f.PathState), aiFileCell(f.Content), "secret", aiFileCell(f.Secret))
 			}
 		}
 	}
 	return table.Flush()
+}
+
+func aiReceiptCell(r store.AIReceipt) string {
+	if r.Error != "" {
+		return r.State + ":" + r.Error
+	}
+	return r.State
+}
+
+func aiFileCell(value string) string {
+	if value == "" {
+		return "-"
+	}
+	return value
 }

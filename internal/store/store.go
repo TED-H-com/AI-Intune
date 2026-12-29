@@ -2225,6 +2225,10 @@ func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, re
 		return err
 	}
 	occupancy := prepareOccupancy(machineID, b.OpenClaw.DB, recv)
+	ai, err := prepareAIPolicyObservation(b.AIPolicyApply, b.AIFileCheck)
+	if err != nil {
+		return err
+	}
 	tx, err := s.beginWrite(context.Background(), "record_observation")
 	if err != nil {
 		return fmt.Errorf("store: begin: %w", err)
@@ -2455,6 +2459,9 @@ UPDATE machine_registry SET machine_id_hint = ?
 	}
 	if err := recordWorkloadObservationWitnessTx(tx, machineID, verdict, receivedAt,
 		evidenceAt, b.OpenClaw.Present, runningVersion, b.WorkloadPolicyToken, policyValid); err != nil {
+		return err
+	}
+	if err := ai.record(tx, machineID, recv); err != nil {
 		return err
 	}
 

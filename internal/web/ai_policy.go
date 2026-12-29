@@ -46,7 +46,7 @@ var aiRejectMessages = map[string]string{
 	"role_invalid":      "ai_policy.reject.role_invalid",
 }
 
-func aiDeliveredView(receipt store.AIDeliveryReceipt) aiDeliveredCell {
+func aiDeliveredView(receipt store.AIReceipt) aiDeliveredCell {
 	switch receipt.State {
 	case "delivered":
 		return aiDeliveredCell{"green", localized("ai_policy.delivered.delivered"), nil}
@@ -298,7 +298,7 @@ func (s *Server) aiPolicy(w http.ResponseWriter, r *http.Request) {
 		{"rejected", "ai_policy.metric.rejected.note"},
 		{"agent_update_required", "ai_policy.metric.agent_update.note"},
 	} {
-		status := aiDeliveredView(store.AIDeliveryReceipt{State: metric.state})
+		status := aiDeliveredView(store.AIReceipt{State: metric.state})
 		v.Metrics = append(v.Metrics, aiMetric{status, counts[metric.state], localized(metric.note)})
 	}
 	data := page{

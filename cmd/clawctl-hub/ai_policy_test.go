@@ -170,8 +170,73 @@ func TestAIRoleCLIAndCheckin(t *testing.T) {
 	if m.Latest == nil || m.Latest.Digest != first.Digest || m.Delivered.State != "rejected" || m.Delivered.Error != "key_mismatch" {
 		t.Fatal("invalid report replaced valid receipt")
 	}
-	if strings.Contains(run(true, "ai-policy", "report"), "latest_issue") {
-		t.Fatal("fleet reports include issue detail")
+	if m.Applied.State != "pending" || m.Checked.State != "pending" || m.InEffect || m.Helper.State != "unreported" || len(m.Files) != 3 {
+		t.Fatal("incorrect report before helper observation")
+	}
+	if fleet := run(true, "ai-policy", "report"); strings.Contains(fleet, "latest_issue") || strings.Contains(fleet, `"files"`) {
+		t.Fatal("fleet reports include machine detail")
+	}
+	apply := &model.AIPolicyApply{Helper: model.AIHelperInstalled, Status: &model.AIHelperStatus{
+		Schema: "ai-policy-status/v2", HelperVersion: "1.2.3", State: "partial", Enabled: true,
+		IssueRevision: m.Latest.Revision, EnvelopeDigest: first.Digest, CheckedAt: m.Latest.IssuedAt,
+		Files: []model.AIHelperFile{{FileID: "claude-code/managed-settings", Result: "write_failed", Authority: "created"}},
+	}}
+	files := &model.AIFileCheck{Schema: "ai-file-check/v1", RulesetVersion: "ai-file-rules/1",
+		IssueRevision: m.Latest.Revision, EnvelopeDigest: first.Digest}
+	for _, id := range model.AIFileIDs {
+		files.Files = append(files.Files, model.AIFileCheckFile{FileID: id, PathState: "absent",
+			Content: "absent", Secret: model.AIFileSecret{Status: "not_checked"}})
+	}
+	files.Files[1].Content = "not_enforced"
+	batch := model.ObservationBatch{MeasuredAt: jobsTestNow, AIPolicyApply: apply, AIFileCheck: files}
+	if err := f.store.RecordObservation(f.machine.id, batch, jobsTestNow); err != nil {
+		t.Fatal(err)
+	}
+	var text bytes.Buffer
+	if err := runAIWithDeps(t.Context(), []string{"ai-policy", "report", "--machine", f.machine.id}, &text, io.Discard, deps); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(text.String()), "\n")
+	if len(lines) != 6 || strings.Join(strings.Fields(lines[0]), " ") != "MACHINE NAME ROLE REVISION SOURCE DELIVERED APPLIED CHECKED IN EFFECT HELPER" ||
+		!strings.HasSuffix(strings.Join(strings.Fields(lines[1]), " "), `rejected:key_mismatch problem:partial problem no partial "1.2.3"`) ||
+		!strings.HasPrefix(lines[2], "Issue ") {
+		t.Fatal("incorrect policy report header, receipts or issue")
+	}
+	for i, want := range []string{
+		`File claude-code/managed-settings write_failed created absent absent secret not_checked`,
+		`File codex/requirements - - absent not_enforced secret not_checked`,
+		`File clawctl/ai-role - - absent absent secret not_checked`,
+	} {
+		if lines[3+i] != want {
+			t.Fatalf("incorrect policy file line %d", i)
+		}
+	}
+
+	// The agent accepts the issue, the helper applies it and the owned files match.
+	if check(&model.AIPolicyReport{State: "active", Digest: first.Digest}) != nil {
+		t.Fatal("resent accepted issue")
+	}
+	apply.Status.State = "applied"
+	apply.Status.Files = []model.AIHelperFile{
+		{FileID: "clawctl/ai-role", Result: "applied", Authority: "created"},
+		{FileID: "claude-code/managed-settings", Result: "applied", Authority: "created"},
+	}
+	for i := range files.Files {
+		if i != 1 {
+			files.Files[i] = model.AIFileCheckFile{FileID: model.AIFileIDs[i], PathState: "regular",
+				CheckToken: "ct:0123456789abcdef01234567", Content: "matches", Secret: model.AIFileSecret{Status: "none"}}
+		}
+	}
+	if err := f.store.RecordObservation(f.machine.id, batch, jobsTestNow); err != nil {
+		t.Fatal(err)
+	}
+	text.Reset()
+	if err := runAIWithDeps(t.Context(), []string{"ai-policy", "report"}, &text, io.Discard, deps); err != nil {
+		t.Fatal(err)
+	}
+	lines = strings.Split(strings.TrimSpace(text.String()), "\n")
+	if len(lines) != 2 || !strings.HasSuffix(strings.Join(strings.Fields(lines[1]), " "), `delivered applied matches yes applied "1.2.3"`) {
+		t.Fatal("incorrect in-effect fleet report")
 	}
 	run(true, "ai-role", "assign", "--channel", "stable", "--role", "client", "--revision", "1", "--confirm", "stable")
 	run(true, "ai-role", "assign", "--machine", f.machine.id, "--inherit", "--confirm", f.machine.id)
