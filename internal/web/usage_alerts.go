@@ -1,6 +1,7 @@
 package web
 
 import (
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -76,9 +77,16 @@ func usageAlertForm(form url.Values) store.UsageAlertValues {
 		n := number(key)
 		return &n
 	}
+	// A count beyond 32 bits is out of range like any other value the store refuses.
+	count := func(key string) int {
+		if n := number(key); n >= math.MinInt32 && n <= math.MaxInt32 {
+			return int(n)
+		}
+		return 0
+	}
 	return store.UsageAlertValues{DayZone: form.Get("day_zone"), DailyBudgetTokens: tokens("daily_budget_tokens"),
-		Rate15mTokens: tokens("rate_15m_tokens"), StallRuns: int(number("stall_runs")),
-		StallFailures: int(number("stall_failures")), StallHours: int(number("stall_hours"))}
+		Rate15mTokens: tokens("rate_15m_tokens"), StallRuns: count("stall_runs"),
+		StallFailures: count("stall_failures"), StallHours: count("stall_hours")}
 }
 
 func (s *Server) usageAlerts(w http.ResponseWriter, r *http.Request) {

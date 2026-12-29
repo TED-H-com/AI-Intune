@@ -238,7 +238,10 @@ func (m *usageMetrics) add(p otlpPoint, cumulative bool, session string, key []b
 		}
 		m.windows[k] = window
 	}
-	delta := int64(min(value, model.UsageCountMax))
+	delta := int64(model.UsageCountMax)
+	if value < model.UsageCountMax {
+		delta = int64(value)
+	}
 	switch kind {
 	case "input":
 		window.InputUncached = min(model.UsageCountMax, window.InputUncached+delta)
