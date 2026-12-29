@@ -34,7 +34,7 @@ var consolePlaces = map[string]consolePlace{
 
 	"GET /machines":                   {workloadDevices, "nav.all_devices"},
 	"GET /machines/enrollment":        {workloadDevices, "nav.enroll_devices"},
-	"GET /machines/join":              {workloadDevices, "nav.waiting_to_join"},
+	"GET /machines/join":              {workloadDevices, "nav.join_device"},
 	"GET /machines/configuration":     {workloadDevices, "nav.configuration"},
 	"GET /machines/host-profile":      {workloadDevices, "nav.configuration"},
 	"GET /machines/compliance":        {workloadDevices, "nav.compliance"},
@@ -66,6 +66,8 @@ var consolePlaces = map[string]consolePlace{
 	"GET /reports/enrollment":         {workloadReports, "nav.enrollment"},
 	"GET /reports/software":           {workloadReports, "nav.software_inventory"},
 	"GET /reports/install":            {workloadReports, "nav.installation_status"},
+	"GET /reports/errors":             {workloadReports, "nav.errors"},
+	"GET /reports/errors/records":     {workloadReports, "nav.errors"},
 	"GET /reports/updates":            {workloadReports, "nav.update_status"},
 	"GET /reports/profile":            {workloadReports, "nav.published_assigned"},
 	"GET /audit":                      {workloadReports, "nav.audit_log"},
@@ -93,7 +95,8 @@ var consolePlaces = map[string]consolePlace{
 	"GET /tenant/network":                         {workloadTenant, "nav.network_requirements"},
 
 	"GET /machines/diagnostics": {workloadSupport, "nav.device_diagnostics"},
-	"GET /attention/loops":      {workloadSupport, "nav.attention"},
+	"GET /attention":            {workloadSupport, "nav.attention"},
+	"GET /attention/loops":      {workloadSupport, "nav.loops"},
 }
 
 // consoleRoutesWithoutShell are GET routes that answer with no console shell.
@@ -397,7 +400,9 @@ func navigationWalkServer(t *testing.T) (*Server, map[string]string) {
 	if diagnostics.StatusCode != http.StatusSeeOther {
 		t.Fatalf("collect diagnostics=%d", diagnostics.StatusCode)
 	}
+	s.operator.SetErrorIngestEnabled(true)
 	return s, map[string]string{
+		"GET /reports/errors/records":                 "/reports/errors/records?fingerprint=sample",
 		"GET /machines/{id}":                          "/machines/" + machine,
 		"GET /machines/{id}/disk":                     "/machines/" + machine + "/disk",
 		"GET /machines/{id}/quarantine":               "/machines/" + machine + "/quarantine",

@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/requestbudget"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -144,7 +145,7 @@ type artifactFetchReviewPage struct {
 func (s *Server) appsSurface(w http.ResponseWriter, r *http.Request) {
 	view, err := parseAppsSurfaceView(r)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, queryFilterText("link.views.apps"))
 		return
 	}
 	now := time.Now().UTC()
@@ -335,7 +336,7 @@ func (s *Server) openClawSurfaceRows() ([]appSurfaceMachine, error) {
 func (s *Server) artifactDetail(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !requestHasNoQuery(r) {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	if strings.TrimSpace(s.artifactsDir) == "" {
@@ -366,7 +367,7 @@ func (s *Server) artifactDetail(w http.ResponseWriter, r *http.Request) {
 func (s *Server) artifactFetchOperationDetail(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !requestHasNoQuery(r) {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	operation, err := s.artifactOperator.ArtifactFetchOperation(r.PathValue("id"))
@@ -408,6 +409,12 @@ func projectArtifactFetchOperation(operation store.ArtifactFetchOperation) artif
 	}
 }
 
+// Apps confirmations enforce a byte limit in addition to the audit reason rule.
+func validAppsPreviewReason(reason string) bool {
+	_, err := boundedtext.Reason(reason)
+	return err == nil && validWebBoundedText(reason, 500)
+}
+
 func (s *Server) previewArtifactFetch(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !s.requireArtifactFetchAdmin(w, r) {
@@ -415,14 +422,17 @@ func (s *Server) previewArtifactFetch(w http.ResponseWriter, r *http.Request) {
 	}
 	values, err := parseArtifactFetchWebForm(w, r,
 		map[string]bool{"name": true, "version": true, "reason": true},
-		[]string{"name", "version", "reason"})
+		[]string{"name", "version"})
 	if err != nil {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "artifact", "/apps?view=fetch", localized("flows.apps.fetch_preview_failed"), localized("flows.apps.refusal.fetch_form"))
 		return
 	}
 	name, version, reason := values.Get("name"), values.Get("version"), strings.TrimSpace(values.Get("reason"))
-	if !validArtifactFetchWebTarget(name, version) ||
-		!validWebBoundedText(reason, 500) {
+	if !validAppsPreviewReason(reason) {
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "artifact", "/apps?view=fetch", localized("flows.apps.fetch_preview_failed"), localized("flows.refusal.reason_bounded"))
+		return
+	}
+	if !validArtifactFetchWebTarget(name, version) {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "artifact", "/apps?view=fetch", localized("flows.apps.fetch_preview_failed"), localized("flows.apps.refusal.fetch_form"))
 		return
 	}
@@ -447,6 +457,7 @@ func (s *Server) previewArtifactFetch(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	s.render(w, r, "artifact_fetch_review.html", page{
+		ReturnTo:  "/apps?view=fetch",
 		TitleText: localized("apps.fetch_review.heading", name, version), Nav: "apps", Now: now.Local().Format("2006-01-02 15:04"),
 		ArtifactFetchReview: &artifactFetchReviewPage{
 			Name: preview.Name, Version: preview.Version, SourceKind: preview.SourceKind,
@@ -689,6 +700,7 @@ func (s *Server) renderAppsRefusal(w http.ResponseWriter, r *http.Request, statu
 	subject, back string, headline localizedText, detail ...displayText,
 ) {
 	s.renderStatus(w, r, status, "action.html", page{
+		ReturnTo:  back,
 		TitleText: headline, Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{NavItem: appsSurfaceNavItemFromBack(back)},
 		Action: &actionResult{

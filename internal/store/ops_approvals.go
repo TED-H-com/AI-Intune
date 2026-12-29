@@ -112,7 +112,7 @@ func (s *Store) diskWriteScope(a AuditEntry) error {
 		return err
 	}
 	if !s.diskOpsV2Writes.Load() {
-		return operatorError("PRECONDITION_FAILED", "disk_ops_v2_writes is disabled")
+		return diskWritesDisabled()
 	}
 	return nil
 }

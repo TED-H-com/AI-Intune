@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"math/big"
 	"net/http"
 	"reflect"
 	"strings"
@@ -62,8 +63,9 @@ type Server struct {
 	// drill 讀還原演練的章；nil = 不看。用 SetDrillStampReader 塞。
 	drill DrillStampReader
 	// dailyReport builds the daily report preview; nil = not available.
-	dailyReport       DailyReportReader
-	dailyReportSendAt string
+	dailyReport         DailyReportReader
+	dailyReportSendAt   string
+	dailyReportNotifier bool
 	// terminalLinks 是機器有沒有連上 agent。nil = 沒有任何一台連著。
 	terminalLinks TerminalLinks
 	store         *store.Store
@@ -200,8 +202,18 @@ func (s *Server) SetTerminalLimits(idle, lifetime time.Duration) {
 	}
 }
 
+// Keep the console when the origin check rejects a form before its handler runs.
+func (s *Server) protectForm(back string, reason localizedText, handler http.HandlerFunc) http.Handler {
+	guard := http.NewCrossOriginProtection()
+	guard.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		s.renderRequestRefusal(w, r, http.StatusForbidden, back, reason)
+	}))
+	return guard.Handler(handler)
+}
+
 func (s *Server) Routes(mux *http.ServeMux) []string {
-	mux.Handle("POST /secrets/test", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.secretTest)))
+	mux.Handle("POST /secrets/test", s.protectForm("/secrets", localized("secrets.refusal.origin"), s.secretTest))
 	mux.HandleFunc("GET /secrets", s.secretsPage)
 	mux.HandleFunc("GET /v1/operator/secrets", s.secretsPage)
 	patterns := []string{
@@ -294,9 +306,14 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	patterns = append(patterns, s.verifierRoutes(mux)...)
 	patterns = append(patterns, s.updateRingRoutes(mux)...)
 	patterns = append(patterns, s.updateReportRoutes(mux)...)
+	for _, pattern := range []string{"GET /reports/errors", "GET " + errorRecordsPath} {
+		mux.HandleFunc(pattern, s.errorReport)
+		patterns = append(patterns, pattern)
+	}
 	mux.HandleFunc("GET "+apiReferencePath, s.apiReference)
 	mux.HandleFunc("GET "+networkRequirementsPath, s.networkRequirements)
 	patterns = append(patterns, "GET "+apiReferencePath, "GET "+networkRequirementsPath)
+	patterns = append(patterns, s.attentionRoutes(mux)...)
 	mux.HandleFunc("GET "+dailyReportPath, s.dailyReportPage)
 	patterns = append(patterns, "GET "+dailyReportPath)
 	return append(append(append(append(append(patterns, append(s.channelRoutes(mux), s.signinRoutes(mux)...)...), "GET /secrets", "GET /v1/operator/secrets", "POST /secrets/test"), s.actionRoutes(mux)...), s.diskOpsRoutes(mux)...), append(append(s.scheduleRoutes(mux), s.loopRoutes(mux)...), append(s.certificateRoutes(mux), append(s.readinessRoutes(mux), append(s.hostProfileRoutes(mux), append(s.diskSetupRoutes(mux), s.executionPolicyRoutes(mux)...)...)...)...)...)...)
@@ -310,6 +327,7 @@ type maintenancePageView struct {
 	Restore           restoreDrillNote
 	RestoreOperations store.RestoreDrillListResult
 	RestoreActive     bool
+	HasBackup         bool
 	DiskClean         []store.DiskCleanSummaryView
 }
 
@@ -343,6 +361,7 @@ func (s *Server) maintenance(w http.ResponseWriter, r *http.Request) {
 			Status: status, Observations: durationText(s.retentionPolicy.Observations),
 			Checkins: durationText(s.retentionPolicy.Checkins), Occupancy: durationText(s.retentionPolicy.Occupancy),
 			Restore: s.restoreDrill(now), RestoreOperations: restoreOperations, RestoreActive: restoreActive,
+			HasBackup: !restoreActive && s.operator.HasRestoreDrillBackup(),
 			DiskClean: diskClean,
 		},
 	})
@@ -351,7 +370,7 @@ func (s *Server) maintenance(w http.ResponseWriter, r *http.Request) {
 func (s *Server) restoreDrillOperation(w http.ResponseWriter, r *http.Request) {
 	operation, err := s.operator.RestoreDrillOperation(r.PathValue("id"))
 	if errors.Is(err, store.ErrRestoreDrillNotFound) {
-		http.NotFound(w, r)
+		s.renderRefusal(w, r, http.StatusNotFound, "", maintenanceBack, localized("maintenance.drill.not_found"))
 		return
 	}
 	if err != nil {
@@ -420,6 +439,7 @@ type page struct {
 	Join                      *joinView
 	Signins                   *signinsPage
 	SigninNeeds               int
+	StepUp                    *StepUp
 	Readiness                 *readinessPage
 	BuildVersion, BuildCommit string
 
@@ -432,10 +452,17 @@ type page struct {
 	DiskReport            *diskReportView
 	DiskGrowth            []store.DiskGrowth
 	DiskBanner            *store.DiskAlertBannerCounts
+	Attention             *attentionPage
+	NeedsAction           int
+	NeedsByMachine        deviceFindingCounts
+	FindingDecisions      fleetFindingDecisions
+	Confirming            displayText
+	ItemDecisions         map[string]store.FindingDecision
 	Loops                 *loopsPage
 	Certificates          *certificatesPage
 	DiskAlerts            *diskAlertsPage
 	DiskMachine           *diskMachinePage
+	MachineDisk           machineDiskStep
 	DiskPolicies          *diskPoliciesPage
 	DiskPolicyReview      *diskPolicyReviewPage
 	DiskApprovals         *diskApprovalsPage
@@ -445,6 +472,7 @@ type page struct {
 	Nav                   string
 	Now                   string
 	Locale                navigationLocaleView
+	ReturnTo              string // GET page for the language switch after a form submission.
 	Access                accessView
 	SubNav                subNavigation
 	TailnetSettings       *operator.TailnetOverview
@@ -474,6 +502,7 @@ type page struct {
 	ComplianceAssignmentReview *complianceAssignmentReviewPage
 
 	// Dashboard
+	DeviceNames  deviceNames
 	Overview     store.Overview
 	Dashboard    dashboardStats
 	MachineTable dashboardMachineTable
@@ -486,7 +515,7 @@ type page struct {
 	RevokedCredentials map[string]bool
 
 	Headline   []localizedText
-	HubInFleet string
+	HubInFleet localizedText
 	// HubEvents is the Hub's own log for the last 24 hours (restarts, stalled
 	// loops, clock jumps). Empty means nothing was recorded, not that nothing
 	// happened: the Hub cannot see its own network outage.
@@ -524,6 +553,9 @@ type page struct {
 	EnrollmentReport *enrollmentReportView
 	SoftwareReport   *softwareReportView
 	InstallReport    *installReportView
+	ErrorReport      *errorReportView
+	ShowErrors       bool
+	DeviceErrors     *deviceErrorView
 	UpdateReport     *updateReportView
 	ProfileReport    *profileReportView
 	// EnrollmentLimit 是裝置註冊那一頁最上面那一段：這個 Hub 還收不收得下一台。
@@ -556,9 +588,10 @@ type page struct {
 	// coordinates. It is deliberately absent from MachineDetail JSON.
 	MachineConnect *operator.MachineConnectResult
 	// MachineActions is the device action catalogue: what this operator can do
-	// to this machine right now. It is nil when their capabilities cover none
-	// of them, so the page has no 動作 section at all rather than an empty one.
-	MachineActions *machineActionsView
+	// to this machine right now. View-only operators have no Actions section.
+	MachineActions  *machineActionsView
+	IdentityPreview *operator.MachineIdentityPreviewResult
+	IdentityReason  string
 	// TerminalOpen is the 開啟終端 form. It is nil unless that action is
 	// available on this render; the session id and request key are minted here.
 	TerminalOpen *machineTerminalOpen
@@ -582,6 +615,7 @@ type page struct {
 	// nil only when the registry machine has no unused enrollment ticket; token
 	// plaintext and hashes never enter this page model.
 	PendingEnrollment *operator.EnrollTokenStatusResult
+	EnrollmentTickets map[string]store.PendingEnrollmentTicket
 	// MachineEvidence is the bounded typed disclosure for credentials,
 	// occupancy, systemd observations and the two free-text sections that no
 	// longer travel through StoreDetail.
@@ -686,6 +720,12 @@ type page struct {
 	LoopbackInstaller  bool
 	AgentBundles       []agentBundleView
 	AgentInstallers    []agentInstallerView
+	// MachineSignins is the device's primary-account rows on Sign-ins, by
+	// credential provider.
+	MachineSignins map[string]store.SigninHost
+	// MachineToolsBehind maps each tool the device runs behind the fleet's
+	// newest version to that version.
+	MachineToolsBehind map[string]string
 }
 
 type machinePageMachine struct {
@@ -869,7 +909,7 @@ func buildDashboardStats(ov store.Overview, deployments []store.DeploymentView, 
 type Schedule struct {
 	// Known 為 false 代表這台從來沒報到過，沒有「下一次」可言。
 	Known bool
-	// DueAt 是下一次心跳的預定時間；Overdue 代表它已經遲到了。
+	// DueAt 是下一次心跳最晚該到的時間（含 agent 的抖動）；Overdue 代表它已經遲到了。
 	DueAt   time.Time
 	Overdue bool
 	// UnreachableAt 是「再沒消息就判失聯」的那一刻。
@@ -878,16 +918,18 @@ type Schedule struct {
 	Countdown localizedText
 }
 
-func scheduleOf(f state.Facts, now time.Time) Schedule {
-	if !f.EverCheckedIn {
+// scheduleOfMachineMonitor takes the unreachable time from the monitor, which
+// the Hub computes with the same deadline as its verdict.
+func scheduleOfMachineMonitor(m operator.MachineMonitor, now time.Time) Schedule {
+	if !m.EverCheckedIn || m.LastCheckinReceivedAt == nil || m.UnreachableAt == nil {
 		return Schedule{}
 	}
-	interval := f.CheckinInterval
+	interval := time.Duration(m.CheckinIntervalSeconds) * time.Second
 	if interval <= 0 {
 		interval = state.CheckinInterval
 	}
-	due := f.LastCheckinReceived.Add(interval)
-	deadline := state.CheckinDeadline(f)
+	deadline := *m.UnreachableAt
+	due := state.CheckinDueByDeadline(deadline, interval)
 
 	s := Schedule{Known: true, DueAt: due, UnreachableAt: deadline, Overdue: now.After(due)}
 	switch {
@@ -902,17 +944,6 @@ func scheduleOf(f state.Facts, now time.Time) Schedule {
 		s.Countdown = localized("machine.checkin.countdown", durationText(deadline.Sub(now)))
 	}
 	return s
-}
-
-func scheduleOfMachineMonitor(m operator.MachineMonitor, now time.Time) Schedule {
-	facts := state.Facts{
-		EverCheckedIn:   m.EverCheckedIn,
-		CheckinInterval: time.Duration(m.CheckinIntervalSeconds) * time.Second,
-	}
-	if m.LastCheckinReceivedAt != nil {
-		facts.LastCheckinReceived = *m.LastCheckinReceivedAt
-	}
-	return scheduleOf(facts, now)
 }
 
 // ---------------------------------------------------------------- dashboard
@@ -947,6 +978,9 @@ type restoreDrillNote struct {
 	At      time.Time
 	Overdue bool // 超過 90 天
 	Days    int
+	// HasBackup says the Hub has a backup to drill; read only while no drill
+	// is on record, where it decides the next step.
+	HasBackup bool
 }
 
 // DrillStampReader 讓 main 把「讀章」塞進來；web 刻意不知道章長什麼樣、放在哪。
@@ -968,6 +1002,7 @@ func (s *Server) restoreDrill(now time.Time) restoreDrillNote {
 	n.Known = true
 	at, ok := s.drill()
 	if !ok {
+		n.HasBackup = s.operator.HasRestoreDrillBackup()
 		return n
 	}
 	n.Done, n.At = true, at
@@ -995,13 +1030,14 @@ func (s *Server) retentionNote(machineID string) retentionNote {
 }
 
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
-	now := time.Now().UTC()
+	w.Header().Set("Cache-Control", "no-store")
+	now := s.store.Now().UTC()
 	machineRequest := operator.MachineListRequest{}
 	var err error
 	if r.URL.Path == "/machines" {
 		machineRequest, err = parseMachineIndexRequest(r)
 		if err != nil {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.devices_query"))
+			s.renderQueryRefusal(w, r, http.StatusBadRequest, machineIndexRefusal(r))
 			return
 		}
 	}
@@ -1020,11 +1056,17 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "讀取機隊狀態失敗", errors.New("operator machine overview bridge unavailable"))
 		return
 	}
+	tickets, err := s.store.PendingEnrollmentTickets(now)
+	if err != nil {
+		s.fail(w, r, "Read pending enrollment tickets", err)
+		return
+	}
 	revoked, err := s.store.RevokedAgentCredentials()
 	if err != nil {
 		s.fail(w, r, "Read revoked Agent credentials", err)
 		return
 	}
+	names := make(deviceNames)
 	displayNames := machineDisplayNameProjection(ov)
 	// The evidence checks and the Hub's own log come from the same fleet
 	// health read as the operator API and CLI. A section that cannot be read
@@ -1042,7 +1084,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		deploymentLines = []deploymentHeadlineRow{{Text: localized("dashboard.deployments.unavailable"), Unknown: true}}
 	} else {
 		deploymentViews = projectDeploymentDisplayNames(deploymentViews, displayNames)
-		deploymentLines = deploymentHeadlineRows(deploymentViews)
+		deploymentLines = names.deploymentHeadlineRows(deploymentViews)
 	}
 
 	nav := "dashboard"
@@ -1053,7 +1095,18 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		title = localized("dashboard.devices.heading")
 		machineIndex = true
 	}
-	s.render(w, r, "dashboard.html", page{
+	findings, byMachine, decided, err := s.store.DashboardFindingCounts(now, ov.Machines)
+	if err != nil {
+		s.fail(w, r, "Read finding count", err)
+		return
+	}
+	data := page{
+		DeviceNames:             names,
+		NeedsAction:             findings.NeedsAction,
+		NeedsByMachine:          byMachine,
+		FindingDecisions:        fleetFindingDecisions(decided),
+		Confirming:              confirmingNotice(findings),
+		EnrollmentTickets:       tickets,
 		TitleText:               title,
 		Nav:                     nav,
 		Now:                     now.Local().Format("2006-01-02 15:04"),
@@ -1063,8 +1116,8 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		MachineIndex:            machineIndex,
 		MachineList:             buildMachineIndexPage(machineRequest, machines),
 		RevokedCredentials:      revoked,
-		Headline:                headline(ov),
-		HubInFleet:              hubInFleet(ov, s.hubHost),
+		Headline:                names.headline(ov, s.readSignins(), fleetFindingDecisions(decided)),
+		HubInFleet:              names.hubInFleet(ov, s.hubHost),
 		HubEvents:               health.HubEvents,
 		RestoreDrill:            s.restoreDrill(now),
 		DeadSignals:             health.DeadSignals.Items,
@@ -1075,7 +1128,10 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		Tailnet:                 s.tailnetResult(r.Context(), ov),
 		Retention:               s.retentionNote(""),
 		Tools:                   s.softwareMatrix(now),
-	})
+	}
+	data.Tools.DriftLines, data.Tools.DriftMore = names.toolDrift(data.Tools)
+	data.collectDashboardNames()
+	s.render(w, r, "dashboard.html", data)
 }
 
 // tailnetResult 拿 tailnet 當名冊的第二個來源。
@@ -1108,7 +1164,7 @@ func (s *Server) tailnetResult(ctx context.Context, ov store.Overview) tailnet.R
 //
 // ⚠ 它刻意回傳「句子」而不是一包數字。第一屏不是一排圓點，
 // 是幾句你不必翻譯就懂的話。
-func headline(ov store.Overview) []localizedText {
+func (names deviceNames) headline(ov store.Overview, signins signinRead, decisions fleetFindingDecisions) []localizedText {
 	var out []localizedText
 	counts := ov.DenominatorCounts()
 
@@ -1147,10 +1203,10 @@ func headline(ov store.Overview) []localizedText {
 	if conflicts == 1 {
 		// 只有一台就點名。「其中 1 台」逼人自己去表格裡找是哪一台，
 		// 而第一屏的工作正是讓人不必找。
-		name := ""
+		var name dashboardMention
 		for _, m := range ov.Machines {
 			if m.InDenominator() && m.State == state.IdentityConflict {
-				name = m.DisplayName
+				name = names.mention(m.DisplayName, m.MachineID)
 				break
 			}
 		}
@@ -1171,38 +1227,52 @@ func headline(ov store.Overview) []localizedText {
 	//
 	// ⚠ 身分衝突跳過 —— 上面已經有一句專門講它了，再點一次名只是把同一件事
 	// 說兩遍，而第一屏的行數是這個產品最貴的資源。
+	//
+	// 每一條問題都已確認或延後處理的機器不點名：點名的是第一台還有問題沒人
+	// 決定的機器（沒有問題可決定的也算），理由用它最嚴重、還沒決定的那條。
 	var worst store.MachineRow
-	hasWorst := false
+	var reason judgeText
+	hasWorst, decided := false, 0
 	for _, machine := range ov.Machines {
-		if machine.InDenominator() {
-			worst = machine
-			hasWorst = true
-			break
+		if !machine.InDenominator() || machine.State == state.Online || machine.State == state.IdentityConflict {
+			continue
 		}
+		next, undecided, open := decisions.nextUndecided(machine)
+		if open && !undecided {
+			decided++
+			continue
+		}
+		worst, hasWorst, reason = machine, true, judgeReasonText(machine)
+		if undecided {
+			reason = findingText(next)
+		}
+		break
 	}
-	if hasWorst && worst.State != state.Online && worst.State != state.IdentityConflict {
-		if counts[worst.State] == 1 {
-			out = append(out, localized("dashboard.headline.worst", worst.DisplayName, judgeReasonText(worst)))
-		} else if worst.State == state.Degraded {
-			// 降級沒有出現在第一句的清單裡，所以這裡要講出來。
-			out = append(out, localized("dashboard.headline.degraded",
-				counts[worst.State], worst.DisplayName, judgeReasonText(worst)))
-		}
+	switch {
+	case hasWorst && counts[worst.State] == 1:
+		out = append(out, localized("dashboard.headline.worst", names.mention(worst.DisplayName, worst.MachineID), reason))
+	case hasWorst && worst.State == state.Degraded:
+		// 降級沒有出現在第一句的清單裡，所以這裡要講出來。
+		out = append(out, localized("dashboard.headline.degraded",
+			counts[worst.State], names.mention(worst.DisplayName, worst.MachineID), reason))
+	case !hasWorst && decided > 0:
+		out = append(out, localized("dashboard.headline.decided", decided))
 	}
 
-	// 第三句：憑證。有明確截止時間的東西值得單獨講一句。
-	var expired []string
-	for _, f := range ov.Findings {
-		if f.Kind == "credential" && f.Severity >= 3 {
-			expired = append(expired, f.DisplayName)
+	// 第三句：登入。點名的裝置跟 Sign-ins 的計數、clawctl-hub signins 的那一行
+	// 用同一條規則（store.SigninHost.NeedsSignin），三個畫面的數字才會一樣。
+	if signins.Err != nil {
+		out = append(out, localized("signins.refusal.unavailable"))
+	} else {
+		var expired localizedList
+		for _, m := range ov.Machines {
+			if m.InDenominator() && signins.Needs[m.MachineID] {
+				expired = append(expired, names.link(m.DisplayName, m.MachineID, "/signins"))
+			}
 		}
-	}
-	if len(expired) > 0 {
-		var names localizedList
-		for _, name := range dedupe(expired) {
-			names = append(names, name)
+		if len(expired) > 0 {
+			out = append(out, localized("dashboard.headline.sign_in_again", expired))
 		}
-		out = append(out, localized("dashboard.headline.sign_in_again", names))
 	}
 
 	if len(out) == 1 {
@@ -1236,26 +1306,26 @@ var headlineMissingIDs = map[state.State]string{
 
 // hubInFleet 回答「Hub 是不是裝在它自己管的機器上」。
 // 是的話 Dashboard 要常駐警告：那台死掉時你會同時失去服務與知情能力。
-func hubInFleet(ov store.Overview, hubHost string) string {
+func (names deviceNames) hubInFleet(ov store.Overview, hubHost string) localizedText {
 	if hubHost == "" {
-		return ""
+		return localizedText{}
 	}
 	for _, m := range ov.Machines {
 		if m.InDenominator() && (m.Hostname == hubHost || m.DisplayName == hubHost) {
-			return m.DisplayName
+			return localized("dashboard.hub_in_fleet", names.mention(m.DisplayName, m.MachineID))
 		}
 	}
-	return ""
+	return localizedText{}
 }
 
 // ---------------------------------------------------------------- 單機頁
 
 func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Query().Get("view") == "bot" {
-		w.Header().Set("Cache-Control", "no-store")
 		result, err := s.operator.MachineSafe(r.PathValue("id"), time.Now().UTC())
 		if err != nil {
-			localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
+			s.renderRefusal(w, r, http.StatusNotFound, "", "/machines", localized("action.refusal.machine_not_found"))
 			return
 		}
 		raw, err := json.MarshalIndent(result, "", "  ")
@@ -1267,10 +1337,10 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	now := time.Now().UTC()
+	now := s.store.Now().UTC()
 	machine, err := s.operator.MachineDetail(r.PathValue("id"), now)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/machines", localized("action.refusal.machine_not_found"))
 		return
 	}
 	connect, err := s.operator.MachineConnect(machine)
@@ -1299,10 +1369,14 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var pendingEnrollment *operator.EnrollTokenStatusResult
+	var tickets map[string]store.PendingEnrollmentTicket
 	pending, err := s.operator.PendingEnrollToken(machine.Item.MachineID)
 	switch {
 	case err == nil:
 		pendingEnrollment = &pending
+		tickets = map[string]store.PendingEnrollmentTicket{
+			machine.Item.MachineID: {Pending: 1, NewestExpired: pending.TokenExpired},
+		}
 	case errors.Is(err, store.ErrEnrollTokenNotPending):
 		// No unused ticket is the normal state after enrollment or revocation.
 	default:
@@ -1329,9 +1403,10 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	principal, _ := operatorauth.PrincipalFromContext(r.Context())
+	grant := access.machineActionGrant()
 	catalogue, err := s.operator.MachineActions(operator.MachineActionsRequest{
 		Detail: machine, Connect: connect, Lifecycle: lifecycle,
-		Granted:               operator.MachineActionGrant{Operate: access.CanOperate, Admin: access.CanAdmin},
+		Granted:               grant,
 		OperatorTailnetUserID: principal.TailnetUserID,
 		AssignedUserID:        assignedUser.UserID,
 		TerminalLinked:        s.terminalLinks != nil && s.terminalLinks.HasLink(machine.Item.MachineID),
@@ -1347,20 +1422,17 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "產生通道表單請求 key 失敗", err)
 		return
 	}
+	actions := machineActionsViewFrom(catalogue, grant)
 	var terminalOpen *machineTerminalOpen
-	for _, action := range catalogue.Actions {
-		if action.Kind != operator.MachineActionOpenTerminal || !action.Available {
-			continue
-		}
+	if action := actions.Form(operator.MachineActionOpenTerminal); action != nil {
 		terminalKey, keyErr := operator.NewIdempotencyKey("web-machine-terminal")
 		if keyErr != nil {
 			s.fail(w, r, "產生終端表單請求 key 失敗", keyErr)
 			return
 		}
 		terminalOpen = &machineTerminalOpen{
-			Effect: machineActionEffectText(action), SessionID: sessionid.New(), IdempotencyKey: terminalKey,
+			Effect: action.EffectText, SessionID: sessionid.New(), IdempotencyKey: terminalKey,
 		}
-		break
 	}
 	monitorInterval := time.Duration(machine.Monitor.CheckinIntervalSeconds) * time.Second
 	var monitorClockSkew *time.Duration
@@ -1393,7 +1465,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read OOM evidence", err)
 		return
 	}
-	checklist, err := s.store.HostChecklist(machine.Item.MachineID, time.Now().UTC())
+	checklist, err := s.operator.HostChecklist(machine.Item.MachineID, now)
 	if err != nil {
 		s.fail(w, r, "Unable to load readiness", err)
 		return
@@ -1429,11 +1501,6 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read apps AI-Intune installed", err)
 		return
 	}
-	actions := machineActionsViewFrom(catalogue)
-	if monitorOnly {
-		actions = nil
-		terminalOpen = nil
-	}
 	diskSetup := &diskSetupPage{Machine: machine.Item.MachineID, Inventory: disks, Manage: principal.Has(operatorauth.Admin) && !monitorOnly, Owner: owner, Keys: map[string]string{}}
 	if diskSetup.Manage {
 		for _, j := range disks.Jobs {
@@ -1451,7 +1518,24 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Read host readiness", err)
 		return
 	}
+	_, decisions, err := s.store.OpenFindingSummary(now, machine.Item.MachineID)
+	if err != nil {
+		s.fail(w, r, "Read decisions", err)
+		return
+	}
+	cleanup, err := s.diskCleanupAvailable(r, machine.Item.MachineID)
+	if err != nil {
+		s.fail(w, r, "Read disk capability", err)
+		return
+	}
+	signins, err := s.operator.MachineSignins(machine.Item.MachineID)
+	if err != nil {
+		log.Printf("failed to read sign-ins (device page displays normally): %v", err)
+	}
+	toolsBehind := s.machineToolsBehind(machine.Item.MachineID, now)
 	s.render(w, r, "machine.html", page{
+		MachineDisk:     machineDiskNextStep(cleanup, machine, latestMachineCheckin),
+		ItemDecisions:   decisions,
 		MachineChecks:   checks,
 		ExecutionPolicy: &executionPolicyPage{MachineID: machine.Item.MachineID, Mode: policy.Mode, Revision: policy.Revision, Manage: humanWebAdmin(r), MonitorOnly: monitorOnly, Pending: policy.ObservedRevision != policy.Revision},
 		DiskSetup:       diskSetup,
@@ -1462,15 +1546,17 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		Title:           machine.Item.DisplayName,
 		Nav:             "machines-detail",
 		Now:             now.Local().Format("2006-01-02 15:04"),
+		DeviceErrors:    s.deviceErrors(r.Context(), machine.Item.MachineID),
 		MachineDetail:   &machine,
 		Machine:         machineView,
 		MachineConnect:  &connect,
 		MachineActions:  actions,
-		AgentCredential: machineCredentialViewFrom(credential, catalogue),
+		AgentCredential: machineCredentialViewFrom(credential),
 		ManagedApps: managedAppsViewFrom(machine.Item.MachineID, machineOSFamily(machine), managed,
 			principal.Has(operatorauth.Admin), monitorOnly, machineView.RetiredAt != nil),
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
+		EnrollmentTickets:       tickets,
 		MachineEvidence:         &evidence,
 		MachineJournals:         journals,
 		Strip:                   machineDetailStrip(machine.Checkins.Items, monitorInterval),
@@ -1480,6 +1566,8 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		MachineMonitorInterval:  monitorInterval,
 		MachineMonitorClockSkew: monitorClockSkew,
 		LatestMachineCheckin:    latestMachineCheckin,
+		MachineSignins:          signins,
+		MachineToolsBehind:      toolsBehind,
 		Jobs:                    jobList.Items,
 		MachineIndependent:      independent,
 		ChannelIdempotencyKey:   channelKey,
@@ -1495,6 +1583,38 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// machineDiskStep is the device page's way to its disk: the link and, when
+// this operator cannot start a safe cleanup there, the concrete step for a
+// disk finding.
+type machineDiskStep struct {
+	Cleanup bool
+	// FreeSpace names the mount, device and sizes to free space on; nil when
+	// Cleanup is set or the device has no disk finding.
+	FreeSpace displayText
+}
+
+// machineDiskNextStep reads the disk finding from the device's latest
+// check-in, which measures the root mount.
+func machineDiskNextStep(cleanup bool, machine operator.MachineDetailResult, latest *operator.MachineCheckin) machineDiskStep {
+	step := machineDiskStep{Cleanup: cleanup}
+	if cleanup {
+		return step
+	}
+	for _, finding := range machine.Judgement.Findings.Items {
+		if finding.Kind != "disk" {
+			continue
+		}
+		name := machine.Item.DisplayName
+		if latest != nil && latest.DiskFreeBytes != nil && latest.DiskTotalBytes != nil && *latest.DiskTotalBytes > 0 {
+			step.FreeSpace = localized("machine.next.free_space", "/", name, humanBytes(*latest.DiskFreeBytes), humanBytes(*latest.DiskTotalBytes))
+		} else {
+			step.FreeSpace = localized("machine.next.free_space_unmeasured", "/", name)
+		}
+		break
+	}
+	return step
+}
+
 type jobPage struct {
 	Summary  operator.JobSummary
 	Evidence operator.JobEvidenceResult
@@ -1508,6 +1628,9 @@ type jobPage struct {
 	// write: a verifier whose failure domain is this job's machine is not
 	// independent of it, so it is never offered here.
 	EligibleVerifiers []operator.VerifierItem
+	// Withheld replaces the pickup line of a job that has not started while a
+	// compliance policy withholds jobs from its device.
+	Withheld localizedText
 }
 
 // job 是人看的工作單與證據頁。safe metadata 與 bounded evidence 都由
@@ -1517,11 +1640,11 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	result, err := s.operator.JobDetail(r.PathValue("id"), now)
 	if errors.Is(err, store.ErrJobNotFound) {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("jobs.detail.not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/jobs", localized("jobs.detail.not_found"))
 		return
 	}
 	if errors.Is(err, operator.ErrInvalidJobRead) {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("jobs.detail.invalid_id"))
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/jobs", localized("jobs.detail.invalid_id"))
 		return
 	}
 	if err != nil {
@@ -1530,11 +1653,11 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	}
 	evidence, err := s.operator.JobEvidence(operator.JobEvidenceRequest{JobID: r.PathValue("id")}, now)
 	if errors.Is(err, store.ErrJobNotFound) {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("jobs.detail.not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/jobs", localized("jobs.detail.not_found"))
 		return
 	}
 	if errors.Is(err, operator.ErrInvalidJobRead) {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("jobs.detail.invalid_id"))
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/jobs", localized("jobs.detail.invalid_id"))
 		return
 	}
 	if err != nil {
@@ -1543,6 +1666,16 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	}
 	view := &jobPage{
 		Summary: result.Item, Evidence: evidence,
+	}
+	if result.Item.State == deploy.NotStarted {
+		hold, err := s.store.ComplianceWithholding(result.Item.MachineID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.fail(w, r, "讀取合規性停發狀態失敗", err)
+			return
+		}
+		if hold != nil {
+			view.Withheld = localized("jobs.detail.pickup_compliance", hold.PolicyID)
+		}
 	}
 	view.NoEvidence = evidence.Verifications.Total == 0
 	// A truncated window cannot prove that every saved result was only a stage
@@ -1556,7 +1689,11 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 			view.StageOnly = false
 		}
 	}
-	if accessFromRequest(r).CanOperate {
+	if independent := evidence.Independent; independent != nil && !evidence.Desired.ExpectsVersionOrArtifact &&
+		independent.Total == 0 && len(independent.Assignments) == 0 {
+		view.Evidence.Independent = nil
+	}
+	if view.Evidence.Independent != nil && accessFromRequest(r).CanOperate {
 		verifiers, err := s.operator.Verifiers()
 		if err != nil {
 			s.fail(w, r, "讀取驗證者名冊失敗", err)
@@ -1717,6 +1854,14 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		}
 	}
 	data.Locale = navigationLocaleFor(r, name, data.Title, data.TitleText)
+	section := r.URL.Query().Get("section")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// After a form the page belongs to the GET page that holds the form.
+		data.Locale.ToggleReturnTo = "/"
+		if target, err := navigationReturnTarget(data.ReturnTo); err == nil {
+			data.Locale.ToggleReturnTo, section = target.RequestURI(), target.Query().Get("section")
+		}
+	}
 	if data.Readiness != nil {
 		data.Readiness.Locale = data.Locale
 	}
@@ -1751,6 +1896,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	}
 	data.Access = accessFromRequest(r)
 	if s.operator != nil {
+		data.ShowErrors = s.operator.ErrorIngestEnabled()
 		if summary, err := s.diskAlertBanner.get(time.Now(), s.operator.DiskAlertBannerCounts); err == nil && (summary.OpenCritical > 0 || summary.OpenWarn > 0) {
 			data.DiskBanner = &summary
 		}
@@ -1764,7 +1910,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	errors.As(EnrollmentRefusal(s.hubBase), &data.EnrollmentRefusal)
 	data.AgentInstallers = agentInstallerCommands(s.agentBundles, s.hubBase)
 	data.SubNav = subNavigationFor(data)
-	selectSubNavigationLocation(&data.SubNav, r.URL.Query().Get("section"))
+	selectSubNavigationLocation(&data.SubNav, section)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Language", data.Locale.Tag)
 	w.Header().Add("Vary", "Cookie, Accept-Language")
@@ -1780,18 +1926,6 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, msg string, err error) {
 	log.Printf("%s：%v", msg, err)
 	localizedHTTPError(w, r, http.StatusInternalServerError, localized("errors.internal"))
-}
-
-func dedupe(in []string) []string {
-	seen := make(map[string]bool, len(in))
-	out := in[:0:0]
-	for _, s := range in {
-		if !seen[s] {
-			seen[s] = true
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 func short(s string, n int) string {
@@ -1818,6 +1952,7 @@ func label(s state.State) string {
 }
 
 var funcs = template.FuncMap{
+	"errorReceiptTime": errorReceiptTime,
 	"readinessBuckets": func() []string { return []string{"needs_you", "auto", "done"} },
 	"readinessCLIs":    func() []string { return []string{"claude", "codex", "grok", "agy"} },
 	"readinessHasCLI": func(p model.FleetReadinessProfile, c string) bool {
@@ -1839,6 +1974,23 @@ var funcs = template.FuncMap{
 	"signinTarget":          signinTarget,
 	"signinSupported":       store.SigninSupported,
 	"signinNeeds":           signinNeeds,
+	// signinStatusData feeds the one status cell Sign-ins and the device
+	// page share.
+	"signinStatusData": func(h store.SigninHost, locale navigationLocaleView) any {
+		return struct {
+			Host   store.SigninHost
+			Locale navigationLocaleView
+		}{h, locale}
+	},
+	// credentialSignin is the Sign-ins row that states the status of a
+	// credential the device reports absent while its CLI is installed.
+	"credentialSignin": func(hosts map[string]store.SigninHost, credential operator.MachineCredential) *store.SigninHost {
+		host, ok := hosts[credential.Provider.Text]
+		if credential.Status != model.CredAbsent || !ok || host.NotInstalled {
+			return nil
+		}
+		return &host
+	},
 	"signinGroupData": func(g store.SigninGroup, manage bool, locale navigationLocaleView) any {
 		return struct {
 			Group  store.SigninGroup
@@ -1970,19 +2122,16 @@ var funcs = template.FuncMap{
 	"sub":        func(a, b time.Time) time.Duration { return a.Sub(b) },
 	"minus":      func(a, b int) int { return a - b },
 
-	"pct": func(free, total int64) int {
-		if total <= 0 {
-			return 0
-		}
-		return 100 - int(free*100/total)
-	},
+	"diskUsedPercent": diskUsedPercent,
 
 	"timeOrDash": func(t *time.Time) string {
 		if t == nil {
 			return "—"
 		}
-		return t.Local().Format("2006-01-02 15:04")
+		return consoleTime(*t)
 	},
+	"consoleTime":     consoleTime,
+	"consoleTimeText": consoleTimeText,
 	"restoreDrillStateClass": func(value store.RestoreDrillState) string {
 		switch value {
 		case store.RestoreDrillQueued, store.RestoreDrillRunning:
@@ -2015,7 +2164,7 @@ var funcs = template.FuncMap{
 	// 要不要人動手是判決的事：一張閒置的 8 小時票過期 2 小時，
 	// 下次用到自己續 —— 「發現」那一段會說它還在寬限內、什麼時候才算卡住。
 	// 狀態欄跟發現欄各說各話，人會相信比較嚇人的那個。
-	"credLabelID": func(s model.CredStatus) string { return credentialStatusLabelIDs[s] },
+	"credLabelID": credentialStatusLabelID,
 	// verifyLabelID 回答「左邊那個狀態是怎麼得到的」。
 	//
 	// ⚠ 它存在的唯一理由，是讓「有憑證，還沒到期」不可能被讀成「登入正常」。
@@ -2101,6 +2250,32 @@ var hubEventLabelIDs = map[string]string{
 	store.HubUpdateRingResumed:            "store.hub_event.update_ring_resumed",
 }
 
+func confirmingNotice(c store.FindingCounts) displayText {
+	if c.Confirming == 0 || c.ConfirmingAt == nil {
+		return nil
+	}
+	const clock = "15:04:05 MST"
+	at := c.ConfirmingAt.UTC()
+	start, end := at.Format(clock), at.Add(store.ReconcileInterval).Format(clock)
+	if c.Confirming == 1 {
+		return localized("attention.confirming_one", start, end)
+	}
+	return localized("attention.confirming", c.Confirming, start, end)
+}
+
+// FindingConfirmationEnglish renders the console notice for the CLI footer.
+func FindingConfirmationEnglish(c store.FindingCounts) (string, error) {
+	if notice := confirmingNotice(c); notice != nil {
+		return notice.render(navigationLocaleEnglish)
+	}
+	return "", nil
+}
+
+// SeverityLabelEnglish uses the console's severity labels in English CLI output.
+func SeverityLabelEnglish(n int) string {
+	return messages[severityLabelID(n)].en
+}
+
 func severityLabelID(n int) string {
 	switch {
 	case n >= 3:
@@ -2165,6 +2340,32 @@ func humanBytes(b int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
+}
+
+// diskUsedPercent is the share of a disk in use, rounded half up to a whole
+// percent. The device page and the Disk page both show disk use with it.
+func diskUsedPercent(free, total int64) int {
+	if total <= 0 {
+		return 0
+	}
+	free = min(max(free, 0), total)
+	// (used*100 + total/2) / total, without overflow.
+	used := new(big.Int).Mul(big.NewInt(total-free), big.NewInt(200))
+	used.Add(used, big.NewInt(total))
+	return int(used.Quo(used, new(big.Int).Mul(big.NewInt(total), big.NewInt(2))).Int64())
+}
+
+// consoleTime is how the console shows a time: local, to the minute.
+func consoleTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
+
+// consoleTimeText shows a stored RFC 3339 time as consoleTime does; text that
+// is not such a time shows as stored.
+func consoleTimeText(value string) string {
+	t, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return value
+	}
+	return consoleTime(t)
 }
 
 func (s *Server) SetBuildInfo(version, commit string) {

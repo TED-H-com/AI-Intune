@@ -117,7 +117,7 @@ func TestMaintenancePagesRenderInTheRequestLanguage(t *testing.T) {
 		{"empty maintenance", get(empty, "/tenant/maintenance"), []displayText{
 			localized("maintenance.heading"), localized("maintenance.retention.never_run"), localized("maintenance.restore.unknown"),
 			localized("maintenance.restore.empty"), localized("maintenance.disk_clean.empty"), localized("maintenance.retention.preview"),
-			localized("maintenance.restore.preview"), localized("time.days", 30),
+			localized("maintenance.drill.no_readable_backup"), localized("time.days", 30),
 		}},
 		{"empty updates", get(empty, "/updates"), []displayText{
 			localized("maintenance.updates.heading"), localized("maintenance.updates.empty"), localized("maintenance.updates.no_members"),
@@ -127,7 +127,7 @@ func TestMaintenancePagesRenderInTheRequestLanguage(t *testing.T) {
 			localized("maintenance.prune.nothing"), localized("action.back.maintenance"),
 		}},
 		{"maintenance with a disk cleanup row", get(s, "/tenant/maintenance"), []displayText{
-			localized("maintenance.disk_clean.matches"), localized("maintenance.disk_clean.free", 50, 20), localized("maintenance.disk_clean.root_attention", "journal full"),
+			localized("maintenance.restore.preview"), localized("maintenance.disk_clean.matches"), localized("maintenance.disk_clean.free", 50, 20), localized("maintenance.disk_clean.root_attention", "journal full"),
 		}},
 		{"cleanup review", post(s, "/tenant/maintenance/retention/prune-preview", reason), []displayText{
 			localized("maintenance.prune_review.heading"), localized("maintenance.prune_review.irreversible"),

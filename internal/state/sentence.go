@@ -14,8 +14,8 @@ import (
 // reads it back with ParseSentence and shows catalog text keyed by the same
 // codes, so a Traditional Chinese page still reads in Chinese.
 //
-// ⚠ A code's wording may change, but the console keeps one catalog entry per
-// code: change both together. internal/web tests compare them.
+// Give new wording a new code and catalog entry. Stored sentences still
+// need their original templates to read back in both languages.
 const (
 	sayOpenClawUnobserved  phrase.Code = "openclaw_unobserved"
 	sayOpenClawAbsent      phrase.Code = "openclaw_absent"
@@ -42,42 +42,55 @@ const (
 	sayEventsUndeclared     phrase.Code = "events_undeclared"
 	sayEventsUndeclaredMore phrase.Code = "events_undeclared_more"
 	sayEventsMalformed      phrase.Code = "events_malformed"
+	sayEventsMalformedOne   phrase.Code = "events_malformed_one"
 
 	sayIdentityShared    phrase.Code = "identity_shared"
 	sayIdentityConflict  phrase.Code = "identity_conflict"
 	sayNeverCheckedIn    phrase.Code = "never_checked_in"
 	sayNeverReported     phrase.Code = "never_reported"
 	sayUnreachable       phrase.Code = "unreachable"
+	sayUnreachableAt     phrase.Code = "unreachable_at"
+	sayUnreachableSince  phrase.Code = "unreachable_since"
 	sayUnreachableLinger phrase.Code = "unreachable_linger"
 	sayLingerOff         phrase.Code = "linger_off"
 
-	sayAgentRestartsManual phrase.Code = "agent_restarts_manual"
-	sayAgentCrashLoop      phrase.Code = "agent_crash_loop"
-	sayAgentSystemdRestart phrase.Code = "agent_systemd_restarts"
-	sayMachineReboots      phrase.Code = "machine_reboots"
-	sayObservationStale    phrase.Code = "observation_stale"
-	sayObservationMissing  phrase.Code = "observation_missing"
-	sayDiskLow             phrase.Code = "disk_low"
-	sayDiskCritical        phrase.Code = "disk_critical"
-	sayDiskWarning         phrase.Code = "disk_warning"
+	sayAgentRestartsManual  phrase.Code = "agent_restarts_manual"
+	sayAgentRestartsUnknown phrase.Code = "agent_restarts_unknown"
+	sayAgentCrashLoop       phrase.Code = "agent_crash_loop"
+	sayAgentSystemdOnce     phrase.Code = "agent_systemd_once"
+	sayAgentSystemdRestart  phrase.Code = "agent_systemd_restarts"
+	sayMachineReboots       phrase.Code = "machine_reboots"
+	sayObservationStale     phrase.Code = "observation_stale"
+	sayObservationMissing   phrase.Code = "observation_missing"
+	sayDiskLow              phrase.Code = "disk_low"
+	sayDiskCritical         phrase.Code = "disk_critical"
+	sayDiskWarning          phrase.Code = "disk_warning"
+	sayDiskFreeLow          phrase.Code = "disk_free_low"
+	sayDiskFreeCritical     phrase.Code = "disk_free_critical"
+	sayDiskFreeWarning      phrase.Code = "disk_free_warning"
 
 	sayCredentialExpiryAhead         phrase.Code = "credential_expiry_ahead"
 	sayCredentialGrace               phrase.Code = "credential_grace"
 	sayCredentialGraceWatched        phrase.Code = "credential_grace_watched"
+	sayCredentialGraceOnce           phrase.Code = "credential_grace_once"
 	sayCredentialExpired             phrase.Code = "credential_expired"
 	sayCredentialExpiredAgo          phrase.Code = "credential_expired_ago"
 	sayCredentialStopped             phrase.Code = "credential_renewals_stopped"
+	sayCredentialStoppedOnce         phrase.Code = "credential_stopped_once"
 	sayCredentialNeverRenewed        phrase.Code = "credential_never_renewed"
 	sayCredentialPeer                phrase.Code = "credential_peer"
+	sayCredentialPeerOnce            phrase.Code = "credential_peer_once"
 	sayCredentialPeerAhead           phrase.Code = "credential_peer_ahead"
 	sayCredentialPeerRecent          phrase.Code = "credential_peer_recent"
 	sayCredentialPeerOthers          phrase.Code = "credential_peer_others"
+	sayCredentialPeerOther           phrase.Code = "credential_peer_other"
 	sayCredentialPeerTail            phrase.Code = "credential_peer_tail"
 	sayCredentialSignInAgain         phrase.Code = "credential_sign_in_again"
 	sayCredentialExpiresSoon         phrase.Code = "credential_expires_soon"
 	sayCredentialExpiresIn           phrase.Code = "credential_expires_in"
 	sayCredentialFailed              phrase.Code = "credential_failed"
 	sayCredentialInvalid             phrase.Code = "credential_invalid"
+	sayCredentialSavedSigninInvalid  phrase.Code = "credential_saved_signin_invalid"
 	sayCredentialUnparseable         phrase.Code = "credential_unparseable"
 	sayCredentialUnparseableNoExpiry phrase.Code = "credential_unparseable_no_expiry"
 	sayCredentialUnknown             phrase.Code = "credential_unknown"
@@ -89,6 +102,22 @@ const (
 	sayOnline                        phrase.Code = "online"
 	sayOnlineTaskAhead               phrase.Code = "online_task_ahead"
 	sayOnlineTaskAgo                 phrase.Code = "online_task_ago"
+
+	historyIdentityShared         phrase.Code = "history_identity_shared"
+	historyIdentityConflict       phrase.Code = "history_identity_conflict"
+	historyOnline                 phrase.Code = "history_online"
+	historyUnreachable            phrase.Code = "history_unreachable"
+	historyObservationStale       phrase.Code = "history_observation_stale"
+	historyOpenClawStalled        phrase.Code = "history_openclaw_stalled"
+	historyTaskAgo                phrase.Code = "history_task_ago"
+	historyArtifactFresh          phrase.Code = "history_artifact_fresh"
+	historyArtifactStale          phrase.Code = "history_artifact_stale"
+	historyCredentialGrace        phrase.Code = "history_credential_grace"
+	historyCredentialGraceWatched phrase.Code = "history_credential_grace_watched"
+	historyCredentialGraceOnce    phrase.Code = "history_credential_grace_once"
+	historyCredentialStopped      phrase.Code = "history_credential_renewals_stopped"
+	historyCredentialStoppedOnce  phrase.Code = "history_credential_stopped_once"
+	historyCredentialNeverRenewed phrase.Code = "history_credential_never_renewed"
 )
 
 var sentenceTemplates = map[phrase.Code]string{
@@ -117,42 +146,55 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayEventsUndeclared:     "%s undeclared events: %s",
 	sayEventsUndeclaredMore: ", plus %d more kinds not listed",
 	sayEventsMalformed:      "%s event stream has %d lines that cannot be parsed",
+	sayEventsMalformedOne:   "%s event stream has 1 line that cannot be parsed",
 
-	sayIdentityShared:    "More than one device uses the same identity",
-	sayIdentityConflict:  "Identity conflict: more than one device uses the same device ID; both rows are kept",
+	sayIdentityShared:    "This device reports more than one machine identity",
+	sayIdentityConflict:  "Identity conflict: this device reports more than one machine identity",
 	sayNeverCheckedIn:    "On the roster but has never checked in",
 	sayNeverReported:     "Never checked in; counted in the managed total",
 	sayUnreachable:       "Unreachable for %v (last check-in %s)",
+	sayUnreachableAt:     "No check-in since %s; marked unreachable at %s",
+	sayUnreachableSince:  "No check-in since %s; unreachable since %s",
 	sayUnreachableLinger: "; linger is off, so logging out stops the agent",
 	sayLingerOff:         "linger is off: logging out stops the systemd --user unit",
 
-	sayAgentRestartsManual: "The agent restarted %d times in an hour; systemd restart count=0",
-	sayAgentCrashLoop:      "The agent restarted %d times in an hour; crash-loop",
-	sayAgentSystemdRestart: " (systemd restarted it %d times)",
-	sayMachineReboots:      "This device rebooted %d times in an hour",
-	sayObservationStale:    "The agent is online, but its state data has not been updated for %v",
-	sayObservationMissing:  "Checked in, but has not sent a complete observation yet",
-	sayDiskLow:             "Only %s of disk left (%d%% used) — writes can start failing at any time",
-	sayDiskCritical:        "Disk %d%% used, only %s left",
-	sayDiskWarning:         "Disk %d%% used",
+	sayAgentRestartsManual:  "The agent restarted %d times in an hour; systemd restart count=0",
+	sayAgentRestartsUnknown: "The agent restarted %d times in an hour; restart cause unknown",
+	sayAgentCrashLoop:       "The agent restarted %d times in an hour; crash-loop",
+	sayAgentSystemdOnce:     " (systemd restarted it once)",
+	sayAgentSystemdRestart:  " (systemd restarted it %d times)",
+	sayMachineReboots:       "This device rebooted %d times in an hour",
+	sayObservationStale:     "The agent is online, but its state data has not been updated for %v",
+	sayObservationMissing:   "Checked in, but has not sent a complete observation yet",
+	sayDiskLow:              "Only %s of disk left (%d%% used) — writes can start failing at any time",
+	sayDiskCritical:         "Disk %d%% used, only %s left",
+	sayDiskWarning:          "Disk %d%% used",
+	sayDiskFreeLow:          "Only %s of disk free — writes can start failing at any time",
+	sayDiskFreeCritical:     "Only %d%% of disk free (%s)",
+	sayDiskFreeWarning:      "Only %d%% of disk free",
 
 	sayCredentialExpiryAhead:         "%s sign-in expiry is %v ahead of now",
 	sayCredentialGrace:               "%s sign-in expired %v ago. This kind of ticket lives %v and renews on use; it counts as stuck only if it has not renewed in another %v",
 	sayCredentialGraceWatched:        " (watched for %v, it renewed itself %d times)",
+	sayCredentialGraceOnce:           " (watched for %v, it renewed itself once)",
 	sayCredentialExpired:             "%s sign-in has expired",
 	sayCredentialExpiredAgo:          "%s sign-in expired %v ago",
 	sayCredentialStopped:             ", in the %v before it renewed itself %d times and has now stopped",
+	sayCredentialStoppedOnce:         ", in the %v before it renewed itself once and has now stopped",
 	sayCredentialNeverRenewed:        ", no renewal in %v of watching",
 	sayCredentialPeer:                " — in that time the same provider's sign-in on %s renewed itself %d times",
+	sayCredentialPeerOnce:            " — in that time the same provider's sign-in on %s renewed itself once",
 	sayCredentialPeerAhead:           " (dated %v ahead of now)",
 	sayCredentialPeerRecent:          " (latest %v ago)",
 	sayCredentialPeerOthers:          ", and %d more devices are renewing too",
+	sayCredentialPeerOther:           ", and 1 more device is renewing too",
 	sayCredentialPeerTail:            "; the %s provider still renews, but this device's session stopped renewing",
 	sayCredentialSignInAgain:         " — sign in again",
 	sayCredentialExpiresSoon:         "%s sign-in expires soon",
 	sayCredentialExpiresIn:           "%s sign-in expires in %v",
 	sayCredentialFailed:              "%s's last real request failed",
 	sayCredentialInvalid:             "%s credential invalid: %s",
+	sayCredentialSavedSigninInvalid:  "%s saved sign-in invalid: %s",
 	sayCredentialUnparseable:         "%s credential unparseable: %s",
 	sayCredentialUnparseableNoExpiry: "%s credential unparseable: the expiry time cannot be read",
 	sayCredentialUnknown:             "%s sign-in state is unknown: %s",
@@ -164,22 +206,63 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayOnline:                        "Checked in %v ago",
 	sayOnlineTaskAhead:               "; the last finished task is dated %v ahead of now",
 	sayOnlineTaskAgo:                 "; the last task finished %v ago",
+
+	historyIdentityShared:         "More than one device uses the same identity",
+	historyIdentityConflict:       "Identity conflict: more than one device uses the same device ID; both rows are kept",
+	historyOnline:                 "Checking in on schedule",
+	historyUnreachable:            "Check-ins stopped",
+	historyObservationStale:       "The agent stayed online, but its state data stopped updating",
+	historyOpenClawStalled:        "Tasks stopped finishing while the process kept running",
+	historyTaskAgo:                "A task finished",
+	historyArtifactFresh:          "%s artifact %s was updated",
+	historyArtifactStale:          "%s artifact %s stopped being updated (expected within %v) — %s",
+	historyCredentialGrace:        "%s sign-in expired; this kind of ticket lives %v and renews on use",
+	historyCredentialGraceWatched: " (it had renewed itself %d times)",
+	historyCredentialGraceOnce:    " (it had renewed itself once)",
+	historyCredentialStopped:      ". It renewed itself %d times before stopping",
+	historyCredentialStoppedOnce:  ". It renewed itself once before stopping",
+	historyCredentialNeverRenewed: ", no renewal while watched",
 }
 
-var sentenceShapes = []phrase.Shape{
-	{{Codes: []phrase.Code{sayEventsUndeclared}}, {Optional: true, Codes: []phrase.Code{sayEventsUndeclaredMore}}},
-	{{Codes: []phrase.Code{sayUnreachable}}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
-	{{Codes: []phrase.Code{sayAgentCrashLoop}}, {Optional: true, Codes: []phrase.Code{sayAgentSystemdRestart}}},
-	{{Codes: []phrase.Code{sayCredentialGrace}}, {Optional: true, Codes: []phrase.Code{sayCredentialGraceWatched}}},
-	{
-		{Codes: []phrase.Code{sayCredentialExpired, sayCredentialExpiredAgo}},
-		{Optional: true, Codes: []phrase.Code{sayCredentialStopped, sayCredentialNeverRenewed}},
-		{Optional: true, Codes: []phrase.Code{sayCredentialPeer}},
-		{Optional: true, Codes: []phrase.Code{sayCredentialPeerAhead, sayCredentialPeerRecent}},
-		{Optional: true, Codes: []phrase.Code{sayCredentialPeerOthers}},
-		{Optional: true, Codes: []phrase.Code{sayCredentialPeerTail, sayCredentialSignInAgain}},
-	},
-	{{Codes: []phrase.Code{sayOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead, sayOnlineTaskAgo}}},
+var sentenceShapes = judgeShapes(true)
+
+func judgeShapes(current bool) []phrase.Shape {
+	unreachable := []phrase.Code{sayUnreachable}
+	restarts := []phrase.Code{sayAgentSystemdRestart}
+	watched := []phrase.Code{sayCredentialGraceWatched}
+	peers := []phrase.Code{sayCredentialPeer}
+	others := []phrase.Code{sayCredentialPeerOthers}
+	renewals := []phrase.Code{sayCredentialStopped, sayCredentialNeverRenewed}
+	if current {
+		unreachable = append(unreachable, sayUnreachableAt, sayUnreachableSince, historyUnreachable)
+		restarts = append(restarts, sayAgentSystemdOnce)
+		watched = append(watched, sayCredentialGraceOnce)
+		peers = append(peers, sayCredentialPeerOnce)
+		others = append(others, sayCredentialPeerOther)
+		renewals = append(renewals, sayCredentialStoppedOnce, historyCredentialStopped, historyCredentialStoppedOnce, historyCredentialNeverRenewed)
+	}
+	shapes := []phrase.Shape{
+		{{Codes: []phrase.Code{sayEventsUndeclared}}, {Optional: true, Codes: []phrase.Code{sayEventsUndeclaredMore}}},
+		{{Codes: unreachable}, {Optional: true, Codes: []phrase.Code{sayUnreachableLinger}}},
+		{{Codes: []phrase.Code{sayAgentCrashLoop}}, {Optional: true, Codes: restarts}},
+		{{Codes: []phrase.Code{sayCredentialGrace}}, {Optional: true, Codes: watched}},
+		{
+			{Codes: []phrase.Code{sayCredentialExpired, sayCredentialExpiredAgo}},
+			{Optional: true, Codes: renewals},
+			{Optional: true, Codes: peers},
+			{Optional: true, Codes: []phrase.Code{sayCredentialPeerAhead, sayCredentialPeerRecent}},
+			{Optional: true, Codes: others},
+			{Optional: true, Codes: []phrase.Code{sayCredentialPeerTail, sayCredentialSignInAgain}},
+		},
+		{{Codes: []phrase.Code{sayOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead, sayOnlineTaskAgo}}},
+	}
+	if current {
+		shapes = append(shapes,
+			phrase.Shape{{Codes: []phrase.Code{historyCredentialGrace}}, {Optional: true, Codes: []phrase.Code{historyCredentialGraceWatched, historyCredentialGraceOnce}}},
+			phrase.Shape{{Codes: []phrase.Code{historyOnline}}, {Optional: true, Codes: []phrase.Code{sayOnlineTaskAhead}}},
+		)
+	}
+	return shapes
 }
 
 var sentences = phrase.NewBook(sentenceTemplates, sentenceShapes, phrase.Durations{
@@ -191,10 +274,18 @@ var sentences = phrase.NewBook(sentenceTemplates, sentenceShapes, phrase.Duratio
 // Sentences is the judge's template book: its codes and English wording.
 func Sentences() *phrase.Book { return sentences }
 
-// ParseSentence reads a judge reason or finding back into its parts. It
-// reports false for a sentence the judge did not write in this form, such as
-// one stored in Chinese before the judge wrote English.
-func ParseSentence(text string) ([]phrase.Part, bool) { return sentences.Parse(text) }
+// ParseSentence reads a stored judge reason or finding. A legacy match
+// must reproduce the original bytes, including numbers and quoted text.
+func ParseSentence(text string) ([]phrase.Part, bool) {
+	if parts, ok := sentences.Parse(text); ok {
+		return parts, true
+	}
+	parts, ok := legacySentences.Parse(text)
+	if !ok || legacySentences.Format(parts...) != text {
+		return nil, false
+	}
+	return parts, true
+}
 
 func say(parts ...phrase.Part) string { return sentences.Format(parts...) }
 
@@ -238,6 +329,10 @@ func parseHumanDur(text string) (time.Duration, bool) {
 	case 'm':
 		scale = time.Minute
 	case 'h':
+		// Only a value just below the two-day cutoff prints as 48.0h.
+		if text == "48.0h" {
+			return 48*time.Hour - time.Nanosecond, true
+		}
 		scale = time.Hour
 	case 'd':
 		scale = 24 * time.Hour

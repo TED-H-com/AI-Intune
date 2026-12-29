@@ -7,6 +7,9 @@ import (
 	"unicode/utf8"
 )
 
+// MachineDisplayNameMaxBytes is the device name limit for registration and display.
+const MachineDisplayNameMaxBytes = 256
+
 const (
 	boundedTextIssueInvalidUTF8             = "invalid_utf8"
 	boundedTextIssueControlOrFormatReplaced = "control_or_format_replaced"
@@ -19,6 +22,18 @@ const (
 	boundedTextStrict boundedTextPolicy = iota
 	boundedTextBlock
 )
+
+// OneLine keeps text on one line whatever a device reported in it: a control
+// or format character, a line or paragraph separator, or invalid UTF-8 becomes
+// U+FFFD.
+func OneLine(value string) string {
+	return strings.Map(func(char rune) rune {
+		if unicode.IsControl(char) || unicode.Is(unicode.Cf, char) || char == '\u2028' || char == '\u2029' {
+			return utf8.RuneError
+		}
+		return char
+	}, value)
+}
 
 // scrubBoundedText applies the shared operator disclosure text policy. The
 // returned issues are always non-nil, sorted, and unique.

@@ -1,0 +1,50 @@
+{{define "identity_preview.html"}}{{template "head" .}}
+{{$p := .IdentityPreview}}
+<div class="page-heading"><div>
+  <h1>{{$.Locale.T "machine.identity.preview" $p.DisplayName}}</h1>
+  <p class="mono">{{$p.MachineID}}</p>
+</div></div>
+
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$.Locale.T "machine.identity.heading"}}" tabindex="0">
+    <table>
+      <thead><tr><th>{{$.Locale.T "machine.identity.machine_id"}}</th><th>{{$.Locale.T "machine.actions.status"}}</th><th>{{$.Locale.T "machine.identity.first_seen"}}</th><th>{{$.Locale.T "machine.identity.last_seen"}}</th><th>{{$.Locale.T "machine.identity.count"}}</th><th>{{$.Locale.T "machine.identity.keep"}}</th></tr></thead>
+      <tbody>
+      {{range $p.Hints}}
+        <tr>
+          <td><span class="mono">{{.Hint}}</span>{{if .FromRegistry}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.identity.registered"}}</span>{{end}}</td>
+          <td>{{if .Active}}{{$.Locale.T "machine.identity.active"}}{{else}}{{$.Locale.T "machine.identity.aside"}}{{end}}</td>
+          <td>{{with .FirstSeen}}{{.Local.Format "2006-01-02 15:04:05 MST"}}{{else}}—{{end}}</td>
+          <td>{{with .LastSeen}}{{.Local.Format "2006-01-02 15:04:05 MST"}}{{else}}—{{end}}</td>
+          <td>{{.ReportCount}}</td>
+          <td>
+            {{if eq .Hint $p.KeptHint}}{{$.Locale.T "machine.identity.selected"}}{{else}}
+            <form method="post" action="/machines/{{$p.MachineID}}/identity-preview">
+              <input type="hidden" name="reason" value="{{$.IdentityReason}}">
+              <button type="submit" class="secondary" value="{{.Hint}}" name="kept_hint">{{$.Locale.T "machine.identity.choose" .Hint}}</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+</div>
+
+<div class="panel">
+  <h2>{{$.Locale.T "machine.identity.submit" $p.KeptHint}}</h2>
+  <p>{{$.Locale.T "machine.identity.effect" $p.KeptHint}}</p>
+  {{if $p.UnreachableAfter}}<p class="caveat">{{$.Locale.T "machine.identity.offline"}}</p>{{end}}
+  <dl class="facts"><dt>{{$.Locale.T "flows.field.reason"}}</dt><dd>{{.IdentityReason}}</dd></dl>
+  <form class="action-form" method="post" action="/machines/{{$p.MachineID}}/identity">
+    <input type="hidden" name="kept_hint" value="{{$p.KeptHint}}">
+    <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
+    <input type="hidden" name="reason" value="{{.IdentityReason}}">
+    <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+    <label><span class="field-label">{{$.Locale.T "flows.lifecycle_preview.confirm"}}</span>
+      <input type="text" name="confirm" placeholder="{{$.Locale.T "flows.field.type_name" $p.DisplayName}}" autocomplete="off" required aria-required="true">
+    </label>
+    <button type="submit">{{$.Locale.T "machine.identity.submit" $p.KeptHint}}</button>
+    <a class="button secondary" href="/machines/{{$p.MachineID}}?section=actions#action-identity">{{$.Locale.T "flows.cancel"}}</a>
+  </form>
+</div>
+{{template "foot" .}}{{end}}

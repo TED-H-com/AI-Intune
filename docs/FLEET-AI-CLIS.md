@@ -162,6 +162,11 @@ ignore source-less legacy Gemini credentials when the machine reports agy
 present, while still judging invalid agy credentials. Other providers retain
 their existing judgement.
 
+A `failed` credential from `claude-automation` or `agy` means **Saved sign-in invalid**.
+The device rejected the local file before making a request. Its finding reads
+`<provider> saved sign-in invalid: <reason>`. For other sources,
+including an omitted source, `failed` means **Last request failed**.
+
 Grok auth entries under `https://auth.x.ai::*` with an expired access token
 and a non-empty `refresh_token` are reported as `configured`/refreshable when
 `expires_at` is at most 30 days in the past. Access-token expiry is omitted
@@ -176,11 +181,24 @@ are present. These probes read files only and never perform a model or network c
 ## Sign in from the Hub
 
 Open **Apps → Sign-ins** to see accounts across the fleet, grouped by CLI and plain
-account email where available. Unknown identities group by account slot. A
-count on **Apps** and on its **Sign-ins** item shows expired, failing, and
-soon-expiring sign-ins, and is hidden when none need you. Healthy
-accounts are under **Signed in**. A CLI that a machine's latest check did not
-find, and that is not signed in there, is listed under **Not installed**: it
+account email where available. Unknown identities group by account slot. One
+rule decides which machines need a sign-in: the account is signed out, its
+saved sign-in is invalid, its last request failed, or its sign-in has expired
+beyond the renewal grace period or is unreadable for agy. A sign-in that
+expires soon, or that expired and renews on its next use, needs nothing. The
+dashboard's **Sign in again on …** sentence and the daily report's
+`Sign in again on …` line name those machines, the sentence linking each to
+**Sign-ins**, each
+account's **Machines that need sign-in** counts them, and `clawctl-hub signins`
+opens with how many machines need a sign-in. The count on **Apps** and on its
+**Sign-ins** item is the number of sign-ins they need, and is hidden when none
+need you. Healthy accounts are under **Signed in**; that heading and **Not
+installed** count the rows listed under them. If the CLI is missing and its saved sign-in
+has expired beyond the renewal grace period, failed, or is unreadable for agy,
+the page and `clawctl-hub signins` list it separately and include it in the count.
+For **Saved sign-in invalid**, replace the saved sign-in with a valid one or
+remove it. The device reports again at its next check-in. For other saved
+sign-in issues, install the CLI and sign in again or remove the saved sign-in. Other missing CLIs are listed under **Not installed**. Each
 offers no **Sign in** and is left out of the count, and once a profile installs
 it, its sign-in shows with the others. gh has no CLI check, so the Agent itself
 reports when gh is not on the machine's search path, and gh is then listed the
@@ -194,12 +212,29 @@ that reports an authentication failure marks that account as failing even if a
 local credential file remains.
 
 An administrator chooses **Sign in** beside a machine, or **Sign in all** for
-supported flows. Local account administrators confirm fresh MFA first. Open each
+supported flows. Local account administrators confirm fresh MFA first, on
+**Confirm your identity** under **Apps → Sign-ins**. Open each
 host's sign-in link in a new tab and use its one-time device code, or paste the
 authorization code into the Hub when prompted. Each machine has its own flow.
 The page refreshes while work is active, pausing while you enter a code; cancel
 from the same panel. Without JavaScript, refresh to check progress. Sessions
 expire after 15 minutes, with at most four concurrent logins per Linux host.
+
+A sign-in for a device without a live agent connection starts at that device's
+next check-in. Until then its panel reads **Queued: waiting for <device>'s next
+check-in, due by <time>.** The due time is the latest the next check-in can
+arrive: the last check-in received plus the check-in interval and a fifth of it,
+as on the device page. Past that time, and for a device that never checked in,
+it reads **Queued: waiting for <device>'s next check-in.** Once the device is
+unreachable it reads **Queued: <device> has not checked in since <date and
+time>.**
+
+When the CLI's exit fails the sign-in, the panel names the command it ran and
+the status it exited with: **Could not sign in: claude setup-token exited with
+status 1. Run claude setup-token on <device> to see its message, then sign in
+again.** The agent reports only the status, never the CLI's output. When no
+status is reported, the panel reads **Could not sign in** and **The CLI could
+not complete sign-in.**, followed by the same next step.
 
 Codex uses device authorization; agy selects Google OAuth and accepts a pasted
 code; Claude runs `claude setup-token`; GitHub uses its web device flow followed

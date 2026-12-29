@@ -278,8 +278,9 @@ func TestOperatorCollectDiagnosticsRejectsPreviewAfterCapabilityReceiptChanges(t
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The device stops reporting the capability the operator confirmed.
 	checkin := healthyCheckin(now.Add(-10 * time.Second))
-	checkin.CollectDiagnosticsV1 = true
+	checkin.CollectDiagnosticsV1 = false
 	if err := st.RecordCheckin(machineID, checkin, now.Add(-10*time.Second)); err != nil {
 		t.Fatal(err)
 	}

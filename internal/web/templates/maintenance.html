@@ -40,6 +40,8 @@
   <p>{{$t.T "maintenance.restore.method"}}</p>
   {{if $m.RestoreActive}}
     <p><span class="st blue">{{$t.T "maintenance.restore.active"}}</span> — {{$t.T "maintenance.restore.active.detail"}}</p>
+  {{else if not $m.HasBackup}}
+    <p class="empty">{{$t.T "maintenance.drill.no_readable_backup"}}</p>
   {{else if .Access.CanAdmin}}
     <form method="post" action="/tenant/maintenance/restore-drill-preview" class="action-form">
       <label><span class="field-label">{{$t.T "maintenance.restore.reason"}}</span><input name="reason" required maxlength="500" autocomplete="off" placeholder="{{$t.T "maintenance.restore.reason_example"}}"></label>
@@ -50,7 +52,7 @@
 
 <h2>{{$t.T "maintenance.restore.recent_heading"}}</h2>
 {{if $m.RestoreOperations.Items}}
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "maintenance.restore.recent_heading"}}" tabindex="0">
   <table><thead><tr><th>{{$t.T "maintenance.restore.operation"}}</th><th>{{$t.T "maintenance.restore.backup"}}</th><th>{{$t.T "maintenance.restore.state"}}</th><th>{{$t.T "maintenance.restore.phase"}}</th><th>{{$t.T "maintenance.restore.created"}}</th><th></th></tr></thead><tbody>
   {{range $m.RestoreOperations.Items}}<tr>
     <td class="mono">{{short .OperationID 12}}</td>
@@ -70,6 +72,7 @@
 <div class="panel">
   <p>{{$t.T "maintenance.disk_clean.summary"}} {{$t.T "maintenance.disk_clean.actions"}}<a href="/tenant/disk-clean">{{$t.T "maintenance.disk_clean.heading"}}</a>{{$t.T "maintenance.disk_clean.actions_after"}}</p>
   {{if $m.DiskClean}}
+  <div class="table-scroll" role="region" aria-label="{{$t.T "maintenance.disk_clean.heading"}}" tabindex="0">
   <table><thead><tr><th>{{$t.T "maintenance.disk_clean.device"}}</th><th>{{$t.T "maintenance.disk_clean.verdict"}}</th><th>{{$t.T "maintenance.disk_clean.stale"}}</th><th>{{$t.T "maintenance.disk_clean.digest"}}</th><th>{{$t.T "maintenance.disk_clean.disk"}}</th><th>{{$t.T "maintenance.disk_clean.attention"}}</th><th>{{$t.T "maintenance.disk_clean.root"}}</th></tr></thead><tbody>
   {{range $m.DiskClean}}<tr>
     <td>{{.DisplayName}}</td>
@@ -81,6 +84,7 @@
     <td>{{if .Summary}}{{if .Summary.Root}}{{.Summary.Root.Mode}}{{if .Summary.Root.Stale}}{{$t.T "maintenance.disk_clean.root_stale"}}{{end}}{{if .Summary.Root.Attention}}{{$t.T "maintenance.disk_clean.root_attention" .Summary.Root.Attention}}{{end}}{{else}}<span class="dim">{{$t.T "maintenance.disk_clean.none"}}</span>{{end}}{{else}}<span class="dim">{{$t.T "maintenance.disk_clean.none"}}</span>{{end}}</td>
   </tr>{{end}}
   </tbody></table>
+  </div>
   {{else}}
   <p class="empty">{{$t.T "maintenance.disk_clean.empty"}}</p>
   {{end}}

@@ -125,11 +125,15 @@ no channel and makes no additional paid-service dependency.
 **Tenant administration → 離線通知** (`/tenant/offline-alerts`) reads the threshold
 and provides admin preview/apply, typed `OFFLINE ALERTS` confirmation, reason,
 revision comparison, preview digest, idempotency and audit. The default is **10
-minutes**, configurable from 1 to 1440 minutes. The timer starts at the machine
-page's Hub-derived Unreachable deadline (assigned check-in interval + existing
-90-second grace), not the agent's sent timestamp. Lowering the threshold applies
-to existing outages on the next sweep. Monitor-only machines participate;
+minutes**, configurable from 1 to 1440 minutes. The timer starts at the deadline
+shown under **Marked unreachable at** on the device page. The status reason
+shows this deadline as the second UTC time. The Hub adds the device's check-in
+interval and a grace period to the last receipt time: 90 seconds at the default
+interval, more for longer intervals so the Agent's ±20% jitter is covered.
+Lowering the threshold applies to existing outages on the next sweep. Monitor-only machines participate;
 NeverReported and retired machines do not send alerts.
+
+The offline message names the device and its machine ID and gives the time the Hub marked it unreachable in UTC, for example `build-01 (0a1b2c3d-…) unreachable since 2026-12-20 07:45 UTC`. The recovery message names the device and says it is reporting again. Both link to the device page from the same base URL as the daily report; without a base URL they have no link.
 
 One delivered offline notification is latched per episode. Returning heartbeats
 start a **two-minute stable reporting hold**, followed by one recovery message

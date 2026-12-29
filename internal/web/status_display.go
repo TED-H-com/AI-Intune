@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"net/url"
 	"reflect"
 	"strings"
 	"time"
@@ -20,6 +21,64 @@ func statusDisplayLabel(s state.State) string {
 		return "Needs attention"
 	}
 	return string(s)
+}
+
+type deviceFindingCounts map[string]int
+
+// fleetFindingDecisions holds each active device's open findings with an
+// acknowledgement or deferral in effect, by finding key.
+type fleetFindingDecisions store.FindingDecisionsByMachine
+
+func (d fleetFindingDecisions) current(machine string, f state.Finding) (store.FindingDecision, bool) {
+	if f.Advisory {
+		return store.FindingDecision{}, false
+	}
+	decision, ok := d[machine][f.Key()]
+	return decision, ok
+}
+
+// Deadline is the decision in effect on one of a device's findings, in
+// Attention's words, or nil when there is none.
+func (d fleetFindingDecisions) Deadline(machine string, f state.Finding) displayText {
+	decision, ok := d.current(machine, f)
+	if !ok {
+		return nil
+	}
+	return findingDeadline(decision)
+}
+
+// nextUndecided returns the finding the dashboard names for the device: the
+// judge's lead finding (the one its reason states) while it has no decision in
+// effect, otherwise the most severe finding without one, the first of equals.
+// The device's assessment and the daily report name the same finding. open
+// reports whether the device has any finding that a decision can cover.
+func (d fleetFindingDecisions) nextUndecided(m store.MachineRow) (next state.Finding, undecided, open bool) {
+	for _, f := range m.Findings {
+		if f.Advisory {
+			continue
+		}
+		open = true
+		if _, ok := d.current(m.MachineID, f); ok {
+			continue
+		}
+		if f.Message == m.Reason {
+			return f, true, true
+		}
+		if !undecided || f.Severity > next.Severity {
+			next, undecided = f, true
+		}
+	}
+	return next, undecided, open
+}
+
+func (counts deviceFindingCounts) ReviewURL(machine string, reasons []localizedText) string {
+	if counts[machine] > 0 {
+		return attentionURL(machine, "", "")
+	}
+	if len(reasons) > 0 {
+		return "/machines/" + url.PathEscape(machine) + "#attention-next-action"
+	}
+	return ""
 }
 
 // attentionReasons builds short reasons from structured states and finding
@@ -45,6 +104,9 @@ func attentionReasons(s state.State, credentials []state.CredFact, findings []st
 			known = true
 		}
 		ids, ok := attentionCredentialIDs[c.Status]
+		if model.InvalidSavedSignin(model.CredStatus(c.Status), c.Source) {
+			ids.named, ids.unnamed = "attention.saved_signin_invalid", "machine.credential.saved_invalid"
+		}
 		switch {
 		case !ok:
 		case known:
@@ -88,7 +150,7 @@ func attentionReasons(s state.State, credentials []state.CredFact, findings []st
 // attentionCredentialIDs names the reason for each credential status, with
 // the provider named or, for a provider the Hub does not know, unnamed.
 var attentionCredentialIDs = map[string]struct{ named, unnamed string }{
-	"expired":      {"attention.login_expired", "attention.provider_login_expired"},
+	"expired":      {"attention.signin_expired", "attention.provider_signin_expired"},
 	"expires_soon": {"attention.login_expires_soon", "attention.provider_login_expires_soon"},
 	"failed":       {"attention.request_failed", "attention.provider_request_failed"},
 }
@@ -107,8 +169,16 @@ var attentionFindingIDs = map[string]string{
 // findingSummaryID is the catalog id of a finding's short, safe summary.
 func findingSummaryID(f state.Finding) string {
 	id := attentionFindingIDs[f.Kind]
-	if f.Kind == "workload" && f.Advisory {
-		id = "attention.workload_advisory"
+	if f.Kind == "workload" {
+		switch {
+		case strings.HasPrefix(f.Code, "workload.artifact"), strings.HasPrefix(f.Code, "workload.events"):
+			id = "attention.declared_workload"
+			if f.Advisory {
+				id = "attention.declared_workload_advisory"
+			}
+		case f.Advisory:
+			id = "attention.workload_advisory"
+		}
 	}
 	if id == "" {
 		id = "attention.finding"
@@ -146,6 +216,13 @@ func hasHan(text string) bool {
 	return strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Han, r) }) >= 0
 }
 
+func credentialStatusLabelID(status model.CredStatus, source string) string {
+	if model.InvalidSavedSignin(status, source) {
+		return "machine.credential.saved_invalid"
+	}
+	return credentialStatusLabelIDs[status]
+}
+
 // credentialStatusLabelIDs names the catalog label of each credential state.
 var credentialStatusLabelIDs = map[model.CredStatus]string{
 	model.CredAbsent:      "machine.credential.absent",
@@ -168,12 +245,7 @@ func findingText(f state.Finding) judgeText {
 	return judgeText{f.Message, localized(findingSummaryID(f))}
 }
 
-// judgeText is a reason or finding the judge in internal/state wrote. The
-// judge writes English from fixed templates; a sentence that reads back into
-// them renders through the catalog in the page's language, so a Traditional
-// Chinese page still reads in Chinese. A sentence stored in Chinese before the
-// judge wrote English shows as written on Chinese pages and as the stand-in on
-// others.
+// judgeText shows the full judge sentence in the reader's language.
 type judgeText struct {
 	sentence string
 	standIn  localizedText
@@ -184,6 +256,12 @@ func (t judgeText) render(locale navigationLocale) (string, error) {
 	if !ok {
 		return sourceText(t.sentence, t.standIn).render(locale)
 	}
+	return judgeParts(parts).render(locale)
+}
+
+type judgeParts []phrase.Part
+
+func (parts judgeParts) render(locale navigationLocale) (string, error) {
 	var out strings.Builder
 	for _, part := range parts {
 		id, ok := judgeSentenceIDs[part.Code]
@@ -247,8 +325,11 @@ func judgementReasonText(s state.State, reason string, lastCheckin time.Time, fi
 
 // stateSpanReasonText is the judge reason of a past state. Only its wording
 // is kept, so the stand-in comes from the state and that wording.
-func stateSpanReasonText(span operator.MachineStateSpan) judgeText {
-	id := shortJudgeReason(span.Reason.Text, "attention.judge")
+func stateSpanReasonText(span operator.MachineStateSpan) displayText {
+	if parts, ok := state.ParseSentence(span.Reason.Text); ok {
+		return judgeParts(state.HistoryParts(parts))
+	}
+	id := "attention.judge"
 	switch span.State {
 	case state.Online:
 		id = "machine.history.reason.online"
@@ -259,7 +340,7 @@ func stateSpanReasonText(span operator.MachineStateSpan) judgeText {
 	case state.IdentityConflict:
 		id = "dashboard.reason.identity_conflict"
 	}
-	return judgeText{span.Reason.Text, localized(id)}
+	return sourceText(span.Reason.Text, localized(id))
 }
 
 // findingKindIDs name the judge's finding kinds, which operator.MachineFinding
@@ -287,7 +368,9 @@ func machineFindingText(f operator.MachineFinding) judgeText {
 }
 
 func machineFinding(f operator.MachineFinding) state.Finding {
-	return state.Finding{Kind: f.Kind, Severity: f.Severity, Advisory: f.Advisory, Message: f.Message.Text}
+	_, rest, _ := strings.Cut(f.FindingKey, "|")
+	code, _, _ := strings.Cut(rest, "|")
+	return state.Finding{Kind: f.Kind, Code: code, Severity: f.Severity, Advisory: f.Advisory, Message: f.Message.Text}
 }
 
 func detailFindings(j operator.MachineJudgement) []state.Finding {
@@ -330,7 +413,7 @@ func detailAttentionReasons(j operator.MachineJudgement, e *operator.MachineEvid
 	var credentials []state.CredFact
 	if e != nil {
 		for _, c := range e.Credentials.Items {
-			credentials = append(credentials, state.CredFact{Provider: c.Provider.Text, Status: string(c.Status), ExpiresAt: c.ExpiresAt})
+			credentials = append(credentials, state.CredFact{Provider: c.Provider.Text, Source: c.FailureSource, Status: string(c.Status), ExpiresAt: c.ExpiresAt})
 		}
 	}
 	return attentionReasons(j.State, credentials, detailFindings(j), j.Reason.Text)
@@ -339,28 +422,10 @@ func detailAttentionReasons(j operator.MachineJudgement, e *operator.MachineEvid
 // shortJudgeReason recognizes Hub judge wording but only returns the catalog
 // id of a fixed, safe summary.
 func shortJudgeReason(message, fallback string) string {
-	if parts, ok := state.ParseSentence(message); ok {
-		for _, part := range parts {
-			if id, ok := judgeAttentionIDs[part.Code]; ok {
-				return id
-			}
-		}
-		return fallback
-	}
-	// The judge wrote Chinese before it wrote English, and the Hub keeps those
-	// sentences in state history and canary silent failures.
-	for _, rule := range []struct{ match, id string }{
-		{"OpenClaw process 不存在", "attention.openclaw_stopped"},
-		{"狀態資料庫讀不到內容", "attention.openclaw_database"},
-		{"找不到任何任務執行紀錄", "attention.openclaw_no_tasks"},
-		{"沒有任何任務跑完", "attention.openclaw_stalled"},
-		{"crash-loop", "attention.agent_restarting"},
-		{"還沒有送過完整觀測", "attention.observation_missing"},
-		{"狀態資料已經", "attention.observation_stale"},
-		{"未啟用 linger", "attention.linger"},
-	} {
-		if strings.Contains(message, rule.match) {
-			return rule.id
+	parts, _ := state.ParseSentence(message)
+	for _, part := range parts {
+		if id, ok := judgeAttentionIDs[part.Code]; ok {
+			return id
 		}
 	}
 	return fallback
@@ -369,20 +434,42 @@ func shortJudgeReason(message, fallback string) string {
 // judgeAttentionIDs names the short summary of a judge sentence part that has
 // a more specific one than its finding kind.
 var judgeAttentionIDs = map[phrase.Code]string{
-	"openclaw_stopped":    "attention.openclaw_stopped",
-	"openclaw_database":   "attention.openclaw_database",
-	"openclaw_no_tasks":   "attention.openclaw_no_tasks",
-	"openclaw_stalled":    "attention.openclaw_stalled",
-	"agent_crash_loop":    "attention.agent_restarting",
-	"observation_missing": "attention.observation_missing",
-	"observation_stale":   "attention.observation_stale",
-	"linger_off":          "attention.linger",
+	"artifact_missing":    "attention.artifact_missing",
+	"artifact_stale":      "attention.artifact_stale",
+	"artifact_unreadable": "attention.artifact_unreadable",
+	"artifact_no_time":    "attention.artifact_no_time",
+	"artifact_ahead":      "attention.artifact_ahead",
+	"artifact_unmeasured": "attention.artifact_unmeasured",
+	"events_reported":     "attention.events_reported",
+	"events_unreadable":   "attention.events_unreadable",
+	"events_quiet":        "attention.events_quiet",
+	"events_undeclared":   "attention.events_undeclared",
+	"events_malformed":    "attention.events_malformed",
+
+	"events_malformed_one": "attention.events_malformed",
+
+	"history_artifact_stale":    "attention.artifact_stale",
+	"history_openclaw_stalled":  "attention.openclaw_stalled",
+	"history_observation_stale": "attention.observation_stale",
+
+	"openclaw_stopped":       "attention.openclaw_stopped",
+	"openclaw_database":      "attention.openclaw_database",
+	"openclaw_no_tasks":      "attention.openclaw_no_tasks",
+	"openclaw_stalled":       "attention.openclaw_stalled",
+	"agent_crash_loop":       "attention.agent_restarting",
+	"agent_restarts_unknown": "attention.agent_restarting",
+	"agent_systemd_once":     "attention.agent_restarting",
+	"observation_missing":    "attention.observation_missing",
+	"observation_stale":      "attention.observation_stale",
+	"linger_off":             "attention.linger",
 }
 
 // judgeSentenceIDs names the catalog text of each judge sentence part.
 var judgeSentenceIDs = map[phrase.Code]string{
 	"agent_crash_loop":                 "judge.agent_crash_loop",
 	"agent_restarts_manual":            "judge.agent_restarts_manual",
+	"agent_restarts_unknown":           "judge.agent_restarts_unknown",
+	"agent_systemd_once":               "judge.agent_systemd_once",
 	"agent_systemd_restarts":           "judge.agent_systemd_restarts",
 	"artifact_ahead":                   "judge.artifact_ahead",
 	"artifact_fresh":                   "judge.artifact_fresh",
@@ -400,15 +487,20 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"credential_failed":                "judge.credential_failed",
 	"credential_grace":                 "judge.credential_grace",
 	"credential_grace_watched":         "judge.credential_grace_watched",
+	"credential_grace_once":            "judge.credential_grace_once",
 	"credential_invalid":               "judge.credential_invalid",
+	"credential_saved_signin_invalid":  "judge.credential_saved_signin_invalid",
 	"credential_never_renewed":         "judge.credential_never_renewed",
 	"credential_no_expiry":             "judge.credential_no_expiry",
 	"credential_peer":                  "judge.credential_peer",
+	"credential_peer_once":             "judge.credential_peer_once",
 	"credential_peer_ahead":            "judge.credential_peer_ahead",
 	"credential_peer_others":           "judge.credential_peer_others",
+	"credential_peer_other":            "judge.credential_peer_other",
 	"credential_peer_recent":           "judge.credential_peer_recent",
 	"credential_peer_tail":             "judge.credential_peer_tail",
 	"credential_renewals_stopped":      "judge.credential_renewals_stopped",
+	"credential_stopped_once":          "judge.credential_stopped_once",
 	"credential_sign_in_again":         "judge.credential_sign_in_again",
 	"credential_unknown":               "judge.credential_unknown",
 	"credential_unparseable":           "judge.credential_unparseable",
@@ -416,16 +508,22 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"credential_unrecognized":          "judge.credential_unrecognized",
 	"credential_unreported":            "judge.credential_unreported",
 	"disk_critical":                    "judge.disk_critical",
+	"disk_free_critical":               "judge.disk_free_critical",
+	"disk_free_low":                    "judge.disk_free_low",
+	"disk_free_warning":                "judge.disk_free_warning",
 	"disk_low":                         "judge.disk_low",
 	"disk_warning":                     "judge.disk_warning",
 	"events_malformed":                 "judge.events_malformed",
+	"events_malformed_one":             "judge.events_malformed_one",
 	"events_quiet":                     "judge.events_quiet",
 	"events_reported":                  "judge.events_reported",
 	"events_undeclared":                "judge.events_undeclared",
 	"events_undeclared_more":           "judge.events_undeclared_more",
 	"events_unreadable":                "judge.events_unreadable",
 	"identity_conflict":                "judge.identity_conflict",
+	"history_identity_conflict":        "judge.history_identity_conflict",
 	"identity_shared":                  "judge.identity_shared",
+	"history_identity_shared":          "judge.history_identity_shared",
 	"linger_off":                       "judge.linger_off",
 	"machine_reboots":                  "judge.machine_reboots",
 	"never_checked_in":                 "judge.never_checked_in",
@@ -447,5 +545,21 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"task_ago":                         "judge.task_ago",
 	"task_ahead":                       "judge.task_ahead",
 	"unreachable":                      "judge.unreachable",
+	"unreachable_at":                   "judge.unreachable_at",
+	"unreachable_since":                "judge.unreachable_since",
 	"unreachable_linger":               "judge.unreachable_linger",
+
+	"history_artifact_fresh":              "judge.history_artifact_fresh",
+	"history_artifact_stale":              "judge.history_artifact_stale",
+	"history_credential_grace":            "judge.history_credential_grace",
+	"history_credential_grace_watched":    "judge.history_credential_grace_watched",
+	"history_credential_grace_once":       "judge.history_credential_grace_once",
+	"history_credential_never_renewed":    "judge.history_credential_never_renewed",
+	"history_credential_renewals_stopped": "judge.history_credential_renewals_stopped",
+	"history_credential_stopped_once":     "judge.history_credential_stopped_once",
+	"history_observation_stale":           "judge.history_observation_stale",
+	"history_online":                      "judge.history_online",
+	"history_openclaw_stalled":            "judge.history_openclaw_stalled",
+	"history_task_ago":                    "judge.history_task_ago",
+	"history_unreachable":                 "judge.history_unreachable",
 }

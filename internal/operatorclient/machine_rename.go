@@ -32,7 +32,7 @@ func (c *Client) PreviewMachineRename(ctx context.Context, machineID string,
 	body MachineRenamePreviewRequest,
 ) (MachineRenamePreviewResponse, error) {
 	var out MachineRenamePreviewResponse
-	if err := validateRenameText(body.DisplayName); err != nil {
+	if err := store.ValidateMachineDisplayName(body.DisplayName); err != nil {
 		return out, err
 	}
 	raw, err := json.Marshal(body)
@@ -62,9 +62,6 @@ func (c *Client) PreviewMachineRename(ctx context.Context, machineID string,
 		!validSHA256Digest(out.PreviewDigest) {
 		return MachineRenamePreviewResponse{}, errors.New("operator client: machine rename preview does not conform to target and effect contract")
 	}
-	if err := validateRenameText(out.CurrentDisplayName); err != nil {
-		return MachineRenamePreviewResponse{}, err
-	}
 	return out, nil
 }
 
@@ -73,7 +70,7 @@ func (c *Client) PutMachineRename(ctx context.Context, machineID, idempotencyKey
 ) (MachineRenameResponse, error) {
 	var out MachineRenameResponse
 	if strings.TrimSpace(idempotencyKey) == "" || len(idempotencyKey) > 200 ||
-		validateRenameText(body.DisplayName) != nil || validateRenameText(body.ConfirmDisplayName) != nil ||
+		store.ValidateMachineDisplayName(body.DisplayName) != nil || body.ConfirmDisplayName == "" ||
 		!validSHA256Digest(body.PreviewDigest) || strings.TrimSpace(body.Reason) == "" ||
 		body.Reason != strings.TrimSpace(body.Reason) || len(body.Reason) > 500 {
 		return out, errors.New("operator client: machine rename apply request is incomplete or invalid")
@@ -111,15 +108,4 @@ func (c *Client) PutMachineRename(ctx context.Context, machineID, idempotencyKey
 		return MachineRenameResponse{}, errors.New("operator client: machine rename result does not conform to request and effect contract")
 	}
 	return out, nil
-}
-
-func validateRenameText(value string) error {
-	if err := validateMachineClientText("machine display_name", value,
-		store.OperatorMachineDisplayNameMaxBytes); err != nil {
-		return err
-	}
-	if value != strings.TrimSpace(value) {
-		return errors.New("operator client: machine display_name cannot have leading or trailing whitespace")
-	}
-	return nil
 }

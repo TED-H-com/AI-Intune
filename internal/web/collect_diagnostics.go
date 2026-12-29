@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
@@ -17,28 +17,27 @@ import (
 
 // collectDiagnosticsPreviewView is the confirm page for "Collect diagnostics".
 type collectDiagnosticsPreviewView struct {
-	MachineID       string
-	DisplayName     string
-	Reason          string
-	PreviewDigest   string
-	IdempotencyKey  string
-	Timeout         int
-	CurrentRevision int64
-	PlannedRevision int64
-	ActiveJobCount  int64
-	LatestCheckin   string
-	Capability      localizedText
-	JobsEnabled     localizedText
-	Blockers        []localizedText
+	MachineID      string
+	DisplayName    string
+	Reason         string
+	PreviewDigest  string
+	IdempotencyKey string
+	Timeout        int
+	ActiveJobCount int64
+	LatestCheckin  string
+	Capability     localizedText
+	JobsEnabled    localizedText
+	Blockers       []localizedText
+	Waits          []localizedText
 }
 
 func (s *Server) previewCollectDiagnostics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
 	back := "/machines/" + id
-	reason := strings.TrimSpace(r.FormValue("reason"))
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
 	headline := localized("machine.collect_diagnostics.preview_failed")
-	if reason == "" {
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, id, back, headline, localized("action.refusal.reason"))
 		return
 	}
@@ -65,8 +64,7 @@ func (s *Server) previewCollectDiagnostics(w http.ResponseWriter, r *http.Reques
 	view := &collectDiagnosticsPreviewView{
 		MachineID: preview.MachineID, DisplayName: preview.DisplayName,
 		Reason: reason, PreviewDigest: preview.PreviewDigest, IdempotencyKey: key,
-		Timeout:         preview.ExecutionTimeoutSeconds,
-		CurrentRevision: int64(preview.CurrentResourceRevision), PlannedRevision: int64(preview.PlannedRevision),
+		Timeout:        preview.ExecutionTimeoutSeconds,
 		ActiveJobCount: preview.ActiveJobCount,
 		Capability:     collectDiagnosticsCapabilityLabel(preview.CollectDiagnosticsV1, preview.LatestCheckinSentAt != nil),
 		JobsEnabled:    diagnosticExecutionLabel(preview.JobsEnabled),
@@ -77,7 +75,9 @@ func (s *Server) previewCollectDiagnostics(w http.ResponseWriter, r *http.Reques
 	for _, blocker := range preview.Blockers {
 		view.Blockers = append(view.Blockers, collectDiagnosticsBlockerLabel(blocker, preview))
 	}
+	view.Waits = jobWaitTexts(preview.JobWait)
 	s.render(w, r, "collect_diagnostics_preview.html", page{
+		ReturnTo:  machineActionsURL(id),
 		TitleText: localized("machine.collect_diagnostics.confirm.heading", preview.DisplayName), Nav: "machines",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), CollectDiagnosticsPreview: view,
 	})
@@ -176,7 +176,7 @@ func (s *Server) jobDiagnostics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	result, err := s.operator.JobDiagnostics(r.PathValue("id"))
 	if errors.Is(err, store.ErrDiagnosticsJobNotFound) {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("jobs.collect_diagnostics.not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/jobs", localized("jobs.collect_diagnostics.not_found"))
 		return
 	}
 	if err != nil {

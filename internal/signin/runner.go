@@ -2,6 +2,7 @@ package signin
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -197,6 +198,9 @@ func (r *Runner) run(ctx context.Context, c model.SigninCommand, s *runSession) 
 		reason = "timeout"
 	}
 	update := model.SigninUpdate{ID: c.ID, State: state, Reason: reason}
+	if reason == "exit_failed" {
+		update.ExitStatus = exitStatus(err)
+	}
 	if r.probe != nil {
 		probeCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		update.Health = r.probe(probeCtx)
@@ -213,6 +217,21 @@ func (r *Runner) run(ctx context.Context, c model.SigninCommand, s *runSession) 
 	}
 	r.emit(update)
 }
+
+// exitStatus is the non-zero status a process exited with, or nil when it
+// exited cleanly or did not exit by itself, such as when a signal ended it.
+func exitStatus(err error) *int {
+	var exited interface{ ExitCode() int }
+	if !errors.As(err, &exited) {
+		return nil
+	}
+	status := exited.ExitCode()
+	if status <= 0 {
+		return nil
+	}
+	return &status
+}
+
 func (r *Runner) Shutdown() {
 	r.mu.Lock()
 	defer r.mu.Unlock()

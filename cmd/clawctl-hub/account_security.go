@@ -113,8 +113,8 @@ func renderMFAForm(w http.ResponseWriter, message string) {
 	_ = mfaForm.Execute(w, struct{ Error string }{message})
 }
 
-var securityForm = web.NewAccountTemplate("security", `{{template "account-head" "Account security"}}<a href="/">Hub</a>{{if eq .Role "Admin"}}<a href="/account/service-tokens">Service tokens</a> <a href="/account/users">Users</a>{{end}}<h1>Account security</h1>{{if .Role}}<p>Your role: <strong>{{.Role}}</strong></p>{{end}}{{if .Warning}}<p class="mfa-warning" role="alert">WARNING: {{.Warning}}</p>{{end}}<p>Authenticator: <strong>{{if .Enabled}}Enabled{{else}}Not enabled{{end}}</strong></p>{{if .Codes}}<h2>Recovery codes — save these now</h2><p>{{if .Replaced}}Previous recovery codes no longer work. {{end}}Each code works once. These codes will only be shown once.</p><pre>{{range .Codes}}{{.}}
-{{end}}</pre><a href="/">I saved my recovery codes — continue to Hub</a>{{else}}{{if .Secret}}{{if .QR}}<p>Scan this code with your authenticator app.</p><div class="totp-qr">{{.QR}}</div>{{end}}<p>{{if .QR}}Or add{{else}}Add{{end}} this secret to your authenticator: <code>{{.Secret}}</code></p><p><code>{{.URI}}</code></p><a href="{{.URI}}">Authenticator URI (copy link)</a><form method="post" action="/account/security/totp/confirm"><h2>Confirm authenticator</h2><label>6-digit code <input name="code" required maxlength="6"></label><button>Enable MFA</button></form>{{else}}{{if .Enabled}}<form method="post" action="/account/security/recovery-codes/regenerate"><h2>Regenerate recovery codes</h2><p>Fresh MFA is needed for this sensitive account action.</p><label>Current password <input type="password" name="password" required maxlength="256"></label><label>Authenticator code <input name="code" required maxlength="6" inputmode="numeric" autocomplete="one-time-code"></label><button>Regenerate recovery codes</button></form>{{if .Required}}<p>MFA is required. Only host recovery can remove it.</p>{{else}}<form method="post" action="/account/security/totp/disable"><h2>Disable authenticator</h2><p>Fresh MFA is needed for this sensitive account action.</p><label>Current password <input type="password" name="password" required maxlength="256"></label><label>Authenticator or recovery code <input name="code" required maxlength="32"></label><button class="danger">Disable MFA</button></form>{{end}}{{else}}<form method="post" action="/account/security/totp/begin"><h2>Set up authenticator</h2><button>Set up authenticator</button></form>{{end}}{{end}}{{if or .Enabled (not .Required)}}<form method="post" action="/account/security/password"><h2>Change password</h2><p>Fresh MFA is needed for this sensitive account action.</p><label>Current password <input type="password" name="password" required maxlength="256"></label><label>New password <input type="password" name="new_password" required minlength="12" maxlength="256"></label><button>Change password and revoke other sessions</button></form>{{end}}{{end}}<form method="post" action="/logout"><button>Sign out</button></form>{{template "account-foot" .}}`)
+var securityForm = web.NewAccountTemplate("security", `{{template "account-head" "Account security"}}<a href="/">Hub</a>{{if eq .Role "Admin"}}<a href="/account/service-tokens">Service tokens</a> <a href="/account/users">Users</a>{{end}}<h1>Account security</h1>{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}{{if .Role}}<p>Your role: <strong>{{.Role}}</strong></p>{{end}}{{if .Warning}}<p class="mfa-warning" role="alert">WARNING: {{.Warning}}</p>{{end}}<p>Authenticator: <strong>{{if .Enabled}}Enabled{{else}}Not enabled{{end}}</strong></p>{{if .Codes}}<h2>Recovery codes — save these now</h2><p>{{if .Replaced}}Previous recovery codes no longer work. {{end}}Each code works once. These codes will only be shown once.</p><pre>{{range .Codes}}{{.}}
+{{end}}</pre><a href="/">I saved my recovery codes — continue to Hub</a>{{else}}{{if or .Secret .RetryEnrollment}}{{if .Secret}}{{if .QR}}<p>Scan this code with your authenticator app.</p><div class="totp-qr">{{.QR}}</div>{{end}}<p>{{if .QR}}Or add{{else}}Add{{end}} this secret to your authenticator: <code>{{.Secret}}</code></p><p><code>{{.URI}}</code></p><a href="{{.URI}}">Authenticator URI (copy link)</a>{{end}}<form method="post" action="/account/security/totp/confirm"><h2>Confirm authenticator</h2><label>6-digit code <input name="code" required maxlength="6"></label><button>Enable MFA</button></form>{{else}}{{if .Enabled}}<form method="post" action="/account/security/recovery-codes/regenerate"><h2>Regenerate recovery codes</h2><p>Fresh MFA is needed for this sensitive account action.</p><label>Current password <input type="password" name="password" required maxlength="256"></label><label>Authenticator code <input name="code" required maxlength="6" inputmode="numeric" autocomplete="one-time-code"></label><button>Regenerate recovery codes</button></form>{{if .Required}}<p>MFA is required. Only host recovery can remove it.</p>{{else}}<form method="post" action="/account/security/totp/disable"><h2>Disable authenticator</h2><p>Fresh MFA is needed for this sensitive account action.</p><label>Current password <input type="password" name="password" required maxlength="256"></label><label>Authenticator or recovery code <input name="code" required maxlength="32"></label><button class="danger">Disable MFA</button></form>{{end}}{{else}}<form method="post" action="/account/security/totp/begin"><h2>Set up authenticator</h2><button>Set up authenticator</button></form>{{end}}{{end}}{{if or .Enabled (not .Required)}}<form method="post" action="/account/security/password"><h2>Change password</h2><p>Fresh MFA is needed for this sensitive account action.</p><label>Current password <input type="password" name="password" required maxlength="256"></label><label>New password <input type="password" name="new_password" required minlength="12" maxlength="256"></label><button>Change password and revoke other sessions</button></form>{{end}}{{end}}<form method="post" action="/logout"><button>Sign out</button></form>{{template "account-foot" .}}`)
 var securityPatterns = []string{"GET /account/security", "POST /account/security/totp/begin", "POST /account/security/totp/confirm", "POST /account/security/totp/disable", "POST /account/security/password", "POST /account/security/recovery-codes/regenerate"}
 
 func registerSecurityRoutes(mux *http.ServeMux, st *store.Store, authority string, resolver clientip.Resolver, cloud ...cloudBoundaryConfig) []string {
@@ -134,11 +134,13 @@ func registerSecurityRoutes(mux *http.ServeMux, st *store.Store, authority strin
 			return
 		}
 		data := struct {
-			Enabled  bool
-			Required bool
-			Warning  string
-			Secret   string
-			URI      template.URL
+			Error           string
+			RetryEnrollment bool
+			Enabled         bool
+			Required        bool
+			Warning         string
+			Secret          string
+			URI             template.URL
 			// QR is the URI drawn as an inline SVG for a phone to scan.
 			QR    template.HTML
 			Codes []string
@@ -146,6 +148,13 @@ func registerSecurityRoutes(mux *http.ServeMux, st *store.Store, authority strin
 			Replaced bool
 			Role     string
 		}{Enabled: enabled, Required: required, Role: accountRoleName(p)}
+		render := func(status int, message string) {
+			data.Error = message
+			data.RetryEnrollment = status != http.StatusOK && r.URL.Path == "/account/security/totp/confirm" && !enabled
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(status)
+			_ = securityForm.Execute(w, data)
+		}
 		if len(cloud) > 0 && !required {
 			data.Warning = mfaDisabledWarning
 		}
@@ -181,7 +190,7 @@ func registerSecurityRoutes(mux *http.ServeMux, st *store.Store, authority strin
 				return
 			}
 			if !limiter.allow(ip) {
-				http.Error(w, "Too many attempts", 429)
+				render(http.StatusTooManyRequests, limiter.retryMessage(w))
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, 4096)
@@ -213,7 +222,8 @@ func registerSecurityRoutes(mux *http.ServeMux, st *store.Store, authority strin
 					err = st.VerifySecondFactor(id, ip, r.PostForm.Get("code"), metadata)
 					if err == nil {
 						err = st.DisableMFA(id, metadata)
-						data.Enabled = false
+						// The form is drawn again after a refusal, with the state that still holds.
+						data.Enabled = err != nil
 					}
 				}
 				if err == nil && r.URL.Path == "/account/security/password" {
@@ -229,12 +239,20 @@ func registerSecurityRoutes(mux *http.ServeMux, st *store.Store, authority strin
 				}
 			}
 			if err != nil {
-				http.Error(w, "Unable to update account security; check your credentials and password requirements", 400)
+				message := confirmationFailure(true)
+				switch r.URL.Path {
+				case "/account/security/password":
+					message = "Check your current password and choose a new password of at least 12 characters and at most 256 bytes. " + passwordPauseRule()
+				case "/account/security/totp/confirm":
+					message = "That code was not accepted. Enter the next code from your authenticator."
+				case "/account/security/totp/begin":
+					message = "Authenticator setup failed. Try again."
+				}
+				render(http.StatusBadRequest, message)
 				return
 			}
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = securityForm.Execute(w, data)
+		render(http.StatusOK, "")
 	}
 	for _, pattern := range securityPatterns {
 		mux.Handle(pattern, web.DeclareAccountLanguage(http.HandlerFunc(handler)))

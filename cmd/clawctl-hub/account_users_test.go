@@ -465,9 +465,7 @@ func TestPendingMFALoginSecurityChanges(t *testing.T) {
 				staleCode = "wrong-code"
 			}
 			w := complete(pending, staleCode)
-			if w.Code != 401 || !strings.Contains(w.Body.String(), "Invalid code") {
-				t.Fatal("stale challenge accepted", w.Code, w.Body.String())
-			}
+			assertSignInEnded(t, w)
 			for _, c := range w.Result().Cookies() {
 				if strings.Contains(c.Name, "session") {
 					t.Fatal("stale challenge issued session")

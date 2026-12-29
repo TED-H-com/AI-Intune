@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 // runMachineTimelineSubcommand 印出一台機器的事件時間軸。
@@ -24,7 +25,7 @@ func runMachineTimelineSubcommand(ctx context.Context, argv []string, out, errOu
 	fs := flag.NewFlagSet("machine timeline", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
-		fmt.Fprintf(errOut, "Usage: clawctl-hub machine timeline --machine <id> [--days 1..%d] [--json | --csv] [--hub-url URL]\n",
+		fmt.Fprintf(errOut, "Usage: clawctl-hub machine timeline --machine <name|id> [--days 1..%d] [--json | --csv] [--hub-url URL]\n",
 			operator.MaxMachineTimelineDays)
 		fmt.Fprintln(errOut, "  List roster, health verdicts, tickets, and operator actions from newest to oldest, reporting how much each source read.")
 		fmt.Fprintln(errOut, "  discovery: --hub-url, CLAWCTL_HUB_URL, operator.json.")
@@ -33,7 +34,7 @@ func runMachineTimelineSubcommand(ctx context.Context, argv []string, out, errOu
 	days := ticketDaysFlag{}
 	var machine, hubURL auditStringFlag
 	var jsonOutput, csvOutput auditBoolFlag
-	fs.Var(&machine, "machine", "machine_id")
+	fs.Var(&machine, "machine", machineTargetHelp)
 	fs.Var(&days, "days", fmt.Sprintf("last N days (1..%d; default %d)",
 		operator.MaxMachineTimelineDays, operator.DefaultMachineTimelineDays))
 	fs.Var(&hubURL, "hub-url", "HTTP operator API base URL (auto-discovered if omitted)")
@@ -70,7 +71,9 @@ func runMachineTimelineSubcommand(ctx context.Context, argv []string, out, errOu
 	if err != nil {
 		return err
 	}
-	result, err := client.MachineTimeline(ctx, machine.value, days.value)
+	_, result, err := readMachineTarget(ctx, client, machine.value, func(ctx context.Context, id string) (operator.MachineTimelineResult, error) {
+		return client.MachineTimeline(ctx, id, days.value)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to read machine event timeline (HTTP operator API): %w", err)
 	}
@@ -89,8 +92,12 @@ func runMachineTimelineSubcommand(ctx context.Context, argv []string, out, errOu
 }
 
 func writeMachineTimeline(out io.Writer, result operator.MachineTimelineResult) error {
-	if _, err := fmt.Fprintf(out, "%s (%s) last %d days, %d rows total; %s → %s (UTC).\n",
-		result.DisplayName, result.MachineID, result.Window.Days, result.Total,
+	period := fmt.Sprintf("last %d days", result.Window.Days)
+	if result.Window.Days == 1 {
+		period = "last day"
+	}
+	if _, err := fmt.Fprintf(out, "%s (%s) %s, %d rows total; %s → %s (UTC).\n",
+		result.DisplayName, result.MachineID, period, result.Total,
 		result.Window.From.Format(time.RFC3339), result.Window.To.Format(time.RFC3339)); err != nil {
 		return err
 	}
@@ -111,8 +118,11 @@ func writeMachineTimeline(out io.Writer, result operator.MachineTimelineResult) 
 		if read.Complete {
 			continue
 		}
-		if _, err := fmt.Fprintf(out, "%s did not finish reading this period. Next step: %s\n",
-			read.Label, read.NextStep); err != nil {
+		message := read.NextStep
+		if read.Source == operator.MachineTimelineSourceAction {
+			message = "Run " + machineTimelineAuditCommand(result) + " to read every operator action for this period."
+		}
+		if _, err := fmt.Fprintf(out, "%s incomplete. %s\n", read.Label, message); err != nil {
 			return err
 		}
 	}
@@ -133,8 +143,12 @@ func writeMachineTimeline(out io.Writer, result operator.MachineTimelineResult) 
 			entry.Summary); err != nil {
 			return err
 		}
+		detail := entry.Detail
+		if entry.Kind == operator.MachineTimelineStateEntered {
+			detail = state.HistoryReason(detail)
+		}
 		for _, line := range []struct{ label, value string }{
-			{"Detail", entry.Detail}, {"Evidence", entry.Href},
+			{"Detail", detail}, {"Evidence", entry.Href},
 		} {
 			if line.value == "" {
 				continue
@@ -145,4 +159,12 @@ func writeMachineTimeline(out io.Writer, result operator.MachineTimelineResult) 
 		}
 	}
 	return table.Flush()
+}
+
+// machineTimelineAuditCommand lists every operator action of the timeline's
+// device and period; both bounds are inclusive, as on the Audit page.
+func machineTimelineAuditCommand(result operator.MachineTimelineResult) string {
+	return "clawctl-hub audit list --machine " + shellMachineID(result.MachineID) +
+		" --from " + result.Window.From.UTC().Format(time.RFC3339) +
+		" --to " + result.Window.To.UTC().Format(time.RFC3339) + " --denials all"
 }

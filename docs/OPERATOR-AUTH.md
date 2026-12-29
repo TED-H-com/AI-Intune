@@ -16,6 +16,8 @@ Local accounts are the default for the recommended [Autopilot quick start](AUTOP
 
 Forwarded headers never establish operator identity. Local mode includes setup-code bootstrap, multiple admin accounts, login rate limits and lockout; see [Autopilot security and recovery](AUTOPILOT.md#security-model-and-current-limits). Without a service token, operator CLI/MCP uses the Tailscale path; on a public Hub, use a [service token](OPERATOR-AGENT.md#service-token-client). Local maintenance CLI commands are documented separately in Autopilot.
 
+At `/setup`, enter the value of `CLAWCTL_SETUP_CODE` set at startup. If it was unset, use the generated code in the current Hub log. The Hub never logs a supplied code. Setup checks the setup code first and keeps the entered username on a refusal. Sign-in and account confirmation forms show the failure limits. When requests arrive too quickly, the form and the `Retry-After` header give the wait in seconds.
+
 Account security can regenerate ten recovery codes with the current password and an unused authenticator code; recovery codes are not accepted. All previous codes are invalidated. Failures count toward the shared account/client lockout. New codes are shown once, and the regeneration audit contains no codes. Alternatively, stop the Hub and run `clawctl-hub regenerate-recovery-codes --db PATH --username U`, then restart it; the host command requires MFA enabled and prints one code per line.
 
 ## Quick start (English)
@@ -147,16 +149,18 @@ Current route classification:
 |---|---|
 | `view` | Prometheus `GET /metrics` (plain text; 403 without a grant); every registered HTML/CSV `GET` except the terminal page, the terminal connection, and the new and edit schedule forms (`operate`), and the account security, user, service-token, secrets, and disk policy pages (`admin`); the same-origin form `POST` that sets the console navigation language (the only unsafe `view` route that a person can call; the legacy `POST /v1/operator/service-tokens/rotate` is also classified `view`, but a person gets 401 and any service token gets 403 `SERVICE_TOKEN_ACTION_FORBIDDEN`); operator Machines, Jobs, Deployments, and Artifacts list and detail, Store packages, Profiles, job evidence, the collect diagnostics bundle (not open to service tokens), machine evidence, artifact-fetch operation list and detail, the Updates, Audit, Changes, and Reports landing pages, the daily report preview and the device event timeline (with CSV export), the data disclosure page and per-device retained data (with CSV export), the fleet health read, Tailnet and Retention reads, the enrollment limit read, the software inventory (with CSV export), the update report (with CSV export), machine-channel, machine-lifecycle, Agent credential state, pending enrollment-ticket metadata, verifier registry list and detail, and disk-clean summaries `GET` |
 | `operate` | Connect BAT; opening a terminal; the terminal page; the terminal connection; Web and JSON preview/apply for deployment Continue/Retry, skip failed batch, the noop diagnostic, Sync device data, and Collect diagnostics; Web and JSON preview/apply for verifier assignment (naming a verifier to check one job); schedule create, edit, preview, apply, and run-now on the Web and in JSON, and catalog script-run preview/apply in JSON (a request that names a write-class script, or a schedule that runs one, requires `admin` instead, as does a script run of `disk-deep-report-v1` or a request body over 64 KiB) |
-| `admin` | Web and JSON preview/apply for enroll-ticket create and pending-ticket revoke, Agent credential rotate and revoke, enrollment limit set and remove, channel assignment, machine lifecycle, Hub registry rename and notes, Tailnet ignore, device configuration policy publication and assignment, device compliance policy publication and assignment, and retention prune; the operator machine-channel `PUT`; Web and JSON preview/apply for artifact fetch, Standard Store package publication, Profile publication and Assignment, and deployment Create/Abandon; Web (Tenant administration > Verifiers) and JSON preview/apply for verifier registration and revocation; Web and JSON preview/apply for disk-clean profile, dry-run, canary, continue, and abandon (the maintenance page is read-only) |
+| `admin` | Web and JSON preview/apply for enroll-ticket create and pending-ticket revoke, Agent credential rotate and revoke, enrollment limit set and remove, channel assignment, machine lifecycle, identity acceptance, Hub registry rename and notes, Tailnet ignore, device configuration policy publication and assignment, device compliance policy publication and assignment, and retention prune; the operator machine-channel `PUT`; Web and JSON preview/apply for artifact fetch, Standard Store package publication, Profile publication and Assignment, and deployment Create/Abandon; Web (Tenant administration > Verifiers) and JSON preview/apply for verifier registration and revocation; Web and JSON preview/apply for disk-clean profile, dry-run, canary, continue, and abandon (the maintenance page is read-only) |
 
 The rows name route groups. `operatorRoutePolicies` in `cmd/clawctl-hub/operator_boundary.go` holds the complete classification of every route.
+
+With `ERROR_INGEST_ENABLED=true`, operators with `view` can read [error records](ERROR_API.md#operator-reads) in Reports, on device pages and through the operator API and CLI. A View service credential can read the four `/v1/operator/error-records/` operations on its allowlist. The separate `/api/v1/errors/*` reads still require the `errors:read` bearer.
 
 This Tailscale surface excludes the 6 public account operations that [API-SURFACE.md](API-SURFACE.md) lists separately. It includes the new Admin keyed-installer download.
 
 One more non-operator route is the opt-in signed chat webhook `POST /v1/channels/{id}/inbound`, which has its own provider authentication. See [CHANNELS.md](CHANNELS.md).
 
-The code route manifest has 441 operations: 35 non-operator routes and 406 operator routes. The operator manifest's exact capability tally is `view=154`, `operate=54`, and `admin=198`. Of the operator routes, 191 are `/v1/operator/*` JSON routes and 215 are HTML/BFF/CSV/download routes. A route manifest test pins these numbers, and implied inheritance from a higher capability cannot make them add up.
-The 441-operation boundary includes the machine-bearer bootstrap readiness receipt and the Agent credential exchange, the operator-only bundle download, Tailnet Settings, Retention Maintenance, the data disclosure page, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the enrollment limit, the software inventory, per-device installation status, the published versus assigned comparison, Hub registry rename and notes, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read, the API reference page, the network requirements page, the verifier registry and verifier assignment, disk-clean summaries and publication, and the board, publish, dry run, canary, continue, and abandon steps of the disk-clean console page.
+The code route manifest has 461 operations: 35 non-operator routes and 426 operator routes. The operator manifest's exact capability tally is `view=162`, `operate=54`, and `admin=210`. Of the operator routes, 202 are `/v1/operator/*` JSON routes and 224 are HTML/BFF/CSV/download routes. A route manifest test pins these numbers, and implied inheritance from a higher capability cannot make them add up.
+The 461-operation boundary includes the machine-bearer bootstrap readiness receipt and the Agent credential exchange, the operator-only bundle download, Tailnet Settings, Retention Maintenance, the data disclosure page, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the error records report, the Attention queue with its acknowledge, defer and reopen decisions, the enrollment limit, the software inventory, per-device installation status, the published versus assigned comparison, Hub registry rename and notes, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read, the API reference page, the network requirements page, the verifier registry and verifier assignment, disk-clean summaries and publication, and the board, publish, dry run, canary, continue, and abandon steps of the disk-clean console page.
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before
@@ -165,7 +169,7 @@ idempotency replay. Expired local sessions use the Hub UI step-up flow.
 At startup, the Hub compares the operator route manifest with the routes actually registered, in both directions. The 35 routes that bypass the operator boundary have their own complete manifest, and the two manifests cannot overlap. Those 35 are 30 machine transport routes, 2 verifier transport routes, `/healthz`, `/version`, and one signed chat webhook. Of these, `POST /v1/verifications` (write schema v2) and `GET /v1/verification-assignments` use the verifier bearer instead of the machine bearer. The manifest still classifies them as non-operator, because they also bypass the operator boundary.
 Machine plane routes must have a literal second segment after `/v1/`, and that segment cannot be `operator`. Patterns such as `/v1/{plane}/...` and `/v1/{rest...}`, which could shadow the operator API in the root mux, are therefore rejected. A new route without a classification, a policy for a route that does not exist, a duplicate route, or an invalid classification makes the Hub refuse to start. The runtime still keeps its fail-closed checks.
 
-`POST /api/v1/machines/{id}/errors` uses the machine bearer. `GET /api/v1/errors`, `GET /api/v1/errors/top` and `GET /api/v1/errors/limits` require a separate `errors:read` token. These four machine transport routes grant no operator authority.
+`POST /api/v1/machines/{id}/errors` uses the machine bearer. `GET /api/v1/errors`, `GET /api/v1/errors/top` and `GET /api/v1/errors/limits` require a separate `errors:read` token. These four machine transport routes grant no operator authority. With ingest off, only reads with a valid read token receive a JSON 404 with `ERROR_INGEST_DISABLED`. Other reads and all uploads receive a plain-text 404. Uploads bypass authentication while ingest is off.
 
 ## 3. Tailscale grant for the Hub host
 
@@ -229,7 +233,14 @@ After an ambiguous response, only the complete original set of canonical inputs 
 Before the apply, the four deployment HTTP mutations write the exact request, key, private reason, CAS pointers, and normalized Hub authority to a private canonical recovery receipt. By default the directory is `0700` and the file is `0600`, and the receipt is fsynced and revalidated before sending. The same action can replay it exactly with `--recovery-file`. The file gets an inode-checked cleanup only after the complete result is written, and the private reason never appears in the terminal.
 Only an explicit `--db <absolute-canonical-existing-ledger>` enters the stopped-service lifecycle, writer, and systemd fence. `job create --kind noop` uses the canonical diagnostic preview/apply operator service. In normal mode it uses deterministic discovery over HTTP, and only an explicit `--db` enters the same stopped-service fence.
 
-In normal mode, `clawctl-hub machine lifecycle` also uses only deterministic discovery over HTTP. Read, `--set active|retired --preview`, and apply all use the same strict client. Apply does not fill in the display name from the GET as the confirmation. It requires the operator to give `--confirm-name` and `--reason` explicitly. After an ambiguous response, the original `--idempotency-key`, `--expected-revision`, and `--preview-digest` may only be reused together, never mixed with a new preview. Only an explicit `--db` enters the same canonical service with the Hub stopped. The old top-level `retire` is only a safe alias. It no longer keeps a direct Store bypass without a revision or preview.
+`clawctl-hub machines show <name-or-id>` and all `clawctl-hub machine` commands with `--machine` accept a device ID or an exact display name. For HTTP requests, use at most 256 UTF-8 bytes with no surrounding whitespace, control characters or formatting characters. Name lookup over HTTP requires only `view`. Using an enrolled ID directly requires only the permissions for the operation.
+
+`clawctl-hub machine identity` uses discovery HTTP by default.
+Web and JSON identity preview and acceptance require exact `admin` on locked routes ineligible for service tokens.
+The operator confirms the display name and supplies a reason. The decision records the authenticated actor. The audit log and device timeline show each identity’s report times and count and mark the identity kept.
+An explicit `--db` uses the stopped-service writer fence.
+
+In normal mode, `clawctl-hub machine lifecycle` also uses only deterministic discovery over HTTP. Read, `--set active|retired --preview`, and apply all use the same strict client. Apply does not fill in the display name from the GET as the confirmation. It requires the operator to give `--confirm-name` and `--reason` explicitly. After an ambiguous response, the original `--idempotency-key`, `--expected-revision`, and `--preview-digest` may only be reused together, never mixed with a new preview. When an apply gets no answer, or a Hub error (HTTP 5xx) other than Hub busy, the CLI prints that retry as one exact `Retry:` command. A refusal (HTTP 4xx) says nothing changed and prints no retry. The retry states the outcome recorded for the request and, when the device has changed since, its current state and the command that applies the requested state again, addressed by machine ID and confirmed with the name the device has now. Only an explicit `--db` enters the same canonical service with the Hub stopped. The old top-level `retire` is only a safe alias. It no longer keeps a direct Store bypass without a revision or preview.
 
 ## 4. HTTP and error contract
 
@@ -255,7 +266,7 @@ An auth, Host, or CSRF denial on a registered `/v1/operator/*` route returns sta
 
 The JSON operator routes (see §2 for the full count) include Machines, Jobs, Deployments, and Artifacts reads, job evidence, machine evidence, artifact-fetch preview, create, and operation read, Updates, Audit, and Changes reads, machine channel, machine lifecycle read, preview, and apply, enroll token, pending-ticket revoke, and Deployments create, continue, retry, and abandon preview and apply.
 Every read requires exact `view`. Deployment Continue and Retry require exact `operate`. Create, Abandon, artifact fetch, and the other admin mutations require exact `admin`. A preview writes no state and returns a policy-bound digest with an explicit list of effects. An apply without a preview returns 428 `PREVIEW_REQUIRED`. An expired enrollment policy digest returns 412 `PREVIEW_STALE`, and a change to the deployment snapshot or material returns 412 `DEPLOYMENT_PREVIEW_STALE`. A plan with no machine that can be scheduled returns 409 `DEPLOYMENT_NO_INCLUDED_TARGETS`. The same idempotency key with a different body or operation returns 409 `IDEMPOTENCY_CONFLICT`. A fresh Deployment Create or Retry returns 201, and a fresh Continue or Abandon returns 200. A successful replay returns 200 with `Idempotency-Replayed: true`, and the body states `replayed=true`. A replayed rejection keeps the original domain error status and code and marks the replay with the same header. The error body does not pass itself off as a success receipt. All six planning fields of a Create apply must be explicit. A missing or null field, or an explicit `0` for batch or timeout, is stopped by an audited transport rejection before it reaches the service or the idempotency ledger. A cached Deployment success can replay only when all of these agree: the canonical success receipt, the original typed confirmations bound to the request digest, the action lifecycle, the complete durable deployment, job, and target graph, and the single original success audit. A Retry also checks its whole ancestor lineage again. The graph check covers the desired-state identity, the target machine registry, known job states, and terminal-state and `terminal_at` evidence. Owner admission also rejects a non-terminal job on the same resource that a finished or corrupt ledger hides. A delayed batch or Continue that opens jobs again, a Retry, a promotion, and cached-success evidence check the linked job artifact digest and OpenClaw spec job by job. A fresh finish-only Continue or Abandon does not depend on material that was taken down. Promotion lineage checks the stored batch plan again for every generation. A cached rejection is checked against the canonical rejection code and detail and the single original failed audit, without reading today's fleet state again. A corrupt or orphaned cache fails closed and does not copy a forged value into the audit.
-A fresh enrollment create also returns 201, but only that response delivers the plaintext token. A replay returns only a redacted receipt. To recover, revoke the original ticket, retire the registry row that never reported, and then create a new row and ticket. There is no reissue for the original machine today, and the secret is never shown again or issued a second time.
+A fresh enrollment create also returns 201, but only that response delivers the plaintext token. A replay returns only a redacted receipt. To recover, revoke the original ticket if it is still valid. Retire the registration that never reported, then create a new registration and ticket. There is no reissue for the original machine today, and the secret is never shown again or issued a second time.
 
 An artifact fetch preview returns 200 and enqueues nothing. A fresh create and a successful replay both return 202, and `Idempotency-Replayed: true` together with `replayed=true` in the body proves a replay. If the metadata changed by the time of the apply, the apply returns 412 `ARTIFACT_FETCH_PREVIEW_STALE`. If an active operation already exists for the same package and version or the same material, it returns 409 `ARTIFACT_FETCH_ACTIVE`. A temporary registry or prepare failure returns 502. Nothing is enqueued and the key is not used up. An operation read requires only exact `view`, and enqueue and preview require exact `admin`. The worker-only tarball URL, run token, idempotency key, request digest, and private reason never enter the safe operation response.
 
@@ -293,13 +304,15 @@ Every connected control write stores transport, adapter, and the available domai
 
 When Host, auth, or CSRF stops an unsafe method, it can leave only an `operator-denied` boundary row. The domain handler, state revision, and idempotency ledger are never touched. Denied traffic is untrusted input, and it must not be able to cause a disk DoS by writing every packet to SQLite or journald forever. The Hub therefore uses a global window with fixed cardinality. Each minute, the first 12 denials go to the log, and unsafe denials have their own quota of the first 12 persisted rows, so a flood of safe GETs cannot use up the first unsafe audit. The excess is aggregated into one summary on the first request of the next window. The database keeps only the newest 1000 `operator-denied` rows, and ordinary domain and control audit is not affected by this ring. The audit UI also shows at most 50 denial rows, which keeps normal actions visible. This is display sampling, not deletion of normal audit.
 
-`/audit`, `GET /v1/operator/audit-events`, and `clawctl-hub audit [list]` share the same `operator.Service.ListAudit` safe read. It supports machine, repeatable action, outcome, principal, capability, source kind, correlation, an RFC3339 time window with second precision, denial mode, limit, and an opaque cursor. The cursor binds the exact filters, the last writer sequence, and the creation ceiling of the first page. `matched_total` is the number of matches before denial sampling, and `total` is the visible total for the whole traversal after sampling. By default only the newest 50 denials of the whole traversal are included, and only `denials=all` turns sampling off. The safe projection turns a malformed time or outcome into `null` with `issues`. It replaces invalid UTF-8 and Unicode control and format characters and lists them in `altered_fields`. It never serializes a private Store row directly. This is still a live keyset. The newest-1000 denial ring, a restore, or `VACUUM` can invalidate an old traversal, so the cursor does not claim a durable generation or a historical snapshot.
+`/audit`, `GET /v1/operator/audit-events`, and `clawctl-hub audit [list]` share the same `operator.Service.ListAudit` safe read. It supports `audit_id` (CLI `--audit-id`), machine, repeatable action, outcome, principal, capability, source kind, correlation, an RFC3339 time window with second precision, denial mode, limit, and an opaque cursor. The cursor binds the exact filters, the last writer sequence, and the creation ceiling of the first page. `matched_total` is the number of matches before denial sampling, and `total` is the visible total for the whole traversal after sampling. By default only the newest 50 denials of the whole traversal are included, and only `denials=all` turns sampling off. The safe projection turns a malformed time or outcome into `null` with `issues`. It replaces invalid UTF-8 and Unicode control and format characters and lists them in `altered_fields`. It never serializes a private Store row directly. This is still a live keyset. The newest-1000 denial ring, a restore, or `VACUUM` can invalidate an old traversal, so the cursor does not claim a durable generation or a historical snapshot.
 
-`/reports/changes`, `GET /v1/operator/changes`, and `clawctl-hub report changes` also share the same `operator.Service.ListChanges` safe read, and both HTTP GETs require exact `view`. The exact machine, repeatable kind, subject, `(from,to]` window with second precision, limit, and cursor are validated before they reach the Store. The defaults are 24 hours, at most 30 days, and 100 rows per page. The cursor fixes the filters, the window, and the ceiling of each append source. Retention can still make an old traversal fail closed with `410`, so it is not called a snapshot. Exact filters are pushed down into the Store, and both totals and the kind counts describe the filtered traversal. One read is limited to 250,000 observation window rows, 250,000 malformed timestamps per selected source, 10,000 endpoint keys, 10,000 transitions, 32 MiB of candidate metadata, 32 MiB of endpoint payload, two concurrent readers, and 10 seconds. Over the limit, busy, and timed out return `422`, `429`, and `503`. Registry and state changes are individual transitions. An agent observation is an endpoint delta, and ordering trusts only the Hub receipt or transition time. The DTO contains no raw payload, hostname or account, path, PID, argv, or free-form reason. Subjects outside the allowlist are always masked and cannot be queried. The DTO also lists retention, registry and state transition migration, and malformed timestamp coverage. A source that the exact filters did not select returns `not_applicable`. State Changes reads the append-only event ledger. A value that the current span overwrote in the same second before the upgrade is lost, and it is not invented or backfilled.
+Device timeline links open the selected audit row with the action filter collapsed. The console names each issue in the selected language. A `service-token-list` event covers **All service tokens** and can have an empty subject without an `empty_subject` issue. Other events with empty subjects retain that issue.
+
+`/reports/changes`, `GET /v1/operator/changes`, and `clawctl-hub report changes` also share the same `operator.Service.ListChanges` safe read, and both HTTP GETs require exact `view`. The exact machine, repeatable kind, subject, `(from,to]` window with second precision, limit, and cursor are validated before they reach the Store. The defaults are 24 hours and 50 rows per page. The limits are 30 days and 100 rows per page. The cursor fixes the filters, the window, and the ceiling of each append source. Retention can still make an old traversal fail closed with `410`, so it is not called a snapshot. Exact filters are pushed down into the Store, and both totals and the kind counts describe the filtered traversal. One read is limited to 250,000 observation window rows, 250,000 malformed timestamps per selected source, 10,000 endpoint keys, 10,000 transitions, 32 MiB of candidate metadata, 32 MiB of endpoint payload, two concurrent readers, and 10 seconds. An oversized request returns `422`. When both reads are in use, a request waits up to two seconds before returning `429`. A timeout returns `503`. Both retryable responses include `Retry-After: 1`, and the console offers **Try again** for the same request. Registry and state changes are individual transitions. An agent observation is an endpoint delta, and ordering trusts only the Hub receipt or transition time. The DTO contains no raw payload, hostname or account, path, PID, argv, or free-form reason. Subjects outside the allowlist are always masked and cannot be queried. The DTO also lists retention, registry and state transition migration, and malformed timestamp coverage. A source that the exact filters did not select returns `not_applicable`. State Changes reads the append-only event ledger. A value that the current span overwrote in the same second before the upgrade is lost, and it is not invented or backfilled.
 
 `/reports/tickets`, `/reports/tickets.csv`, `GET /v1/operator/tickets`, and `clawctl-hub tickets` share the same typed ticket-usage read. The HTTP routes require exact `view` and accept no ETag or idempotency replay. A fixed `[from,to]` Hub receive-time snapshot covers at most 30 days. Candidate row and byte limits protect the query first, and the result is then projected into bounded provider, machine, agent, and error evidence that tracks truncation and issues. In normal mode the CLI uses deterministic Hub discovery. Only an explicit `--db` can enter the stopped-service, writer-fenced break-glass path.
 
-`/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`, `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and `clawctl-hub machine data` share one data disclosure catalogue. All five HTTP GETs require exact `view` and accept no query parameter at all. The catalogue copies no lookup table of its own. The `machine_id` columns in SQLite answer which tables hold a machine's data. `pruneJobs` answers which tables are cleared by age and which retention period applies. How long data is kept reads this Hub's current retention, not the default. For each category, the page declared as the place to see it, and the capability that page needs, are checked against the permission that the route actually requires in the route manifest. The per-device view counts the rows of each category with the oldest and newest, always by the Hub's own clock. A row without a Hub time still counts toward the row count, but it does not count toward oldest or newest and is not placed at any time. The disclosure pages only read, and retirement does not delete any row either. The only thing retirement changes is that no new rows arrive.
+`/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`, `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and `clawctl-hub machine data` share one data disclosure catalogue. All five HTTP GETs require exact `view` and accept no query parameter at all. The catalogue covers both the fleet and error databases. Retention follows the current Hub settings, fixed cleanup periods and rules for dependent records. For each category, the page declared as the place to see it, and the capability that page needs, are checked against the permission that the route actually requires in the route manifest. The per-device view counts the rows of each category with the oldest and newest, always by the Hub's own clock. A row without a Hub time still counts toward the row count, but it does not count toward oldest or newest and is not placed at any time. The disclosure pages only read, and retirement does not delete any row either. The only thing retirement changes is that no new rows arrive.
 
 A row that the Host or CSRF check stopped before authorization says that authorization was not evaluated ("Authorization decision: not evaluated; the request was refused at the boundary."). An aggregated row says that the authorization result of each request was not kept. Only genuinely old rows are marked as legacy, and the audit page shows them as "Authorization evidence: not recorded". The auth fields of old rows are NULL, and no invented identity is backfilled.
 
@@ -575,6 +588,7 @@ The central dangerous-action classification in
 - Creating or editing users (including enable/disable).
 - Changing how long Stable waits after Canary (the ring's soak preview and apply), because a shorter wait lets a release reach the whole fleet sooner.
 - Skipping the Stable wait for one version (the deployment expedite preview and apply), for the same reason.
+- Starting or changing a CLI sign-in (Sign in, Sign in all, sending a code, cancelling, and the sign-in notification setting).
 
 Dangerous actions use a five-minute window. Account security, token management
 and user handlers retain their stronger per-action password/authenticator checks;
@@ -589,6 +603,8 @@ confirmation and idempotency inputs, while excluding credential fields. Failed
 step-up retains those inputs for retry. Credentials are never echoed. JSON
 requests outside the window return 403 `MFA_STEP_UP_REQUIRED`; use the Hub UI to
 reauthenticate. Routine disk JSON applies can use a current session MFA proof.
+A sign-in action shows the same prompt, with the same fields and 403 status,
+inside the console under **Apps → Sign-ins** and in the page language.
 
 `operator-admin` service tokens may create enrollment tickets, manage/run schedules,
 assign profiles, and create/continue/retry deployments, subject to explicit route
@@ -609,8 +625,10 @@ prefixes and long diverse key-like runs. Do not include any credential in reason
 Errors identify the failed rule, for example `reason is empty`,
 `reason is 612 characters; maximum is 500`, or
 `reason contains what looks like a credential (bearer token); remove it`.
-The UI displays the server error and a live `max 500 characters` counter;
-reason text survives retries and MFA step-up. Keep fleet-specific configuration and
+The live counter shows the character count and the field’s limit, such as
+`12/200` for an Attention decision or `12/500` for other audit reasons.
+Reason text survives retries and MFA step-up.
+Keep fleet-specific configuration and
 operational values out of this public repository.
 
 ### Editing service-token routes
@@ -660,12 +678,26 @@ commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The public
+non-root agent account, then match its code at `/machines/join`. The page shows both
+Linux commands while a slot is free. When all 20 slots are taken, the page
+replaces the commands with the earliest expiry time in UTC. Both the page and
+`clawctl-hub joins` tell you to approve or reject a waiting device or wait
+for expiry. An approved request holds its slot until collection or expiry.
+Tap a command to select all of it. As root, use
+`curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
+with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve all uses the displayed suggested names. Names capitalise the
-first letter of each dash-separated word, preserving the rest (`host-b` → `Host-B`).
+window. An incomplete form or a missing decision or device returns HTTP 400
+with console navigation and a link back to the waiting devices.
+Choose **Monitor only** or **Managed** for Approve and Approve all.
+A missing or invalid mode returns HTTP 400 before any device is approved.
+Reject works without a mode.
+Approve and Approve all require a request that still needs approval
+and installer contact within 30 seconds. Reject also works without a display
+name or recent contact. Approve all uses the suggested names, which capitalise the
+first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).
 Each decision form carries a one-time `idempotency_key` and the
 `preview_digest` of the request the administrator reviewed, which
 `GET /v1/operator/joins` also returns. A repeated submit replays the decision
@@ -675,10 +707,21 @@ rejected, is refused with `REVISION_CONFLICT`; one that is no longer waiting is
 refused with `JOIN_NOT_WAITING`. Both change nothing and are audited. Approve
 all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
-them.
+them. After a reject, the console returns to `/machines/join?rejected=<code>`,
+which names the rejected code and its host.
+
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. `clawctl-hub joins` prints the same list in the page's
-columns, or with `--json` the same document. There is no MCP join write tool.
+never credentials. The console and `clawctl-hub joins` show the last installer
+contact and approval state, including approvals awaiting collection.
+Add `--json` for the API document. There is no MCP join
+write tool. Each row includes `installer_waiting`, true for 30 seconds after
+the installer starts the request, downloads the bundle or polls. The Hub omits
+`last_contact_at` until the first contact since startup. An approved row
+includes `approved_name` until its installer collects the approval. None of
+these fields affects the preview or decision digest. If contact lapses, approval returns HTTP 409
+`JOIN_INSTALLER_NOT_WAITING`. The Hub audits and saves the refusal for that key
+without creating a ticket or registration. Reload the page. If contact has
+not resumed, rerun the join command and approve the new code.
 
 Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
 `GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
@@ -686,6 +729,20 @@ requests per client IP per minute, and fails closed at 20 waiting/approved
 requests globally. IPs use the existing trusted-proxy resolver. Join codes and
 256-bit device secrets expire after 15 minutes; poll delivers approval once,
 atomically marking the request redeemed. All join responses use no-store.
+Start returns `expires_in`, the remaining whole seconds (900 for a new request).
+Both installers count from receipt of that response, including download time.
+They retry unanswered polls, HTTP 429 and 5xx every five seconds until expiry.
+A 410 with `approval_expired` keeps the installer polling for a new approval.
+
+If the Linux installer cannot reach the Hub on start, it reports
+`No join code was received.` and exits with status 1. Check the connection
+to the displayed Hub URL, then run the join command again.
+
+HTTP 429 on start creates no code. The per-address limit returns
+`{"error":"Too Many Requests"}` with `Retry-After: 60`. A full queue returns
+`{"error":"JOIN_QUEUE_FULL"}` with `Retry-After` set to the seconds until the
+earliest queued expiry (1–900). An administrator can approve or reject waiting
+requests at `/machines/join`.
 The script downloads the bundle while pending, then checks its SHA-256 from
 the approved payload before extraction. Bundle access requires the matching
 pending/approved, unexpired device secret, OS and architecture; redemption ends
@@ -693,6 +750,11 @@ that authority. Secrets stay out of URLs, argv, logs and operator reads.
 Windows bundle keys are `windows-amd64` and `windows-arm64`; `linux-amd64`
 and `linux-arm64` select Linux, as do the legacy `amd64` and `arm64` keys.
 Approval selects the digest by OS and architecture; cross-OS downloads fail.
+
+If the fleet applier fails to start after Linux enrollment, the command exits
+with status 1. Check `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer`
+and run the command again. A [repeat join](AUTOPILOT.md#join-a-linux-machine-over-https)
+starts stopped applier units without requesting a new code.
 
 Enrollment tickets use the canonical operator service, are single-use and
 last 600 seconds. Optional Hub-issued Tailscale keys for Linux joins are single-use,
@@ -705,9 +767,11 @@ always uses the official API. The CLI reads its key using `--auth-key=file:...`.
 
 SQLite stores only device-secret hashes and request metadata. Minted credentials
 are held in process memory for at most ten minutes and deleted on redemption.
-Restart or delivery expiry shows “Approval expired”; a human can approve again
-while the request is still valid. An already minted enrollment ticket expires
-naturally and cannot be reconstructed. Join decisions and their secret-free
+After a restart or delivery expiry, approve again only while the code is valid
+and the installer has contacted the Hub within the last 30 seconds.
+Each approval creates a new ticket and registration.
+An unused ticket expires, but its registration stays on the roster until retired.
+Join decisions and their secret-free
 `join_approve` / `join_reject` audit rows commit together. Rows older than seven
 days past expiry are pruned lazily on start/list, without changing ledger retention.
 

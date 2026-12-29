@@ -154,6 +154,7 @@ jobs:
           docker cp "$container:/opt/clawctl-seed/agent-bootstrap/." "$RUNNER_TEMP/bootstrap-seed/"
           bash ops/docker/test-agent-bootstrap-image.sh "$RUNNER_TEMP/bootstrap-share/$version"
           bash ops/docker/test-agent-bootstrap-image.sh "$RUNNER_TEMP/bootstrap-seed/$version"
+          bash ops/docker/test-agent-bootstrap-image.sh --init clawctl-hub:ci
           docker image inspect -f '{{.Size}}' clawctl-hub:ci
       - name: Litestream in the Hub Fly image lets Hub write while it copies the database
         run: |
@@ -292,6 +293,13 @@ jobs:
           go run ./ops/acceptance --agent build/clawctl-agent --work "$RUNNER_TEMP/work" \
             -- "$RUNNER_TEMP/clawctl-hub" --db "$RUNNER_TEMP/state/clawctl.sqlite"
 
+      - name: An agent with default settings writes its error log and uploads from it (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          CLAWCTL_ACCEPTANCE_AGENT="$PWD/build/clawctl-agent" \
+            go test -tags=acceptance -count=1 -run '^TestAgentDefaultErrorUpload$' ./ops/acceptance
+
       - name: Build the Hub and agent and run acceptance (macOS)
         if: matrix.os == 'macos'
         run: |
@@ -324,6 +332,11 @@ jobs:
             tar --no-same-owner -xf acceptance-hub/acceptance-hub.tar -C "$dir"
           done
 
+      - name: Windows process containment
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: go test -count=1 -v ./internal/processenv
+
       - name: Windows probe tests
         if: matrix.os == 'windows'
         shell: pwsh
@@ -341,7 +354,7 @@ jobs:
         shell: pwsh
         env:
           CLAWCTL_WINDOWS_LIVE_TEST: "1"
-        run: go test -count=1 -v -run 'TestWindowsLiveOpenClawTaskExecutor|TestWindowsLiveNodeRuntimeStage' ./cmd/clawctl-agent
+        run: go test -count=1 -v -run 'TestWindowsLiveOpenClawTaskExecutor|TestWindowsLiveNodeRuntimeStage|TestWindowsAgentContainment' ./cmd/clawctl-agent
 
       - name: Build the agent and run acceptance (Windows)
         if: matrix.os == 'windows'
@@ -369,6 +382,36 @@ jobs:
             ${{ runner.temp }}/keyed/work/*.log
             ${{ runner.temp }}/installer/*.log
             ${{ runner.temp }}/work/home/AppData/Local/clawctl/logs/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  acceptance-join:
+    name: acceptance join (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ["debian:13", "ubuntu:24.04", "oraclelinux:9"]
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Join a Linux device over HTTPS and check its registry entry
+        env:
+          JOIN_ARTIFACT_DIR: ${{ runner.temp }}/join
+        run: bash ops/test-join-os.sh "${{ matrix.target }}"
+      - name: Upload device join log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-join-log-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/join/clawctl-join.log
           if-no-files-found: ignore
           retention-days: 7
 

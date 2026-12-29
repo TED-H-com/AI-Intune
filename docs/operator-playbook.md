@@ -35,6 +35,18 @@ fresh agent observations. Do not infer version from a browser cache or a tag alo
 **Planned Hub feature:** A release comparison panel with desired/running build
 provenance and rollout verification timestamps.
 
+## Triage the dashboard and daily report
+
+Follow **Needs action** on the dashboard to **Attention** for open items without a decision. **Devices with problems** counts degraded, unreachable, never-reported and conflicting devices. An Online device can still have an open item. Use **Review findings and next steps** on its dashboard or device-list row. For a new fleet, select **Enroll devices** on Attention.
+
+For a finding still being confirmed, check again at the end of the displayed UTC window. The window starts five minutes after the first observation and spans the next 30 seconds. Match shared device names by the eight ID characters beside them before confirming. Review the most severe finding on each device, open the device and check when the evidence arrived. After taking action, request **Device sync** and check the latest sync state and the next report. An open item shows the device’s latest sync unless it ended before the Hub first saw the finding. The [Attention workflow](OPERATOR-GUIDE.md#review-attention) covers the CLI and API.
+
+If a saved receipt shows **Now**, use **Open in the queue** to check the item before acting again. The timestamp describes the earlier action. Switching languages from an action result returns to its back page. A refused Attention decision keeps the device filter if valid.
+
+In the daily report, match shared names by the first eight characters of the machine ID across sections. For example, `Delta · a1b2c3d4` and `Delta · e5f6a7b8` are separate registrations.
+
+For a known problem, record a reason and a deadline. The daily report groups devices with decisions on every open item under “Acknowledged or deferred”. The header keeps the device count when the names are folded into “more in hub”. A device in this group also gets its own line while the Hub confirms a new finding. Its decision count includes items that are clearing. Every other undecided finding of a reporting device has its own line. If all current findings have decisions but an undecided item remains open, check its evidence state on the device line. Reminders resume when a decision expires or severity increases. Reopen an item to resume reminders immediately.
+
 ## Investigate Degraded machines
 
 **Symptom:** A machine is `Degraded` (displayed as “Needs attention”).
@@ -54,6 +66,30 @@ both the finding and workload symptoms clear. Preserve timestamps, not raw secre
 
 **Planned Hub feature:** Reason-specific next actions, repair receipts, and
 fresh-evidence confirmation; the separate degraded-UI change improves initial guidance.
+
+## Resolve an identity conflict
+
+`IdentityConflict` means the same registration has more than one active machine ID.
+Check the device's identity list, report times and counts before choosing which device owns the registration.
+
+- **Rebuilt or replaced device.** Verify the machine ID of the device now reporting. Keep that identity.
+- **Two devices sharing an agent configuration.** Rotate the agent credential for the device that will keep the registration. Enroll the second device with its own configuration. Verify that each device reports under its own registration, then accept the first device's identity.
+
+As an administrator, open the device's **Actions**, choose **Accept identity**, enter a reason and review the identities.
+The most recently seen identity is selected by default. Review a different row to change the selection.
+Check the selected identity and type the device name to confirm. The equivalent CLI commands are
+
+```sh
+clawctl-hub machine identity --machine sample-host-1 --preview
+clawctl-hub machine identity --machine sample-host-1 --keep bbbbbbbbbbbb --reason "Device rebuilt" --confirm-name sample-host-1
+```
+
+Use the verified hint from the preview for `--keep`. Supply the exact display name for `--confirm-name` and a one-line `--reason` of up to 500 characters.
+If either command says `sample-host-1 has no identity conflict. Nothing changed.`, stop here. There is no identity to choose. The CLI uses the value of `--machine` when the display name is unavailable.
+The CLI identifies the accepted device and identity or the reason for refusal. If it prints retry parameters, reuse them with the original reason and confirmation.
+Acceptance clears the conflict immediately. Open the device’s **Event timeline** or **Audit log** to check which identity was kept and each identity’s first and last UTC report times and report count. The timeline CSV includes the same evidence, even for a conflict that cleared between health checks. If the CSV ends with an `incomplete` row for operator actions, open its **Evidence** path on the Hub to find older decisions for the same device and period.
+The other identities remain visible as set aside. A report from any other identity raises the conflict again.
+If the device has stopped checking in, it shows as Unreachable after acceptance and the offline alert follows on the next sweep.
 
 ## Scope service-token routes
 
@@ -373,7 +409,7 @@ assignment work.
 A host can check in while its access path, service-user login, scoped privilege
 policy, notifications, or backup is incomplete. Open **Readiness** (`/readiness`)
 or the machine detail Readiness panel, or run
-`clawctl-hub machine readiness --machine <id>` for one machine's checklist. Administrators configure fleet defaults or each machine's
+`clawctl-hub machine readiness --machine <name-or-id>` for one machine's checklist. Administrators configure fleet defaults or each machine's
 access path (`tailscale`, `cloudflare`, `jump_host`, `direct`), expected
 `/etc/sudoers.d/` drop-in, and user backup `.service` unit (the service triggered
 by its timer). Empty host fields inherit Fleet defaults.
@@ -426,8 +462,15 @@ attempt is reported in readiness, not as a separate Hub audit event.
 
 ## Restore a CLI sign-in
 
+If **Apps → Sign-ins** or the device shows **Saved sign-in invalid**, the
+device could not use its saved Claude automation or agy sign-in. Replace the saved sign-in with a valid one or remove it. The device reports again at its next check-in.
+
+For other saved sign-in issues with a missing CLI, install the CLI on the device and sign in again, or remove the saved sign-in on that device.
+
 Open **Apps → Sign-ins**, find the account and machine display name, then choose
-**Sign in**. Administrators using local accounts need fresh MFA. Complete the
+**Sign in**. Administrators using local accounts need fresh MFA: enter the
+current password and authenticator code on **Confirm your identity**, which
+opens under **Apps → Sign-ins**, and the sign-in starts. Complete the
 linked provider page; paste its authorization code only when the Hub requests
 one. Device flows instead use the one-time code shown beside that machine.
 Each host has a separate URL/code, including after **Sign in all**. Cancel stale

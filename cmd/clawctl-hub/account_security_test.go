@@ -52,6 +52,67 @@ func TestMFALogin(t *testing.T) {
 		t.Fatal("pending token reused", w.Code)
 	}
 }
+
+func assertFactorRetry(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `action="/login/mfa"`) ||
+		!strings.Contains(w.Body.String(), `<p role="alert">That code was not accepted. Wait for the next code, or use a recovery code. `+passwordPauseText+` `+factorPauseText+`</p>`) {
+		t.Errorf("expected the same retry prompt on the code form, got HTTP %d", w.Code)
+	}
+}
+
+func assertSignInEnded(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `action="/login"`) ||
+		strings.Contains(w.Body.String(), `name="code"`) ||
+		!strings.Contains(w.Body.String(), `<p role="alert">This sign-in has ended. Sign in again.</p>`) {
+		t.Errorf("expected the sign-in form after the challenge ended, got HTTP %d", w.Code)
+	}
+	for _, cookie := range w.Result().Cookies() {
+		if cookie.Name == "hub_pending_mfa" && cookie.Path == "/login" && cookie.MaxAge < 0 {
+			return
+		}
+	}
+	t.Error("ended sign-in did not clear the pending cookie")
+}
+
+func TestMFASessionCreationFailure(t *testing.T) {
+	h, st := localAccountHandler(t)
+	a, err := st.CreateFirstAdmin("sample-admin", usersPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := st.BeginTOTPEnrollment(a.AccountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := totp.Code(secret, st.Now().Unix()/30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codes, err := st.ConfirmTOTP(a.AccountID, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"username": {a.Username}, "password": {usersPassword}, "next": {"/machines"}}
+	w := accountRequest(h, "POST", "/login", form.Encode(), nil)
+	if w.Code != 200 || len(w.Result().Cookies()) != 1 {
+		t.Fatalf("password step HTTP %d", w.Code)
+	}
+	if _, err := st.DB().Exec("CREATE TRIGGER refuse_session BEFORE INSERT ON hub_sessions BEGIN SELECT RAISE(ABORT, 'session refused'); END"); err != nil {
+		t.Fatal(err)
+	}
+	pending := w.Result().Cookies()[0]
+	w = accountRequest(h, "POST", "/login/mfa", url.Values{"code": {codes[0]}}.Encode(), pending)
+	assertSignInEnded(t, w)
+	if !strings.Contains(w.Body.String(), `name="next" value="/machines"`) {
+		t.Error("sign-in lost its destination")
+	}
+	if err := st.VerifySecondFactor(a.AccountID, "192.0.2.1", codes[0]); err == nil {
+		t.Fatal("accepted recovery code was not consumed")
+	}
+}
+
 func TestMFARecoveryLogin(t *testing.T) {
 	h, st := localAccountHandler(t)
 	a, err := st.CreateFirstAdmin("admin", "a long test password")
@@ -70,6 +131,7 @@ func TestMFARecoveryLogin(t *testing.T) {
 	if w.Code != 401 {
 		t.Fatal("replay accepted", w.Code)
 	}
+	assertFactorRetry(t, w)
 	w = accountRequest(h, "POST", "/login/mfa", "code="+codes[0], pending)
 	if w.Code != 303 {
 		t.Fatal(w.Code, w.Body.String())
@@ -260,14 +322,13 @@ func TestMFABadCodesLockoutAcrossPendingLogins(t *testing.T) {
 		}
 	}
 	for _, pending := range []*http.Cookie{first.Result().Cookies()[0], second.Result().Cookies()[0]} {
-		if w := request(peer, "/login/mfa", "code=bad", pending); w.Code != 401 {
-			t.Fatal(w.Code)
-		}
+		assertFactorRetry(t, request(peer, "/login/mfa", "code=bad", pending))
 	}
 	w := request(peer, "/login/mfa", "code="+codes[0], second.Result().Cookies()[0])
 	if w.Code != 401 {
 		t.Fatal("locked recovery accepted", w.Code)
 	}
+	assertFactorRetry(t, w)
 	if _, err = st.VerifyPassword("admin", "a long test password", "192.0.2.1"); err == nil {
 		t.Fatal("password cleared MFA lockout")
 	}

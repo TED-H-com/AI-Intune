@@ -52,11 +52,18 @@ type CertificateWriteResult struct {
 
 // CertificateWrite applies one certificate monitor change.
 func (s *Store) CertificateWrite(req CertificateWriteRequest) (CertificateWriteResult, error) {
+	audit := req.Audit
 	switch req.Operation {
 	case "create":
+		audit.Action = AuditCertificateCreate
 		req.ID, req.Revision = "", 0
 	case "update":
+		audit.Action = AuditCertificateUpdate
 	case "delete", "probe":
+		audit.Action = AuditCertificateDelete
+		if req.Operation == "probe" {
+			audit.Action = AuditCertificateProbe
+		}
 		req.Config = certificates.Config{}
 	default:
 		return CertificateWriteResult{}, operatorError(OperatorCodeCertificateInvalid, "The certificate operation must be create, update, delete or probe.")
@@ -75,8 +82,6 @@ func (s *Store) CertificateWrite(req CertificateWriteRequest) (CertificateWriteR
 	}
 	requestDigest := digestOf(string(body))
 	operation := "certificate:" + certificateWriteVersion + ":" + req.Operation + ":" + req.ID
-	audit := req.Audit
-	audit.Action = AuditAction("certificate_" + req.Operation)
 	audit.Subject = req.ID
 	if audit.Subject == "" {
 		audit.Subject = certificateNewMonitorLabel

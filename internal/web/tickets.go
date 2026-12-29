@@ -37,13 +37,13 @@ func (s *Server) tickets(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	request, err := parseTicketPageRequest(r)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("tickets.query_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("link.tickets.period"))
 		return
 	}
 	now := time.Now().UTC()
 	result, err := s.operator.ListTicketsContext(r.Context(), request, now)
 	if err != nil {
-		if !writeTicketPageReadError(w, r, err) {
+		if !s.writeTicketPageReadError(w, r, err) {
 			s.fail(w, r, "讀取票證使用量失敗", err)
 		}
 		return
@@ -63,7 +63,7 @@ func (s *Server) ticketsCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := s.operator.ListTicketsContext(r.Context(), request, time.Now().UTC())
 	if err != nil {
-		if !writeTicketPageReadError(w, r, err) {
+		if !s.writeTicketPageReadError(w, r, err) {
 			s.fail(w, r, "匯出票證使用量失敗", err)
 		}
 		return
@@ -103,12 +103,12 @@ func parseTicketPageRequest(r *http.Request) (operator.TicketReadRequest, error)
 	return operator.NormalizeTicketReadRequest(request)
 }
 
-func writeTicketPageReadError(w http.ResponseWriter, r *http.Request, err error) bool {
+func (s *Server) writeTicketPageReadError(w http.ResponseWriter, r *http.Request, err error) bool {
 	switch {
 	case errors.Is(err, operator.ErrInvalidTicketRead), errors.Is(err, store.ErrInvalidTicketRead):
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("tickets.query_invalid"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("tickets.query_invalid"))
 	case errors.Is(err, store.ErrTicketReadTooBroad):
-		localizedHTTPError(w, r, http.StatusUnprocessableEntity, localized("tickets.query_too_broad"))
+		s.reportQueryError(w, r, http.StatusUnprocessableEntity, localized("tickets.query_too_broad"))
 	default:
 		return false
 	}
@@ -122,7 +122,7 @@ func buildTicketPage(request operator.TicketReadRequest, result operator.TicketR
 		ExportHref:     ticketPageHref("/reports/tickets.csv", request),
 		ClearHref:      ticketPageHref("/reports/tickets", operator.TicketReadRequest{Days: request.Days}),
 	}
-	for _, days := range []int{7, 14, 30} {
+	for _, days := range reportPeriods(request.Days, 7, 14, 30) {
 		view.WindowOptions = append(view.WindowOptions, ticketWindowOption{Days: days, Selected: days == request.Days})
 	}
 	for _, item := range result.Items {

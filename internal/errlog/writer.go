@@ -6,26 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 )
 
-// DefaultPath returns the agent's system-wide error log location.
-func DefaultPath() string {
-	if runtime.GOOS == "windows" {
-		root := os.Getenv("ProgramData")
-		if root == "" {
-			root = `C:\ProgramData`
-		}
-		return filepath.Join(root, "AI-Intune", "logs", "errors.jsonl")
-	}
-	return "/var/log/ai-intune/errors.jsonl"
-}
-
-// Writer serializes redacted records and retains five files including the active
-// file. Records are buffered for a fixed 60-second window per fingerprint.
-// Write and Close return I/O errors; background flush errors are returned by Close.
+// Writer writes the first redacted record for each fingerprint immediately.
+// It combines repeats into one record per 60-second window until a window
+// passes without repeats, and writes any pending repeats on Close.
 type Writer struct {
 	mu      sync.Mutex
 	path    string
@@ -34,14 +21,13 @@ type Writer struct {
 	window  time.Duration
 	pending map[string]Record
 	timers  map[string]*time.Timer
+	// written is the timestamp of the last record written in each open window.
+	written map[string]time.Time
 	closed  bool
 	err     error
 }
 
 func NewWriter(path string) (*Writer, error) {
-	if path == "" {
-		path = DefaultPath()
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
@@ -63,13 +49,18 @@ func NewWriter(path string) (*Writer, error) {
 		_ = f.Close()
 		return nil, err
 	}
-	return &Writer{path: path, file: f, max: 10 * 1024 * 1024, window: 60 * time.Second, pending: make(map[string]Record), timers: make(map[string]*time.Timer)}, nil
+	return &Writer{path: path, file: f, max: 10 * 1024 * 1024, window: 60 * time.Second, pending: make(map[string]Record), timers: make(map[string]*time.Timer), written: make(map[string]time.Time)}, nil
 }
 
 // Write copies and redacts the entire JSON representation, including nested
 // context and metadata, before retaining it. Fingerprints are always recomputed.
 func (w *Writer) Write(r Record) error {
 	r, _, err := r.redactedCopy(false)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return os.ErrClosed
+	}
 	if err != nil {
 		return err
 	}
@@ -80,38 +71,44 @@ func (w *Writer) Write(r Record) error {
 	if r.Count < 1 {
 		r.Count = 1
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.closed {
-		return os.ErrClosed
-	}
 	key := r.Fingerprint
-	if old, ok := w.pending[key]; ok {
-		old.Count += r.Count
-		w.pending[key] = old
+	if w.timers[key] != nil {
+		if old, ok := w.pending[key]; ok {
+			old.Count += r.Count
+			r = old
+		} else if !r.TS.After(w.written[key]) {
+			// The Hub keeps one record per device, fingerprint and timestamp.
+			// A coarse clock can repeat the time of the record just written.
+			r.TS = w.written[key].Add(time.Nanosecond)
+		}
+		w.pending[key] = r
 		return nil
 	}
-	w.pending[key] = r
+	if err := w.writeRecord(r); err != nil {
+		return err
+	}
+	w.written[key] = r.TS
 	w.timers[key] = time.AfterFunc(w.window, func() {
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		if !w.closed {
-			w.err = errors.Join(w.err, w.flush(key))
+		if w.closed {
+			return
 		}
+		repeats, ok := w.pending[key]
+		if !ok {
+			delete(w.timers, key)
+			delete(w.written, key)
+			return
+		}
+		delete(w.pending, key)
+		w.err = errors.Join(w.err, w.writeRecord(repeats))
+		w.written[key] = repeats.TS
+		w.timers[key].Reset(w.window)
 	})
 	return nil
 }
 
-func (w *Writer) flush(key string) error {
-	r, ok := w.pending[key]
-	if !ok {
-		return nil
-	}
-	delete(w.pending, key)
-	if timer := w.timers[key]; timer != nil {
-		timer.Stop()
-	}
-	delete(w.timers, key)
+func (w *Writer) writeRecord(r Record) error {
 	b, err := json.Marshal(r)
 	if err != nil {
 		return err
@@ -168,9 +165,12 @@ func (w *Writer) Close() error {
 	for _, timer := range w.timers {
 		timer.Stop()
 	}
-	for key := range w.pending {
-		w.err = errors.Join(w.err, w.flush(key))
+	clear(w.timers)
+	clear(w.written)
+	for _, r := range w.pending {
+		w.err = errors.Join(w.err, w.writeRecord(r))
 	}
+	clear(w.pending)
 	if w.file != nil {
 		w.err = errors.Join(w.err, w.file.Close())
 	}

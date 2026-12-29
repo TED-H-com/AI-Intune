@@ -6,7 +6,9 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
@@ -17,6 +19,9 @@ const auditWebPageLimit = 100
 
 type auditPageView struct {
 	Result operator.AuditListResult
+
+	AuditID         string
+	SurroundingHref string
 
 	MachineID   string
 	Actions     []auditActionFilter
@@ -46,6 +51,37 @@ type auditActionFilter struct {
 // auditActionIDs names every audit action this Hub writes. Only the page shows
 // the name; filters, the CSV and the operator API keep the stored code.
 var auditActionIDs = map[string]string{
+	"chat-command":                        "history.audit.action.chat_command",
+	"chat-approval-request":               "history.audit.action.chat_approval_request",
+	"chat-approval-approve":               "history.audit.action.chat_approval_approve",
+	"chat-approval-deny":                  "history.audit.action.chat_approval_deny",
+	"certificate_create":                  "history.audit.action.certificate_create",
+	"certificate_update":                  "history.audit.action.certificate_update",
+	"certificate_delete":                  "history.audit.action.certificate_delete",
+	"certificate_probe":                   "history.audit.action.certificate_probe",
+	"disk_ownership":                      "history.audit.action.disk_ownership",
+	"disk_ownership_handoff":              "history.audit.action.disk_ownership_handoff",
+	"disk_ownership_rollback":             "history.audit.action.disk_ownership_rollback",
+	"disk_ownership_observed":             "history.audit.action.disk_ownership_observed",
+	"disk_ownership_rollback_complete":    "history.audit.action.disk_ownership_rollback_complete",
+	"disk_setup_approve":                  "history.audit.action.disk_setup_approve",
+	"disk_setup_cancel":                   "history.audit.action.disk_setup_cancel",
+	"disk_setup_result":                   "history.audit.action.disk_setup_result",
+	"disk_report_complete":                "history.audit.action.disk_report_complete",
+	"disk_pressure_trigger":               "history.audit.action.disk_pressure_trigger",
+	"disk_alert_ack":                      "history.audit.action.disk_alert_ack",
+	"service-token-create":                "history.audit.action.service_token_create",
+	"service-token-create-denied":         "history.audit.action.service_token_create_denied",
+	"service-token-revoke":                "history.audit.action.service_token_revoke",
+	"service-token-revoke-denied":         "history.audit.action.service_token_revoke_denied",
+	"service-token-rotate":                "history.audit.action.service_token_rotate",
+	"service-token-reissue":               "history.audit.action.service_token_reissue",
+	"service-token-routes-edit":           "history.audit.action.service_token_routes_edit",
+	"service-token-routes-edit-denied":    "history.audit.action.service_token_routes_edit_denied",
+	"service-token-list":                  "history.audit.action.service_token_list",
+	"service-token-request":               "history.audit.action.service_token_request",
+	"service-token-hermes-preset-migrate": "history.audit.action.service_token_hermes_preset_migrate",
+
 	"machine-execution-policy-preview": "history.audit.action.machine_execution_policy_preview",
 	"machine-execution-policy-apply":   "history.audit.action.machine_execution_policy_apply",
 	"signin_start":                     "history.audit.action.signin_start",
@@ -54,6 +90,9 @@ var auditActionIDs = map[string]string{
 	"signin_result":                    "history.audit.action.signin_result",
 	"signin_notifications":             "history.audit.action.signin_notifications",
 	"loop-policy":                      "history.audit.action.loop_policy",
+	"finding-acknowledge":              "history.audit.action.finding_acknowledge",
+	"finding-defer":                    "history.audit.action.finding_defer",
+	"finding-reopen":                   "history.audit.action.finding_reopen",
 	"loop-acknowledge":                 "history.audit.action.loop_acknowledge",
 	"loop-resolve":                     "history.audit.action.loop_resolve",
 	"fleet_readiness_profile":          "history.audit.action.fleet_readiness_profile",
@@ -123,6 +162,7 @@ var auditActionIDs = map[string]string{
 	"agent-session-open":               "history.audit.action.agent_session_open",
 	"agent-session-close":              "history.audit.action.agent_session_close",
 	"machine-lifecycle":                "history.audit.action.machine_lifecycle",
+	"identity-accept":                  "history.audit.action.identity_accept",
 	"machine-rename":                   "history.audit.action.machine_rename",
 	"machine-notes":                    "history.audit.action.machine_notes",
 	"agent-credential-rotate":          "machine.agent_credential.audit.rotate",
@@ -164,6 +204,44 @@ func init() {
 	funcs["changeKindText"] = changeKindText
 }
 
+// Translate only the framing and count at the end of each identity. Hints
+// and UTC times are evidence. Preserve an unrecognized detail verbatim.
+var identityReportSuffix = regexp.MustCompile(` \(([0-9]+) reports?(, kept)?\)$`)
+
+type identityEvidenceText string
+
+func (e identityEvidenceText) render(locale navigationLocale) (string, error) {
+	body, ok := strings.CutPrefix(string(e), "Identities reported: ")
+	if !ok {
+		return string(e), nil
+	}
+	var parts []string
+	for item := range strings.SplitSeq(body, "; ") {
+		match := identityReportSuffix.FindStringSubmatch(item)
+		if match == nil {
+			return string(e), nil
+		}
+		count, err := strconv.Atoi(match[1])
+		if err != nil {
+			return string(e), nil
+		}
+		id := "machine.identity.reports"
+		if match[2] != "" {
+			id = "machine.identity.reports_kept"
+		}
+		part, err := locale.text(id, strings.TrimSuffix(item, match[0]), countText{"machine.identity.count_one", "machine.identity.count_many", count})
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, part)
+	}
+	sep, err := locale.text("machine.identity.separator")
+	if err != nil {
+		return "", err
+	}
+	return locale.text("machine.identity.reported", strings.Join(parts, sep))
+}
+
 // auditPage is an HTML adapter over the same safe read service used by the
 // operator JSON API and official CLI. It must not scan or normalize audit rows
 // independently: malformed legacy evidence belongs in the DTO's explicit
@@ -172,19 +250,31 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	request, err := parseAuditPageRequest(r)
 	if err != nil {
-		historyError(w, r, http.StatusBadRequest, "history.audit.invalid_query")
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, auditPageRefusal(r))
 		return
 	}
 	now := time.Now().UTC()
 	result, err := s.operator.ListAuditContext(r.Context(), request, now)
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidAuditRead) {
-			historyError(w, r, http.StatusBadRequest, "history.audit.invalid_query")
+			s.renderQueryRefusal(w, r, http.StatusBadRequest, auditPageRefusal(r))
 			return
 		}
 		log.Printf("failed to read audit page: %v", err)
-		historyError(w, r, http.StatusInternalServerError, "history.audit.read_failed")
+		localizedHTTPError(w, r, http.StatusInternalServerError, localized("history.audit.read_failed"))
 		return
+	}
+
+	locale := navigationLocaleFromRequest(r)
+	for i, event := range result.Items {
+		if evidence := event.IdentityEvidence(); evidence != "" {
+			detail, err := identityEvidenceText(evidence).render(locale)
+			if err != nil {
+				localizedHTTPError(w, r, http.StatusInternalServerError, localized("history.audit.read_failed"))
+				return
+			}
+			result.Items[i].Detail = &detail
+		}
 	}
 
 	selected := make(map[store.AuditAction]bool, len(request.Actions))
@@ -198,10 +288,21 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 		From: auditWebTime(request.From), To: auditWebTime(request.To),
 		Denials: string(result.Denials.Mode), Limit: request.Limit,
 		DenialSample: operator.DefaultAuditOperatorDenialSample,
-		HasFilters: request.MachineID != "" || len(request.Actions) > 0 || request.Outcome != "" ||
+		HasFilters: request.AuditID != nil || request.MachineID != "" || len(request.Actions) > 0 || request.Outcome != "" ||
 			request.Principal != "" || request.Capability != "" || request.SourceKind != "" ||
 			request.Correlation != "" || request.From != nil || request.To != nil ||
 			request.Denials == operator.AuditDenialsAll || request.Limit != auditWebPageLimit,
+	}
+	if request.AuditID != nil {
+		view.AuditID = strconv.FormatInt(*request.AuditID, 10)
+		surrounding := operator.AuditListRequest{
+			MachineID: request.MachineID, From: request.From, To: request.To,
+			Denials: request.Denials, Limit: request.Limit,
+		}
+		if surrounding.MachineID == "" && len(result.Items) == 1 {
+			surrounding.MachineID = pointerString(result.Items[0].MachineID)
+		}
+		view.SurroundingHref = auditWebURL(surrounding, "")
 	}
 	for _, action := range store.AuditActions() {
 		view.Actions = append(view.Actions, auditActionFilter{
@@ -231,7 +332,7 @@ func parseAuditPageRequest(r *http.Request) (operator.AuditListRequest, error) {
 		return operator.AuditListRequest{}, errors.New("invalid query encoding")
 	}
 	allowed := map[string]bool{
-		"machine": true, "machine_id": true, "action": true, "outcome": true,
+		"audit_id": true, "machine": true, "machine_id": true, "action": true, "outcome": true,
 		"principal": true, "capability": true, "source_kind": true, "correlation": true,
 		"from": true, "to": true, "denials": true, "limit": true, "cursor": true,
 	}
@@ -246,6 +347,14 @@ func parseAuditPageRequest(r *http.Request) (operator.AuditListRequest, error) {
 		}
 	}
 	request := operator.AuditListRequest{Limit: auditWebPageLimit}
+	if value, err := oneAuditWebValue(values, "audit_id"); err != nil {
+		return request, err
+	} else if value != "" {
+		request.AuditID, err = operator.ParseAuditID(value)
+		if err != nil {
+			return request, err
+		}
+	}
 	outcome := ""
 	fields := []struct {
 		name   string
@@ -342,6 +451,9 @@ func auditWebTime(value *time.Time) string {
 
 func auditWebURL(request operator.AuditListRequest, cursor string) string {
 	values := make(url.Values)
+	if request.AuditID != nil {
+		values.Set("audit_id", strconv.FormatInt(*request.AuditID, 10))
+	}
 	if request.MachineID != "" {
 		values.Set("machine_id", request.MachineID)
 	}

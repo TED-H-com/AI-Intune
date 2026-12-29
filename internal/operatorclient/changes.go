@@ -30,8 +30,7 @@ import (
 // Four MiB covers that declared surface while retaining a hard read bound.
 const maxChangeResponseBytes int64 = 4 << 20
 
-// Changes reads the bounded, safe operator projection. The legacy Store
-// ChangesSince sentences are deliberately not part of this client surface.
+// Changes reads the bounded, safe operator projection.
 func (c *Client) Changes(ctx context.Context, request operator.ChangeListRequest) (operator.ChangeListResult, error) {
 	query, normalized, err := encodeChangeListQuery(request)
 	if err != nil {
@@ -605,6 +604,10 @@ func validateChangeBaseline(item operator.ChangeItem, coverage operator.ChangeCo
 func validateChangeValue(kind string, value *operator.ChangeValue, label string, issues []string) error {
 	if value == nil {
 		return nil
+	}
+	if value.FailureSource != "" && (kind != operator.ChangeKindCredential || value.Status == nil ||
+		!model.InvalidSavedSignin(*value.Status, value.FailureSource)) {
+		return fmt.Errorf("%s credential failure source is inconsistent", label)
 	}
 	allowed := changeClientFieldSet(kind)
 	for name, present := range changeValuePresence(*value) {

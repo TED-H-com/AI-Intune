@@ -124,6 +124,7 @@ var reportKindTextIDs = map[operator.ReportKind]struct{ title, question, evidenc
 	operator.ReportEnrollment:      {"reports.kind.enrollment", "reports.kind.enrollment.question", "reports.kind.enrollment.evidence"},
 	operator.ReportSoftware:        {"reports.kind.software", "reports.kind.software.question", "reports.kind.software.evidence"},
 	operator.ReportInstall:         {"reports.kind.install", "reports.kind.install.question", "reports.kind.install.evidence"},
+	operator.ReportErrors:          {"reports.kind.errors", "reports.kind.errors.question", "reports.kind.errors.evidence"},
 	operator.ReportUpdates:         {"reports.kind.updates", "reports.kind.updates.question", "reports.kind.updates.evidence"},
 	operator.ReportProfile:         {"reports.kind.profile", "reports.kind.profile.question", "reports.kind.profile.evidence"},
 	operator.ReportAudit:           {"reports.kind.audit", "reports.kind.audit.question", "reports.kind.audit.evidence"},
@@ -388,10 +389,19 @@ func softwareReportHeadline(report operator.SoftwareReport) displayText {
 	}
 	parts := joinedText{localized("reports.software.headline.reporting",
 		deviceCount(report.Machines), deviceCount(report.Reporting), toolCount(len(report.Tools)))}
-	if report.Drifted == 0 {
-		parts = append(parts, localized("reports.software.headline.consistent"))
-	} else {
+	missing := report.ToolsWithoutVersion()
+	switch {
+	case missing == len(report.Tools):
+		parts = append(parts, localized("reports.software.headline.none"))
+	case report.Drifted > 0:
 		parts = append(parts, localized("reports.software.headline.drifted", report.Drifted))
+	case missing > 0:
+		parts = append(parts, localized("reports.software.headline.single", len(report.Tools)-missing))
+	default:
+		parts = append(parts, localized("reports.software.headline.consistent"))
+	}
+	if missing > 0 && missing < len(report.Tools) {
+		parts = append(parts, localized("reports.software.headline.missing", missing))
 	}
 	if report.Misattributed > 0 {
 		parts = append(parts, localized("reports.software.headline.misattributed", cellCount(report.Misattributed)))

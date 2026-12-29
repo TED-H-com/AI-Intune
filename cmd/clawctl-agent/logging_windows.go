@@ -43,6 +43,9 @@ func attachParentConsole() {
 }
 
 func setupPlatformLogging(daemon, console bool) error {
+	if daemon && !console {
+		detachConsole()
+	}
 	if !daemon || console {
 		attachParentConsole()
 		log.SetOutput(os.Stderr)

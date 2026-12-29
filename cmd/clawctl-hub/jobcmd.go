@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -24,10 +23,16 @@ func cmdJob(argv []string) {
 	switch argv[0] {
 	case "create":
 		if err := runJobCreateCommand(context.Background(), argv[1:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+			if _, ok := err.(jobTimeoutError); ok {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			exitOnAmbiguousMachine(err)
 			log.Fatal(terminalSafe(err.Error()))
 		}
 	case "list", "show", "evidence", "diagnostics":
 		if err := runJobReadCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+			exitOnAmbiguousMachine(err)
 			log.Fatal(terminalSafe(err.Error()))
 		}
 	default:
@@ -46,27 +51,12 @@ func resolveMachine(st *store.Store, name string, allowRetired bool) (store.Mach
 	if err != nil {
 		return store.Machine{}, err
 	}
-	var hits []store.Machine
-	for _, m := range ms {
-		if m.MachineID == name || m.DisplayName == name {
-			hits = append(hits, m)
-		}
+	m, err := selectMachine(name, ms)
+	if err != nil {
+		return store.Machine{}, err
 	}
-	switch len(hits) {
-	case 0:
-		return store.Machine{}, fmt.Errorf("machine %q not found in registry", name)
-	case 1:
-		if hits[0].RetiredAt != nil && !allowRetired {
-			return store.Machine{}, fmt.Errorf("%s was retired at %s, cannot create job", name, hits[0].RetiredAt.UTC().Format(time.RFC3339))
-		}
-		return hits[0], nil
-	default:
-		// ⚠ display_name 不保證唯一（重灌後再報到就會有兩台同名）。
-		// 猜一台的話，單會開到另一台 —— 這裡要人用 machine_id 講清楚。
-		ids := make([]string, 0, len(hits))
-		for _, h := range hits {
-			ids = append(ids, h.MachineID)
-		}
-		return store.Machine{}, fmt.Errorf("%q matched %d machines: %s - specify machine_id", name, len(hits), strings.Join(ids, ", "))
+	if m.RetiredAt != nil && !allowRetired {
+		return store.Machine{}, fmt.Errorf("%s was retired at %s, cannot create job", name, m.RetiredAt.UTC().Format(time.RFC3339))
 	}
+	return m, nil
 }

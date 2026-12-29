@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -66,7 +68,7 @@ func TestOperatorDataDisclosureAPIFollowsAShortenedRetention(t *testing.T) {
 }
 
 func TestOperatorMachineDataAPICountsWhatIsThere(t *testing.T) {
-	f, _ := reportFixture(t)
+	f := errorReportFixture(t, true)
 	rec := reportGet(t, f, "/v1/operator/machines/"+f.machine.id+"/data")
 	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("status=%d cache=%q body=%s", rec.Code,
@@ -80,11 +82,75 @@ func TestOperatorMachineDataAPICountsWhatIsThere(t *testing.T) {
 		t.Fatalf("result=%+v", result)
 	}
 	var summed int64
+	var found bool
 	for _, measured := range result.Categories {
 		summed += measured.Rows
+		if measured.Category.Key == operator.DataCategoryErrorRecords {
+			found = true
+			if measured.Rows != errlog.MaxMachineRecordsPerHour+1 || measured.Undated != 0 ||
+				measured.Oldest == nil || measured.Newest == nil || !measured.Oldest.Equal(measured.Newest.Truncate(time.Hour)) ||
+				measured.CutoffAt == nil || !measured.CutoffAt.Equal(result.EvaluatedAt.Add(-store.ErrorRetention)) {
+				t.Errorf("error holdings: %+v", measured)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("missing error holdings")
 	}
 	if summed != result.Rows {
 		t.Fatalf("總列數 %d，逐類加起來是 %d", result.Rows, summed)
+	}
+}
+
+func TestOperatorDataAPIsReportMixedRetention(t *testing.T) {
+	f, _ := reportFixture(t)
+	p := store.DefaultUsagePolicy()
+	p.DailyRetentionDays, p.WindowRetentionDays, p.SessionRetentionDays = 115, 13, 35
+	digest, err := store.UsagePolicyPreviewDigest("usage", 0, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	audit := store.AuditEntry{AuthSubject: "human-admin", AuthMethod: "local-account-session", AuthCapability: "admin", AuthDecision: "AUTHORIZED"}
+	if _, err := f.store.PublishUsagePolicy("usage", 0, p, digest, audit); err != nil {
+		t.Fatal(err)
+	}
+	loops, err := f.store.LoopPolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := decodeDisclosure(t, reportGet(t, f, "/v1/operator/data-disclosure").Body.Bytes())
+	var machine operator.MachineDataResult
+	if err := json.Unmarshal(reportGet(t, f, "/v1/operator/machines/"+f.machine.id+"/data").Body.Bytes(), &machine); err != nil {
+		t.Fatal(err)
+	}
+	usage := []string{"115 days", "13 days", "35 days", "35 days after the scheduled reopening time"}
+	want := map[operator.DataCategoryKey][]string{
+		operator.DataCategoryUsageRecords:         usage,
+		operator.DataCategoryUsageRecommendations: usage,
+		operator.DataCategoryDiskClean:            {fmt.Sprintf("%d days from creation", store.DiskReportRetentionDays), fmt.Sprintf("incomplete uploads %d hours", store.DiskUploadRetentionHours), "latest mount rates are not removed by age"},
+		operator.DataCategoryLoops:                {fmt.Sprintf("%d seconds", loops.WindowSeconds), fmt.Sprintf("%d hours", store.LoopStreamRetentionHours), "Episode history is not removed by age"},
+	}
+	if len(machine.Categories) != len(d.Categories) || d.Timed != 10 {
+		t.Fatalf("categories: %d machine, %d fleet, %d expiring", len(machine.Categories), len(d.Categories), d.Timed)
+	}
+	for i, c := range d.Categories {
+		terms, ok := want[c.Key]
+		if !ok {
+			continue
+		}
+		m := machine.Categories[i]
+		if m.Category.Key != c.Key || m.Category.RetentionSentence != c.RetentionSentence || m.CutoffAt != nil {
+			t.Errorf("inconsistent device retention for %s", c.Key)
+		}
+		for _, term := range terms {
+			if !strings.Contains(c.RetentionSentence, term) || strings.Contains(c.Holds, term) {
+				t.Errorf("%s must put %q in retention only", c.Key, term)
+			}
+		}
+		delete(want, c.Key)
+	}
+	if len(want) > 0 {
+		t.Errorf("missing categories: %v", want)
 	}
 }
 

@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/TED-H-com/AI-Intune/internal/deploy"
 )
 
 // Operator mutations use a separate error vocabulary from the machine-facing
@@ -66,6 +64,7 @@ const (
 	OperatorCodeRequestDigestRequired                   = "REQUEST_DIGEST_REQUIRED"
 	OperatorCodeIdempotencyConflict                     = "IDEMPOTENCY_CONFLICT"
 	OperatorCodePreconditionRequired                    = "PRECONDITION_REQUIRED"
+	OperatorCodeDiskWritesDisabled                      = "DISK_WRITES_DISABLED"
 	OperatorCodePreconditionFailed                      = "PRECONDITION_FAILED"
 	OperatorCodeConfirmationMismatch                    = "CONFIRMATION_MISMATCH"
 	OperatorCodeBadChannel                              = "BAD_CHANNEL"
@@ -531,22 +530,19 @@ func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (
 		return reject(OperatorCodePreconditionRequired, "expected_revision is required.")
 	}
 
-	var displayName string
-	var current, retiredAt sql.NullString
-	var revision int64
-	if err := tx.QueryRow(`SELECT display_name,channel,channel_revision,retired_at
-	 FROM machine_registry WHERE machine_id=?`, req.MachineID).Scan(&displayName, &current, &revision, &retiredAt); err != nil {
+	state, err := readOperatorChannel(tx, req.MachineID, &targetChannel)
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return reject(OperatorCodeMachineNotFound, "Machine not found: "+req.MachineID)
 		}
 		return OperatorMachineChannelResult{}, fmt.Errorf("store: inspect operator machine channel: %w", err)
 	}
-	currentChannel := current.String
+	displayName, currentChannel, revision := state.displayName, state.channel, state.revision
 	audit.Subject = displayName
 	audit.Reason = auditChannelLabel(currentChannel) + " → " + auditChannelLabel(targetChannel)
-	if retiredAt.Valid {
+	if state.blocker == OperatorCodeMachineRetired {
 		return reject(OperatorCodeMachineRetired,
-			fmt.Sprintf("%s was retired at %s. Reactivate it before changing its channel.", displayName, retiredAt.String))
+			fmt.Sprintf("%s was retired at %s. Reactivate it before changing its channel.", displayName, state.retiredAt))
 	}
 	if req.ConfirmDisplayName != displayName {
 		return reject(OperatorCodeConfirmationMismatch,
@@ -557,11 +553,7 @@ func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (
 			fmt.Sprintf("The channel revision is %d, not the %d the request expected. Reload the machine and try again.", revision, *req.ExpectedRevision))
 	}
 
-	var observed bool
-	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM observed_state WHERE machine_id=?)`, req.MachineID).Scan(&observed); err != nil {
-		return OperatorMachineChannelResult{}, fmt.Errorf("store: inspect operator machine observations: %w", err)
-	}
-	if !observed {
+	if state.blocker == OperatorCodeNeverObserved {
 		return reject(OperatorCodeNeverObserved, ErrNeverObserved.Error())
 	}
 
@@ -571,13 +563,7 @@ func (s *Store) ApplyOperatorMachineChannel(req OperatorMachineChannelRequest) (
 	}
 	// Same-value requests create no new authority and therefore no new revision.
 	if currentChannel != targetChannel {
-		var active bool
-		if err := tx.QueryRow(`SELECT EXISTS(
-		 SELECT 1 FROM jobs WHERE machine_id=? AND state NOT IN (?,?,?,?,?))`, req.MachineID,
-			deploy.Succeeded, deploy.Failed, deploy.Rejected, deploy.LeaseExpired, deploy.ManualIntervention).Scan(&active); err != nil {
-			return OperatorMachineChannelResult{}, fmt.Errorf("store: inspect operator machine active jobs: %w", err)
-		}
-		if active {
+		if state.blocker == OperatorCodeMachineActiveJob {
 			return reject(OperatorCodeMachineActiveJob,
 				fmt.Sprintf("%s has a job that has not finished. Change the channel from %q to %q once it finishes.",
 					req.MachineID, currentChannel, targetChannel))

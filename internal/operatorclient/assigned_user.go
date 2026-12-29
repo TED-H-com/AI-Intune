@@ -7,10 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 type MachineAssignedUserRequest struct {
@@ -98,7 +99,7 @@ func (c *Client) machineAssignedUser(ctx context.Context, machineID, key string,
 		}
 	} else {
 		wanted := body.UserID
-		if wanted == "none" {
+		if wanted == store.AssignedUserNone {
 			wanted = ""
 		}
 		revision := body.ExpectedRevision
@@ -117,6 +118,5 @@ func validAssignedUserPair(id, login string) bool {
 	if id == "" {
 		return login == ""
 	}
-	n, err := strconv.ParseInt(id, 10, 64)
-	return err == nil && n > 0 && strconv.FormatInt(n, 10) == id && strings.TrimSpace(login) != "" && len(login) <= 320
+	return store.CanonicalAssignedUserID(id) && strings.TrimSpace(login) != "" && len(login) <= 320
 }

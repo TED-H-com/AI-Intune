@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -66,8 +67,12 @@ const (
 )
 
 var (
-	parityPublishNode    = []string{"catalog", "package", "add", "--artifact", "{node}", "--confirm", "node-runtime@24.21.0", "--reason", "parity"}
-	parityPublishProfile = []string{"catalog", "profile", "publish", "--profile", "parity@1", "--package", "node-runtime@24.21.0",
+	parityFindingAckPreview    = []string{"findings", "acknowledge", "--item", "1", "--until", "24h", "--reason", "review", "--preview", "--json"}
+	parityFindingAck           = []string{"findings", "acknowledge", "--item", "1", "--until", "{finding-until}", "--reason", "review", "--preview-digest", "{finding-digest}", "--idempotency-key", "{finding-key}", "--confirm"}
+	parityFindingReopenPreview = []string{"findings", "reopen", "--item", "1", "--reason", "verify", "--preview", "--json"}
+	parityFindingReopen        = []string{"findings", "reopen", "--item", "1", "--reason", "verify", "--preview-digest", "{finding-digest}", "--idempotency-key", "{finding-key}", "--confirm"}
+	parityPublishNode          = []string{"catalog", "package", "add", "--artifact", "{node}", "--confirm", "node-runtime@24.21.0", "--reason", "parity"}
+	parityPublishProfile       = []string{"catalog", "profile", "publish", "--profile", "parity@1", "--package", "node-runtime@24.21.0",
 		"--confirm", "parity@1", "--reason", "parity"}
 	paritySaveSchedule = []string{"schedules", "save", "--name", "parity", "--script", "fleet-probe-v1", "--target", "{machine}",
 		"--cron", "*/5 * * * *", "--reason", "parity", "--confirm-name", "parity"}
@@ -99,6 +104,10 @@ var operatorOperationPlanes = map[string]operationPlanes{
 		cli: []string{"machine", "notes", "--machine", "{machine}", "--set", "rack 4", "--preview"}},
 	"PUT /v1/operator/machines/{id}/notes": {console: []string{"POST /machines/{id}/notes"},
 		cli: []string{"machine", "notes", "--machine", "{machine}", "--set", "rack 4", "--reason", "parity", "--confirm-name", "{name}"}},
+	"POST /v1/operator/machines/{id}/identity-preview": {console: []string{"POST /machines/{id}/identity-preview"},
+		cli: []string{"machine", "identity", "--machine", "{machine}", "--preview"}},
+	"PUT /v1/operator/machines/{id}/identity": {console: []string{"POST /machines/{id}/identity"},
+		cli: []string{"machine", "identity", "--machine", "{machine}", "--keep", "aaaaaaaaaaaa", "--reason", "parity", "--confirm-name", "{name}", "--idempotency-key", parityKey, "--preview-digest", parityDigest}},
 	"GET /v1/operator/machines/{id}/lifecycle": {console: []string{"GET /machines/{id}"}, cli: []string{"machine", "lifecycle", "--machine", "{machine}"}},
 	"POST /v1/operator/machines/{id}/lifecycle-preview": {console: []string{"POST /machines/{id}/lifecycle-preview"},
 		cli: []string{"machine", "lifecycle", "--machine", "{machine}", "--set", "retired", "--preview"}},
@@ -151,6 +160,13 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"GET /v1/operator/jobs-summary":          {gap: gapSupervision},
 	"GET /v1/operator/approvals-summary":     {gap: gapSupervision},
 	"GET /v1/operator/hub-status":            {gap: gapSupervision},
+
+	"GET /v1/operator/findings":                   {console: []string{"GET /attention"}, cli: []string{"findings", "list"}},
+	"POST /v1/operator/findings/decision-preview": {console: []string{"POST /attention/decision-preview"}, cli: parityFindingAckPreview},
+	"POST /v1/operator/findings/decisions":        {console: []string{"POST /attention/decisions"}, setup: [][]string{parityFindingAckPreview}, cli: parityFindingAck},
+	"POST /v1/operator/findings/reopen-preview":   {console: []string{"POST /attention/reopen-preview"}, setup: [][]string{parityFindingAckPreview, parityFindingAck}, cli: parityFindingReopenPreview},
+	"POST /v1/operator/findings/reopens":          {console: []string{"POST /attention/reopens"}, setup: [][]string{parityFindingAckPreview, parityFindingAck, parityFindingReopenPreview}, cli: parityFindingReopen},
+
 	"GET /v1/operator/loops": {console: []string{"GET /attention/loops"},
 		gap: "no clawctl-hub command lists loop episodes yet; automation uses clawctl-operator"},
 
@@ -250,6 +266,11 @@ var operatorOperationPlanes = map[string]operationPlanes{
 	"GET /v1/operator/daily-report":      {console: []string{"GET /reports/daily"}, cli: []string{"report"}},
 	"GET /v1/operator/openapi.json": {console: []string{"GET /tenant/api"},
 		gap: "the console page lists the document and links its download; no clawctl-hub command prints it yet"},
+
+	"GET /v1/operator/error-records/summary": {console: []string{"GET /reports/errors"}, cli: []string{"report", "errors", "top"}},
+	"GET /v1/operator/error-records/devices": {console: []string{"GET /reports/errors"}, cli: []string{"report", "errors", "devices"}},
+	"GET /v1/operator/error-records/limits":  {console: []string{"GET /reports/errors"}, cli: []string{"report", "errors", "limits"}},
+	"GET /v1/operator/error-records/records": {console: []string{"GET /reports/errors/records"}, cli: []string{"report", "errors", "show", "--fingerprint", "sample"}},
 
 	// Fleet health
 	"GET /v1/operator/fleet-health": {console: []string{"GET /{$}"}, cli: []string{"fleet-health"}},
@@ -422,6 +443,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		second = argv[1]
 	}
 	switch argv[0] {
+	case "findings":
+		return runFindingsCommand, argv[1:], nil
 	case "machine":
 		return runMachineCommand, argv[1:], nil
 	case "machines":
@@ -482,6 +505,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 			return runInstallReportCommand, argv[2:], nil
 		case "updates":
 			return runUpdateReportCommand, argv[2:], nil
+		case "errors":
+			return runErrorReportCommand, argv[2:], nil
 		case "profile":
 			return runProfileReportCommand, argv[2:], nil
 		}
@@ -536,6 +561,13 @@ func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]st
 		Identity: model.Identity{Hostname: "cnode-operator", OS: "Ubuntu 24.04.5 LTS", Kernel: "linux", Arch: "amd64", UnixUser: "example-user"},
 	}, jobsTestNow); err != nil {
 		t.Fatal(err)
+	}
+	if len(row.cli) > 0 && row.cli[0] == "findings" {
+		for _, at := range []time.Time{jobsTestNow.Add(time.Hour), jobsTestNow.Add(65 * time.Minute)} {
+			if err := f.store.ReconcileFleet(at); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	lines := append(append([][]string(nil), row.setup...), row.cli)
 	all := strings.Join(slices.Concat(lines...), " ")
@@ -595,11 +627,24 @@ func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]st
 
 	replacer := strings.NewReplacer("{machine}", f.machine.id, "{name}", "cnode-operator", "{job}", job,
 		"{node}", node, "{fetch-receipt}", receipt)
+	var finding findingCLIPreview
 	var summary strings.Builder
 	for i, line := range lines {
 		args := make([]string, len(line))
 		for j, arg := range line {
-			args[j] = replacer.Replace(arg)
+			switch arg {
+			case "{finding-digest}":
+				args[j] = finding.PreviewDigest
+			case "{finding-key}":
+				args[j] = finding.IdempotencyKey
+			case "{finding-until}":
+				if finding.Until == nil {
+					return nil, "missing preview deadline"
+				}
+				args[j] = finding.Until.Format(time.RFC3339)
+			default:
+				args[j] = replacer.Replace(arg)
+			}
 		}
 		run, rest, err := parityCommand(args)
 		if err != nil {
@@ -610,6 +655,12 @@ func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]st
 		if i < len(lines)-1 {
 			if runErr != nil {
 				return nil, fmt.Sprintf("setup %q failed: %v %s", strings.Join(line, " "), runErr, out.String())
+			}
+			if line[0] == "findings" && slices.Contains(line, "--preview") {
+				finding = findingCLIPreview{}
+				if err := json.Unmarshal([]byte(out.String()), &finding); err != nil || finding.IdempotencyKey == "" || finding.PreviewDigest == "" {
+					return nil, "missing findings preview receipt"
+				}
 			}
 			mu.Lock()
 			sent = nil

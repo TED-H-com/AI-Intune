@@ -18,11 +18,11 @@ func runMachineRenameSubcommand(ctx context.Context, argv []string, out, errOut 
 	fs := flag.NewFlagSet("machine rename", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub machine rename --machine <id> --set <display_name> [--preview | --reason REASON --confirm-name CURRENT] [--json] [--hub-url URL]")
+		fmt.Fprintln(errOut, "Usage: clawctl-hub machine rename --machine <name|id> --set <display_name> [--preview | --reason REASON --confirm-name CURRENT] [--json] [--hub-url URL]")
 		fmt.Fprintln(errOut, "  Rename Hub roster display name and name-based expectations; machine ID, agent, and machine hostname remain unchanged.")
 		fs.PrintDefaults()
 	}
-	machine := fs.String("machine", "", "machine_id")
+	machine := fs.String("machine", "", machineTargetHelp)
 	set := fs.String("set", "", "New display_name")
 	previewOnly := fs.Bool("preview", false, "Preview impact only without applying")
 	reason := fs.String("reason", "", "Reason for rename")
@@ -58,20 +58,24 @@ func runMachineRenameSubcommand(ctx context.Context, argv []string, out, errOut 
 	if err != nil {
 		return fmt.Errorf("machine rename: %w", err)
 	}
-	preview := operatorclient.MachineRenamePreviewResponse{}
+	var id string
+	var preview operatorclient.MachineRenamePreviewResponse
 	if *previewOnly || *previewDigest == "" {
-		preview, err = client.PreviewMachineRename(ctx, *machine,
-			operatorclient.MachineRenamePreviewRequest{DisplayName: *set})
+		id, preview, err = readMachineTarget(ctx, client, *machine, func(ctx context.Context, id string) (operatorclient.MachineRenamePreviewResponse, error) {
+			return client.PreviewMachineRename(ctx, id, operatorclient.MachineRenamePreviewRequest{DisplayName: *set})
+		})
 		if err != nil {
 			return fmt.Errorf("failed to create rename preview: %w", err)
 		}
+	} else if id, err = machineReplayID(ctx, client, *machine); err != nil {
+		return err
 	}
 	if *previewOnly {
 		if *flags.json {
 			return writeSettingsJSON(out, preview)
 		}
 		fmt.Fprintf(out, "%s → %s\nname-based expectations will use the new name; machine ID, agent, and hostname on the machine remain unchanged.\npreview digest %s\n",
-			preview.CurrentDisplayName, preview.DisplayName, preview.PreviewDigest)
+			terminalSafe(preview.CurrentDisplayName), terminalSafe(preview.DisplayName), preview.PreviewDigest)
 		if preview.PendingTokenLabelChanges {
 			fmt.Fprintln(out, "Unredeemed enrollment ticket labels will also be updated; token unchanged.")
 		}
@@ -85,7 +89,7 @@ func runMachineRenameSubcommand(ctx context.Context, argv []string, out, errOut 
 			return fmt.Errorf("failed to create rename request key: %w", err)
 		}
 	}
-	result, err := client.PutMachineRename(ctx, *machine, requestKey, operatorclient.MachineRenameRequest{
+	result, err := client.PutMachineRename(ctx, id, requestKey, operatorclient.MachineRenameRequest{
 		DisplayName: *set, ConfirmDisplayName: *confirm, PreviewDigest: digest, Reason: *reason,
 	})
 	if err != nil {
@@ -94,7 +98,7 @@ func runMachineRenameSubcommand(ctx context.Context, argv []string, out, errOut 
 	if *flags.json {
 		return writeSettingsJSON(out, result)
 	}
-	fmt.Fprintf(out, "%s → %s (machine %s)\n", result.PreviousDisplayName, result.DisplayName, result.MachineID)
+	fmt.Fprintf(out, "%s → %s (machine %s)\n", terminalSafe(result.PreviousDisplayName), terminalSafe(result.DisplayName), result.MachineID)
 	if result.PendingTokenLabelChanged {
 		fmt.Fprintln(out, "Unredeemed enrollment ticket label has also been updated; token unchanged.")
 	}

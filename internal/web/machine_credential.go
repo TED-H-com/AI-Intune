@@ -23,11 +23,6 @@ type machineCredentialView struct {
 	StateText, StateDetail localizedText
 	Tone                   string
 	Revoked                bool
-	// Rotate and Revoke are the catalogue rows for this operator. A row is
-	// nil when the operator may not run that action. On a monitor-only device
-	// the catalogue blocks Rotate, which needs the Agent to act, and leaves
-	// Revoke, which is a Hub-side write.
-	Rotate, Revoke *machineActionRow
 }
 
 // agentCredentialReview is the review page before a rotation or revocation.
@@ -58,22 +53,12 @@ func agentCredentialStateText(state string) localizedText {
 	return localized(agentCredentialStateIDs[state].label)
 }
 
-func machineCredentialViewFrom(status operator.AgentCredentialStatus, catalogue operator.MachineActionCatalogue) *machineCredentialView {
+func machineCredentialViewFrom(status operator.AgentCredentialStatus) *machineCredentialView {
 	ids := agentCredentialStateIDs[status.State]
-	view := &machineCredentialView{
+	return &machineCredentialView{
 		Status: status, StateText: localized(ids.label), StateDetail: localized(ids.detail),
 		Tone: ids.tone, Revoked: status.State == store.AgentCredentialRevoked,
 	}
-	for _, action := range catalogue.Actions {
-		row := machineActionRowFrom(action)
-		switch action.Kind {
-		case operator.MachineActionRotateCredential:
-			view.Rotate = &row
-		case operator.MachineActionRevokeCredential:
-			view.Revoke = &row
-		}
-	}
-	return view
 }
 
 func init() {
@@ -100,7 +85,9 @@ func (s *Server) agentCredentialRoutes(mux *http.ServeMux) []string {
 	return patterns
 }
 
-func agentCredentialBack(id string) string { return "/machines/" + id + "#action-credential" }
+func agentCredentialBack(id string) string {
+	return machineActionsURL(id) + "#action-credential"
+}
 
 func (s *Server) previewAgentCredential(revoke bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -141,7 +128,8 @@ func (s *Server) previewAgentCredential(revoke bool) http.HandlerFunc {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		s.render(w, r, "machine_credential_review.html", page{
-			Title: title, TitleText: titleText, Nav: "machines-detail",
+			ReturnTo: machineActionsURL(id),
+			Title:    title, TitleText: titleText, Nav: "machines-detail",
 			Now: time.Now().Local().Format("2006-01-02 15:04"),
 			AgentCredentialReview: &agentCredentialReview{
 				Revoke: revoke, Preview: result, StateText: agentCredentialStateText(result.Credential.State),
@@ -170,6 +158,6 @@ func (s *Server) applyAgentCredential(revoke bool) http.HandlerFunc {
 			s.renderOperatorRefusal(w, r, err, step, id, agentCredentialBack(id), failed)
 			return
 		}
-		http.Redirect(w, r, "/machines/"+id+"?section=actions#action-credential", http.StatusSeeOther)
+		http.Redirect(w, r, agentCredentialBack(id), http.StatusSeeOther)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -24,6 +25,9 @@ type machineLifecycleInputs struct {
 	IdempotencyKey   string
 	ExpectedRevision *int64
 	PreviewDigest    string
+	// TransportFlag and TransportValue repeat an explicit --hub-url or --db
+	// in the commands the CLI prints.
+	TransportFlag, TransportValue string
 }
 
 func runMachineLifecycleSubcommand(ctx context.Context, argv []string, out, errOut io.Writer, deps machineCommandDeps) error {
@@ -39,7 +43,7 @@ func runMachineLifecycleSubcommand(ctx context.Context, argv []string, out, errO
 	}
 	dbPath := fs.String("db", "", "Existing SQLite file path for stopped-service direct DB break-glass")
 	hubURL := fs.String("hub-url", "", "HTTP operator API base URL (auto-discovered if omitted)")
-	machine := fs.String("machine", "", "direct DB: display_name or machine_id; HTTP: machine_id")
+	machine := fs.String("machine", "", machineTargetHelp)
 	set := fs.String("set", "", "Desired lifecycle: active or retired; omit for read-only")
 	confirmName := fs.String("confirm-name", "", "Exact display_name match required when applying")
 	reason := fs.String("reason", "", "Reason for lifecycle change (required when applying)")
@@ -113,6 +117,12 @@ func runMachineLifecycleSubcommand(ctx context.Context, argv []string, out, errO
 	if seen["expected-revision"] {
 		inputs.ExpectedRevision = expectedRevision
 	}
+	switch {
+	case seen["hub-url"]:
+		inputs.TransportFlag, inputs.TransportValue = "--hub-url", *hubURL
+	case seen["db"]:
+		inputs.TransportFlag, inputs.TransportValue = "--db", *dbPath
+	}
 	if seen["db"] {
 		return runMachineLifecycleDirect(ctx, *dbPath, inputs, out, errOut, deps)
 	}
@@ -126,30 +136,29 @@ func runMachineLifecycleSubcommand(ctx context.Context, argv []string, out, errO
 func runMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Client, inputs machineLifecycleInputs,
 	out, errOut io.Writer,
 ) error {
-	if strings.TrimSpace(inputs.Machine) == "" {
-		return errors.New("machine lifecycle HTTP: --machine must be machine_id")
-	}
-	if inputs.DesiredState == "" {
-		result, err := client.MachineLifecycle(ctx, inputs.Machine)
-		if err != nil {
-			return fmt.Errorf("failed to read machine lifecycle (HTTP operator API): %w", err)
-		}
-		if inputs.JSON {
-			return writeLifecycleJSON(out, result)
-		}
-		return writeLifecycleRead(out, "HTTP operator API", result.MachineID, result.DisplayName,
-			result.State, result.LifecycleRevision, result.InDenominator,
-			result.AgentCredentialPresent, result.AgentAuthenticationAllowed,
-			result.PendingEnrollmentTokenCount, result.PendingEnrollmentTokenExpiredCount,
-			result.PendingEnrollmentRedemptionAllowed, result.ActiveJobCount, result.Meta.ETag)
-	}
 	if inputs.IdempotencyKey != "" {
+		id, err := machineReplayID(ctx, client, inputs.Machine)
+		if err != nil {
+			return err
+		}
+		inputs.Machine = id
 		return applyMachineLifecycleHTTP(ctx, client, inputs, *inputs.ExpectedRevision,
 			inputs.PreviewDigest, inputs.IdempotencyKey, out, errOut)
 	}
-	current, err := client.MachineLifecycle(ctx, inputs.Machine)
+	id, current, err := readMachineTarget(ctx, client, inputs.Machine, client.MachineLifecycle)
 	if err != nil {
 		return fmt.Errorf("failed to read machine lifecycle (HTTP operator API): %w", err)
+	}
+	inputs.Machine = id
+	if inputs.DesiredState == "" {
+		if inputs.JSON {
+			return writeLifecycleJSON(out, current)
+		}
+		return writeLifecycleRead(out, "HTTP operator API", current.MachineID, current.DisplayName,
+			current.State, current.LifecycleRevision, current.InDenominator,
+			current.AgentCredentialPresent, current.AgentAuthenticationAllowed,
+			current.PendingEnrollmentTokenCount, current.PendingEnrollmentTokenExpiredCount,
+			current.PendingEnrollmentRedemptionAllowed, current.ActiveJobCount, current.Meta.ETag)
 	}
 	revision := current.LifecycleRevision
 	if inputs.ExpectedRevision != nil {
@@ -161,37 +170,47 @@ func runMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Client,
 	if err != nil {
 		return fmt.Errorf("failed to preview machine lifecycle (HTTP operator API; expected-revision=%d): %w", revision, err)
 	}
+	review := lifecycleReview{
+		MachineID: preview.MachineID, DisplayName: preview.DisplayName,
+		Current: preview.CurrentState, Desired: preview.DesiredState,
+		DenominatorDelta: preview.DenominatorDelta, HistoryPreserved: preview.HistoryPreserved,
+		AuthBefore: preview.AgentAuthenticationBefore, AuthAfter: preview.AgentAuthenticationAfter,
+		Pending: preview.PendingEnrollmentTokenCount, PendingExpired: preview.PendingEnrollmentTokenExpiredCount,
+		RedemptionBefore: preview.PendingEnrollmentRedemptionBefore, RedemptionAfter: preview.PendingEnrollmentRedemptionAfter,
+		OpenSessions: preview.OpenAgentSessionCount, Blockers: preview.Blockers,
+		AttentionClosed: preview.AttentionItemsClosed, AttentionQuiet: preview.AttentionItemsQuiet,
+		QueuedWithdrawn: preview.QueuedJobsWithdrawn,
+	}
 	if inputs.Preview {
 		if inputs.JSON {
 			return writeLifecycleJSON(out, preview)
 		}
-		return writeLifecyclePreview(out, "HTTP operator API", preview.MachineID, preview.DisplayName,
-			preview.CurrentState, preview.DesiredState, preview.LifecycleRevision, preview.DenominatorDelta,
-			preview.AgentCredentialPresent, preview.AgentAuthenticationBefore, preview.AgentAuthenticationAfter,
-			preview.PendingEnrollmentTokenCount, preview.PendingEnrollmentTokenExpiredCount,
-			preview.PendingEnrollmentRedemptionBefore, preview.PendingEnrollmentRedemptionAfter,
-			preview.ActiveJobCount, preview.OpenAgentSessionCount, preview.Blockers, preview.PreviewDigest)
+		return writeLifecyclePreview(out, review, inputs.TransportFlag, inputs.TransportValue)
 	}
-	if len(preview.Blockers) != 0 {
-		return fmt.Errorf("machine lifecycle preview has blocker %q; apply not submitted", strings.Join(preview.Blockers, ","))
+	if len(review.Blockers) != 0 {
+		return lifecycleBlocked(review)
 	}
 	key, err := operator.NewIdempotencyKey("cli-machine-lifecycle")
 	if err != nil {
 		return fmt.Errorf("generate machine lifecycle request key: %w", err)
 	}
-	writeLifecycleRetireSessionNotice(errOut, inputs.DesiredState, preview.OpenAgentSessionCount)
 	return applyMachineLifecycleHTTP(ctx, client, inputs, revision, preview.PreviewDigest, key, out, errOut)
 }
 
 func applyMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Client, inputs machineLifecycleInputs,
 	revision int64, digest, key string, out, errOut io.Writer,
 ) error {
-	fmt.Fprintf(errOut, "machine lifecycle private retry coordinates: idempotency-key=%s expected-revision=%d preview-digest=%s\n", key, revision, digest)
 	result, err := client.PutMachineLifecycle(ctx, inputs.Machine, key, operatorclient.MachineLifecycleRequest{
 		DesiredState: inputs.DesiredState, ExpectedRevision: revision,
 		ConfirmDisplayName: inputs.ConfirmName, PreviewDigest: digest, Reason: inputs.Reason,
 	})
 	if err != nil {
+		// No answer, or a Hub failure other than busy: the change may have
+		// been applied, so the same request key asks again.
+		var api *operatorclient.APIError
+		if !errors.As(err, &api) || (api.StatusCode >= 500 && api.Code != model.ErrHubBusy) {
+			return lifecycleUnanswered(inputs, revision, digest, key, err)
+		}
 		if lifecycleReplayedError(err) {
 			if current, readErr := client.MachineLifecycle(ctx, inputs.Machine); readErr == nil {
 				_ = writeLifecycleRead(errOut, "HTTP operator API authoritative current", current.MachineID,
@@ -203,8 +222,18 @@ func applyMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Clien
 				return fmt.Errorf("apply machine lifecycle received historical rejection replay, but failed to re-read authoritative current: %w (original replay: %v)", readErr, err)
 			}
 		}
-		return fmt.Errorf("failed to apply machine lifecycle (HTTP operator API; idempotency-key=%q expected-revision=%d%s): %w",
-			key, revision, operatorRejectionReplayNote(err), err)
+		return lifecycleRefusal(inputs.DesiredState, err)
+	}
+	if !inputs.JSON {
+		if !result.Replayed {
+			return writeLifecycleResult(out, result.MachineID, result.DisplayName, result.State, result.Changed)
+		}
+		current, err := client.MachineLifecycle(ctx, inputs.Machine)
+		if err != nil {
+			return fmt.Errorf("failed to read machine lifecycle (HTTP operator API): %w", err)
+		}
+		return writeLifecycleReplay(out, inputs, result.MachineID, result.DisplayName, result.State, result.Changed,
+			current.State, current.DisplayName)
 	}
 	var current *operatorclient.MachineLifecycleReadResponse
 	if result.Replayed {
@@ -214,31 +243,10 @@ func applyMachineLifecycleHTTP(ctx context.Context, client *operatorclient.Clien
 		}
 		current = &read
 	}
-	if inputs.JSON {
-		return writeLifecycleJSON(out, struct {
-			operatorclient.MachineLifecycleResponse
-			AuthoritativeCurrent *operatorclient.MachineLifecycleReadResponse `json:"authoritative_current,omitempty"`
-		}{MachineLifecycleResponse: result, AuthoritativeCurrent: current})
-	}
-	source := "HTTP operator API"
-	if result.Replayed {
-		source = "HTTP operator API historical replay receipt"
-	}
-	if err := writeLifecycleApply(out, source, result.MachineID, result.DisplayName,
-		result.PreviousState, result.State, result.LifecycleRevision, result.Changed, result.NoOp,
-		result.AgentAuthenticationBefore, result.AgentAuthenticationAfter,
-		result.PendingEnrollmentRedemptionBefore, result.PendingEnrollmentRedemptionAfter,
-		key, result.Meta.ETag, result.Replayed); err != nil {
-		return err
-	}
-	if current != nil {
-		return writeLifecycleRead(out, "HTTP operator API authoritative current", current.MachineID,
-			current.DisplayName, current.State, current.LifecycleRevision, current.InDenominator,
-			current.AgentCredentialPresent, current.AgentAuthenticationAllowed,
-			current.PendingEnrollmentTokenCount, current.PendingEnrollmentTokenExpiredCount,
-			current.PendingEnrollmentRedemptionAllowed, current.ActiveJobCount, current.Meta.ETag)
-	}
-	return nil
+	return writeLifecycleJSON(out, struct {
+		operatorclient.MachineLifecycleResponse
+		AuthoritativeCurrent *operatorclient.MachineLifecycleReadResponse `json:"authoritative_current,omitempty"`
+	}{MachineLifecycleResponse: result, AuthoritativeCurrent: current})
 }
 
 func runMachineLifecycleDirect(ctx context.Context, dbPath string, inputs machineLifecycleInputs,
@@ -276,32 +284,36 @@ func runMachineLifecycleDirect(ctx context.Context, dbPath string, inputs machin
 			if err != nil {
 				return fmt.Errorf("failed to preview machine lifecycle (direct DB operator service; expected-revision=%d): %w", revision, err)
 			}
+			blockers := make([]string, len(preview.Blockers))
+			for i := range preview.Blockers {
+				blockers[i] = string(preview.Blockers[i])
+			}
+			review := lifecycleReview{
+				MachineID: preview.MachineID, DisplayName: preview.DisplayName,
+				Current: preview.CurrentState, Desired: preview.DesiredState,
+				DenominatorDelta: preview.DenominatorDelta, HistoryPreserved: preview.HistoryPreserved,
+				AuthBefore: preview.AgentAuthenticationBefore, AuthAfter: preview.AgentAuthenticationAfter,
+				Pending: preview.PendingEnrollmentTokenCount, PendingExpired: preview.PendingEnrollmentTokenExpiredCount,
+				RedemptionBefore: preview.PendingEnrollmentRedemptionBefore, RedemptionAfter: preview.PendingEnrollmentRedemptionAfter,
+				OpenSessions: preview.OpenAgentSessionCount, Blockers: blockers,
+				AttentionClosed: preview.AttentionItemsClosed, AttentionQuiet: preview.AttentionItemsQuiet,
+				QueuedWithdrawn: preview.QueuedJobsWithdrawn,
+			}
 			if inputs.Preview {
 				if inputs.JSON {
 					return writeLifecycleJSON(out, preview)
 				}
-				blockers := make([]string, len(preview.Blockers))
-				for i := range preview.Blockers {
-					blockers[i] = string(preview.Blockers[i])
-				}
-				return writeLifecyclePreview(out, "direct DB operator service", preview.MachineID, preview.DisplayName,
-					preview.CurrentState, preview.DesiredState, preview.LifecycleRevision, preview.DenominatorDelta,
-					preview.AgentCredentialPresent, preview.AgentAuthenticationBefore, preview.AgentAuthenticationAfter,
-					preview.PendingEnrollmentTokenCount, preview.PendingEnrollmentTokenExpiredCount,
-					preview.PendingEnrollmentRedemptionBefore, preview.PendingEnrollmentRedemptionAfter,
-					preview.ActiveJobCount, preview.OpenAgentSessionCount, blockers, preview.PreviewDigest)
+				return writeLifecyclePreview(out, review, inputs.TransportFlag, inputs.TransportValue)
 			}
-			if len(preview.Blockers) != 0 {
-				return fmt.Errorf("machine lifecycle preview has blocker %q; apply not submitted", preview.Blockers)
+			if len(blockers) != 0 {
+				return lifecycleBlocked(review)
 			}
 			digest = preview.PreviewDigest
 			key, err = operator.NewIdempotencyKey("cli-machine-lifecycle")
 			if err != nil {
 				return err
 			}
-			writeLifecycleRetireSessionNotice(errOut, inputs.DesiredState, preview.OpenAgentSessionCount)
 		}
-		fmt.Fprintf(errOut, "machine lifecycle private retry coordinates: idempotency-key=%s expected-revision=%d preview-digest=%s\n", key, revision, digest)
 		result, err := service.ChangeMachineLifecycle(operator.MachineLifecycleRequest{
 			MachineID: machine.MachineID, DesiredState: inputs.DesiredState, ExpectedRevision: &revision,
 			ConfirmDisplayName: inputs.ConfirmName, PreviewDigest: digest, Reason: inputs.Reason,
@@ -323,8 +335,18 @@ func runMachineLifecycleDirect(ctx context.Context, dbPath string, inputs machin
 					return fmt.Errorf("machine lifecycle received historical rejection replay, but failed to re-read authoritative current: %w (original replay: %v)", readErr, err)
 				}
 			}
-			return fmt.Errorf("failed to apply machine lifecycle (direct DB operator service; idempotency-key=%q expected-revision=%d%s): %w",
-				key, revision, operatorRejectionReplayNote(err), err)
+			return lifecycleRefusal(inputs.DesiredState, err)
+		}
+		if !inputs.JSON {
+			if !result.Replayed {
+				return writeLifecycleResult(out, result.MachineID, result.DisplayName, result.State, result.Changed)
+			}
+			current, err := service.MachineLifecycle(machine.MachineID)
+			if err != nil {
+				return fmt.Errorf("failed to read machine lifecycle (direct DB operator service): %w", err)
+			}
+			return writeLifecycleReplay(out, inputs, result.MachineID, result.DisplayName, result.State, result.Changed,
+				current.State, current.DisplayName)
 		}
 		var current *operator.MachineLifecycleReadResult
 		if result.Replayed {
@@ -334,32 +356,10 @@ func runMachineLifecycleDirect(ctx context.Context, dbPath string, inputs machin
 			}
 			current = &read
 		}
-		if inputs.JSON {
-			return writeLifecycleJSON(out, struct {
-				operator.MachineLifecycleResult
-				AuthoritativeCurrent *operator.MachineLifecycleReadResult `json:"authoritative_current,omitempty"`
-			}{MachineLifecycleResult: result, AuthoritativeCurrent: current})
-		}
-		source := "direct DB operator service"
-		if result.Replayed {
-			source = "direct DB operator service historical replay receipt"
-		}
-		if err := writeLifecycleApply(out, source, result.MachineID, result.DisplayName,
-			result.PreviousState, result.State, result.LifecycleRevision, result.Changed, result.NoOp,
-			result.AgentAuthenticationBefore, result.AgentAuthenticationAfter,
-			result.PendingEnrollmentRedemptionBefore, result.PendingEnrollmentRedemptionAfter,
-			key, "", result.Replayed); err != nil {
-			return err
-		}
-		if current != nil {
-			return writeLifecycleRead(out, "direct DB operator service authoritative current",
-				current.MachineID, current.DisplayName, current.State, current.LifecycleRevision,
-				current.InDenominator, current.AgentCredentialPresent,
-				current.AgentAuthenticationAllowed, current.PendingEnrollmentTokenCount,
-				current.PendingEnrollmentTokenExpiredCount, current.PendingEnrollmentRedemptionAllowed,
-				current.ActiveJobCount, "")
-		}
-		return nil
+		return writeLifecycleJSON(out, struct {
+			operator.MachineLifecycleResult
+			AuthoritativeCurrent *operator.MachineLifecycleReadResult `json:"authoritative_current,omitempty"`
+		}{MachineLifecycleResult: result, AuthoritativeCurrent: current})
 	})
 }
 
@@ -405,40 +405,213 @@ func writeLifecycleRead(out io.Writer, source, machineID, displayName string, st
 	return err
 }
 
-func writeLifecyclePreview(out io.Writer, source, machineID, displayName string,
-	before, after store.MachineLifecycleState, revision, denominatorDelta int64,
-	credential, authBefore, authAfter bool, pending, pendingExpired int64,
-	redemptionBefore, redemptionAfter bool, activeJobs, openAgentSessions int64, blockers []string, digest string,
-) error {
-	blockerText := "none"
-	if len(blockers) != 0 {
-		blockerText = strings.Join(blockers, ",")
+// lifecycleReview is what a preview says about one lifecycle change.
+type lifecycleReview struct {
+	MachineID, DisplayName            string
+	Current, Desired                  store.MachineLifecycleState
+	DenominatorDelta                  int64
+	HistoryPreserved                  bool
+	AuthBefore, AuthAfter             bool
+	Pending, PendingExpired           int64
+	RedemptionBefore, RedemptionAfter bool
+	OpenSessions                      int64
+	AttentionClosed, AttentionQuiet   int64
+	QueuedWithdrawn                   int64
+	Blockers                          []string
+}
+
+func lifecycleVerb(desired store.MachineLifecycleState) string {
+	if desired == store.MachineLifecycleRetired {
+		return "Retire"
 	}
-	_, err := fmt.Fprintf(out,
-		"%s preview: %s (%s) %s → %s; lifecycle-revision=%d; denominator-delta=%d\nagent credential present=%t authentication=%t→%t; pending tickets=%d expired=%d redemption=%t→%t; nonterminal jobs=%d; terminal sessions currently open=%d blockers=%s\npreview-digest=%s\n",
-		source, terminalSafe(displayName), terminalSafe(machineID), before, after, revision, denominatorDelta,
-		credential, authBefore, authAfter, pending, pendingExpired, redemptionBefore, redemptionAfter,
-		activeJobs, openAgentSessions, blockerText, digest)
+	return "Restore"
+}
+
+func lifecycleNoChange(name string, state store.MachineLifecycleState) string {
+	if state == store.MachineLifecycleRetired {
+		return "No change: " + name + " is already retired."
+	}
+	return "No change: " + name + " is already in service."
+}
+
+// lifecycleBlockerText says what keeps the change from being applied.
+func lifecycleBlockerText(blocker string) string {
+	if blocker == string(store.MachineLifecycleBlockerNonterminalJobs) {
+		return "This device has jobs that are still running. Retire it after they end."
+	}
+	return "Blocked: " + findingText(blocker) + "."
+}
+
+// writeLifecyclePreview states each effect of the change in one sentence,
+// then the command that applies it.
+func writeLifecyclePreview(out io.Writer, r lifecycleReview, transportFlag, transportValue string) error {
+	name := findingText(r.DisplayName)
+	if r.Current == r.Desired {
+		_, err := fmt.Fprintln(out, lifecycleNoChange(name, r.Desired))
+		return err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Device %s (%s)\n", name, findingText(r.MachineID))
+	switch {
+	case r.DenominatorDelta < 0:
+		b.WriteString("It leaves the device total.\n")
+	case r.DenominatorDelta > 0:
+		b.WriteString("It returns to the device total.\n")
+	}
+	switch {
+	case r.AuthBefore && !r.AuthAfter:
+		b.WriteString("Its agent can no longer sign in.\n")
+	case !r.AuthBefore && r.AuthAfter:
+		b.WriteString("Its agent can sign in again.\n")
+	}
+	if r.HistoryPreserved {
+		b.WriteString("Its history is kept.\n")
+	}
+	if r.RedemptionBefore != r.RedemptionAfter {
+		tickets := "Its pending enrollment ticket"
+		if n := r.Pending - r.PendingExpired; n != 1 {
+			tickets = fmt.Sprintf("Its %d pending enrollment tickets", n)
+		}
+		if r.RedemptionAfter {
+			fmt.Fprintf(&b, "%s can be used again.\n", tickets)
+		} else {
+			fmt.Fprintf(&b, "%s cannot be used while it is retired.\n", tickets)
+		}
+	}
+	if r.Desired == store.MachineLifecycleRetired && r.OpenSessions == 1 {
+		b.WriteString("Its open terminal session ends.\n")
+	} else if r.Desired == store.MachineLifecycleRetired && r.OpenSessions > 1 {
+		fmt.Fprintf(&b, "Its %d open terminal sessions end.\n", r.OpenSessions)
+	}
+	if r.Desired == store.MachineLifecycleRetired && r.AttentionClosed > 0 {
+		items := "Attention items"
+		if r.AttentionClosed == 1 {
+			items = "Attention item"
+		}
+		fmt.Fprintf(&b, "Closes %d %s (%d needing action, %d acknowledged or deferred).\n",
+			r.AttentionClosed, items, r.AttentionClosed-r.AttentionQuiet, r.AttentionQuiet)
+	}
+	if r.Desired == store.MachineLifecycleRetired && r.QueuedWithdrawn == 1 {
+		b.WriteString("Withdraws 1 queued job that has not started.\n")
+	} else if r.Desired == store.MachineLifecycleRetired && r.QueuedWithdrawn > 1 {
+		fmt.Fprintf(&b, "Withdraws %d queued jobs that have not started.\n", r.QueuedWithdrawn)
+	}
+	if r.Desired == store.MachineLifecycleActive {
+		b.WriteString("Current findings return as new Attention items after five minutes.\n")
+	}
+	for _, blocker := range r.Blockers {
+		b.WriteString(lifecycleBlockerText(blocker) + "\n")
+	}
+	if len(r.Blockers) == 0 {
+		values := []string{r.MachineID, r.DisplayName}
+		if transportFlag != "" {
+			values = append(values, transportValue)
+		}
+		if words, ok := identityShellWords(values...); ok {
+			fmt.Fprintf(&b, "Apply: clawctl-hub machine lifecycle --machine %s --set %s --reason REASON --confirm-name %s%s\n",
+				words[0], r.Desired, words[1], lifecycleTransportWords(transportFlag, words[2:]))
+		}
+	}
+	_, err := io.WriteString(out, b.String())
 	return err
 }
 
-func writeLifecycleRetireSessionNotice(errOut io.Writer, desired store.MachineLifecycleState, openAgentSessions int64) {
-	if desired == store.MachineLifecycleRetired && openAgentSessions > 0 {
-		fmt.Fprintf(errOut, "machine lifecycle notice: terminal sessions currently open: %d; retiring ends any still open when applied.\n", openAgentSessions)
+func lifecycleTransportWords(flag string, value []string) string {
+	if flag == "" {
+		return ""
 	}
+	return " " + flag + " " + value[0]
 }
 
-func writeLifecycleApply(out io.Writer, source, machineID, displayName string,
-	before, after store.MachineLifecycleState, revision int64, changed, noOp,
-	authBefore, authAfter, redemptionBefore, redemptionAfter bool,
-	key, etag string, replayed bool,
-) error {
-	if etag != "" {
-		etag = "; ETag=" + etag
+// lifecycleBlocked refuses an apply whose preview lists a blocker.
+func lifecycleBlocked(r lifecycleReview) error {
+	texts := make([]string, len(r.Blockers))
+	for i, blocker := range r.Blockers {
+		texts[i] = lifecycleBlockerText(blocker)
 	}
-	_, err := fmt.Fprintf(out,
-		"%s: %s (%s) %s → %s; revision=%d%s; changed=%t no-op=%t replayed=%t\nauthentication=%t→%t; pending redemption=%t→%t; idempotency-key=%s\n",
-		source, terminalSafe(displayName), terminalSafe(machineID), before, after, revision, etag,
-		changed, noOp, replayed, authBefore, authAfter, redemptionBefore, redemptionAfter, key)
+	return fmt.Errorf("%s refused. Nothing changed. %s", lifecycleVerb(r.Desired), strings.Join(texts, " "))
+}
+
+// lifecycleUnanswered states an apply whose answer never arrived and the
+// command that asks again with the same request key.
+func lifecycleUnanswered(inputs machineLifecycleInputs, revision int64, digest, key string, err error) error {
+	verb := lifecycleVerb(inputs.DesiredState)
+	values := []string{inputs.Machine, inputs.Reason, inputs.ConfirmName, key}
+	if inputs.TransportFlag != "" {
+		values = append(values, inputs.TransportValue)
+	}
+	words, ok := identityShellWords(values...)
+	if !ok {
+		return fmt.Errorf("%s unconfirmed. %w", verb, err)
+	}
+	command := fmt.Sprintf("clawctl-hub machine lifecycle --machine %s --set %s --reason %s --confirm-name %s --idempotency-key %s --expected-revision %d --preview-digest %s",
+		words[0], inputs.DesiredState, words[1], words[2], words[3], revision, digest)
+	if inputs.JSON {
+		command += " --json"
+	}
+	command += lifecycleTransportWords(inputs.TransportFlag, words[4:])
+	return fmt.Errorf("%s unconfirmed. %w\nRetry: %s", verb, err, command)
+}
+
+// lifecycleRefusal states an apply that was answered without the change.
+func lifecycleRefusal(desired store.MachineLifecycleState, err error) error {
+	verb := lifecycleVerb(desired)
+	var api *operatorclient.APIError
+	var rejection *store.OperatorRequestError
+	if !errors.As(err, &api) && !errors.As(err, &rejection) {
+		return fmt.Errorf("%s failed. %w", verb, err)
+	}
+	return fmt.Errorf("%s refused%s. Nothing changed. %w", verb, operatorRejectionReplayNote(err), err)
+}
+
+// writeLifecycleReplay states the outcome a retried request recorded. When
+// the device has changed since, it says what the device is now and gives the
+// command that applies the requested state again, addressed by machine ID and
+// confirmed with the name the device has now.
+func writeLifecycleReplay(out io.Writer, inputs machineLifecycleInputs, machineID, displayName string,
+	recorded store.MachineLifecycleState, changed bool, current store.MachineLifecycleState, currentName string,
+) error {
+	if current == recorded {
+		return writeLifecycleResult(out, machineID, displayName, recorded, changed)
+	}
+	name, id := findingText(displayName), findingText(machineID)
+	now := "in service"
+	if current == store.MachineLifecycleRetired {
+		now = "retired"
+	}
+	var line string
+	switch {
+	case changed && recorded == store.MachineLifecycleRetired:
+		line = fmt.Sprintf("This request retired %s (%s) earlier; it is %s now.", name, id, now)
+	case changed:
+		line = fmt.Sprintf("This request restored %s (%s) earlier; it is %s now.", name, id, now)
+	case recorded == store.MachineLifecycleRetired:
+		line = fmt.Sprintf("This request found %s (%s) already retired; it is %s now.", name, id, now)
+	default:
+		line = fmt.Sprintf("This request found %s (%s) already in service; it is %s now.", name, id, now)
+	}
+	values := []string{machineID, inputs.Reason, currentName}
+	if inputs.TransportFlag != "" {
+		values = append(values, inputs.TransportValue)
+	}
+	if words, ok := identityShellWords(values...); ok {
+		line += fmt.Sprintf("\n%s again: clawctl-hub machine lifecycle --machine %s --set %s --reason %s --confirm-name %s",
+			lifecycleVerb(inputs.DesiredState), words[0], inputs.DesiredState, words[1], words[2]) +
+			lifecycleTransportWords(inputs.TransportFlag, words[3:])
+	}
+	_, err := fmt.Fprintln(out, line)
+	return err
+}
+
+// writeLifecycleResult states the outcome of an apply in one sentence.
+func writeLifecycleResult(out io.Writer, machineID, displayName string, state store.MachineLifecycleState, changed bool) error {
+	name := findingText(displayName)
+	line := lifecycleNoChange(name, state)
+	if changed && state == store.MachineLifecycleRetired {
+		line = fmt.Sprintf("Retired %s (%s).", name, findingText(machineID))
+	} else if changed {
+		line = fmt.Sprintf("Restored %s (%s).", name, findingText(machineID))
+	}
+	_, err := fmt.Fprintln(out, line)
 	return err
 }

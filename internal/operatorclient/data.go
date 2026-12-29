@@ -97,7 +97,7 @@ func validateDataDisclosure(disclosure operator.DataDisclosure) error {
 			seen[table] = category.Key
 		}
 		tables = len(seen)
-		if category.Retention.Kind == operator.DataRetentionTimed {
+		if category.Retention.Kind.PrunesByAge() {
 			timed++
 		}
 	}
@@ -151,15 +151,35 @@ func validateDataCategory(category operator.DataCategory) error {
 }
 
 func validateDataRetention(key operator.DataCategoryKey, retention operator.DataRetention) error {
+	// Mixed periods never supply a single class, cutoff or fixed row limit.
+	switch key {
+	case operator.DataCategoryUsageRecords, operator.DataCategoryUsageRecommendations:
+		want := operator.DataRetention{Kind: operator.DataRetentionUsagePolicy,
+			DailyDays: retention.DailyDays, WindowDays: retention.WindowDays, SessionDays: retention.SessionDays}
+		if retention != want || want.DailyDays < 1 || want.WindowDays < 1 || want.SessionDays < 1 {
+			return fmt.Errorf("operator client: data category %q has invalid usage retention", key)
+		}
+		return nil
+	case operator.DataCategoryDiskClean:
+		if retention != (operator.DataRetention{Kind: operator.DataRetentionDiskClean}) {
+			return errors.New("operator client: invalid disk cleanup retention")
+		}
+		return nil
+	case operator.DataCategoryLoops:
+		want := operator.DataRetention{Kind: operator.DataRetentionLoops, WindowSeconds: retention.WindowSeconds}
+		if retention != want || want.WindowSeconds < 1 {
+			return errors.New("operator client: invalid loop retention")
+		}
+		return nil
+	}
+	if retention.DailyDays != 0 || retention.WindowDays != 0 || retention.SessionDays != 0 || retention.WindowSeconds != 0 {
+		return fmt.Errorf("operator client: data category %q has unexpected retention periods", key)
+	}
 	switch retention.Kind {
 	case operator.DataRetentionTimed:
 		if retention.Days < 1 || retention.Class == "" {
 			return fmt.Errorf("operator client: data category %q indicates time-based retention, but specifies no retention duration (%+v)",
 				key, retention)
-		}
-	case operator.DataRetentionUsagePolicy:
-		if (key != operator.DataCategoryUsageRecords && key != operator.DataCategoryUsageRecommendations) || retention.Days != 0 || retention.Class != "" || retention.RingRows != 0 || retention.RingSubject != "" {
-			return fmt.Errorf("operator client: data category %q has invalid usage retention (%+v)", key, retention)
 		}
 	case operator.DataRetentionKept:
 		if retention.Days != 0 || retention.Class != "" {

@@ -3,6 +3,7 @@ package web
 import (
 	"html"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +51,7 @@ func TestDashboardRendersInTheRequestLanguage(t *testing.T) {
 				}
 				for _, want := range []localizedText{
 					localized("dashboard.headline.registry_missing", 3, 2, localizedList{localized("dashboard.headline.never_reported", 1)}),
-					localized("dashboard.headline.sign_in_again", localizedList{"edge-credential"}),
+					localized("dashboard.headline.sign_in_again", localizedList{`<a href="/signins">edge-credential</a>`}),
 					localized("dashboard.hub_in_fleet", "edge-active"),
 				} {
 					if want := mustText(t, locale, want.ID, want.Args...); !strings.Contains(text, want) {
@@ -101,6 +102,7 @@ func dashboardPages(t *testing.T, acceptLanguage string) []languagePage {
 	observation.Credentials = []model.Credential{{
 		Provider: "claude", Status: model.CredExpired, FileMTime: &expiredAt, ExpiresAt: &expiredAt,
 	}}
+	observation.AuthHealth = []model.AuthHealth{{CLI: "claude", Slot: 1, Status: "logged_out"}}
 	if err := st.RecordObservation(credentialID, observation, now); err != nil {
 		t.Fatal(err)
 	}
@@ -153,6 +155,106 @@ func TestDashboardLinksToTheRetiredRoster(t *testing.T) {
 		}
 		if strings.Contains(section, "<table") || strings.Contains(section, retiredID) {
 			t.Errorf("%s dashboard still lists retired devices one by one:\n%s", tag, section)
+		}
+		// The retired line names the report by the name its page and the
+		// navigation use.
+		if name := strings.ToLower(mustText(t, locale, "daily_report.heading")); !strings.Contains(mustText(t, locale, "dashboard.retired.summary", 1), name) {
+			t.Errorf("%s retired line does not name the %q", tag, name)
+		}
+	}
+}
+
+func TestDashboardTicketTokenShownOnceAfterCreation(t *testing.T) {
+	for lang, want := range map[string]string{"en": "Preview the impact first. The ticket token appears only once, after you create the ticket. Save it then.", "zh-Hant": "請先預覽影響。註冊票建立後，權杖只會顯示一次，請當場儲存。"} {
+		s, _ := newServer(t)
+		if !strings.Contains(getInLanguage(t, s, "/", lang), want) {
+			t.Errorf("%s: empty roster must say when to save the token", lang)
+		}
+	}
+}
+
+func TestDeviceFindingReviewLinks(t *testing.T) {
+	s, st := newServer(t)
+	online := onlineMachine(t, st, "sample-online")
+	degraded := onlineMachine(t, st, "sample-degraded")
+	cases := []struct{ lang, label, none, some, online, degraded, review string }{
+		{"en", "Devices with problems", "No device is degraded, unreachable, waiting for its first check-in or in conflict", "Degraded, unreachable, waiting for their first check-in or in conflict", "Online", "Needs attention", "Review findings and next steps"},
+		{"zh-TW", "異常裝置", "沒有降級、無法連線、尚未報到或身分衝突的裝置", "有裝置降級、無法連線、尚未報到或身分衝突", "在線", "需要注意", "查看發現與下一步"},
+	}
+	for _, tc := range cases {
+		body := getInLanguage(t, s, "/", tc.lang)
+		if !strings.Contains(body, tc.none) || strings.Contains(tableRowFor(t, body, online), tc.review) {
+			t.Errorf("%s: expected healthy devices and no review link", tc.lang)
+		}
+	}
+	now := st.Now().UTC()
+	expired := now.Add(-time.Hour)
+	observation := batch(now)
+	observation.Credentials = []model.Credential{{Provider: "claude", Status: model.CredExpired, FileMTime: &expired, ExpiresAt: &expired}}
+	if err := st.RecordObservation(degraded, observation, now); err != nil {
+		t.Fatal(err)
+	}
+	stamp := now.Format(time.RFC3339)
+	for _, id := range []string{online, degraded} {
+		if _, err := st.DB().Exec(`INSERT INTO finding_items(machine_id,finding_key,kind,code,subject,first_seen_at,severity,changed_at)
+ VALUES(?,'disk|disk.space|','disk','disk.space','',?,2,?)`, id, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range cases {
+		for _, path := range []string{"/", "/machines"} {
+			body := getInLanguage(t, s, path, tc.lang)
+			if !strings.Contains(body, tc.label) || !strings.Contains(body, tc.some) || path == "/" && !strings.Contains(body, `data-needs="2"`) {
+				t.Errorf("%s %s: missing device or item totals", tc.lang, path)
+			}
+			for id, state := range map[string]string{online: tc.online, degraded: tc.degraded} {
+				row := tableRowFor(t, body, id)
+				if !strings.Contains(row, state) || strings.Count(row, tc.review) != 1 || !strings.Contains(row, `href="/attention?machine=`+id+`">`+tc.review+"</a>") {
+					t.Errorf("%s %s: expected one queue link for %s", tc.lang, path, state)
+				}
+			}
+		}
+	}
+}
+
+// The registry's last column is the device's own workload runs, so a device
+// whose workload reported none says so, whatever jobs the Hub ran there.
+func TestDashboardRegistrySaysItCountsWorkloadRuns(t *testing.T) {
+	s, st := newServer(t)
+	now := st.Now().UTC().Truncate(time.Second)
+	quiet := enroll(t, st, "sample-host-2", now.Add(-time.Hour))
+	if err := st.RecordCheckin(quiet, checkin(now.Add(-time.Minute)), now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	busy := enroll(t, st, "sample-host-1", now.Add(-time.Hour))
+	if err := st.RecordCheckin(busy, checkin(now.Add(-time.Minute)), now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordObservation(busy, batch(now), now); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		lang, heading, none, finished string
+		absent                        []string
+	}{
+		{"en", `<th class="col-150">Last workload run</th>`, `<td class="small dim">\s*None reported\s*</td>`, `<td class="small dim">\s*Finished [^<]+</td>`,
+			[]string{"Last task finished", "No task activity"}},
+		{"zh-Hant", `<th class="col-150">最近一次工作負載</th>`, `<td class="small dim">\s*沒有回報\s*</td>`, `<td class="small dim">\s*[^<]+跑完\s*</td>`,
+			[]string{"最近跑完", "沒有任務訊號"}},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/", test.lang))
+		if !strings.Contains(body, test.heading) {
+			t.Errorf("%s: registry lacks %s", test.lang, test.heading)
+		}
+		for _, cell := range []string{test.none, test.finished} {
+			if got := len(regexp.MustCompile(cell).FindAllString(body, -1)); got != 1 {
+				t.Errorf("%s: registry has %d cells matching %s, want 1", test.lang, got, cell)
+			}
+		}
+		for _, text := range test.absent {
+			if strings.Contains(body, text) {
+				t.Errorf("%s: registry still says %q", test.lang, text)
+			}
 		}
 	}
 }

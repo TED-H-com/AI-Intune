@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -104,10 +105,25 @@ func TestDiskPolicyWebHumanPreviewDiffApplyAndHistory(t *testing.T) {
 	s, st := newServer(t)
 	p := diskWebPrincipal(true, false, "")
 	w := diskWebRequest(t, s, "GET", diskPoliciesBack, nil, p, false)
-	for _, want := range []string{"Disk policies", "Disk writes are disabled", "Preview changes", "7 days", "No disk policies yet"} {
+	for _, want := range []string{"Disk policies", "<p>Review immutable revisions.</p>", "<p>Disk changes are off on this Hub.</p>", "<td colspan=\"5\">No disk policies yet.</td>"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("missing %s", want)
 		}
+	}
+	for _, absent := range []string{"Preview changes", `action="/tenant/disk-policies/preview"`, "--disk-ops-v2-writes", "configure safe disk maintenance", "Create a policy using the safe defaults below."} {
+		if strings.Contains(w.Body.String(), absent) {
+			t.Fatalf("disk changes off but the page shows %s", absent)
+		}
+	}
+	st.ConfigureDiskOpsV2Writes(true)
+	w = diskWebRequest(t, s, "GET", diskPoliciesBack, nil, p, false)
+	for _, want := range []string{"Disk policies", "Preview changes", "7 days", "No disk policies yet. Create a policy using the safe defaults below."} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("missing %s", want)
+		}
+	}
+	if strings.Contains(w.Body.String(), "Disk changes are off") {
+		t.Fatal("disk changes on but the page says they are off")
 	}
 	createDiskWebPolicy(t, s, st)
 	w = diskWebRequest(t, s, "GET", diskPoliciesBack+"/disk-default", nil, p, false)
@@ -138,6 +154,18 @@ func TestDiskPolicyWebHumanPreviewDiffApplyAndHistory(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "immutable historical revision") || strings.Contains(w.Body.String(), "action=\"/tenant/disk-policies/preview\"") {
 		t.Fatal("historical revision editable")
 	}
+	if !strings.Contains(w.Body.String(), `<a href="/tenant/disk-policies/disk-default">Edit the current revision</a>`) {
+		t.Fatal("historical revision does not lead to editing the current one")
+	}
+	st.ConfigureDiskOpsV2Writes(false)
+	w = diskWebRequest(t, s, "GET", diskPoliciesBack+"/disk-default?revision=1", nil, p, false)
+	if !strings.Contains(w.Body.String(), `<a href="/tenant/disk-policies/disk-default">Open the current revision</a>`) || strings.Contains(w.Body.String(), "Edit the current revision") {
+		t.Fatal("historical revision offers editing while disk changes are off")
+	}
+	created := policy.CreatedAt.Local().Format("2006-01-02 15:04")
+	if !strings.Contains(w.Body.String(), "<td>"+created+"</td>") || strings.Contains(w.Body.String(), " UTC</td>") {
+		t.Fatalf("revision time is not shown as %s", created)
+	}
 }
 func TestDiskPolicyWebLocalReauthenticationAndDisabledApply(t *testing.T) {
 	s, st := newServer(t)
@@ -147,7 +175,7 @@ func TestDiskPolicyWebLocalReauthenticationAndDisabledApply(t *testing.T) {
 	}
 	p := diskWebPrincipal(true, true, account.AccountID)
 	w := diskWebRequest(t, s, "POST", diskPoliciesBack+"/preview", diskWebEditForm(), p, true)
-	if w.Code != 200 || strings.Contains(w.Body.String(), `action="/tenant/disk-policies/apply"`) || !strings.Contains(w.Body.String(), "Restart the Hub with --disk-ops-v2-writes") {
+	if w.Code != 200 || strings.Contains(w.Body.String(), `action="/tenant/disk-policies/apply"`) || !strings.Contains(w.Body.String(), "<p>Disk changes are off on this Hub.</p>") || strings.Contains(w.Body.String(), "--disk-ops-v2-writes") {
 		t.Fatal("apply offered while disk writes are disabled", w.Code, w.Body.String())
 	}
 	st.ConfigureDiskOpsV2Writes(true)
@@ -162,6 +190,10 @@ func TestDiskPolicyWebLocalReauthenticationAndDisabledApply(t *testing.T) {
 	w = diskWebRequest(t, s, "POST", diskPoliciesBack+"/apply", apply, p, true)
 	if w.Code != 403 || strings.Contains(w.Body.String(), "incorrect fixture password") {
 		t.Fatal("reauth failed open")
+	}
+	rows, err := st.Audit("", 1)
+	if err != nil || len(rows) != 1 || rows[0].Action != store.AuditDiskPolicyApply || rows[0].OK || !rows[0].IsOperatorTransportRejection() {
+		t.Fatal("expected policy apply reauthentication rejection", err)
 	}
 	apply.Set("password", diskFixturePassword)
 	w = diskWebRequest(t, s, "POST", diskPoliciesBack+"/apply", apply, p, true)
@@ -421,6 +453,35 @@ func TestDiskMachineWebRenderAndForgedForms(t *testing.T) {
 	}
 }
 
+// The disk page and its reviews are headed with the device's name; the
+// machine ID is the secondary line under the heading.
+func TestDiskPageIsHeadedWithTheDeviceName(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "example-device")
+	mux := http.NewServeMux()
+	s.Routes(mux)
+	for lang, heading := range map[string]string{"en": "Disk · example-device", "zh-Hant": "磁碟 · example-device"} {
+		r := httptest.NewRequest("GET", "/machines/"+id+"/disk", nil)
+		r.Header.Set("Accept-Language", lang)
+		r = operatorauth.WithPrincipal(r, diskWebPrincipal(false, false, ""))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		body := w.Body.String()
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", lang, w.Code, tail(body, 400))
+		}
+		if title := submatch(regexp.MustCompile(`<title>([^<]*)</title>`), body); !strings.HasPrefix(title, heading) {
+			t.Errorf("%s: title %q, want it to start with %q", lang, title, heading)
+		}
+		if want := `<h1>` + heading + `</h1><p class="mono small dim">` + id + `</p>`; strings.Count(body, want) != 1 {
+			t.Errorf("%s: want the heading %q", lang, want)
+		}
+		if strings.Contains(body, `<h1>`+strings.SplitN(heading, " · ", 2)[0]+` · `+id) {
+			t.Errorf("%s: the heading names the device by its machine ID", lang)
+		}
+	}
+}
+
 func TestDiskMachineWebCleanupRefusesLocalOwner(t *testing.T) {
 	s, st := newServer(t)
 	policy := createDiskWebPolicy(t, s, st)
@@ -440,6 +501,9 @@ func TestDiskMachineWebCleanupRefusesLocalOwner(t *testing.T) {
 	w := diskWebRequest(t, s, "POST", path, form, p, false)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "Run safe cleanup") {
 		t.Fatal("preview", w.Code, w.Body.String())
+	}
+	if want := `<h1>Disk · example-device</h1><p class="mono small dim">` + id + `</p>`; !strings.Contains(w.Body.String(), want) {
+		t.Errorf("review lacks the heading %q", want)
 	}
 	apply := diskWebHidden(t, w.Body.String(), "action", "operation", "request", "digest", "key")
 	w = diskWebRequest(t, s, "POST", path, apply, p, false)
@@ -474,5 +538,100 @@ func TestDiskMachinePolishedSizesBadgesAndEmptyStates(t *testing.T) {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Fatal("missing empty state", want)
 		}
+	}
+}
+
+func TestDiskFormRejectionActions(t *testing.T) {
+	routes := (&Server{}).diskOpsRoutes(http.NewServeMux())
+	for _, route := range routes {
+		path, ok := strings.CutPrefix(route, "POST ")
+		if !ok {
+			continue
+		}
+		t.Run(path, func(t *testing.T) {
+			s, st := newServer(t)
+			want := store.AuditOpsApproval
+			switch path {
+			case diskPoliciesBack + "/preview":
+				want = store.AuditDiskPolicyPreview
+			case diskPoliciesBack + "/apply":
+				want = store.AuditDiskPolicyApply
+			}
+			if strings.Contains(path, "{id}") {
+				path = strings.ReplaceAll(path, "{id}", onlineMachine(t, st, "sample-host-1"))
+			}
+			before := auditWebRowCount(t, st)
+			w := diskWebRequest(t, s, "POST", path, url.Values{"unexpected": {"x"}}, diskWebPrincipal(true, false, ""), false)
+			if w.Code != http.StatusBadRequest || auditWebRowCount(t, st) != before+1 {
+				t.Fatalf("status %d, want 400 and one audit row", w.Code)
+			}
+			rows, err := st.Audit("", 1)
+			if err != nil || len(rows) != 1 || rows[0].OK || !rows[0].IsOperatorTransportRejection() {
+				t.Fatalf("expected a transport rejection, err %v", err)
+			}
+			if rows[0].Action != want {
+				t.Errorf("recorded %s, want %s", rows[0].Action, want)
+			}
+		})
+	}
+}
+
+func TestDiskInvalidListAndPageLinks(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		list bool
+	}{
+		{"/tenant/approvals?bad=x", true},
+		{"/tenant/approvals?state=bad", true},
+		{"/tenant/approvals?state=%zz", true},
+		{"/disk-reports/sample?limit=x", true},
+		{"/disk-reports/sample?category=bad", true},
+		{"/disk-reports/sample?extra=x", true},
+		{"/tenant/disk-policies?bad=x", false},
+		{"/tenant/disk-policies/sample?revision=x", false},
+		{"/machines/sample-host-1/quarantine?bad=x", false},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			s, st := newServer(t)
+			mux := http.NewServeMux()
+			s.Routes(mux)
+			for _, lang := range []string{"en", "zh-TW"} {
+				title, detail, banned := "Link not valid", "This link is not valid. Open the page again.", "Disk operation not completed"
+				if tc.list {
+					detail = "This list link is not valid. Reset the filters."
+				}
+				if lang == "zh-TW" {
+					title, detail, banned = "連結無效", "這個連結無效，請重新開啟頁面。", "磁碟操作未完成"
+					if tc.list {
+						detail = "這個清單連結無效，請重設篩選條件。"
+					}
+				}
+				switch tc.path {
+				case "/tenant/approvals?state=bad":
+					detail = "pending, approved, rejected, expired, consumed"
+					if lang == "zh-TW" {
+						detail = "pending、approved、rejected、expired、consumed"
+					}
+				case "/disk-reports/sample?category=bad":
+					detail = "app-update-backups, installer-leftovers"
+					if lang == "zh-TW" {
+						detail = "app-update-backups、installer-leftovers"
+					}
+				}
+				before := auditWebRowCount(t, st)
+				r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+				r.Header.Set("Accept-Language", lang)
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, operatorauth.WithPrincipal(r, diskWebPrincipal(true, false, "")))
+				if n := auditWebRowCount(t, st) - before; n != 0 {
+					t.Errorf("GET wrote %d audit rows", n)
+				}
+				body := w.Body.String()
+				if w.Code != 400 || !strings.Contains(body, "<h1>"+title+"</h1>") || !strings.Contains(body, detail) || strings.Contains(body, banned) || !strings.Contains(body, `href="`+r.URL.Path+`"`) {
+					t.Errorf("%s status %d, want link refusal and return to %s", lang, w.Code, r.URL.Path)
+				}
+				assertRenderedInterfaceCopy(t, lang+" invalid disk link", body)
+			}
+		})
 	}
 }

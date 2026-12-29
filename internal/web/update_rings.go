@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // updateRingsBack is the Updates > Rings page, where every ring page and
@@ -45,8 +46,9 @@ type updateRingDeploymentsTable struct {
 // updateRingMembersTable is what the shared members table renders: the
 // page's locale and the machines.
 type updateRingMembersTable struct {
-	Locale  navigationLocaleView
-	Members []operator.UpdateRingMember
+	EnrollmentTickets map[string]store.PendingEnrollmentTicket
+	Locale            navigationLocaleView
+	Members           []operator.UpdateRingMember
 }
 
 // WaitDays is how many business days the ring waits after Canary, or 0 for
@@ -86,7 +88,7 @@ func (s *Server) updateRingRoutes(mux *http.ServeMux) []string {
 
 func (s *Server) updateRings(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	now := time.Now().UTC()
@@ -99,8 +101,14 @@ func (s *Server) updateRings(w http.ResponseWriter, r *http.Request) {
 	for _, ring := range result.Rings {
 		view.Rings = append(view.Rings, newUpdateRingRow(ring))
 	}
+	tickets, err := s.store.PendingEnrollmentTickets(now)
+	if err != nil {
+		s.fail(w, r, "Read pending enrollment tickets", err)
+		return
+	}
 	s.render(w, r, "update_rings.html", page{
-		TitleText: localized("update_rings.heading"), Nav: "updates-rings",
+		EnrollmentTickets: tickets,
+		TitleText:         localized("update_rings.heading"), Nav: "updates-rings",
 		Now:         now.Local().Format("2006-01-02 15:04"),
 		UpdateRings: view,
 	})
@@ -108,21 +116,27 @@ func (s *Server) updateRings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) updateRing(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	now := time.Now().UTC()
 	result, err := s.operator.UpdateRing(r.PathValue("ring"), now)
 	if errors.Is(err, operator.ErrUnknownUpdateRing) {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("update_rings.not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", updateRingsBack, localized("link.invalid"), localized("update_rings.not_found"))
 		return
 	}
 	if err != nil {
 		s.fail(w, r, "failed to read an update ring", err)
 		return
 	}
+	tickets, err := s.store.PendingEnrollmentTickets(now)
+	if err != nil {
+		s.fail(w, r, "Read pending enrollment tickets", err)
+		return
+	}
 	s.render(w, r, "update_ring.html", page{
-		TitleText: localized("update_ring.heading", localized(updateRingLabelID(result.Ring.Ring))), Nav: "updates-ring",
+		EnrollmentTickets: tickets,
+		TitleText:         localized("update_ring.heading", localized(updateRingLabelID(result.Ring.Ring))), Nav: "updates-ring",
 		Now: now.Local().Format("2006-01-02 15:04"),
 		UpdateRing: &updateRingPage{
 			Ring: newUpdateRingRow(result.Ring), Members: result.Members,
@@ -141,8 +155,8 @@ func updateRingLabelID(ring string) string {
 }
 
 func init() {
-	funcs["updateRingMembers"] = func(locale navigationLocaleView, members []operator.UpdateRingMember) updateRingMembersTable {
-		return updateRingMembersTable{Locale: locale, Members: members}
+	funcs["updateRingMembers"] = func(locale navigationLocaleView, members []operator.UpdateRingMember, tickets map[string]store.PendingEnrollmentTicket) updateRingMembersTable {
+		return updateRingMembersTable{Locale: locale, Members: members, EnrollmentTickets: tickets}
 	}
 	funcs["updateRingDeployments"] = func(locale navigationLocaleView, deployments []operator.DeploymentSummary) updateRingDeploymentsTable {
 		return updateRingDeploymentsTable{Locale: locale, Deployments: deployments}

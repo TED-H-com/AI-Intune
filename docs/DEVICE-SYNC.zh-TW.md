@@ -1,8 +1,18 @@
 # Devices「同步裝置資料」原語
 
-這是 2026-12-12 的繁體中文原文，之後不再更新；最新內容請看英文版 [DEVICE-SYNC.md](DEVICE-SYNC.md)。
+## 從命令列預覽並建立同步工作
+
+執行 `clawctl-hub job create --kind device-sync --machine <id> --preview`。預覽會列出裝置名稱、識別碼和逾時秒數，並說明這項工作會要求代理程式立即傳回最新的完整報告，不會變更裝置設定。
+
+若無法建立工作，請依照列出的步驟逐一處理，再次預覽。若可建立，請將顯示指令中的 `REASON` 換成加上引號的理由，例如 `'更新裝置清單'`，再執行完整指令。保留 `--confirm-name`、`--idempotency-key` 和 `--preview-digest`，即可建立剛才預覽的工作。若裝置狀態已變更，請重新預覽。若未收到回應，請用相同的理由和金鑰重複執行同一條指令，系統會傳回原來的工作。使用 `--preview --json` 可查看協定欄位。
+
+## 原始設計記錄
+
+以下保留 2026-12-12 的繁體中文原文。最新規格請看英文版 [DEVICE-SYNC.md](DEVICE-SYNC.md)。
 
 ## 決定
+
+工作單頁面先顯示狀態與下一步，收據列出期望規格及其摘要。同步工作沒有目標版本或產出物，只有在已有驗證報告或派工時才會顯示跨故障域證據及驗證者派工。
 
 第九個具名 Devices 遠端動作選「同步裝置資料」。它不是把現有 diagnostic noop 改名：
 agent 接受一張固定 `device-sync` 工作單，Hub 確認工作單進入終態後，agent 才把既有的完整
@@ -21,9 +31,14 @@ preview/apply，但尚不建立 HTTP／CLI／Web transport 或顯示動作入口
 - `maintenance_disk_clean_v1` 是同一種 handshake 的另一個欄位，不是 device-sync 的一部分，
   也不從版號字串推斷。舊 agent 省略它，Hub 就不建立 disk-clean 工作單。agent 是否就緒仍只看
   `device_sync_v1`，避免舊 Hub 把新 agent 卡在啟動。見 [MAINTENANCE-DISK-CLEAN.md](MAINTENANCE-DISK-CLEAN.md)；
-- Store preview 釘住 exact latest check-in／capability、machine lifecycle、`jobs_enabled`、nonterminal-job
-  occupancy 與 `device:sync` revision；apply 對 capability 未確認、退役、jobs disabled 與 stale preview
-  回 typed rejection；
+- Store preview digest 綁裝置名稱與 machine lifecycle、exact latest check-in 的 capability 與 `jobs_enabled`、nonterminal-job
+  occupancy、timeout 與 blockers；preview 也顯示最近報到時間與 `device:sync` revision，digest 不綁這兩項，
+  因為每次報到、任何裝置的同步都會讓它們變動。apply 對 capability 未確認、退役、jobs disabled 與 stale preview
+  回 typed rejection；一般報到或其他裝置的同步不會讓預覽失效；
+- 裝置已超過報到期限時，preview 回傳 `not_reporting_since`（最後一次報到時間）；主控台與 CLI 說明裝置下次向 Hub
+  詢問工作時工作單才開始，逾時從開始時起算；
+- 合規性原則正在停發這台裝置的工作單時，preview 回傳 `compliance_hold`（原則與未符合的規則）；主控台與 CLI
+  說明工作單等到裝置符合規定才開始，工作單頁面在開始前也這樣顯示；
 - latest check-in 選取要求該 machine 的每筆 `received_at` 都是 UTC 秒級 canonical RFC3339，
   且所選 row 的 `sent_at` 亦同；違反時 fail closed 為資料完整性拒絕，不是操作員可修正的
   typed rejection。preview shape 與 `preview_digest` 不變。同一條 canonical-strict 規則也適用於
@@ -40,8 +55,9 @@ preview/apply，但尚不建立 HTTP／CLI／Web transport 或顯示動作入口
   audit subject 與 receipt hash 一起改寫，也不能把另一個名稱冒充成 operator 當時確認的目標。這不會把
   receipt 綁到目前名冊名稱，所以後續合法 rename 不影響原 request replay；
 - replay 會從 cached success receipt 重建成功時的非退役 machine snapshot 與完整 impact，並重算
-  `preview_digest`；receipt 內的 preview facts 不能在維持原 digest 時被替換，即使 exact JSON 與 audit hash
-  也一起改寫。Agent clock 仍不和 Hub clock 排序；
+  `preview_digest`；較早 Hub 寫下的 receipt，digest 也綁報到時間與 revision，就用那個 digest 重算。
+  receipt 內被綁的 preview facts 不能在維持原 digest 時被替換，即使 exact JSON 與 audit hash
+  也一起改寫；receipt 的 revision 另外核對它的 desired state 與 job。Agent clock 仍不和 Hub clock 排序；
 - success receipt 明示 `created_by`，並同時核回原 request 的 server-derived creator 與 durable desired-state
   row；三者任一分歧都 cache-invalid。兩個 writer 共用同一份 preview 時，只有第一個能取得 `device:sync`
   revision，第二個以 stale preview 留下拒絕判決；

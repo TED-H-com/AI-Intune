@@ -23,10 +23,8 @@ type machineActionsView struct {
 type machineActionRow struct {
 	operator.MachineAction
 	Anchor string
-	// The row's words in the page's language. The operator writes the
-	// catalog's English word for word; a situation that carries a count or a
-	// time keeps the operator's English on English pages. NextStepText is nil
-	// when the blocker has nothing for the operator to do.
+	// The row's words in the page's language. NextStepText is nil when
+	// the blocker has nothing for the operator to do.
 	LabelText, EffectText       localizedText
 	SituationText, NextStepText displayText
 }
@@ -43,14 +41,14 @@ var machineActionTextIDs = map[operator.MachineActionKind]struct{ label, effect 
 	operator.MachineActionNotes:              {"machine.action.notes", "machine.action.notes.effect"},
 	operator.MachineActionChannel:            {"machine.action.channel", "machine.action.channel.effect"},
 	operator.MachineActionRevokeEnrollToken:  {"machine.action.revoke_ticket", "machine.action.revoke_ticket.effect"},
+	operator.MachineActionIdentityAccept:     {"machine.action.identity", "machine.action.identity.effect"},
 	operator.MachineActionRetire:             {"machine.action.retire", "machine.action.retire.effect"},
 	operator.MachineActionRestore:            {"machine.action.restore", "machine.action.restore.effect"},
 	operator.MachineActionRotateCredential:   {"machine.agent_credential.action.rotate", "machine.agent_credential.action.rotate.effect"},
 	operator.MachineActionRevokeCredential:   {"machine.agent_credential.action.revoke", "machine.agent_credential.action.revoke.effect"},
 }
 
-// machineActionBlockerTextIDs are the catalog stand-ins for what is true
-// while an action is blocked and what makes it available again.
+// machineActionBlockerTextIDs describe why an action is blocked and what to do next.
 var machineActionBlockerTextIDs = map[operator.MachineActionBlocker]struct{ situation, nextStep string }{
 	operator.MachineActionBlockerRetired:                {"machine.blocker.retired", "machine.blocker.retired.next"},
 	operator.MachineActionBlockerNeverReported:          {"machine.blocker.never_reported", "machine.blocker.never_reported.next"},
@@ -58,6 +56,7 @@ var machineActionBlockerTextIDs = map[operator.MachineActionBlocker]struct{ situ
 	operator.MachineActionBlockerExecutionDisabled:      {"machine.blocker.execution_disabled", "machine.blocker.execution_disabled.next"},
 	operator.MachineActionBlockerActiveJobs:             {"machine.blocker.active_jobs", "machine.blocker.active_jobs.next"},
 	operator.MachineActionBlockerNoPendingToken:         {"machine.blocker.no_pending_ticket", ""},
+	operator.MachineActionBlockerTicketExpired:          {"machine.blocker.ticket_expired", "machine.blocker.ticket_expired.next"},
 	operator.MachineActionBlockerNoConnectAddress:       {"machine.blocker.no_connect_address", "machine.blocker.no_connect_address.next"},
 	operator.MachineActionBlockerTerminalNotLinked:      {"machine.blocker.terminal_not_linked", "machine.blocker.terminal_not_linked.next"},
 	operator.MachineActionBlockerTerminalLimitReached:   {"machine.blocker.terminal_limit", "machine.blocker.terminal_limit.next"},
@@ -101,10 +100,6 @@ func loopbackOnly(addresses []operator.EvidenceText) bool {
 	return len(addresses) > 0
 }
 
-func machineActionEffectText(action operator.MachineAction) localizedText {
-	return localized(machineActionTextIDs[action.Kind].effect)
-}
-
 // machineActionAnchors 把每一個動作對到這一頁上放著它表單的那個段落。動作目錄
 // 一旦列出某件事可以做，操作員就必須在同一頁按得到它。
 var machineActionAnchors = map[operator.MachineActionKind]string{
@@ -117,6 +112,7 @@ var machineActionAnchors = map[operator.MachineActionKind]string{
 	operator.MachineActionNotes:              "action-notes",
 	operator.MachineActionChannel:            "action-channel",
 	operator.MachineActionRevokeEnrollToken:  "action-enrollment",
+	operator.MachineActionIdentityAccept:     "action-identity",
 	operator.MachineActionRetire:             "action-lifecycle",
 	operator.MachineActionRestore:            "action-lifecycle",
 	operator.MachineActionRotateCredential:   "action-credential",
@@ -130,8 +126,32 @@ type machineTerminalOpen struct {
 	IdempotencyKey string
 }
 
-func machineActionsViewFrom(catalogue operator.MachineActionCatalogue) *machineActionsView {
-	if len(catalogue.Actions) == 0 {
+// Row also returns blocked actions, for panels that show device evidence.
+func (v *machineActionsView) Row(kind operator.MachineActionKind) *machineActionRow {
+	if v != nil {
+		for i := range v.Rows {
+			if v.Rows[i].Kind == kind {
+				return &v.Rows[i]
+			}
+		}
+	}
+	return nil
+}
+
+// Form is the catalogue entry that permits rendering this kind's controls.
+func (v *machineActionsView) Form(kind operator.MachineActionKind) *machineActionRow {
+	if row := v.Row(kind); row != nil && row.Available {
+		return row
+	}
+	return nil
+}
+
+func (a accessView) machineActionGrant() operator.MachineActionGrant {
+	return operator.MachineActionGrant{Operate: a.CanOperate, Admin: a.CanAdmin}
+}
+
+func machineActionsViewFrom(catalogue operator.MachineActionCatalogue, grant operator.MachineActionGrant) *machineActionsView {
+	if !operator.MachineActionsReachable(grant) {
 		return nil
 	}
 	view := &machineActionsView{Catalogue: catalogue, Rows: make([]machineActionRow, 0, len(catalogue.Actions))}
@@ -145,11 +165,16 @@ func machineActionRowFrom(action operator.MachineAction) machineActionRow {
 	row := machineActionRow{
 		MachineAction: action, Anchor: machineActionAnchors[action.Kind],
 		LabelText:  localized(machineActionTextIDs[action.Kind].label),
-		EffectText: machineActionEffectText(action),
+		EffectText: localized(machineActionTextIDs[action.Kind].effect),
 	}
 	if !action.Available {
 		ids := machineActionBlockerTextIDs[action.Blocker]
-		row.SituationText = sourceText(action.Situation, localized(ids.situation))
+		if action.Blocker == operator.MachineActionBlockerTicketExpired {
+			// Only the API and CLI include the UTC expiry time.
+			row.SituationText = localized(ids.situation)
+		} else {
+			row.SituationText = sourceText(action.Situation, localized(ids.situation))
+		}
 		if action.NextStep != "" {
 			row.NextStepText = localized(ids.nextStep)
 		}

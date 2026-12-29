@@ -13,10 +13,15 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/errlog"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 func errorAPIFixture(t *testing.T) (enrolled, func(method, path, token string, body []byte) *httptest.ResponseRecorder) {
-	t.Setenv("ERROR_INGEST_ENABLED", "true")
+	return errorAPIFixtureWithIngest(t, "true")
+}
+
+func errorAPIFixtureWithIngest(t *testing.T, enabled string) (enrolled, func(method, path, token string, body []byte) *httptest.ResponseRecorder) {
+	t.Setenv("ERROR_INGEST_ENABLED", enabled)
 	file := filepath.Join(t.TempDir(), "read-token")
 	if e := os.WriteFile(file, []byte("read-credential\n"), 0600); e != nil {
 		t.Fatal(e)
@@ -229,19 +234,33 @@ func TestErrorIngestRefusesAnInvalidRecordAndDropsAnUnsafeOne(t *testing.T) {
 		change(&record)
 		return record
 	}
-	for name, change := range map[string]func(*errlog.Record){
-		"no timestamp":           func(r *errlog.Record) { r.TS = time.Time{} },
-		"no component":           func(r *errlog.Record) { r.Component = "" },
-		"no code":                func(r *errlog.Record) { r.Code = "" },
-		"no fingerprint":         func(r *errlog.Record) { r.Fingerprint = "" },
-		"an informational level": func(r *errlog.Record) { r.Level = "info" },
-		"a count of zero":        func(r *errlog.Record) { r.Count = 0 },
-		"a count past the limit": func(r *errlog.Record) { r.Count = errlog.MaxCount + 1 },
+	for _, tc := range []struct {
+		name    string
+		change  func(*errlog.Record)
+		problem string
+	}{
+		{"no timestamp", func(r *errlog.Record) { r.TS = time.Time{} }, "ts is required"},
+		{"no component", func(r *errlog.Record) { r.Component = "" }, "component is required"},
+		{"no code", func(r *errlog.Record) { r.Code = "" }, "code is required"},
+		{"no fingerprint", func(r *errlog.Record) { r.Fingerprint = "" }, "fingerprint is required"},
+		{"blank fingerprint", func(r *errlog.Record) { r.Fingerprint = " \t\u3000" }, "fingerprint is required"},
+		{"long fingerprint", func(r *errlog.Record) { r.Fingerprint = strings.Repeat("x", errlog.MaxFingerprintBytes+1) }, "fingerprint must be 1 to 128 bytes"},
+		{"an informational level", func(r *errlog.Record) { r.Level = "info" }, "level must be warn or error"},
+		{"a count of zero", func(r *errlog.Record) { r.Count = 0 }, "count must be 1 to 1000000"},
+		{"a count past the limit", func(r *errlog.Record) { r.Count = errlog.MaxCount + 1 }, "count must be 1 to 1000000"},
 	} {
-		w := post([]errlog.Record{valid(func(*errlog.Record) {}), valid(change)})
-		if w.Code != 400 || !strings.Contains(w.Body.String(), "INVALID_RECORD") {
-			t.Errorf("%s: %d %s, want 400 INVALID_RECORD", name, w.Code, w.Body)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			bad := valid(tc.change)
+			bad.Msg = "private message"
+			bad.Context = map[string]any{"private key": "private value"}
+			w := post([]errlog.Record{valid(func(*errlog.Record) {}), bad})
+			// Match the entire response so no submitted field can leak in an extra key.
+			want := model.APIError{Code: "INVALID_RECORD", Message: "Record 2: " + tc.problem + "."}
+			body, err := json.Marshal(want)
+			if err != nil || w.Code != http.StatusBadRequest || !bytes.Equal(bytes.TrimSpace(w.Body.Bytes()), body) {
+				t.Errorf("got HTTP %d, want 400 with only %s", w.Code, body)
+			}
+		})
 	}
 	if got := read(); got != "[]" {
 		t.Fatalf("a refused batch left records behind: %s", got)
@@ -289,5 +308,109 @@ func TestErrorReadTokenMissing(t *testing.T) {
 		if w.Code != 401 {
 			t.Fatalf("missing token file: %d", w.Code)
 		}
+	}
+}
+
+func TestErrorFingerprintIngest(t *testing.T) {
+	_, post, read := errorIngestFixture(t)
+	w := post([]errlog.Record{{TS: time.Now(), Component: "agent", Code: "sample", Level: "error", Count: 1, Fingerprint: strings.Repeat("a", 129)}})
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "INVALID_RECORD") {
+		t.Errorf("invalid fingerprint status %d", w.Code)
+	}
+	if read() != "[]" {
+		t.Fatal("stored invalid record")
+	}
+}
+
+func TestErrorReadQueries(t *testing.T) {
+	for _, route := range []struct {
+		path, keys, valid, empty string
+	}{
+		{"/api/v1/errors", "since, component, machine, limit", "since=2026-01-01T00:00:00Z&component=agent&machine=sample-host-1&limit=2", "since=&component=&machine=&limit="},
+		{"/api/v1/errors/top", "since", "since=2026-01-01T00:00:00Z", "since="},
+		{"/api/v1/errors/limits", "since", "since=2026-01-01T00:00:00Z", "since="},
+	} {
+		t.Run(route.path, func(t *testing.T) {
+			_, call := errorAPIFixture(t)
+			if w := call("GET", route.path+"?wrong=1", "", nil); w.Code != http.StatusUnauthorized {
+				t.Fatalf("unauthorized query returned %d", w.Code)
+			}
+			for _, query := range []string{route.valid, route.empty} {
+				if w := call("GET", route.path+"?"+query, "read-credential", nil); w.Code != http.StatusOK {
+					t.Errorf("%s returned %d", query, w.Code)
+				}
+			}
+			check := func(query, code string) {
+				t.Helper()
+				w := call("GET", route.path+"?"+query, "read-credential", nil)
+				var problem model.APIError
+				if w.Code != http.StatusBadRequest || json.Unmarshal(w.Body.Bytes(), &problem) != nil || problem.Code != code ||
+					code == "INVALID_QUERY" && problem.Message != "Use only these parameters, each at most once ("+route.keys+")." {
+					t.Errorf("%s returned %d %q, want 400 %s for %s", query, w.Code, problem.Code, code, route.keys)
+				}
+			}
+			check("wrong=1", "INVALID_QUERY")
+			check("since=%zz", "INVALID_QUERY")
+			check("since=bad", "INVALID_SINCE")
+			for _, key := range strings.Split(route.keys, ", ") {
+				check(key+"=&"+key+"=", "INVALID_QUERY")
+			}
+			if route.path == "/api/v1/errors" {
+				check("limit=-1", "INVALID_LIMIT")
+			} else {
+				for _, query := range []string{"limit=-1", "component=", "machine="} {
+					check(query, "INVALID_QUERY")
+				}
+			}
+		})
+	}
+}
+
+func TestErrorIngestOffResponses(t *testing.T) {
+	m, call := errorAPIFixtureWithIngest(t, "false")
+	bare := func(method, path, credential string) {
+		t.Helper()
+		w := call(method, path, credential, nil)
+		if w.Code != http.StatusNotFound || w.Body.String() != "404 page not found\n" || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+			t.Errorf("%s %s expected bare 404, got %d", method, path, w.Code)
+		}
+	}
+	for _, credential := range []string{"", m.token, "read-credential"} {
+		bare("POST", "/api/v1/machines/"+m.id+"/errors", credential)
+	}
+	for _, path := range []string{"/api/v1/errors", "/api/v1/errors/top", "/api/v1/errors/limits"} {
+		bare("GET", path, "")
+		bare("GET", path, m.token)
+		w := call("GET", path+"?wrong=1", "read-credential", nil)
+		var problem model.APIError
+		if w.Code != http.StatusNotFound || json.Unmarshal(w.Body.Bytes(), &problem) != nil ||
+			problem.Code != "ERROR_INGEST_DISABLED" || problem.Message != "Error records are off on this Hub." ||
+			w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s expected ingest-off JSON, got %d %q", path, w.Code, problem.Code)
+		}
+	}
+}
+
+func TestCheckinErrorIngest(t *testing.T) {
+	for _, enabled := range []string{"false", "true"} {
+		t.Run(enabled, func(t *testing.T) {
+			m, call := errorAPIFixtureWithIngest(t, enabled)
+			body, err := json.Marshal(model.Checkin{
+				SchemaVersion: model.SchemaVersion, SentAt: time.Now().UTC(), AgentVersion: "test",
+				BootID: "test-boot", AgentSeq: 1,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := call(http.MethodPost, "/v1/checkins", m.token, body)
+			var response map[string]json.RawMessage
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &response) != nil {
+				t.Fatalf("check-in status %d", w.Code)
+			}
+			value, present := response["error_ingest"]
+			if present != (enabled == "true") || present && string(value) != "true" {
+				t.Errorf("error_ingest present = %t, value = %s", present, value)
+			}
+		})
 	}
 }

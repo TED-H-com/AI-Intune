@@ -80,11 +80,11 @@ var loopRefusalTexts = map[string]localizedText{
 func (s *Server) loopAction(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !humanWebAdmin(r) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("flows.refusal.admin_session"))
+		s.renderRefusal(w, r, http.StatusForbidden, "", "/attention/loops", localized("flows.refusal.admin_required"), localized("flows.refusal.admin_session"))
 		return
 	}
 	if !operatorWebForm(w, r, nil, "action", "id", "threshold", "window_seconds", "idempotency_key", "expected_revision") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("loops.refusal.form"))
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/attention/loops", localized("flows.loops.update_failed"), localized("loops.refusal.form"))
 		return
 	}
 	req := store.LoopWriteRequest{
@@ -110,7 +110,7 @@ func (s *Server) loopAction(w http.ResponseWriter, r *http.Request) {
 		}
 		req.EpisodeID = id
 	default:
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("loops.refusal.form"))
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/attention/loops", localized("flows.loops.update_failed"), localized("loops.refusal.form"))
 		return
 	}
 	out, err := s.store.LoopWrite(req)

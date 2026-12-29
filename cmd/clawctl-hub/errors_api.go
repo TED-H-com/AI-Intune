@@ -4,10 +4,13 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,31 +21,53 @@ import (
 
 // The file credential grants only errors:read and is never an operator principal.
 func (h *hub) errorRoutes(mux *http.ServeMux) []string {
-	enabled, _ := strconv.ParseBool(os.Getenv("ERROR_INGEST_ENABLED"))
+	enabled := h.operatorReportService().ErrorIngestEnabled()
 	token, err := os.ReadFile(os.Getenv("ERROR_READ_TOKEN_FILE"))
 	secret := strings.TrimSpace(string(token))
 	configured := err == nil && secret != ""
 	hash := sha256.Sum256([]byte(secret))
-	gate := func(next http.HandlerFunc) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
+	upload := h.authed(h.handleErrors)
+	mux.HandleFunc("POST /api/v1/machines/{id}/errors", func(w http.ResponseWriter, r *http.Request) {
+		if !enabled {
+			http.NotFound(w, r)
+			return
+		}
+		upload(w, r)
+	})
+	read := func(w http.ResponseWriter, r *http.Request) {
+		bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		candidate := sha256.Sum256([]byte(bearer))
+		if !configured || !ok || subtle.ConstantTimeCompare(hash[:], candidate[:]) != 1 {
 			if !enabled {
 				http.NotFound(w, r)
 				return
 			}
-			next(w, r)
-		}
-	}
-	mux.HandleFunc("POST /api/v1/machines/{id}/errors", gate(h.authed(h.handleErrors)))
-	read := gate(func(w http.ResponseWriter, r *http.Request) {
-		bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		candidate := sha256.Sum256([]byte(bearer))
-		if !configured || !ok || subtle.ConstantTimeCompare(hash[:], candidate[:]) != 1 {
 			writeErr(w, 401, "UNAUTHORIZED", "errors:read token required")
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		if !enabled {
+			writeErr(w, http.StatusNotFound, "ERROR_INGEST_DISABLED", "Error records are off on this Hub.")
+			return
+		}
+		allowed := []string{"since"}
+		if r.URL.Path == "/api/v1/errors" {
+			allowed = append(allowed, "component", "machine", "limit")
+		}
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		valid := err == nil
+		for key, values := range query {
+			if !slices.Contains(allowed, key) || len(values) != 1 {
+				valid = false
+				break
+			}
+		}
+		if !valid {
+			writeErr(w, 400, "INVALID_QUERY", "Use only these parameters, each at most once ("+strings.Join(allowed, ", ")+").")
+			return
+		}
 		since := time.Now().UTC().Add(-30 * 24 * time.Hour)
-		if v := r.URL.Query().Get("since"); v != "" {
+		if v := query.Get("since"); v != "" {
 			var e error
 			since, e = time.Parse(time.RFC3339Nano, v)
 			// Stored times are RFC3339 text in UTC; a bound past year 9999 there has no such form.
@@ -60,14 +85,14 @@ func (h *hub) errorRoutes(mux *http.ServeMux) []string {
 			result, e = h.store.ErrorIngestLimits(r.Context(), since)
 		default:
 			limit := 200
-			if v := r.URL.Query().Get("limit"); v != "" {
+			if v := query.Get("limit"); v != "" {
 				limit, e = strconv.Atoi(v)
 				if e != nil || limit < 1 || limit > 1000 {
 					writeErr(w, 400, "INVALID_LIMIT", "limit must be 1 to 1000")
 					return
 				}
 			}
-			result, e = h.store.ListErrors(r.Context(), store.ErrorFilter{Since: since, Component: r.URL.Query().Get("component"), Machine: r.URL.Query().Get("machine"), Limit: limit})
+			result, e = h.store.ListErrors(r.Context(), store.ErrorFilter{Since: since, Component: query.Get("component"), Machine: query.Get("machine"), Limit: limit})
 		}
 		if e != nil {
 			h.finishStoreError(w, "read errors", "", "internal error", e)
@@ -75,7 +100,7 @@ func (h *hub) errorRoutes(mux *http.ServeMux) []string {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(result)
-	})
+	}
 	mux.HandleFunc("GET /api/v1/errors", read)
 	mux.HandleFunc("GET /api/v1/errors/top", read)
 	mux.HandleFunc("GET /api/v1/errors/limits", read)
@@ -103,13 +128,13 @@ func (h *hub) handleErrors(w http.ResponseWriter, r *http.Request, machine strin
 	}
 	clean := make([]errlog.Record, 0, len(records))
 	dropped := 0
-	for _, record := range records {
+	for i, record := range records {
 		if record.MachineID != "" && record.MachineID != machine {
 			writeErr(w, 403, "FORBIDDEN", "Record machine does not match credential")
 			return
 		}
-		if !record.Valid() {
-			writeErr(w, 400, "INVALID_RECORD", "Record requires timestamp, component, code, fingerprint, level and count from 1 to 1000000")
+		if problem := record.Problem(); problem != "" {
+			writeErr(w, http.StatusBadRequest, "INVALID_RECORD", fmt.Sprintf("Record %d: %s.", i+1, problem))
 			return
 		}
 		// The Hub does not trust the sender's redaction: it stores its own.

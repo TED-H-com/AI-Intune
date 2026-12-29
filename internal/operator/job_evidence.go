@@ -177,6 +177,10 @@ type JobEvidenceProducer struct {
 }
 
 type JobDesiredEvidence struct {
+	// Read the target before bounding the displayed spec. Jobs without an
+	// artifact also have a digest, computed over the spec itself.
+	ExpectsVersionOrArtifact bool `json:"-"`
+
 	DesiredID    string          `json:"desired_id"`
 	ScopeType    string          `json:"scope_type"`
 	ScopeID      string          `json:"scope_id"`
@@ -279,6 +283,12 @@ func (s *Service) JobEvidence(request JobEvidenceRequest, evaluatedAt time.Time)
 		DisplayName: summary.DisplayName, Authority: JobEvidenceAuthorityMachineLease,
 		EvidenceRole: JobEvidenceRoleExecutor,
 	}
+	var target struct {
+		Version  string             `json:"version"`
+		Artifact *model.ArtifactRef `json:"artifact"`
+	}
+	expectsTarget := json.Unmarshal([]byte(evidence.Desired.Spec), &target) == nil &&
+		(target.Version != "" || target.Artifact != nil)
 	result := JobEvidenceResult{
 		SchemaVersion: JobEvidenceSchemaVersion, EvaluatedAt: evaluatedAt.UTC(),
 		JobID: summary.JobID, MachineID: summary.MachineID, DisplayName: summary.DisplayName,
@@ -292,6 +302,8 @@ func (s *Service) JobEvidence(request JobEvidenceRequest, evaluatedAt time.Time)
 			VerificationReceivedAtRecordingEnabled: true,
 		},
 		Desired: JobDesiredEvidence{
+			ExpectsVersionOrArtifact: expectsTarget,
+
 			DesiredID: evidence.Desired.DesiredID, ScopeType: evidence.Desired.ScopeType,
 			ScopeID: evidence.Desired.ScopeID, ResourceKind: evidence.Desired.ResourceKind,
 			ResourceID: evidence.Desired.ResourceID, Revision: evidence.Desired.Revision,

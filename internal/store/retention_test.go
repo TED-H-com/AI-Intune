@@ -533,6 +533,12 @@ func TestEveryPruneJobNamesRealColumns(t *testing.T) {
 				t.Errorf("%s.%s 不存在：%v", j.table, c, err)
 			}
 		}
+		if j.class == RetentionFindings {
+			if !(j.table == "finding_items" && j.cutCol == "resolved_at" || j.table == "finding_decisions" && j.cutCol == "ended_at") || j.groupBy != "" {
+				t.Errorf("unexpected finding retention clock or group: %+v", j)
+			}
+			continue
+		}
 		// groupBy 也要跑得起來 —— 它是手寫的字串，最容易打錯的就是它。
 		if _, err := s.db.Exec(fmt.Sprintf(
 			`SELECT COUNT(*) FROM %[1]s WHERE %[1]s.%[2]s < (SELECT MAX(o2.%[2]s) FROM %[1]s o2 WHERE %[3]s)`,
@@ -606,7 +612,11 @@ func TestEveryPruneSubqueryIsIndexOnly(t *testing.T) {
 					j.table, d, strings.Join(plans, "\n  "), j.table)
 			}
 		}
-		if !inSub {
+		if j.class == RetentionFindings {
+			if inSub || !strings.Contains(strings.Join(plans, " "), "COVERING INDEX") {
+				t.Errorf("finding retention must use a single indexed cutoff: %v", plans)
+			}
+		} else if !inSub {
 			t.Errorf("%s 的計劃裡沒有相關子查詢 —— "+
 				"那表示「不刪最新一筆」那段條件不見了", j.table)
 		}

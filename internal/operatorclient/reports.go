@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // DailyReport reads the exact notification body rendered by the running Hub.
@@ -138,7 +139,10 @@ func (c *Client) MachineTimeline(ctx context.Context, machineID string, days int
 }
 
 func validateReportIndex(index operator.ReportIndex) error {
-	kinds := operator.ReportKinds()
+	kinds := operator.ReportKinds(false)
+	if len(index.Entries) > len(kinds) {
+		kinds = operator.ReportKinds(true)
+	}
 	if index.SchemaVersion != operator.ReportIndexSchemaVersion || index.EvaluatedAt.IsZero() ||
 		index.EvaluatedAt.Location() != time.UTC {
 		return errors.New("operator client: report index identity is inconsistent")
@@ -237,7 +241,7 @@ func validateMachineTimeline(result operator.MachineTimelineResult, machineID st
 		result.EvaluatedAt.Location() != time.UTC {
 		return errors.New("operator client: machine timeline identity is inconsistent")
 	}
-	if err := validateMachineClientText("machine timeline display_name", result.DisplayName, 256); err != nil {
+	if err := validateStoredMachineName(result.DisplayName); err != nil {
 		return err
 	}
 	if err := validateMachineTimelineWindow(result, days); err != nil {
@@ -298,7 +302,7 @@ func validateMachineTimelineSources(result operator.MachineTimelineResult) (int,
 		}
 		wantNextStep := ""
 		if !read.Complete {
-			wantNextStep = operator.MachineTimelineIncompleteNextStep(read.Source)
+			wantNextStep = read.IncompleteNextStep(result.Window.Days)
 			complete = false
 		}
 		if read.NextStep != wantNextStep {
@@ -339,7 +343,11 @@ func validateMachineTimelineEntries(result operator.MachineTimelineResult) error
 			return err
 		}
 		if entry.Detail != "" {
-			if err := validateMachineClientText("machine timeline detail", entry.Detail, 2048); err != nil {
+			limit := 2048
+			if entry.Kind == operator.MachineTimelineOperatorAction && entry.Summary == string(store.AuditIdentityAccept) && strings.HasPrefix(entry.Detail, "ok, ") {
+				limit = maxResponseBytes
+			}
+			if err := validateMachineClientText("machine timeline detail", entry.Detail, limit); err != nil {
 				return err
 			}
 		}

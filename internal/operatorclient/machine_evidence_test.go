@@ -608,6 +608,9 @@ func TestMachineEvidenceClientAcceptsCanonicalAndRejectsIncoherent(t *testing.T)
 		{"credential claims a live request with no proof", func(v *operator.MachineEvidenceResult) {
 			v.Credentials.Items[0].VerificationMethod = model.VerifyLiveRequest
 		}, nil},
+		{"failure source on a configured credential", func(v *operator.MachineEvidenceResult) {
+			v.Credentials.Items[0].FailureSource = "agy"
+		}, nil},
 		{"unknown field", nil, func(raw []byte) []byte {
 			return append(raw[:len(raw)-1], []byte(`,"lease_token":"secret"}`)...)
 		}},

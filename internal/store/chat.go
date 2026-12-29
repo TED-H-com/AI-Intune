@@ -122,7 +122,7 @@ func (s *Store) CreateChatApproval(ctx context.Context, p ChatApproval, a AuditE
 	if e != nil {
 		return e
 	}
-	a.Action = "chat-approval-request"
+	a.Action = AuditChatApprovalRequest
 	a.Subject = p.ID
 	a.Detail = "ack-alert requested"
 	a.OK = true
@@ -163,9 +163,9 @@ func (s *Store) ConsumeChatApproval(ctx context.Context, id, channel, destinatio
 	if _, e = tx.Exec("UPDATE chat_approvals SET consumed=1 WHERE id=?", id); e != nil {
 		return p, e
 	}
-	a.Action = "chat-approval-deny"
+	a.Action = AuditChatApprovalDeny
 	if approve {
-		a.Action = "chat-approval-approve"
+		a.Action = AuditChatApprovalApprove
 	}
 	a.Subject = id
 	a.Detail = "one-time decision"

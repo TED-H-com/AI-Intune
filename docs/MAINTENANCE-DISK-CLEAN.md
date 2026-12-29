@@ -253,8 +253,10 @@ policy, preview digest, revision, 30-minute `expires_at`, and warnings.
 are 201/200. Authorization precedes replay. Revision replacement, revocation of
 pending/approved ledger entries and rejection of queued consumed jobs, receipt
 and audit commit atomically. Audit stores
-digests, never policy paths. `--disk-ops-v2-writes` (`disk_ops_v2_writes`) defaults
-off and gates policy apply and approval writes; preview remains available.
+digests, never policy paths. Disk changes default to off. Handoff, policy apply,
+approval writes and cleanup admission return HTTP 412 (`DISK_WRITES_DISABLED`,
+detail `Disk changes are off on this Hub.`) when off; `--disk-ops-v2-writes`
+turns them on. Policy and approval previews and ownership rollback remain available.
 
 MCP tools: `disk_policy_list`, `disk_policy_get`, `disk_policy_upsert_preview`,
 `disk_policy_upsert_apply`; they share the operator service and strict HTTP client.
@@ -480,7 +482,8 @@ The supervisor uploads typed records in memory to machine-authenticated
 64 KiB per chunk, 2 MiB total, 500 items, ordered sequence and digest replay
 binding. Completion binds the canonical Go report JSON digest and item count.
 Private paths live only in restricted report columns, never stdout or audit.
-Final reports expire after 30 days; incomplete uploads after 24 hours.
+Completed reports and pressure trigger records expire 30 days after creation.
+Incomplete uploads expire 24 hours after creation.
 
 Fresh usage (both observation and receipt within 15 minutes) strictly above the
 policy threshold (default 80%) triggers minute reconciliation. All manual,
@@ -708,10 +711,10 @@ keys to one initial delivery and then at most every six hours. An open critical
 alert is sent again every six hours until it is acknowledged or cleared. Once
 acknowledged it is sent at most once, as a warning is, and its recovery is still
 sent. Warnings send once
-per episode and at most once per 24 hours per stable key. Episode history is
-retained. Failed sends keep the existing backoff. Delivery attempts also have
+per episode and at most once per 24 hours per stable key. Cleared episodes expire after 90 days. Failed sends keep the existing backoff. Delivery attempts also have
 persisted budgets of 20 per machine and 200 globally per rolling hour; critical
-alerts are processed first. Recovery is deduplicated and suppressed while the
+alerts are processed first. Each new delivery reservation clears budget records older than 48 hours.
+Recovery is deduplicated and suppressed while the
 condition is open again. Unknown delivery outcomes hold the condition cooldown
 conservatively across restarts. Private notifier configuration is opt-in.
 Authenticated banners and **Disk alerts** history/acknowledgement work without it.

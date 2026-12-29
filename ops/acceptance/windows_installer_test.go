@@ -12,6 +12,7 @@ func TestSchedulerCheckAcceptsOnlyTheTaskThatRunsWithoutSignIn(t *testing.T) {
 		err  string
 	}{
 		{path: "../clawctl-agent.task.xml"},
+		{path: "testdata/clawctl-agent-console.task.xml", err: `logon type is "InteractiveToken"`},
 		{path: "testdata/clawctl-agent-logon.task.xml", err: `logon type is "InteractiveToken"`},
 	} {
 		body, err := os.ReadFile(tc.path)

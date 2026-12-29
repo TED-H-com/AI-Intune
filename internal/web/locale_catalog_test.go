@@ -213,7 +213,6 @@ var chineseCatalogEnglishWords = map[string]bool{
 	"LaunchAgent": true, "launchd": true,
 	"Bitwarden": true, "Secrets": true, "Manager": true, "bws": true, "Wi-Fi": true, "unattended-upgrades": true, "service": true,
 	"Docker": true, "Cargo": true, "uv": true, "MiB": true, "inode": true, "Discord": true, "Webhook": true, "env": true,
-	"DailyRetentionDays": true, "SessionRetentionDays": true, "WindowRetentionDays": true,
 	"direct-db-cli": true, "fast-fleet": true, "fleet-floor": true, "operator-api": true,
 	"OpenAPI": true, "Authorization": true, "Bearer": true, "Idempotency-Key": true, "operator-admin": true,
 }
@@ -238,6 +237,10 @@ func TestChineseMessagesSayThingsInChinese(t *testing.T) {
 	for _, id := range ids {
 		text := markupTagRE.ReplaceAllString(messageVerbRE.ReplaceAllString(messages[id].zhHant, ""), "")
 		text = chineseCatalogNameRE.ReplaceAllString(text, "")
+		if id == "maintenance.drill.no_readable_backup" || id == "dashboard.restore_drill.backup_first" {
+			// Literal directory and file names an operator needs to match.
+			text = strings.NewReplacer("backups 目錄", "目錄", "clawctl-*.sqlite 檔", "檔", "clawctl-*.sqlite 備份", "備份").Replace(text)
+		}
 		kept := map[string]bool{}
 		for _, word := range chineseCatalogWordRE.FindAllString(text, -1) {
 			if chineseCatalogEnglishWords[word] || strings.ContainsAny(word, "0123456789_./") || word == strings.ToUpper(word) || kept[word] {

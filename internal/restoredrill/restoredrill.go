@@ -197,29 +197,33 @@ type candidate struct {
 	info os.FileInfo
 }
 
-func openNewestBackup(ctx context.Context, dir string) (*os.File, Backup, error) {
-	if ctx == nil {
-		return nil, Backup{}, context.Canceled
-	}
+// HasBackup checks the directory entries and metadata used by Preview.
+// Only Preview and Run open the selected file and verify its contents.
+func (r Runner) HasBackup() bool {
+	_, err := newestBackup(r.BackupsDir)
+	return err == nil
+}
+
+func newestBackup(dir string) (candidate, error) {
 	if dir == "" || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
-		return nil, Backup{}, ErrUnsafeBackup
+		return candidate{}, ErrUnsafeBackup
 	}
 	resolved, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, Backup{}, ErrNoBackup
+			return candidate{}, ErrNoBackup
 		}
-		return nil, Backup{}, ErrUnsafeBackup
+		return candidate{}, ErrUnsafeBackup
 	}
 	if resolved != dir {
-		return nil, Backup{}, ErrUnsafeBackup
+		return candidate{}, ErrUnsafeBackup
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, Backup{}, ErrNoBackup
+			return candidate{}, ErrNoBackup
 		}
-		return nil, Backup{}, fmt.Errorf("%w: read backup directory", ErrUnsafeBackup)
+		return candidate{}, fmt.Errorf("%w: read backup directory", ErrUnsafeBackup)
 	}
 	candidates := make([]candidate, 0, len(entries))
 	for _, entry := range entries {
@@ -229,12 +233,12 @@ func openNewestBackup(ctx context.Context, dir string) (*os.File, Backup, error)
 		}
 		info, err := entry.Info()
 		if err != nil || entry.Type()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || !singleLink(info) {
-			return nil, Backup{}, ErrUnsafeBackup
+			return candidate{}, ErrUnsafeBackup
 		}
 		candidates = append(candidates, candidate{path: filepath.Join(dir, name), info: info})
 	}
 	if len(candidates) == 0 {
-		return nil, Backup{}, ErrNoBackup
+		return candidate{}, ErrNoBackup
 	}
 	sort.Slice(candidates, func(i, j int) bool {
 		if candidates[i].info.ModTime().Equal(candidates[j].info.ModTime()) {
@@ -245,8 +249,19 @@ func openNewestBackup(ctx context.Context, dir string) (*os.File, Backup, error)
 	selected := candidates[0]
 	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
 		if _, err := os.Lstat(selected.path + suffix); err == nil || !errors.Is(err, os.ErrNotExist) {
-			return nil, Backup{}, ErrUnsafeBackup
+			return candidate{}, ErrUnsafeBackup
 		}
+	}
+	return selected, nil
+}
+
+func openNewestBackup(ctx context.Context, dir string) (*os.File, Backup, error) {
+	if ctx == nil {
+		return nil, Backup{}, context.Canceled
+	}
+	selected, err := newestBackup(dir)
+	if err != nil {
+		return nil, Backup{}, err
 	}
 	file, err := os.Open(selected.path)
 	if err != nil {

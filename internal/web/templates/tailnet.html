@@ -20,17 +20,19 @@
 <h2>{{$l.T "flows.tailnet_page.unenrolled"}}</h2>
 <div class="panel">
 {{if $t.Unenrolled}}
+<div class="table-scroll" role="region" aria-label="{{$l.T "flows.tailnet_page.unenrolled"}}" tabindex="0">
 <table><thead><tr><th>{{$l.T "flows.tailnet_page.name"}}</th><th>{{$l.T "flows.tailnet_page.stable_id"}}</th><th>{{$l.T "flows.tailnet_page.address"}}</th><th>{{$l.T "flows.tailnet_page.os"}}</th><th>{{$l.T "flows.tailnet_page.status"}}</th><th>{{$l.T "flows.tailnet_page.action"}}</th></tr></thead><tbody>
 {{range $t.Unenrolled}}<tr>
   <td><b>{{.Hostname}}</b></td><td class="mono">{{.StableID}}</td><td class="mono">{{.IP}}</td><td>{{.OS}}</td>
   <td>{{if .Online}}<span class="st green">{{$l.T "flows.tailnet_page.online"}}</span>{{else}}<span class="dim">{{$l.T "flows.tailnet_page.offline"}}</span>{{end}}</td>
   <td>{{if and $.Access.CanAdmin .StableID}}<form method="post" action="/settings/tailnet/peer-ignore-preview">
     <input type="hidden" name="peer_id" value="{{.StableID}}"><input type="hidden" name="action" value="ignore">
-    <label><span class="sr-only">{{$l.T "flows.tailnet_page.reason"}}</span><input name="reason" placeholder="{{$l.T "flows.tailnet_page.reason_placeholder"}}" required autocomplete="off"></label>
+    <label><span class="sr-only">{{$l.T "flows.tailnet_page.reason"}}</span><input name="reason" data-reason-scope="{{.StableID}}" placeholder="{{$l.T "flows.tailnet_page.reason_placeholder"}}" required autocomplete="off"></label>
     <label><span class="sr-only">{{$l.T "flows.tailnet_page.duration"}}</span><select name="days"><option value="7">{{$l.T "flows.tailnet_page.days" 7}}</option><option value="30" selected>{{$l.T "flows.tailnet_page.days" 30}}</option><option value="90">{{$l.T "flows.tailnet_page.days" 90}}</option><option value="366">{{$l.T "flows.tailnet_page.days" 366}}</option></select></label>
     <button type="submit">{{$l.T "flows.tailnet_page.preview_ignore"}}</button>
   </form>{{end}}</td>
 </tr>{{end}}</tbody></table>
+</div>
 {{else}}<p>{{$l.T "flows.tailnet_page.no_unenrolled"}}</p>{{end}}
 </div>
 {{end}}
@@ -38,20 +40,22 @@
 <h2>{{$l.T "flows.tailnet_page.rules"}}</h2>
 <div class="panel">
 {{if $t.Ignored}}
+<div class="table-scroll" role="region" aria-label="{{$l.T "flows.tailnet_page.rules"}}" tabindex="0">
 <table><thead><tr><th>{{$l.T "flows.tailnet_page.name"}}</th><th>{{$l.T "flows.tailnet_page.stable_id"}}</th><th>{{$l.T "flows.tailnet_page.reason"}}</th><th>{{$l.T "flows.tailnet_page.expires"}}</th><th>{{$l.T "flows.tailnet_page.revision"}}</th><th>{{$l.T "flows.tailnet_page.action"}}</th></tr></thead><tbody>
 {{range $t.Ignored}}<tr>
   <td><b>{{.Hostname}}</b></td><td class="mono">{{.PeerID}}</td><td>{{.Reason}}</td><td>{{.ExpiresAt.Local.Format "2006-01-02 15:04"}}</td><td>{{.Revision}}</td>
   <td>{{if $.Access.CanAdmin}}<form method="post" action="/settings/tailnet/peer-ignore-preview">
     <input type="hidden" name="peer_id" value="{{.PeerID}}"><input type="hidden" name="action" value="unignore">
-    <label><span class="sr-only">{{$l.T "flows.tailnet_page.unignore_reason"}}</span><input name="reason" placeholder="{{$l.T "flows.tailnet_page.unignore_placeholder"}}" required autocomplete="off"></label>
+    <label><span class="sr-only">{{$l.T "flows.tailnet_page.unignore_reason"}}</span><input name="reason" data-reason-scope="{{.PeerID}}" placeholder="{{$l.T "flows.tailnet_page.unignore_placeholder"}}" required autocomplete="off"></label>
     <button class="button secondary" type="submit">{{$l.T "flows.tailnet_page.preview_unignore"}}</button>
   </form>{{end}}</td>
 </tr>{{end}}</tbody></table>
+</div>
 {{else}}<p>{{$l.T "flows.tailnet_page.no_rules"}}</p>{{end}}
 </div>
 
 {{if $t.Available}}
-{{if $t.OnlineButSilent}}<h2>{{$l.T "flows.tailnet_page.silent_heading"}}</h2><div class="panel"><table><thead><tr><th>{{$l.T "flows.tailnet_page.device_id"}}</th><th>{{$l.T "flows.tailnet_page.tailnet_name"}}</th><th>{{$l.T "flows.tailnet_page.address"}}</th></tr></thead><tbody>{{range $t.OnlineButSilent}}<tr><td><a href="/machines/{{.MachineID}}" class="mono">{{.MachineID}}</a></td><td>{{.Peer.Hostname}}</td><td class="mono">{{.Peer.IP}}</td></tr>{{end}}</tbody></table></div>{{end}}
-{{if $t.RetiredButOnline}}<h2>{{$l.T "flows.tailnet_page.retired_heading"}}</h2><div class="panel"><table><thead><tr><th>{{$l.T "flows.tailnet_page.device"}}</th><th>{{$l.T "flows.tailnet_page.tailnet_name"}}</th><th>{{$l.T "flows.tailnet_page.address"}}</th><th>{{$l.T "flows.tailnet_page.retired_at"}}</th></tr></thead><tbody>{{range $t.RetiredButOnline}}<tr><td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td><td>{{.Peer.Hostname}}</td><td class="mono">{{.Peer.IP}}</td><td>{{.RetiredAt.Local.Format "2006-01-02 15:04"}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{if $t.OnlineButSilent}}<h2>{{$l.T "flows.tailnet_page.silent_heading"}}</h2><div class="panel"><div class="table-scroll" role="region" aria-label="{{$l.T "flows.tailnet_page.silent_heading"}}" tabindex="0"><table><thead><tr><th>{{$l.T "flows.tailnet_page.device_id"}}</th><th>{{$l.T "flows.tailnet_page.tailnet_name"}}</th><th>{{$l.T "flows.tailnet_page.address"}}</th></tr></thead><tbody>{{range $t.OnlineButSilent}}<tr><td><a href="/machines/{{.MachineID}}" class="mono">{{.MachineID}}</a></td><td>{{.Peer.Hostname}}</td><td class="mono">{{.Peer.IP}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{if $t.RetiredButOnline}}<h2>{{$l.T "flows.tailnet_page.retired_heading"}}</h2><div class="panel"><div class="table-scroll" role="region" aria-label="{{$l.T "flows.tailnet_page.retired_heading"}}" tabindex="0"><table><thead><tr><th>{{$l.T "flows.tailnet_page.device"}}</th><th>{{$l.T "flows.tailnet_page.tailnet_name"}}</th><th>{{$l.T "flows.tailnet_page.address"}}</th><th>{{$l.T "flows.tailnet_page.retired_at"}}</th></tr></thead><tbody>{{range $t.RetiredButOnline}}<tr><td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td><td>{{.Peer.Hostname}}</td><td class="mono">{{.Peer.IP}}</td><td>{{.RetiredAt.Local.Format "2006-01-02 15:04"}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{end}}
 {{template "foot" .}}{{end}}

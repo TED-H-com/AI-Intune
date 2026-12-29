@@ -20,7 +20,7 @@ type softwareReportView struct {
 	ExportHref string
 	// Drifted 是機隊上版號不一致的那幾個工具，單獨拿出來，因為這一頁存在的理由
 	// 就是它們。
-	Drifted []operator.SoftwareTool
+	Drifted []softwareDrift
 	// Missing 是「還沒回報過」不是 0 的那幾個工具：那幾格是沉默，不是答案。
 	Missing []operator.SoftwareTool
 	// Misattributed 是那幾格「版號講的不是正在跑的那一份」。
@@ -34,6 +34,14 @@ type softwareReportView struct {
 	Runtimes []operator.ToolRuntimeCount
 	// Matrix 是同一份報告的另一個形狀：一個工具一列、一台機器一欄。
 	Matrix softwareMatrix
+}
+
+// softwareDrift is a tool on more than one version in the drifted table.
+type softwareDrift struct {
+	operator.SoftwareTool
+	// Upgrade names the devices behind the fleet's newest version, each
+	// linked to its CLI tools; nil when no device is behind.
+	Upgrade *localizedText
 }
 
 // softwareRuntimeCell 是一格「版號講的不是正在跑的那一份」，連著它屬於哪一個工具。
@@ -50,11 +58,11 @@ type softwareRuntimeCell struct {
 // ⚠ 欄位順序來自報告本身：每一個工具的 Rows 都是照同一份名冊、同一個順序展開的，
 // 所以第 i 格永遠是同一台機器。自己再排一次等於多一個會跟報告分岔的地方。
 type softwareMatrix struct {
-	Labels   []string
-	Rows     []softwareMatrixRow
-	Machines int
-	// Drifted 是有超過一種版號的工具數。0 的時候畫面要說「版號一致」，而不是
-	// 什麼都不說 —— 一張沒有結論的表看起來像壞掉。
+	Columns     []operator.SoftwareRow
+	Rows        []softwareMatrixRow
+	Machines    int
+	HasVersions bool
+	// Drifted 是有超過一種版號的工具數。
 	Drifted int
 	// Misattributed 是版號量的不是正在跑的那一份的格數。
 	//
@@ -62,6 +70,85 @@ type softwareMatrix struct {
 	// 的表配上一句「版本一致」，講的卻是一批沒有人在跑的檔案時，那一頁就變成了一個
 	// 讓人放心的謊。
 	Misattributed int
+	// DriftLines names, for at most softwareDriftShown tools on more than one
+	// version, the devices behind the fleet's newest version. Only the
+	// dashboard fills it.
+	DriftLines []localizedText
+	// DriftMore counts the tools on more than one version that DriftLines
+	// does not name.
+	DriftMore int
+}
+
+// softwareDriftShown is how many tools on more than one version the
+// dashboard names under its tool table.
+const softwareDriftShown = 3
+
+// toolDrift names each tool on more than one version with the devices behind
+// the fleet's newest version, for at most softwareDriftShown tools, and counts
+// the tools on more than one version it leaves out.
+func (names deviceNames) toolDrift(matrix softwareMatrix) (lines []localizedText, more int) {
+	for _, row := range matrix.Rows {
+		if row.Spread <= 1 {
+			continue
+		}
+		behind := names.linkTools(behindDevices(row.Cells))
+		if len(behind) == 0 || len(lines) == softwareDriftShown {
+			more++
+			continue
+		}
+		lines = append(lines, localized("dashboard.tools.drift_line", row.Name, behind, row.Newest))
+	}
+	return lines, more
+}
+
+// behindDevices is the one rule for which devices run a tool behind the
+// fleet's newest version: the dashboard drift line, the drifted table and
+// the device page's CLI tools rows all read it.
+func behindDevices(cells []operator.SoftwareRow) []operator.SoftwareRow {
+	var behind []operator.SoftwareRow
+	for _, cell := range cells {
+		if cell.State == operator.SoftwareBehind {
+			behind = append(behind, cell)
+		}
+	}
+	return behind
+}
+
+// linkTools names each device, linked to the CLI tools on its page.
+func (names deviceNames) linkTools(cells []operator.SoftwareRow) localizedList {
+	var devices localizedList
+	for _, cell := range cells {
+		devices = append(devices, names.link(cell.DisplayName, cell.MachineID,
+			"/machines/"+cell.MachineID+"#cli-tools"))
+	}
+	return devices
+}
+
+// linkUpgrades names, in each drifted tool's next step, the devices behind.
+func (names deviceNames) linkUpgrades(drifted []softwareDrift) {
+	for i := range drifted {
+		tool := &drifted[i]
+		behind := names.linkTools(behindDevices(tool.Rows))
+		if len(behind) == 0 || tool.Newest == "" || tool.NextStep == "" {
+			continue
+		}
+		step := localized("reports.software.tool.next.upgrade_devices", behind, tool.Newest)
+		tool.Upgrade = &step
+	}
+}
+
+// machineToolsBehind maps each tool this device runs behind the fleet's
+// newest version to that version, from the dashboard's matrix.
+func (s *Server) machineToolsBehind(machineID string, now time.Time) map[string]string {
+	behind := map[string]string{}
+	for _, row := range s.softwareMatrix(now).Rows {
+		for _, cell := range behindDevices(row.Cells) {
+			if cell.MachineID == machineID {
+				behind[row.Name] = row.Newest
+			}
+		}
+	}
+	return behind
 }
 
 type softwareMatrixRow struct {
@@ -79,10 +166,15 @@ func (s *Server) softwareReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	view := buildSoftwareReportView(report)
+	names := make(deviceNames)
+	names.addSoftwareMatrix(view.Matrix)
+	names.linkUpgrades(view.Drifted)
 	s.render(w, r, "software_report.html", page{
 		TitleText: localized("reports.software.heading"), Nav: "software-report",
 		Now:            time.Now().Local().Format("2006-01-02 15:04"),
-		SoftwareReport: buildSoftwareReportView(report),
+		SoftwareReport: view,
+		DeviceNames:    names,
 	})
 }
 
@@ -98,13 +190,13 @@ func (s *Server) softwareReportCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) readSoftwareReport(w http.ResponseWriter, r *http.Request) (operator.SoftwareReport, bool) {
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.SoftwareReport{}, false
 	}
 	report, err := s.operator.SoftwareReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidSoftwareReport) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
+			s.reportReadError(w, r, http.StatusBadRequest, "/reports", localized("gaps.report_unavailable"))
 			return operator.SoftwareReport{}, false
 		}
 		s.fail(w, r, "讀取軟體清查失敗", err)
@@ -121,7 +213,7 @@ func buildSoftwareReportView(report operator.SoftwareReport) *softwareReportView
 	}
 	for _, tool := range report.Tools {
 		if tool.Spread > 1 {
-			view.Drifted = append(view.Drifted, tool)
+			view.Drifted = append(view.Drifted, softwareDrift{SoftwareTool: tool})
 		}
 		if tool.UnreportedOn > 0 {
 			view.Missing = append(view.Missing, tool)
@@ -159,10 +251,11 @@ func buildSoftwareMatrix(report operator.SoftwareReport) softwareMatrix {
 	if len(report.Tools) == 0 {
 		return matrix
 	}
-	for _, row := range report.Tools[0].Rows {
-		matrix.Labels = append(matrix.Labels, row.DisplayName)
-	}
+	matrix.Columns = report.Tools[0].Rows
 	for _, tool := range report.Tools {
+		if tool.Spread > 0 {
+			matrix.HasVersions = true
+		}
 		matrix.Rows = append(matrix.Rows, softwareMatrixRow{
 			Name: tool.Name, Newest: tool.Newest, Spread: tool.Spread, Cells: tool.Rows,
 		})

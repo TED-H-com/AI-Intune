@@ -52,6 +52,7 @@ type OperatorDeviceSyncPreviewResult struct {
 	LifecycleRevision int64     `json:"lifecycle_revision"`
 	PreviewedAt       time.Time `json:"previewed_at"`
 	OperatorDeviceSyncImpact
+	JobWait
 	PreviewDigest string `json:"preview_digest"`
 }
 
@@ -183,10 +184,15 @@ func (s *Store) PreviewOperatorDeviceSync(machineID string, timeoutSeconds int) 
 	if err != nil {
 		return OperatorDeviceSyncPreviewResult{}, err
 	}
+	wait, err := s.jobWait(machineID, preview.PreviewedAt)
+	if err != nil {
+		return OperatorDeviceSyncPreviewResult{}, err
+	}
 	return OperatorDeviceSyncPreviewResult{
 		MachineID: preview.MachineID, DisplayName: preview.DisplayName,
 		LifecycleRevision: preview.LifecycleRevision, PreviewedAt: preview.PreviewedAt,
-		OperatorDeviceSyncImpact: operatorDeviceSyncPublicImpact(preview.Impact), PreviewDigest: preview.PreviewDigest,
+		OperatorDeviceSyncImpact: operatorDeviceSyncPublicImpact(preview.Impact), JobWait: wait,
+		PreviewDigest: preview.PreviewDigest,
 	}, nil
 }
 

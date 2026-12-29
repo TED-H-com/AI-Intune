@@ -64,8 +64,8 @@ func TestTheEnrollmentPageLeadsWithTheMachinesThatNeverArrived(t *testing.T) {
 	if strings.Contains(section, "samplehub1") {
 		t.Error("已納管的機器被列進「還沒到」")
 	}
-	if !strings.Contains(body, "離開分母只有一條路：退役") {
-		t.Error("這一頁沒有講出名冊唯一的出口")
+	if !strings.Contains(body, "將裝置退役後才會從總數中扣除。") {
+		t.Error("這一頁沒有說明退役對裝置總數的影響")
 	}
 }
 
@@ -167,5 +167,93 @@ func TestTheEnrollmentPageRejectsAQueryItCannotHonour(t *testing.T) {
 		if rec := webRequest(t, s, target); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s status=%d，應該拒絕", target, rec.Code)
 		}
+	}
+}
+
+func TestEnrollmentNextStepsInBothLanguages(t *testing.T) {
+	for _, stage := range []operator.EnrollmentStage{operator.EnrollmentExpired, operator.EnrollmentNoTicket, operator.EnrollmentRetired} {
+		msg := enrollmentStageText(stage).NextStep
+		english, err := msg.render(navigationLocaleEnglish)
+		if err != nil || english != operator.EnrollmentStageNextStep(stage) {
+			t.Errorf("%s English next step differs from report: %v", stage, err)
+		}
+		want := "這筆註冊已無法完成，請將它退役。若要註冊這台裝置，請開新票，系統會新增一筆註冊。"
+		if stage == operator.EnrollmentRetired {
+			want = "恢復管理後即可使用原有的有效憑證或尚未過期的票。若兩者都沒有，請開新票，為這台裝置新增一筆註冊。"
+		}
+		if got := zhText(t, msg); got != want {
+			t.Errorf("%s next step = %q", stage, got)
+		}
+	}
+}
+
+func TestEnrollmentTicketLabelsOnDevicePages(t *testing.T) {
+	for _, tc := range []struct{ state, en, zh string }{
+		{"expired", "Ticket expired unused", "票過期沒用"},
+		{"revoked", "No usable ticket", "沒有票可以用"},
+		{"usable", "Waiting to enroll", "待註冊"},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			s, st := newServer(t)
+			id, _, err := st.CreateEnrollTokenFor("sample-host-1", time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch tc.state {
+			case "expired":
+				now := st.Now().UTC()
+				_, err = st.DB().Exec("UPDATE enrollment_tokens SET created_at=?,expires_at=? WHERE used_by=?", now.Add(-2*time.Hour).Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339), id)
+			case "revoked":
+				_, err = st.RevokeEnrollToken(id)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for lang, want := range map[string]string{"en": tc.en, "zh-Hant": tc.zh} {
+				for _, path := range []string{"/machines", "/", "/updates/rings", "/machines/" + id} {
+					body := getInLanguage(t, s, path, lang)
+					start, end := "/machines/"+id+"\"", "</tr>"
+					if path == "/machines/"+id {
+						start, end = "<h1>", "</h1>"
+					}
+					_, after, ok := strings.Cut(body, start)
+					row, _, closed := strings.Cut(after, end)
+					if !ok || !closed || !strings.Contains(row, want) {
+						t.Errorf("%s %s: missing %q", path, lang, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+// A retired device that checked in shows its last check-in on the enrollment
+// report, the time its device page gives, never "Never checked in".
+func TestARetiredDeviceShowsItsLastCheckinOnTheEnrollmentReport(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "retired-after-reporting")
+	if err := st.RetireMachine(id, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := operator.New(st).MachineDetail(id, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Item.LastCheckinReceivedAt == nil {
+		t.Fatal("device detail has no last check-in")
+	}
+	want := detail.Item.LastCheckinReceivedAt.Local().Format("2006-01-02 15:04")
+	body := html.UnescapeString(get(t, s, "/reports/enrollment"))
+	row := strings.Index(body, "/machines/"+id)
+	if row < 0 {
+		t.Fatalf("the report does not list the retired device:\n%s", body)
+	}
+	end := strings.Index(body[row:], "</tr>")
+	if end < 0 {
+		t.Fatal("the retired device's row does not end")
+	}
+	cells := body[row : row+end]
+	if strings.Contains(cells, "Never checked in") || !strings.Contains(cells, want) {
+		t.Fatalf("retired row %q, want last check-in %s", cells, want)
 	}
 }

@@ -92,6 +92,28 @@ func TestMachineActionsClientRefusesOpenTerminalWhoseNextStepDoesNotMatch(t *tes
 	}
 }
 
+func TestMachineActionsClientAcceptsExpiredTicket(t *testing.T) {
+	body := machineActionCatalogue(time.Date(2026, 1, 2, 12, 35, 0, 0, time.UTC))
+	const kind = operator.MachineActionRevokeEnrollToken
+	body.Actions[1] = operator.MachineAction{
+		Kind: kind, Label: operator.MachineActionLabel(kind), Effect: operator.MachineActionEffect(kind),
+		Capability: operator.MachineActionCapabilityAdmin, Surface: operator.MachineActionSurfaceOperatorAPI,
+		Confirm: operator.MachineActionConfirmNone, Method: "POST",
+		Path:        "/v1/operator/machines/{id}/enrollment-token/revocations",
+		PreviewPath: "/v1/operator/machines/{id}/enrollment-token/revocation-preview",
+		Blocker:     "enrollment_token_expired",
+		Situation:   "The enrollment ticket expired at 2026-01-02 12:31 and can no longer be used.",
+		NextStep:    "A new enrollment ticket creates a new registration.",
+	}
+	got, err := complianceClientServer(t, body).MachineActions(t.Context(), "m1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Actions) != 2 || got.Actions[1].Blocker != operator.MachineActionBlockerTicketExpired {
+		t.Fatalf("actions=%+v", got.Actions)
+	}
+}
+
 func TestMachineActionsClientAcceptsACoherentCatalogue(t *testing.T) {
 	now := time.Date(2026, 9, 12, 12, 0, 0, 0, time.UTC)
 	catalogue, err := complianceClientServer(t, machineActionCatalogue(now)).

@@ -7,6 +7,7 @@
 </div></div>
 
 <div class="panel">
+<div class="table-scroll" role="region" aria-label="{{$.Locale.T "packages.removal.heading" $v.Title}}" tabindex="0">
 <table>
   <tbody>
     <tr><th>{{$.Locale.T "packages.removal.review.app"}}</th><td>{{$.Locale.Text $v.Title}} <span class="mono dim">{{$p.PackageID}}</span></td></tr>
@@ -16,8 +17,9 @@
   </tbody>
 </table>
 </div>
+</div>
 
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$.Locale.T "packages.removal.heading" $v.Title}}" tabindex="0">
 <table>
 <thead><tr><th class="col-150">{{$.Locale.T "packages.removal.review.device"}}</th><th class="col-110">{{$.Locale.T "packages.removal.review.outcome"}}</th><th>{{$.Locale.T "packages.removal.review.what"}}</th><th class="col-150">{{$.Locale.T "packages.removal.review.measured"}}</th></tr></thead>
 <tbody>

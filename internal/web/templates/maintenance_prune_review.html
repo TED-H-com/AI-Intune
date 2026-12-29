@@ -8,12 +8,14 @@
     <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.prune_review.kept"}}</div><div class="metric-value">{{$p.KeptNewest}}</div><div class="metric-note">{{$t.T "maintenance.prune_review.kept.note"}}</div></div>
     <div class="metric-card"><div class="metric-label">{{$t.T "maintenance.prune_review.revision"}}</div><div class="metric-value">{{$p.ExpectedRevision}}</div><div class="metric-note">{{$t.T "maintenance.prune_review.revision.note"}}</div></div>
   </div>
+  <div class="table-scroll" role="region" aria-label="{{$t.T "maintenance.prune_review.heading"}}" tabindex="0">
   <table><thead><tr><th>{{$t.T "maintenance.prune_review.table"}}</th><th>{{$t.T "maintenance.prune_review.older"}}</th><th>{{$t.T "maintenance.prune_review.to_delete"}}</th><th>{{$t.T "maintenance.prune_review.newest_kept"}}</th></tr></thead><tbody>
   {{range $p.Counts}}<tr>
     <td>{{with retentionTableLabelID .Table}}{{$t.T .}}{{else}}{{.Table}}{{end}}<span class="small dim mono subline">{{.Table}}</span></td>
     <td>{{.Older.Local.Format "2006-01-02 15:04:05"}}</td><td><b>{{.Deleted}}</b></td><td>{{.Kept}}</td>
   </tr>{{end}}
   </tbody></table>
+  </div>
   <p><b>{{$t.T "maintenance.prune_review.reason"}}</b>{{.RetentionPruneReason}}</p>
   <form method="post" action="/tenant/maintenance/retention/prunes" class="review-form">
     <input type="hidden" name="evaluated_at" value="{{$p.EvaluatedAt.Format "2006-01-02T15:04:05Z07:00"}}">

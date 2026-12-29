@@ -1,15 +1,11 @@
-{{define "audit.html"}}{{template "head" .}}
+{{define "audit-filters"}}
 {{$a := .Audit}}{{$t := .Locale}}
-<div class="page-heading"><div>
-  <h1>{{if $a.MachineID}}{{$t.T "history.audit.heading_device" $a.MachineID}}{{else}}{{$t.T "history.audit.heading"}}{{end}}</h1>
-  <p>{{$t.T "history.audit.summary"}}</p>
-  {{if $a.MachineID}}<p class="small">{{$t.T "history.audit.device_scope.lead"}}<span class="mono">{{$a.MachineID}}</span>{{$t.T "history.audit.device_scope.tail"}}<a href="/audit">{{$t.T "history.clear_filters"}}</a></p>
-  {{else if $a.HasFilters}}<p class="small">{{$t.T "history.audit.filtered"}}<a href="/audit">{{$t.T "history.clear_filters"}}</a></p>{{end}}
-</div></div>
-
 <div class="panel">
 <form method="get" action="/audit" aria-label="{{$t.T "history.audit.filters"}}">
   <div class="form-grid">
+    <label><span class="field-label">{{$t.T "history.audit.id"}}</span>
+      <input name="audit_id" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="19" value="{{$a.AuditID}}">
+    </label>
     <label><span class="field-label">{{$t.T "history.field.device_id"}}</span>
       <input name="machine_id" value="{{$a.MachineID}}" placeholder="{{$t.T "history.field.device_id_placeholder"}}">
     </label>
@@ -48,28 +44,43 @@
       <input name="limit" type="number" min="1" max="100" value="{{$a.Limit}}">
     </label>
   </div>
+  {{if $a.AuditID}}<details><summary>{{$t.T "history.audit.actions"}}</summary>{{end}}
   <fieldset class="choice-group">
-    <legend class="field-label">{{$t.T "history.audit.actions"}}</legend>
+    <legend class="{{if $a.AuditID}}sr-only{{else}}field-label{{end}}">{{$t.T "history.audit.actions"}}</legend>
     <div class="choice-list">
       {{range $a.Actions}}<label class="small" title="{{.Value}}"><input type="checkbox" name="action" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{$t.Text .Label}}</label>{{end}}
     </div>
   </fieldset>
+  {{if $a.AuditID}}</details>{{end}}
   <button type="submit">{{$t.T "history.apply_filters"}}</button>
   {{if $a.HasFilters}} <a href="/audit" class="clear-link">{{$t.T "history.clear_filters"}}</a>{{end}}
 </form>
 </div>
+{{end}}
+
+{{define "audit.html"}}{{template "head" .}}
+{{$a := .Audit}}{{$t := .Locale}}
+<div class="page-heading"><div>
+  <h1>{{if $a.MachineID}}{{$t.T "history.audit.heading_device" $a.MachineID}}{{else}}{{$t.T "history.audit.heading"}}{{end}}</h1>
+  <p>{{$t.T "history.audit.summary"}}</p>
+  {{if $a.MachineID}}<p class="small">{{$t.T "history.audit.device_scope.lead"}}<span class="mono">{{$a.MachineID}}</span>{{$t.T "history.audit.device_scope.tail"}}<a href="/audit">{{$t.T "history.clear_filters"}}</a></p>
+  {{else if $a.HasFilters}}<p class="small">{{$t.T "history.audit.filtered"}}<a href="/audit">{{$t.T "history.clear_filters"}}</a></p>{{end}}
+  {{if $a.SurroundingHref}}<p><a href="{{$a.SurroundingHref}}">{{$t.T "history.audit.surrounding"}}</a></p>{{end}}
+</div></div>
+
+{{if not $a.AuditID}}{{template "audit-filters" .}}{{end}}
 
 {{$r := $a.Result}}
 <div class="panel">
 <p class="small">
   {{$t.T "history.audit.result.matched_lead"}}<b>{{$r.MatchedTotal}}</b>{{$t.T "history.audit.result.visible_lead"}}<b>{{$r.Total}}</b>{{$t.T "history.audit.result.outcomes" $r.Succeeded $r.Failed $r.UnknownOutcome}}
   {{$t.T "history.audit.result.denials" $r.Denials.Matched $r.Denials.Included $r.Denials.Omitted}}
-  <span class="dim">{{$t.T "history.audit.result.order" $r.CreationCeiling $r.SchemaVersion}}</span>
+  <span class="dim">{{$t.T "history.audit.result.order"}}</span>
 </p>
 </div>
 
 {{if $r.Items}}
-<div class="panel table-panel">
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "history.audit.heading"}}" tabindex="0">
 <table>
 <thead><tr>
   <th class="col-72">{{$t.T "history.audit.column.id"}}</th>
@@ -83,7 +94,7 @@
 </tr></thead>
 <tbody>
 {{range $r.Items}}
-  <tr>
+  <tr id="audit-{{.AuditID}}">
     <td class="small mono">{{.AuditID}}</td>
     <td class="small mono">{{with .At}}{{.Local.Format "01-02 15:04:05"}}{{else}}<b>{{$t.T "history.audit.time_unreadable"}}</b>{{end}}</td>
     <td class="small">{{if .Action}}<span title="{{.Action}}">{{$t.Text (auditActionText .Action)}}</span>{{else}}<b>{{$t.T "history.audit.action_unreadable"}}</b>{{end}}</td>
@@ -92,10 +103,18 @@
         {{if .Succeeded}}{{$t.T "history.audit.result.replay_ok"}}{{else if .Failed}}<b>{{$t.T "history.audit.result.replay_failed"}}</b>{{else}}<b>{{$t.T "history.audit.result.replay_unknown"}}</b>{{end}}
       {{else if .Succeeded}}{{$t.T "history.audit.result.ok"}}{{else if .Failed}}<b>{{$t.T "history.audit.result.failed"}}</b>{{else}}<b>{{$t.T "history.audit.result.unknown"}}</b>{{end}}
     </td>
-    <td class="mono small">{{if .Subject}}{{.Subject}}{{else}}<b>{{$t.T "history.audit.target_unreadable"}}</b>{{end}}</td>
+    <td class="small">
+      {{if findingAction .Action}}
+        {{if .MachineName}}<a href="/machines/{{.MachineID}}">{{.MachineName}}</a><br>{{else if .MachineID}}<span class="mono">{{.MachineID}}</span><br>{{end}}
+        {{if .Subject}}{{$t.Text (findingSubject .Subject)}}{{else}}<b>{{$t.T "history.audit.target_unreadable"}}</b>{{end}}
+        <details><summary>{{$t.T "history.audit.identifiers"}}</summary><code>{{.Subject}}</code>{{with .MachineID}}<br><code>{{.}}</code>{{end}}</details>
+      {{else if .Subject}}<span class="mono">{{.Subject}}</span>
+      {{else if .IsServiceTokenList}}{{$t.T "history.audit.all_service_tokens"}}
+      {{else}}<b>{{$t.T "history.audit.target_unreadable"}}</b>{{end}}
+    </td>
     <td class="small">{{if .Reason}}{{.Reason}}{{else}}<span class="dim">{{$t.T "history.audit.no_reason"}}</span>{{end}}
       {{if .Detail}}<br><code class="dim small">{{.Detail}}</code>{{end}}
-      {{if .Issues}}<br><b>{{$t.T "history.audit.ledger_issues"}}</b> {{range $i, $issue := .Issues}}{{if $i}}{{$t.T "list.separator"}}{{end}}<code>{{$issue}}</code>{{end}}{{end}}
+      {{if .Issues}}<br><b>{{$t.T "history.audit.ledger_issues"}}</b> {{range $i, $issue := .Issues}}{{if $i}}{{$t.T "list.separator"}}{{end}}{{$t.Text (auditIssueText $issue)}}{{end}}{{end}}
       {{if .AlteredFields}}<br><span class="dim">{{$t.T "history.audit.altered"}}{{range $i, $field := .AlteredFields}}{{if $i}}{{$t.T "list.separator"}}{{end}}<code>{{$field}}</code>{{end}}</span>{{end}}
     </td>
     <td class="small dim">
@@ -138,4 +157,5 @@
 {{else}}
 <p class="empty">{{if $a.MachineID}}{{$t.T "history.audit.empty.device"}}{{else if $a.HasFilters}}{{$t.T "history.audit.empty.filtered"}}{{else}}{{$t.T "history.audit.empty"}}{{end}}</p>
 {{end}}
+{{if $a.AuditID}}{{template "audit-filters" .}}{{end}}
 {{template "foot" .}}{{end}}

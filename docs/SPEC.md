@@ -139,7 +139,7 @@ KillMode=control-group
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl @@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl @@CLAWCTL_AGENT_HOME@@/.openclaw
+ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl -@@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl -@@CLAWCTL_AGENT_HOME@@/.openclaw
 PrivateTmp=false          # reads the auxiliary clues in /tmp/openclaw/
 RestrictSUIDSGID=true
 LockPersonality=true
@@ -205,20 +205,28 @@ Measured result: OpenClaw does have a success signal, but **it means "the agent'
 ```
 NeverReported       not retired, and never checked in successfully
 Online              the latest received_at is within the threshold
-Degraded            online, but one of workload / credential / crash-loop / low disk is wrong
-Unreachable         was online, and nothing arrived for more than "next due + 90s"
+Degraded            online with a problem such as a stalled workload, expired credential, repeated agent restarts or low disk space
+Unreachable         was online, and nothing arrived for more than "next due + grace"
 IdentityConflict    credential or fingerprint conflict (both rows stay, not merged)
 Hub unhealthy       the external dead man's switch did not fire (the Hub does not write this row itself)
 ```
+
+For an unreachable device the reason gives the last Hub receipt and the deadline in UTC to the minute, for example “No check-in since 15:04 UTC; unreachable since 15:07 UTC”. The deadline is the receipt time plus the device's interval and a grace period, and a check-in is current through that instant. The grace is 90 seconds plus however much a fifth of the interval exceeds 24 seconds, so it always covers the agent's ±20% jitter: 90 seconds at the default 2 minutes, 186 seconds at 10 minutes and 786 seconds at 1 hour. The device's interval is the longer of the check-in interval the Hub answered its latest check-in with and the one in the settings that check-in reported, so a device that has not yet picked up new settings is held to the slower of the two, and settings assigned after the answer do not shorten the wait the device was already given. Without a recorded answer, or with an answered digest the Hub does not know, the Hub uses the settings it assigns now. A reported digest the Hub does not know adds nothing. After the Hub itself was down, a deadline that runs out after the Hub was last alive moves to the moment the Hub listened again plus the device's interval and grace, so check-ins missed only while the Hub was down do not make a device unreachable. The Hub keeps its newest 64 stops and applies them oldest first, so a second quick restart keeps what the first one gave. A deadline that ran out before the Hub went down stays where it was. State history uses “Check-ins stopped” with the span's timestamps. The Hub writes state history when it judges the fleet, every 30 seconds. A state that starts and ends between two judgements leaves no history row; the check-ins and evidence it came from still show it.
+
+When check-ins show at least three distinct Agent start times in an hour, the Hub checks the automatic restart count for `clawctl-agent.service`. A positive count means systemd restarted the Agent, so the Hub reports a crash loop with that count (severity 4). For one automatic restart, the device page and daily report say “systemd restarted it once”. Without a unit observation, the Hub reports repeated restarts with an unknown cause (severity 3). Both make the device Degraded. A measured zero produces only a manual restart advisory (severity 1).
+
+Disk pressure uses the bytes available to the Agent. Below 512 MiB the reason gives the amount free and warns that writes can fail. Otherwise the Hub divides available bytes by total bytes and rounds the percentage down. At 7% free or less it gives both percentage and amount, and at 8–15% it gives the percentage. The amount uses binary units.
+
+A Degraded device's reason states its most severe problem. Among equally severe problems it states the first one the Hub checks: Agent restarts, reboots, stale observations and disk space come before the workload, sign-ins and memory. While that problem has no acknowledgement or deferral, the dashboard's status summary, the device's current assessment and the daily report all name it. Once it has one, the status summary and the daily report name the device's most severe problem without a decision, the first of equals.
 
 ### 3.5 Time thresholds
 
 | Item | Value | Why this number |
 |---|---|---|
-| Heartbeat interval | **2 minutes** ±20% jitter | Jitter keeps 30 devices from hitting the Hub at the same second of every minute |
-| Unreachable threshold | **Next due + 90s** | ⚠️ A heartbeat interval equal to the offline threshold creates false red, and people turn off notifications in the first week |
-| Observed state upload | 10 minutes | Slower than the heartbeat. A failed heartbeat does not mean stale state |
-| State data stale | Last full observation received more than 20 minutes ago (twice the observation interval) | Shows "The agent is online, but its state data has not been updated for N" |
+| Heartbeat interval | **2 minutes** ±20% jitter by default; a settings policy can assign 30 seconds to 1 hour | Jitter keeps 30 devices from hitting the Hub at the same second of every minute |
+| Unreachable threshold | **Next due + grace**: 90s at the default interval, more for longer intervals so the ±20% jitter is covered. A deadline that runs out after the Hub was last alive moves to the Hub's restart + the interval + grace | ⚠️ A heartbeat interval equal to the offline threshold creates false red, and people turn off notifications in the first week |
+| Observed state upload | 10 minutes by default; a settings policy can assign 1 minute to 24 hours | Slower than the heartbeat. A failed heartbeat does not mean stale state |
+| State data stale | Last full observation received more than twice the device's observation interval ago, and never less than 20 minutes. A limit that runs out after the Hub was last alive moves to the Hub's restart + that limit. The device's observation interval is the longer of the one the Hub answered its latest check-in with and the one that check-in reported | Shows "The agent is online, but its state data has not been updated for N" |
 | Silent failure | 8 hours with no qualifying completion event | |
 | Job Stuck | Not terminal, and `now - last_event.received_at > 15 minutes` | |
 | Job execution timeout | 15 minutes by default | |
@@ -288,7 +296,8 @@ CREATE TABLE machine_checkins (
   sent_at              TEXT NOT NULL,
   received_at          TEXT NOT NULL,   -- life and death use only this
   agent_version        TEXT,
-  boot_id              TEXT,            -- crash-loop detection
+  boot_id              TEXT,            -- device reboot detection
+  agent_started_at     TEXT,            -- distinct Agent starts
   agent_seq            INTEGER,         -- strictly increasing
   disk_free_bytes      INTEGER,
   current_job_id       TEXT,
@@ -364,8 +373,16 @@ So the Agent reports only `expired` / `configured` / `unknown`, and the verdict 
 > **Expired for less than one lifetime = not used yet: visible, but no downgrade. More than one lifetime without renewal = it cannot renew: downgrade, and ask for a person.**
 > Lifetime = `expires_at − file_mtime` (claude 8h, grok 6h, codex 10d), and the grace is capped at one day.
 > A ticket whose lifetime cannot be computed gets no grace. From the append-only history, the Hub counts "how long it has watched, and how many times the ticket renewed itself".
-> Both numbers appear in the verdict sentence, on the detail page, and in `/metrics`
+> For each device and provider, the Hub takes the first observation it received for each distinct file time by the evaluation cutoff.
+> It walks those observations in file-time order, using the first as a baseline. Each subsequent observation counts once if its status is
+> `configured` or `expires_soon` and either `expires_at` or `last_refresh` is later than in the preceding observation or appears where that value was missing.
+> Changing only the file time adds no renewal. A peer's latest renewal uses the file time of the last qualifying observation.
+> The Hub cites another active device as renewing only if it has renewed at least once for the same provider and its latest report received by the evaluation time shows a usable sign-in.
+> The report must be readable, with status `configured` or `expires_soon` and either no expiry or an expiry later than the evaluation time.
+> The device's own “File written” time and lifetime use the current file.
+> The watch duration and renewal count appear in the verdict sentence, on the detail page, and in `/metrics`
 > (`clawctl_credential_lifetime_seconds` / `_refreshes_seen` / `_watched_seconds`).
+> A sign-in whose file reports neither `expires_at` nor `last_refresh` reads "Renewals not reported" on the detail page.
 > Effect on launch day: four `Degraded` devices became three, and the remaining three expired tickets (4 days / 16 days / 70 days) all really needed a new sign-in.
 > The cross-device half **was done on 2026-09-06 at the provider level**: for a ticket that is past its grace without renewal, the verdict sentence adds
 > "in that time the same provider's sign-in on hub-01 renewed itself 8 times (latest 2 hours ago)". This rules out "that whole provider is down",
@@ -563,7 +580,7 @@ Principle: **the Agent only makes outbound calls.** No API exists that the Hub c
 | `POST` | `/v1/enrollments` | Exchange a one-time enroll token for a credential ⚠ see the note below |
 | `GET`  | `/v1/capabilities` | Which resource kinds / adapter versions the Hub supports |
 | `POST` | `/v1/checkins` | Heartbeat (2 minutes). **UPSERT-only**. The same row carries a nullable executor capability, and `device_sync_v1` from an old agent stays unreported |
-| `POST` | `/v1/observations:batch` | Observed state (10 minutes) in batches |
+| `POST` | `/v1/observations:batch` | Observed state (10 minutes) in batches. A batch with more than 64 credentials, a credential larger than 16 KiB (16384 bytes) as JSON, a provider named twice, or a new provider that would give the device more than 64, is refused (400 `invalid credential evidence`) and nothing in it is stored |
 | `GET`  | `/v1/jobs/next` | Pull a job (pull-based) |
 | `POST` | `/v1/jobs/{id}/claims` | Get a lease + fencing token |
 | `POST` | `/v1/jobs/{id}/lease:renew` | Renew the lease |
@@ -614,7 +631,7 @@ If applying 43 failed, comparing only `max_applied` lets 41 succeed, so the devi
 
 | Path | Use |
 |---|---|
-| `GET /reports/tickets` | The weekly table from §4.4 |
+| `GET /reports/tickets` | Ticket usage from §4.4, defaulting to 7 days. Apply and Export keep the requested 1–30 days |
 | `GET /machines/{id}` | The detail page (`Connect BAT` is at the **very bottom**) |
 | `POST /deployments/{id}/continue` | **`Continue next batch`, not `Retry all`** |
 
@@ -662,6 +679,12 @@ This blocks this case: a CLI release replaces JSON with SQLite, and the Adapter 
 
 The first version does only level 1 + level 4. The two middle levels wait until they are really needed.
 
+A sign-in started from the console waits until the device picks it up. Without a live agent connection, that happens at the device's next check-in, and Sign-ins says **Queued: waiting for <device>'s next check-in, due by <time>.** The time is the latest the next check-in can arrive: the last check-in received plus the check-in interval and a fifth of it for the agent's jitter, the same time the device page shows. Past that time, and for a device that never checked in, it reads **Queued: waiting for <device>'s next check-in.** Once the device is unreachable it reads **Queued: <device> has not checked in since <date and time>.**
+
+When the CLI's exit fails the sign-in, the Agent reports the exit status and nothing the CLI printed. Sign-ins then says **Could not sign in: <command> exited with status <n>. Run <command> on <device> to see its message, then sign in again.** The command is the one the Agent ran, such as `claude setup-token`. Without a reported status, the existing failure sentence is followed by the same next step.
+
+One rule decides which machines need a sign-in: an account there is signed out, its saved sign-in is invalid, its last request failed, or its sign-in has expired beyond the renewal grace period or cannot be read (agy). A sign-in that expires soon, or that expired and renews on its next use, needs nothing. The dashboard's **Sign in again on …** sentence, the daily report's `Sign in again on …` line, the Sign-ins count and `clawctl-hub signins` all count by this rule, so they name the same machines. Each machine the sentence names links to **Sign-ins**. When a CLI is installed but has no credential, the device page's **Sign-in credentials** row shows that machine's Sign-ins status and note in place of **Not installed**, with a link to **Sign-ins** when the machine needs a sign-in.
+
 ### 6.5 Recipes for offline credential expiry (measured)
 
 | CLI | File | Field | Lifetime |
@@ -679,6 +702,11 @@ The first version does only level 1 + level 4. The two middle levels wait until 
 3. ⚠️ **BAT hot-swaps `~/.codex/auth.json`**, so also read `activeAccountId` in `codex-accounts.json`.
 
 Credential probes are offline file inspections. Claude automation uses a plain setup-token line; agy uses JSON. See [Fleet AI CLIs](FLEET-AI-CLIS.md#agent-credential-observations) for file safety checks and the additive `source` contract. Refreshable agy and long-lived Claude automation report `configured` without `expires_at`; legacy Gemini credentials are ignored when agy is present.
+
+A `failed` credential from `claude-automation` or `agy` means **Saved sign-in invalid**.
+The device rejected the local file before making a request. Its finding reads
+`<provider> saved sign-in invalid: <reason>`. For other sources,
+including an omitted source, `failed` means **Last request failed**.
 
 ---
 
@@ -810,19 +838,31 @@ The copy must be sentences:
 
 ### 8.3 The morning report is the product, and the web console is the drill-down
 
-- **One message every day, always.** With no changes it still sends `alive; 0 changes`, so that "nothing arrived" clearly means "the Hub is dead"
-- **At most 5 lines.** Beyond that it writes `+12 more in hub`
+- **One message every day, always.** With no changes it still sends `alive; 0 changes`, so that "nothing arrived" clearly means "the Hub is dead". It goes out at `--report-at`, Hub time. If the Hub starts after that time and today's report has not gone out, it sends the report about a minute after it starts
+- **Every undecided problem of a reporting device is named once.** It appears as the cause on the device's status line, as a sign-in or workload line, or on its own `name — problem` line after them. Acknowledged, deferred and advisory findings are not listed
+- **Sign in again on …** names every device that needs a sign-in, by the rule the dashboard's sentence uses (§6.4), whether or not its findings have decisions. It leads the sign-in lines; past four devices it gives three names and the count
+- **At most 5 fleet status lines.** Beyond that it writes `+12 more in hub`. **Scheduled checks** follows separately and keeps full device names up to 256 UTF-8 bytes for individual results and devices outside all enabled schedules.
 - When the same Degraded item lasts more than 7 days, the first line changes to `still broken since Sep 1`, **instead of adding one more light**
 - The morning report goes over the public internet (Telegram), and the Hub UI can stay on the tailnet. Nobody wants to connect a VPN first thing in the morning to see it
 - **14 days in a row without opening the web console does not mean it is abandoned.** The success measure is "the morning report is accurate, and people trust it"
-- **When several devices go offline in the same minute, suspect the observer first.** The morning report merges them into one line, and uses the log
-  that the Hub writes about itself (restarts / stuck loops / clock jumps; since 2026-09-06) to explain the cause.
-  ⚠ When the log has nothing, it must **say plainly that there is no explanation**. It must not write "the Hub is fine".
+- **The Hub can mark several devices unreachable together even when their check-ins stopped at different times.**
+  The report groups devices the Hub marked unreachable within five minutes. A group must include at least two devices and at least half of the non-retired devices that have ever checked in.
+  The line gives the time or range of known last check-ins, then when the Hub marked the group unreachable.
+  If only some check-ins are known, it names the devices missing a prior check-in. If none are known, it omits the check-in times.
+  When only some devices came back, it lists them separately from those still unreachable.
+  A device that came back and later became unreachable again counts as came back; its own line reports the later outage.
+  A device marked again within the group's five minutes counts as still unreachable with the group only when another device in the group was marked after the device's last check-in and no more than five minutes after the new mark.
+  The report checks the Hub log for restarts, stalls, clock jumps and slow reconciliation.
+  A Hub event can explain the group only if it occurred strictly after the latest known check-in.
+  If none of the devices has a recorded check-in before the outage, the usual event window and priority still apply.
+  ⚠ When no event qualifies, the report must **say plainly that there is no explanation**. It must not write "the Hub is fine".
   The Hub cannot see its own network outage, and "the observer was ruled out" is a sentence it never measured
 
 ### 8.4 Every light expands to its evidence
 
 The command that actually ran, the exit code, an output excerpt, the verification time. A light you cannot click into is the same as no light.
+
+For open Attention items, **Latest device sync** (`sync_job`) shows the device’s most recent sync unless it ended before the Hub first saw the finding.
 
 ---
 

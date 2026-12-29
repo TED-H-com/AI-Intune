@@ -1,14 +1,76 @@
 #!/usr/bin/env bash
-# Check an extracted image's agent-bootstrap/<version> directory.
+# Check an extracted agent-bootstrap/<version> directory or run a hub-init image.
 set -euo pipefail
 
 fail() { echo "agent-bootstrap image check: $*" >&2; exit 1; }
-[[ $# == 1 && -d $1 ]] || fail "usage: $0 <agent-bootstrap/version directory>"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+# Exercise repeated starts on the same private filesystem, with the exact
+# BusyBox tools and seed files packaged in the hub-init image.
+if [[ $# == 2 && $1 == --init ]]; then
+  docker run --rm -i --pull=never --network none --name "clawctl-bundle-retention-$$" \
+    --entrypoint /bin/sh "$2" -eu >"$work/actual" <<'SH'
+root=/var/lib/clawctl/agent-bootstrap
+own=$root/$CLAWCTL_VERSION
+# A crashed attempt at this version is dropped before seeding; another
+# version's recent staging directory is left for its own publisher.
+mkdir -p "$root/.seed.$CLAWCTL_VERSION.crashed" "$root/.seed.other.fresh"
+cd "$root"
+for pair in oldest:1 recent:5 older:2 next:4 middle:3; do
+  name=${pair%:*}
+  mkdir "$name"
+  touch "$name/SHA256SUMS"
+  touch -d "@100000000${pair#*:}" "$name"
+done
+
+start() {
+  /bin/sh /usr/local/bin/hub-data-init.sh >/dev/null 2>/warnings
+  (cd "$own" && sha256sum -c SHA256SUMS >/dev/null)
+  printf '%s warnings=%s' "$1" "$(wc -l </warnings)"
+  for name in .seed.* *; do
+    case "$name" in
+      "$CLAWCTL_VERSION") continue ;;
+      ".seed.$CLAWCTL_VERSION.crashed") printf ' crashed' ;;
+      .seed.other.fresh) printf ' fresh' ;;
+      *) printf ' %s' "$name" ;;
+    esac
+  done
+  printf '\n'
+}
+
+start seed
+mkdir extra
+touch extra/SHA256SUMS
+start restart
+rm -r "$own"
+start reseed
+rm -r "$own"
+CLAWCTL_KEEP_AGENT_BUNDLES=invalid start invalid
+rm -r "$own"
+CLAWCTL_KEEP_AGENT_BUNDLES=0 start zero
+
+# Even a helper that fails before printing a diagnostic cannot block startup.
+rm -r "$own"
+printf 'exit 1\n' >/usr/local/bin/prune-agent-bundles.sh
+start failure
+SH
+  diff -u - "$work/actual" <<'EXPECTED' || fail 'unexpected init retention'
+seed warnings=0 fresh next recent
+restart warnings=0 fresh extra next recent
+reseed warnings=0 fresh extra recent
+invalid warnings=1 fresh extra recent
+zero warnings=0 fresh
+failure warnings=1 fresh
+EXPECTED
+  echo 'Verified agent bootstrap retention on seed, restart and reseed'
+  exit 0
+fi
+
+[[ $# == 1 && -d $1 ]] || fail "usage: $0 <agent-bootstrap/version directory> | --init IMAGE"
 dir=$(cd -- "$1" && pwd -P)
 version=${dir##*/}
 [[ $version =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$ ]] || fail 'invalid version directory name'
-work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
 
 # Require exactly the six canonical checksum lines, including their order.
 for os in linux windows darwin; do

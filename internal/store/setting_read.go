@@ -128,6 +128,14 @@ SELECT a.assignment_id, a.scope_type, a.scope_id, a.assignment_revision,
 	return out, rows.Err()
 }
 
+// settingsQueryer is the read surface the settings lookups need. Both s.rdb
+// and a transaction satisfy it, so a judgement made inside a write
+// transaction reads the same settings as one made from the read pool.
+type settingsQueryer interface {
+	QueryRow(query string, args ...any) *sql.Row
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
 // ResolveMachineSettings answers what one machine must run under right now.
 // It is on the check-in path, so it reads only the two scopes that can match.
 //
@@ -135,12 +143,16 @@ SELECT a.assignment_id, a.scope_type, a.scope_id, a.assignment_revision,
 // error: the caller already authenticated it, and refusing to answer would
 // stop its heartbeat over a settings question.
 func (s *Store) ResolveMachineSettings(machineID string) (settingpolicy.Effective, error) {
+	return resolveMachineSettings(s.rdb, machineID)
+}
+
+func resolveMachineSettings(q settingsQueryer, machineID string) (settingpolicy.Effective, error) {
 	var channel sql.NullString
-	if err := s.rdb.QueryRow(`SELECT channel FROM machine_registry WHERE machine_id=?`,
+	if err := q.QueryRow(`SELECT channel FROM machine_registry WHERE machine_id=?`,
 		machineID).Scan(&channel); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return settingpolicy.Effective{}, fmt.Errorf("store: read machine channel for settings: %w", err)
 	}
-	rows, err := s.rdb.Query(`
+	rows, err := q.Query(`
 SELECT a.scope_type, a.scope_id, a.policy_id, a.policy_revision, a.settings_digest,
        a.assigned_at, p.settings_json
   FROM setting_assignments a
@@ -172,6 +184,121 @@ SELECT a.scope_type, a.scope_id, a.policy_id, a.policy_revision, a.settings_dige
 		return settingpolicy.Effective{}, err
 	}
 	return settingpolicy.Resolve(machineID, channel.String, assignments), nil
+}
+
+// machineIntervals are the check-in and observation intervals the Hub holds
+// one machine to.
+type machineIntervals struct {
+	checkin, observation time.Duration
+}
+
+// AgentSettingsAnswer is the settings the Hub answers an agent with.
+type AgentSettingsAnswer struct {
+	Settings settingpolicy.Settings
+	Digest   string
+	// ResolveErr says why the answer is the product defaults instead of the
+	// settings assigned to the machine.
+	ResolveErr error
+}
+
+// AnswerAgentSettings resolves the settings one machine must run under. When
+// they cannot be resolved it answers the product defaults and says why:
+// refusing a check-in over a settings problem would report "settings
+// unreadable" as "machine down".
+func (s *Store) AnswerAgentSettings(machineID string) AgentSettingsAnswer {
+	effective, err := resolveMachineSettings(s.rdb, machineID)
+	if err != nil {
+		effective = settingpolicy.Effective{Settings: settingpolicy.Defaults(),
+			Source: settingpolicy.SourceDefault}
+	}
+	digest := effective.Digest
+	if digest == "" {
+		digest = settingpolicy.MustDigest(effective.Settings)
+	}
+	return AgentSettingsAnswer{Settings: effective.Settings, Digest: digest, ResolveErr: err}
+}
+
+// latestCheckinSettings reads the machine's latest check-in received by now:
+// when it arrived, the settings digest it reported, and the digest the Hub
+// answered it with ("" when that answer is not recorded). ok is false when
+// the machine has no such check-in.
+func latestCheckinSettings(q settingsQueryer, machineID string, now time.Time) (received time.Time, reported, answered string, ok bool, err error) {
+	var at, rep, ans sql.NullString
+	err = q.QueryRow(`SELECT c.received_at, c.settings_digest, a.settings_digest
+  FROM machine_checkins c
+  LEFT JOIN machine_checkin_answer a ON a.machine_id = c.machine_id AND a.sent_at = c.sent_at
+ WHERE c.machine_id = ? AND c.received_at <= ?
+ ORDER BY c.received_at DESC, c.rowid DESC LIMIT 1`, machineID, fmtTime(now)).Scan(&at, &rep, &ans)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, "", "", false, nil
+	}
+	if err != nil {
+		return time.Time{}, "", "", false, fmt.Errorf("store: latest check-in settings: %w", err)
+	}
+	received = parseTimeNull(at)
+	return received, rep.String, ans.String, !received.IsZero(), nil
+}
+
+// effectiveMachineIntervals gives the intervals the Hub judges one machine by,
+// from its latest check-in. Each is the larger of the value in the settings
+// the Hub answered that check-in with and the value in the settings the
+// check-in reported running. The agent adopts the answer before it waits, and
+// keeps the reported settings when the answer does not reach it, so the
+// larger of the two never marks a machine that follows either. A check-in
+// whose answer is not recorded, or names settings the Hub does not know, uses
+// the settings the Hub assigns now in place of the answer. A reported digest
+// the Hub does not know, or an empty one, contributes nothing.
+func effectiveMachineIntervals(q settingsQueryer, machineID, reportedDigest, answeredDigest string) (machineIntervals, error) {
+	base, ok, err := settingsWithDigest(q, answeredDigest)
+	if err != nil {
+		return machineIntervals{}, err
+	}
+	if !ok {
+		assigned, err := resolveMachineSettings(q, machineID)
+		if err != nil {
+			return machineIntervals{}, err
+		}
+		base = assigned.Settings
+	}
+	out := machineIntervals{
+		checkin:     time.Duration(base.CheckinIntervalSeconds) * time.Second,
+		observation: time.Duration(base.ObservationIntervalSeconds) * time.Second,
+	}
+	reported, ok, err := settingsWithDigest(q, reportedDigest)
+	if err != nil {
+		return machineIntervals{}, err
+	}
+	if ok {
+		out.checkin = max(out.checkin, time.Duration(reported.CheckinIntervalSeconds)*time.Second)
+		out.observation = max(out.observation, time.Duration(reported.ObservationIntervalSeconds)*time.Second)
+	}
+	return out, nil
+}
+
+// settingsWithDigest finds the settings a digest names: the product defaults,
+// or any published policy revision, assigned or not. Revisions with the same
+// values share a digest, so any one of them answers.
+func settingsWithDigest(q settingsQueryer, digest string) (settingpolicy.Settings, bool, error) {
+	if digest == "" {
+		return settingpolicy.Settings{}, false, nil
+	}
+	if defaults := settingpolicy.Defaults(); digest == settingpolicy.MustDigest(defaults) {
+		return defaults, true, nil
+	}
+	var raw string
+	err := q.QueryRow(`SELECT settings_json FROM setting_policies WHERE settings_digest=? LIMIT 1`,
+		digest).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return settingpolicy.Settings{}, false, nil
+	}
+	if err != nil {
+		return settingpolicy.Settings{}, false, fmt.Errorf("store: read reported settings: %w", err)
+	}
+	settings, err := settingpolicy.Parse([]byte(raw))
+	if err != nil {
+		return settingpolicy.Settings{}, false, fmt.Errorf("store: stored setting policy %s is unreadable: %w", digest, err)
+	}
+	return settings, true, nil
 }
 
 // MachineSettingState is one row of the applied-state board.

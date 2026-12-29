@@ -19,6 +19,11 @@ import (
 
 func cmdMachine(argv []string) {
 	if err := runMachineCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+		exitOnAmbiguousMachine(err)
+		if len(argv) > 0 && argv[0] == "identity" {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		log.Fatal(err)
 	}
 }
@@ -57,22 +62,39 @@ func productionMachineCommandDeps() machineCommandDeps {
 }
 
 func runMachineCommandWithDeps(ctx context.Context, argv []string, out, errOut io.Writer, deps machineCommandDeps) error {
+	err := dispatchMachineCommand(ctx, argv, out, errOut, deps)
+	if message, ok := errors.AsType[invalidMachineTarget](err); ok {
+		return message
+	}
+	if message, ok := errors.AsType[ambiguousMachine](err); ok {
+		return message
+	}
+	var api *operatorclient.APIError
+	if errors.As(err, &api) && api.Code == store.OperatorCodeMachineNotFound {
+		return fmt.Errorf("%w. Run clawctl-hub machines list.", err)
+	}
+	return err
+}
+
+func dispatchMachineCommand(ctx context.Context, argv []string, out, errOut io.Writer, deps machineCommandDeps) error {
 	printUsage := func() {
 		fmt.Fprintln(errOut, "Usage: clawctl-hub machine assigned-user --machine <name|id> --user <user_id|none> --confirm-name <display_name> [--hub-url URL | --db PATH]")
 		fmt.Fprintln(errOut, "Usage: clawctl-hub machine channel --machine <name|id> --set canary|stable|none --confirm-name <display_name> [--hub-url URL | --db PATH]")
+		fmt.Fprintln(errOut, "       clawctl-hub machine show [--json] [--hub-url URL | --db PATH] <name|id>")
+		fmt.Fprintln(errOut, "       "+machineIdentityUsage)
 		fmt.Fprintln(errOut, "       clawctl-hub machine lifecycle --machine <name|id> [--set active|retired (--preview | --reason REASON --confirm-name NAME)] [--json] [--hub-url URL | --db PATH]")
 		fmt.Fprintln(errOut, "       clawctl-hub machine retire-stale --db PATH [--apply [--container-stopped]] [--reason REASON] [--json]")
-		fmt.Fprintln(errOut, "       clawctl-hub machine actions --machine <id> [--json] [--hub-url URL]")
-		fmt.Fprintln(errOut, "       clawctl-hub machine rename --machine <id> --set <display_name> [--preview | --reason REASON --confirm-name CURRENT] [--json] [--hub-url URL]")
-		fmt.Fprintln(errOut, "       clawctl-hub machine notes --machine <id> --set <notes> [--preview | --reason REASON --confirm-name CURRENT] [--json] [--hub-url URL]")
-		fmt.Fprintln(errOut, "       clawctl-hub machine timeline --machine <id> [--days 1..30] [--json | --csv] [--hub-url URL]")
-		fmt.Fprintln(errOut, "       clawctl-hub machine data --machine <id> [--json | --csv] [--hub-url URL]")
-		fmt.Fprintln(errOut, "       clawctl-hub machine readiness --machine <id> [--json] [--hub-url URL]")
+		fmt.Fprintln(errOut, "       clawctl-hub machine actions --machine <name|id> [--json] [--hub-url URL]")
+		fmt.Fprintln(errOut, "       clawctl-hub machine rename --machine <name|id> --set <display_name> [--preview | --reason REASON --confirm-name CURRENT] [--json] [--hub-url URL]")
+		fmt.Fprintln(errOut, "       clawctl-hub machine notes --machine <name|id> --set <notes> [--preview | --reason REASON --confirm-name CURRENT] [--json] [--hub-url URL]")
+		fmt.Fprintln(errOut, "       clawctl-hub machine timeline --machine <name|id> [--days 1..30] [--json | --csv] [--hub-url URL]")
+		fmt.Fprintln(errOut, "       clawctl-hub machine data --machine <name|id> [--json | --csv] [--hub-url URL]")
+		fmt.Fprintln(errOut, "       clawctl-hub machine readiness --machine <name|id> [--json] [--hub-url URL]")
 		fmt.Fprintln(errOut, "       "+machineCredentialUsage)
 	}
 	if len(argv) == 0 {
 		printUsage()
-		return errors.New("machine: must specify assigned-user, channel, lifecycle, retire-stale, rename, notes, actions, timeline, data, readiness, or credential subcommand")
+		return errors.New("machine: must specify assigned-user, channel, lifecycle, identity, show, retire-stale, rename, notes, actions, timeline, data, readiness, or credential subcommand")
 	}
 	if argv[0] == "-h" || argv[0] == "--help" {
 		printUsage()
@@ -83,6 +105,12 @@ func runMachineCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 	}
 	if argv[0] == "retire-stale" {
 		return runMachineRetireStaleSubcommand(ctx, argv[1:], out, errOut, deps)
+	}
+	if argv[0] == "show" {
+		return runMachinesCommandWithDeps(ctx, argv, out, errOut, deps)
+	}
+	if argv[0] == "identity" {
+		return runMachineIdentitySubcommand(ctx, argv[1:], out, errOut, deps)
 	}
 	if argv[0] == "lifecycle" {
 		return runMachineLifecycleSubcommand(ctx, argv[1:], out, errOut, deps)
@@ -116,14 +144,14 @@ func runMachineCommandWithDeps(ctx context.Context, argv []string, out, errOut i
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
 		fmt.Fprintln(errOut, "Usage: clawctl-hub machine channel --machine <name|id> --set canary|stable|none --confirm-name <display_name> [--hub-url URL | --db PATH]")
-		fmt.Fprintln(errOut, "  Normal mode uses HTTP operator API: --hub-url takes precedence, otherwise reads CLAWCTL_HUB_URL or $XDG_CONFIG_HOME/clawctl/operator.json; --machine must be machine_id.")
+		fmt.Fprintln(errOut, "  Normal mode uses HTTP operator API: --hub-url takes precedence, otherwise reads CLAWCTL_HUB_URL or $XDG_CONFIG_HOME/clawctl/operator.json; --machine accepts an exact device name or machine_id.")
 		fmt.Fprintln(errOut, "  --db is an explicit stopped-service direct DB break-glass; requires an existing canonical ledger, upgrade+writer locks, and the managed Hub unit must be pinned to the same DB and completely stopped.")
 		fmt.Fprintln(errOut, "  When retrying after an ambiguous response, original --idempotency-key and --expected-revision must be reused together.")
 		fs.PrintDefaults()
 	}
 	dbPath := fs.String("db", "", "Existing SQLite file path for stopped-service direct DB break-glass")
 	hubURL := fs.String("hub-url", "", "HTTP operator API base URL (auto-discovered if omitted)")
-	machine := fs.String("machine", "", "direct DB: display_name or machine_id; HTTP: machine_id")
+	machine := fs.String("machine", "", machineTargetHelp)
 	set := fs.String("set", "", "canary, stable, or none")
 	confirmName := fs.String("confirm-name", "", "Operator expected machine display_name (required, not auto-populated from GET)")
 	idempotencyKey := fs.String("idempotency-key", "", "Explicit request key; reuse together with --expected-revision when retrying")
@@ -339,12 +367,9 @@ func runMachineChannel(st *store.Store, inputs machineChannelInputs, out io.Writ
 }
 
 func runMachineChannelHTTP(ctx context.Context, client *operatorclient.Client, inputs machineChannelInputs, out io.Writer) error {
-	if strings.TrimSpace(inputs.Machine) == "" {
-		return errors.New("set channel failed (HTTP operator API): --machine must be machine_id")
-	}
-	current, err := client.GetMachineChannel(ctx, inputs.Machine)
+	id, current, err := readMachineTarget(ctx, client, inputs.Machine, client.GetMachineChannel)
 	if err != nil {
-		return fmt.Errorf("set channel failed (HTTP operator API; --machine must be machine_id): %w", err)
+		return fmt.Errorf("set channel failed (HTTP operator API): %w", err)
 	}
 	key, err := operatorRequestKey(inputs.IdempotencyKey)
 	if err != nil {
@@ -354,7 +379,7 @@ func runMachineChannelHTTP(ctx context.Context, client *operatorclient.Client, i
 	if inputs.ExpectedRevision != nil {
 		expected = *inputs.ExpectedRevision
 	}
-	result, err := client.PutMachineChannel(ctx, inputs.Machine, key, operatorclient.MachineChannelRequest{
+	result, err := client.PutMachineChannel(ctx, id, key, operatorclient.MachineChannelRequest{
 		Channel: inputs.Set, ExpectedRevision: expected, ConfirmDisplayName: inputs.ConfirmName,
 	})
 	if err != nil {

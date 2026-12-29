@@ -118,7 +118,7 @@ func (s *Server) readUpdateReport(w http.ResponseWriter, r *http.Request) (opera
 	// ⚠ A bare "?" or an unknown or repeated parameter is refused: read as the
 	// whole fleet, a mistyped filter would look like an answer.
 	if r.URL != nil && r.URL.ForceQuery && r.URL.RawQuery == "" {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.UpdateReportRequest{}, operator.UpdateReport{}, false
 	}
 	rawQuery := ""
@@ -127,13 +127,13 @@ func (s *Server) readUpdateReport(w http.ResponseWriter, r *http.Request) (opera
 	}
 	req, err := operator.ParseUpdateReportQuery(rawQuery)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.UpdateReportRequest{}, operator.UpdateReport{}, false
 	}
 	report, err := s.operator.UpdateReport(req, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidUpdateReport) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
+			s.reportReadError(w, r, http.StatusBadRequest, "/reports", localized("gaps.report_unavailable"))
 			return operator.UpdateReportRequest{}, operator.UpdateReport{}, false
 		}
 		s.fail(w, r, "failed to read the update report", err)

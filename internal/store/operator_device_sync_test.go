@@ -307,8 +307,9 @@ func TestOperatorDeviceSyncRejectsPreviewAfterLatestCapabilityReceiptChanges(t *
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The device stops reporting the capability the operator confirmed.
 	checkin := healthyCheckin(now.Add(-10 * time.Second))
-	checkin.DeviceSyncV1 = true
+	checkin.DeviceSyncV1 = false
 	if err := st.RecordCheckin(machineID, checkin, now.Add(-10*time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -839,7 +840,9 @@ func TestOperatorDeviceSyncReplayRejectsRecomputedPreviewDigest(t *testing.T) {
 		LatestCheckinReceivedAt: receipt.LatestCheckinReceivedAt, ActiveJobCount: receipt.ActiveJobCount,
 		CurrentResourceRevision: receipt.CurrentResourceRevision,
 	}
-	receipt.PreviewDigest = operatorDeviceSyncPreviewDigest(snapshot, receipt.OperatorDeviceSyncImpact)
+	// The digest earlier Hubs wrote binds the check-in time, so this receipt is
+	// self-consistent; only the operator's own digest in the request refuses it.
+	receipt.PreviewDigest = operatorDeviceSyncFullPreviewDigest(snapshot, receipt.OperatorDeviceSyncImpact)
 	changed, err := json.Marshal(receipt)
 	if err != nil {
 		t.Fatal(err)
@@ -1010,10 +1013,21 @@ func TestOperatorDeviceSyncReceiptBindsTypedConfirmation(t *testing.T) {
 }
 
 func TestOperatorDeviceSyncReceiptBindsPreviewDigestFacts(t *testing.T) {
-	st, machineID, _ := deviceSyncFixture(t)
+	st, machineID, now := deviceSyncFixture(t)
+	// A retire and restore leave the device at lifecycle revision 2, so the
+	// receipt can claim an earlier generation that every other check accepts.
+	if err := st.RetireMachine(machineID, now.Add(-30*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UnretireMachine(machineID, now.Add(-20*time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	preview, err := st.PreviewOperatorDeviceSync(machineID, model.DeviceSyncDefaultTimeoutSeconds)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if preview.LifecycleRevision < 1 {
+		t.Fatalf("lifecycle revision after retire and restore = %d", preview.LifecycleRevision)
 	}
 	req := deviceSyncRequest(machineID, preview, "device-sync-preview-facts")
 	if _, err := st.ApplyOperatorDeviceSync(req); err != nil {
@@ -1028,8 +1042,7 @@ func TestOperatorDeviceSyncReceiptBindsPreviewDigestFacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	changedSentAt := receipt.LatestCheckinSentAt.Add(time.Second)
-	receipt.LatestCheckinSentAt = &changedSentAt
+	receipt.LifecycleRevision--
 	changed, err := json.Marshal(receipt)
 	if err != nil {
 		t.Fatal(err)
@@ -3024,12 +3037,17 @@ func TestOperatorDeviceSyncPreviewDigestEncodingIsFrozen(t *testing.T) {
 		Blockers: []OperatorDeviceSyncBlocker{OperatorDeviceSyncBlockerRetired},
 	}
 
-	// 這是匿名化後測試資料的確認碼編碼契約值；正式編碼格式未變。
-	const expected = "sha256:d91ee70b604021e15664593164aaa7289d5f6d42132825f08ce35d5d14ed6282"
+	// The digest of these anonymized facts; check-in times and revisions do not enter it.
+	const expected = "sha256:606220011cac7809c0c06e0ebc716e94be9eb255034e18f195b9719618d4de00"
 	actual := operatorDeviceSyncPreviewDigest(snapshot, impact)
 	if actual != expected {
 		t.Errorf("actual digest=%q, expected digest=%q; consequence: 確認碼的編碼改了，"+
 			"operator 在舊編碼下取得的確認會靜默地被接受或拒絕，而畫面上看到的事實沒有任何變化", actual, expected)
+	}
+	// Receipts written by earlier Hubs carry this digest and must still replay.
+	const full = "sha256:d91ee70b604021e15664593164aaa7289d5f6d42132825f08ce35d5d14ed6282"
+	if got := operatorDeviceSyncFullPreviewDigest(snapshot, impact); got != full {
+		t.Errorf("full digest=%q, expected %q; consequence: stored receipts stop replaying", got, full)
 	}
 }
 
@@ -3129,6 +3147,12 @@ func operatorDeviceSyncSpecDigest() string {
 }
 
 func operatorDeviceSyncPreviewDigest(snapshot operatorDeviceSyncSnapshot, impact OperatorDeviceSyncImpact) string {
+	return deviceSyncAction.previewDigest(snapshot.fixed(), impact.fixed())
+}
+
+// operatorDeviceSyncFullPreviewDigest is the digest earlier Hubs stored in
+// receipts, which also binds check-in times and revisions.
+func operatorDeviceSyncFullPreviewDigest(snapshot operatorDeviceSyncSnapshot, impact OperatorDeviceSyncImpact) string {
 	return fixedActionPreviewDigest(operatorDeviceSyncVersion, snapshot.fixed(), impact)
 }
 

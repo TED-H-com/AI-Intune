@@ -137,6 +137,77 @@ func TestMachineReadProjectionKeepsUnknownAndRetiredExplicit(t *testing.T) {
 	assertMachineReadJSONAllowlist(t, detail)
 }
 
+// A retired machine keeps what the Hub last received from it: the machine
+// list, the device detail and the enrollment report give the same last
+// check-in, and the report never says it never checked in.
+func TestARetiredMachineKeepsItsLastReceipts(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	retiredID, token, err := st.CreateEnrollTokenFor("retired-after-reporting", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.RedeemEnrollToken(token, model.EnrollRequest{
+		SchemaVersion: model.SchemaVersion, EnrollToken: token,
+		Hostname: "retired-host", UnixUser: "retired-user", OS: "linux", Arch: "amd64",
+	}, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	checkinAt, observedAt := now.Add(-40*time.Minute), now.Add(-35*time.Minute)
+	if err := st.RecordCheckin(retiredID, model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: checkinAt,
+		AgentVersion: "v-test", AgentStartedAt: now.Add(-time.Hour), AgentSeq: 3,
+	}, checkinAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordObservation(retiredID, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: observedAt,
+		OpenClaw: model.OpenClaw{Present: true},
+	}, observedAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RetireMachine(retiredID, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	evaluatedAt := time.Now().UTC().Add(time.Second)
+
+	list, err := New(st).ListMachines(evaluatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Items) != 1 || list.Items[0].RetiredAt == nil || list.Items[0].State != nil {
+		t.Fatalf("list=%+v", list.Items)
+	}
+	item := list.Items[0]
+	if item.LastCheckinReceivedAt == nil || !item.LastCheckinReceivedAt.Equal(checkinAt) ||
+		item.LastObservationReceivedAt == nil || !item.LastObservationReceivedAt.Equal(observedAt) {
+		t.Fatalf("list last check-in=%v last observation=%v, want %v and %v",
+			item.LastCheckinReceivedAt, item.LastObservationReceivedAt, checkinAt, observedAt)
+	}
+	detail, err := New(st).MachineDetail(retiredID, evaluatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Item.LastCheckinReceivedAt == nil || !detail.Item.LastCheckinReceivedAt.Equal(checkinAt) ||
+		detail.Item.LastObservationReceivedAt == nil || !detail.Item.LastObservationReceivedAt.Equal(observedAt) {
+		t.Fatalf("detail last check-in=%v last observation=%v, want %v and %v",
+			detail.Item.LastCheckinReceivedAt, detail.Item.LastObservationReceivedAt, checkinAt, observedAt)
+	}
+	report, err := New(st).EnrollmentReport(evaluatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Rows) != 1 || report.Rows[0].Stage != EnrollmentRetired ||
+		report.Rows[0].LastCheckinReceivedAt == nil || !report.Rows[0].LastCheckinReceivedAt.Equal(checkinAt) {
+		t.Fatalf("enrollment rows=%+v", report.Rows)
+	}
+}
+
 // store 層已有截斷測試；這裡防的是 operator 投影把旗標丟掉。
 func TestMachineDetailProjectsCheckinTruncation(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
@@ -187,7 +258,7 @@ func TestMachineReadUsesExactEvaluationInstantAndOmitsFreeFormEvidence(t *testin
 	defer st.Close()
 
 	receivedAt := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
-	machineID, token, err := st.CreateEnrollTokenFor("escape-\x1b]2;owned\x07", time.Hour)
+	machineID, token, err := st.CreateEnrollTokenFor("sample-host-1", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,6 +266,10 @@ func TestMachineReadUsesExactEvaluationInstantAndOmitsFreeFormEvidence(t *testin
 		SchemaVersion: model.SchemaVersion, EnrollToken: token,
 		Hostname: "private-host", UnixUser: "private-user", OS: "linux", Arch: "amd64",
 	}, receivedAt); err != nil {
+		t.Fatal(err)
+	}
+	// Exercise the read projection on a name stored before the write limit.
+	if _, err := st.DB().Exec("UPDATE machine_registry SET display_name=? WHERE machine_id=?", "escape-\x1b]2;owned\x07", machineID); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.RecordCheckin(machineID, model.Checkin{

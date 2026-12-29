@@ -16,7 +16,9 @@ func TestAgentUnitMakesManagedRuntimeStateWritable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []byte("ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl @@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl @@CLAWCTL_AGENT_HOME@@/.openclaw")
+	// "-" lets the unit start when an OpenClaw path is absent; the agent's own
+	// three paths stay required.
+	want := []byte("\nReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl -@@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl -@@CLAWCTL_AGENT_HOME@@/.openclaw\n")
 	if !bytes.Contains(raw, want) {
 		t.Fatalf("agent unit missing exact managed runtime write path: %s", want)
 	}
@@ -173,7 +175,7 @@ func TestHubBeingDownDoesNotGetTheAgentKilled(t *testing.T) {
 	defer cancel()
 
 	// Hub 從頭到尾都不通：這裡完全沒有任何「成功」發生。
-	go feedWatchdog(ctx, 20*time.Millisecond, time.Minute, turn,
+	go feedWatchdog(ctx, 20*time.Millisecond, func() time.Duration { return time.Minute }, turn,
 		func() { pings.Add(1) })
 	<-ctx.Done()
 
@@ -194,12 +196,73 @@ func TestWatchdogStopsWhenTheHeartbeatLoopWedges(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 
-	go feedWatchdog(ctx, 20*time.Millisecond, time.Minute, turn,
+	go feedWatchdog(ctx, 20*time.Millisecond, func() time.Duration { return time.Minute }, turn,
 		func() { pings.Add(1) })
 	<-ctx.Done()
 
 	if pings.Load() != 0 {
 		t.Errorf("心跳迴圈卡死了還餵了 %d 次看門狗 —— 那這條看門狗什麼都守不住", pings.Load())
+	}
+}
+
+// TestWatchdogFollowsTheCheckinIntervalTheHubSets ——
+// Hub 的設定在執行中把 check-in 週期從 120 秒改成 600 秒。stall 若停在
+// 啟動時的 3×120 秒，改長之後的正常等待就會被判成卡死，systemd 隨即 SIGABRT。
+// stall 必須每次檢查都重新取值，而且不用重開 feedWatchdog 就跟上。
+func TestWatchdogFollowsTheCheckinIntervalTheHubSets(t *testing.T) {
+	const startup, raised = 3 * 120 * time.Second, 3 * 600 * time.Second
+	turn := &atomic.Int64{}
+	// 上一圈開始於 10 分鐘前：超過啟動時的 stall（6 分鐘），還在改長後的 stall（30 分鐘）之內。
+	turn.Store(time.Now().Add(-10 * time.Minute).UnixNano())
+
+	var limit, raisedReads, pings atomic.Int64
+	limit.Store(int64(startup))
+	reads := make(chan time.Duration)
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		feedWatchdog(ctx, time.Millisecond, func() time.Duration {
+			d := time.Duration(limit.Load())
+			if d == raised {
+				raisedReads.Add(1)
+			}
+			select {
+			case reads <- d:
+			case <-ctx.Done():
+			}
+			return d
+		}, turn, func() { pings.Add(1) })
+	}()
+	stop := func() { cancel(); <-stopped }
+	defer stop()
+	next := func() time.Duration {
+		t.Helper()
+		select {
+		case d := <-reads:
+			return d
+		case <-time.After(10 * time.Second):
+			t.Fatal("feedWatchdog 在下一次檢查沒有重新讀 stall")
+			return 0
+		}
+	}
+
+	for i := 1; i <= 3; i++ {
+		if d := next(); d != startup {
+			t.Fatalf("第 %d 次檢查讀到 stall %s，應該是 %s", i, d, startup)
+		}
+	}
+	if n := pings.Load(); n != 0 {
+		t.Fatalf("上一圈已經超過 stall %s，還餵了 %d 次看門狗", startup, n)
+	}
+
+	limit.Store(int64(raised)) // Hub 的設定把週期改成 600 秒
+	for next() != raised {
+	}
+	next() // 讀到 raised 的那次檢查已經做完餵不餵的判斷
+	stop()
+	if got, want := pings.Load(), raisedReads.Load(); want == 0 || got != want {
+		t.Fatalf("stall 改成 %s 之後餵了 %d 次，讀到 %s 的檢查有 %d 次：每一次都該餵", raised, got, raised, want)
 	}
 }
 

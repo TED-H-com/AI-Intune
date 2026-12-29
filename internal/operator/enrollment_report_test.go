@@ -364,3 +364,17 @@ VALUES (?,?,1,?)`, "bulk-"+strconv.Itoa(index), "bulk-"+strconv.Itoa(index),
 		t.Fatalf("名冊讀不完卻回了一份報告：%v", err)
 	}
 }
+
+func TestEnrollmentNextStepsPreserveRegistrationIdentity(t *testing.T) {
+	fleet := enrollmentFixture(t)
+	report := fleet.report(t)
+	for key, want := range map[string]string{
+		"expired":   "This registration can no longer enroll. Retire it. To enroll the device, issue a new ticket, which adds a new registration.",
+		"no-ticket": "This registration can no longer enroll. Retire it. To enroll the device, issue a new ticket, which adds a new registration.",
+		"retired":   "Restore management to use an existing valid credential or unexpired ticket. If neither is available, issue a new ticket to enroll the device under a new registration.",
+	} {
+		if got := fleet.row(t, report, key).NextStep; got != want {
+			t.Errorf("%s next step = %q", key, got)
+		}
+	}
+}

@@ -1,8 +1,9 @@
 {{define "machines-index.html"}}
 {{$view := .MachineList}}
+{{$emptyFleet := and (not $view.HasFilters) (not .Overview.Machines) (not .Overview.Retired)}}
 <div class="section-title" lang="{{$.Locale.Tag}}">
   <h2 id="machines" class="section-anchor" tabindex="-1">{{$.Locale.T $view.HeadingID}}</h2>
-  <p class="dim small">{{$.Locale.T "devices.count" $view.Result.MatchedTotal $view.Result.Total}}</p>
+  {{if not $emptyFleet}}<p class="dim small">{{$.Locale.T "devices.count" $view.Result.MatchedTotal $view.Result.Total}}</p>{{end}}
 </div>
 
 <form method="get" action="/machines" class="panel filter-panel" aria-label="{{$.Locale.T "devices.filter.label"}}" lang="{{$.Locale.Tag}}">
@@ -38,10 +39,10 @@
   </fieldset>
 </form>
 
-<div class="panel table-panel" lang="{{$.Locale.Tag}}">
+<div class="panel table-panel" lang="{{$.Locale.Tag}}" role="region" aria-label="{{$.Locale.T $view.HeadingID}}" tabindex="0">
 {{range $view.Groups}}
 {{with .HeadingID}}<h3 class="table-group-heading">{{$.Locale.T .}}</h3>{{end}}
-<table>
+<table class="device-list-table">
 <thead><tr>
   <th class="col-220">{{$.Locale.T "devices.column.device"}}</th><th class="col-120">{{$.Locale.T "devices.column.state"}}</th>
   <th class="col-105">{{$.Locale.T "devices.column.managed"}}</th><th class="col-115">{{$.Locale.T "devices.column.reporting"}}</th>
@@ -53,10 +54,15 @@
   <td class="name"><a href="/machines/{{.MachineID}}">{{if machineNameMissing .Issues}}{{$.Locale.T "devices.unnamed"}}{{else}}{{.DisplayName}}{{end}}</a><span class="sub mono">{{.MachineID}}</span>
     {{range .Issues}}{{with machineIssueLabelID .}}<span class="sub st amber">{{$.Locale.T .}}</span>{{else}}<span class="sub st amber mono">{{.}}</span>{{end}}{{end}}
   </td>
-  <td>{{if .RetiredAt}}<span class="st dim">{{$.Locale.T "devices.retired"}}</span>{{else if .State}}<span class="st">{{$.Locale.T (deviceStateLabelID .State .EnrolledAt)}}</span>{{$machineID := .MachineID}}{{with index $view.AttentionReasons .MachineID}} <span class="small dim attention-reasons">— {{$.Locale.Join .}}</span> <a class="small" href="/machines/{{$machineID}}#attention-next-action">{{$.Locale.T "devices.review_findings"}}</a>{{end}}{{else}}{{$.Locale.T "devices.unknown"}}{{end}}{{if index $.RevokedCredentials .MachineID}}<span class="sub st red">{{$.Locale.T "machine.agent_credential.state.revoked"}}</span>{{end}}</td>
+  <td>{{if .RetiredAt}}<span class="st dim">{{$.Locale.T "devices.retired"}}</span>{{else if .State}}<span class="st">{{$.Locale.T (deviceStateLabelID .State .EnrolledAt (index $.EnrollmentTickets .MachineID))}}</span>{{else}}{{$.Locale.T "devices.unknown"}}{{end}}
+    {{$reasons := index $view.AttentionReasons .MachineID}}
+    {{with $reasons}}<span class="small dim attention-reasons">— {{$.Locale.Join .}}</span>{{end}}
+    {{with $.NeedsByMachine.ReviewURL .MachineID $reasons}}<a class="small" href="{{.}}">{{$.Locale.T "devices.review_findings"}}</a>{{end}}
+    {{if index $.RevokedCredentials .MachineID}}<span class="sub st red">{{$.Locale.T "machine.agent_credential.state.revoked"}}</span>{{end}}
+  </td>
   <td>{{if .Expected}}{{$.Locale.T "devices.yes"}}{{else}}{{$.Locale.T "devices.no"}}{{end}}</td>
   <td>{{$.Locale.T (reportingLabelID .Reporting)}}</td>
-  <td>{{with .Channel}}{{with channelLabelID .}}{{$.Locale.T .}}{{else}}<span class="mono">{{.}}</span>{{end}}{{else}}{{$.Locale.T "devices.filter.channel.none"}}{{end}} <span class="sub">{{$.Locale.T "devices.channel_revision" .ChannelRevision}}</span></td>
+  <td>{{if .Channel}}{{with channelLabelID .Channel}}{{$.Locale.T .}}{{else}}<span class="mono">{{.Channel}}</span>{{end}} <span class="sub">{{$.Locale.T "devices.channel_revision" .ChannelRevision}}</span>{{else}}{{$.Locale.T "devices.filter.channel.none"}}{{end}}</td>
   <td>{{$user := index $view.AssignedUsers .MachineID}}{{if not $user.Known}}{{$.Locale.T "devices.assigned_user.unavailable"}}{{else if $user.User}}{{$user.User}}{{else}}{{$.Locale.T "devices.assigned_user.none"}}{{end}}</td>
   <td class="small dim">
     {{if .LastCheckinReceivedAt}}{{$.Locale.T "devices.checkin" ($.Locale.Text (relativeTime .LastCheckinReceivedAt))}}{{else}}{{$.Locale.T "devices.checkin" ($.Locale.T "devices.unknown")}}{{end}}<br>
@@ -64,7 +70,13 @@
   </td>
 </tr>
 {{else}}
-<tr><td colspan="7" class="empty">{{$.Locale.T "devices.empty"}}</td></tr>
+<tr><td colspan="7" class="empty">
+  {{if $emptyFleet}}
+    {{$.Locale.T "dashboard.headline.empty"}} <a href="/machines/join">{{$.Locale.T "dashboard.join_device"}}</a>
+  {{else}}
+    {{$.Locale.T "devices.empty"}}
+  {{end}}
+</td></tr>
 {{end}}
 </tbody>
 </table>

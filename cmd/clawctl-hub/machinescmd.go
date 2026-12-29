@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/state"
@@ -41,10 +42,10 @@ func runMachinesCommandWithDeps(ctx context.Context, argv []string, out, errOut 
 	fs.Usage = func() {
 		fmt.Fprintln(errOut, "Usage: clawctl-hub machines list|show|evidence [options]")
 		fmt.Fprintln(errOut, "       clawctl-hub machines [list] [filters] [--json] [--hub-url URL | --db PATH]")
-		fmt.Fprintln(errOut, "       clawctl-hub machines show [--json] [--hub-url URL | --db PATH] <machine-id>")
+		fmt.Fprintln(errOut, "       clawctl-hub machines show [--json] [--hub-url URL | --db PATH] <name|id>")
 		fmt.Fprintln(errOut, "       clawctl-hub machines evidence [--limit N] [--json] [--hub-url URL | --db PATH] <machine-id>")
+		fmt.Fprintln(errOut, "  For show, use an exact device name or ID. If several devices share a name, use one of the listed IDs.")
 		fmt.Fprintln(errOut, "  Normal mode uses HTTP operator API; --db is only for fenced break-glass when Hub is completely stopped.")
-		fmt.Fprintln(errOut, "  list is paginated by registry creation ceiling.")
 		fs.PrintDefaults()
 	}
 	var hubURL, dbPath auditStringFlag
@@ -86,7 +87,7 @@ func runMachinesCommandWithDeps(ctx context.Context, argv []string, out, errOut 
 		return errors.New("machines: --db cannot be empty")
 	}
 
-	machineID := ""
+	target := ""
 	switch action {
 	case "list":
 		if fs.NArg() != 0 {
@@ -118,9 +119,9 @@ func runMachinesCommandWithDeps(ctx context.Context, argv []string, out, errOut 
 		}
 	case "show":
 		if fs.NArg() != 1 || strings.TrimSpace(fs.Arg(0)) == "" {
-			return errors.New("machines show: must provide a machine-id")
+			return errors.New("machines show: provide one exact device name or ID")
 		}
-		machineID = fs.Arg(0)
+		target = fs.Arg(0)
 	case "evidence":
 		if fs.NArg() != 1 || strings.TrimSpace(fs.Arg(0)) == "" {
 			return errors.New("machines evidence: must provide a machine-id")
@@ -128,38 +129,38 @@ func runMachinesCommandWithDeps(ctx context.Context, argv []string, out, errOut 
 		if limit.set && (limit.value < 1 || limit.value > store.MaxMachineEvidencePageSize) {
 			return fmt.Errorf("machines evidence: --limit must be between 1 and %d", store.MaxMachineEvidencePageSize)
 		}
-		machineID = fs.Arg(0)
+		target = fs.Arg(0)
 		request.Limit = limit.value
 		if err := operator.ValidateMachineEvidenceRequest(operator.MachineEvidenceRequest{
-			MachineID: machineID, Limit: limit.value,
+			MachineID: target, Limit: limit.value,
 		}); err != nil {
 			return fmt.Errorf("machines evidence: %w", err)
 		}
 	}
 
 	if dbPath.set {
-		return runMachinesDirect(ctx, action, machineID, request, dbPath.value, jsonOutput.value, out, deps)
+		return runMachinesDirect(ctx, action, target, request, dbPath.value, jsonOutput.value, out, deps)
 	}
 	client, err := machinesHTTPClient(hubURL.value, hubURL.set, deps)
 	if err != nil {
 		return err
 	}
 	if action == "show" {
-		result, err := client.Machine(ctx, machineID)
+		id, result, err := readMachineTarget(ctx, client, target, client.Machine)
 		if err != nil {
-			return fmt.Errorf("failed to read machine detail (HTTP operator API): %w", err)
+			return err
 		}
 		if jsonOutput.value {
 			return writeMachineDetail(out, result, true, "HTTP operator API", nil)
 		}
-		assigned, err := client.GetMachineAssignedUser(ctx, machineID)
+		assigned, err := client.GetMachineAssignedUser(ctx, id)
 		if err != nil {
 			return writeMachineDetail(out, result, false, "HTTP operator API", nil)
 		}
 		return writeMachineDetail(out, result, false, "HTTP operator API", &assigned)
 	}
 	if action == "evidence" {
-		result, err := client.MachineEvidence(ctx, machineID, limit.value)
+		result, err := client.MachineEvidence(ctx, target, limit.value)
 		if err != nil {
 			return fmt.Errorf("failed to read machine evidence (HTTP operator API): %w", err)
 		}
@@ -200,7 +201,7 @@ func machinesHTTPClient(explicitURL string, explicit bool, deps machineCommandDe
 	return client, nil
 }
 
-func runMachinesDirect(ctx context.Context, action, machineID string, request operator.MachineListRequest,
+func runMachinesDirect(ctx context.Context, action, target string, request operator.MachineListRequest,
 	dbPath string, jsonOutput bool,
 	out io.Writer, deps machineCommandDeps,
 ) error {
@@ -215,14 +216,18 @@ func runMachinesDirect(ctx context.Context, action, machineID string, request op
 		service := operator.New(st)
 		evaluatedAt := time.Now().UTC()
 		if action == "show" {
-			result, err := service.MachineDetail(machineID, evaluatedAt)
+			machine, err := resolveMachine(st, target, true)
+			if err != nil {
+				return err
+			}
+			result, err := service.MachineDetail(machine.MachineID, evaluatedAt)
 			if err != nil {
 				return fmt.Errorf("failed to read machine detail (direct DB operator service): %w", err)
 			}
 			if jsonOutput {
 				return writeMachineDetail(out, result, true, "direct DB operator service", nil)
 			}
-			assigned, err := service.MachineAssignedUser(machineID)
+			assigned, err := service.MachineAssignedUser(machine.MachineID)
 			if err != nil {
 				return writeMachineDetail(out, result, false, "direct DB operator service", nil)
 			}
@@ -230,7 +235,7 @@ func runMachinesDirect(ctx context.Context, action, machineID string, request op
 		}
 		if action == "evidence" {
 			result, err := service.MachineEvidence(operator.MachineEvidenceRequest{
-				MachineID: machineID, Limit: request.Limit,
+				MachineID: target, Limit: request.Limit,
 			}, evaluatedAt)
 			if err != nil {
 				return fmt.Errorf("failed to read machine evidence (direct DB operator service): %w", err)
@@ -250,9 +255,9 @@ func writeMachineList(out io.Writer, result operator.MachineListResult, jsonOutp
 		return writeMachinesJSON(out, result)
 	}
 	if _, err := fmt.Fprintf(out,
-		"%s; Hub evaluated at %s; consistency %s; registry creation ceiling %d.\n"+
+		"%s; Hub evaluated at %s.\n"+
 			"filter matched %d / roster visible %d machines (active %d, retired %d); denominator %d machines, %d machines reporting.\n\n",
-		source, result.EvaluatedAt.Format(time.RFC3339Nano), result.Consistency, result.CreationCeiling,
+		source, result.EvaluatedAt.Format(time.RFC3339Nano),
 		result.MatchedTotal, result.Total, result.Active, result.Retired, result.Expected, result.Reporting); err != nil {
 		return err
 	}
@@ -443,10 +448,15 @@ func writeMachineDetail(out io.Writer, result operator.MachineDetailResult, json
 			return err
 		}
 	}
+	if d := result.IdentityHints.Decision; d != nil {
+		if _, err := fmt.Fprintf(out, "identity_decision: kept=%s decided_at=%s actor=%s\n", terminalSafe(d.KeptHint.Text), machineReadTime(&d.DecidedAt), terminalSafe(d.Actor.Text)); err != nil {
+			return err
+		}
+	}
 	for _, hint := range result.IdentityHints.Items {
 		if _, err := fmt.Fprintf(out,
-			"identity_hint: value=%s observations=%d registry_declared=%t first_seen=%s last_seen=%s\n",
-			terminalSafe(hint.Hint.Text), hint.ObservationCount, hint.RegistryDeclared,
+			"identity_hint: value=%s observations=%d registry_declared=%t active=%t first_seen=%s last_seen=%s\n",
+			terminalSafe(hint.Hint.Text), hint.ObservationCount, hint.RegistryDeclared, hint.Active,
 			machineReadTime(hint.FirstSeenAt), machineReadTime(hint.LastSeenAt)); err != nil {
 			return err
 		}
@@ -475,7 +485,7 @@ func writeMachineDetail(out io.Writer, result operator.MachineDetailResult, json
 	for _, span := range result.StateHistory.Items {
 		if _, err := fmt.Fprintf(out, "state_span: state=%s entered_at=%s left_at=%s reason=%s\n",
 			terminalSafe(string(span.State)), span.EnteredAt.UTC().Format(time.RFC3339Nano),
-			machineReadTime(span.LeftAt), terminalSafe(span.Reason.Text)); err != nil {
+			machineReadTime(span.LeftAt), terminalSafe(state.HistoryReason(span.Reason.Text))); err != nil {
 			return err
 		}
 	}
@@ -515,6 +525,16 @@ func writeMachinesJSON(out io.Writer, value any) error {
 	encoder.SetIndent("", "  ")
 	encoder.SetEscapeHTML(false)
 	return encoder.Encode(value)
+}
+
+func credentialStatusText(status model.CredStatus, source string) string {
+	if model.InvalidSavedSignin(status, source) {
+		return "Saved sign-in invalid"
+	}
+	if status == model.CredFailed {
+		return "Last request failed"
+	}
+	return string(status)
 }
 
 func writeMachineEvidence(out io.Writer, result operator.MachineEvidenceResult, jsonOutput bool, source string) error {
@@ -678,7 +698,7 @@ func writeMachineEvidence(out io.Writer, result operator.MachineEvidenceResult, 
 				"EXPIRES_AT: %s\nLAST_REFRESH: %s\nFILE_MTIME: %s\nACTIVE_ACCOUNT_SELECTED: %t\n"+
 				"ACCOUNT_COUNT: %d\nLIFETIME_SECONDS: %d\nREFRESHES_SEEN: %d\nWATCHED_FOR_SECONDS: %d\n"+
 				"MEASURED_AT(agent): %s\nRECEIVED_AT(Hub): %s\n",
-			terminalSafe(credential.Provider.Text), jobEvidenceTextSuffix(credential.Provider), terminalSafe(string(credential.Status)),
+			terminalSafe(credential.Provider.Text), jobEvidenceTextSuffix(credential.Provider), terminalSafe(credentialStatusText(credential.Status, credential.FailureSource)),
 			terminalSafe(string(credential.VerificationMethod)), machineReadTime(credential.VerifiedAt), machineReadTime(credential.ExpiresAt),
 			machineReadTime(credential.LastRefresh), machineReadTime(credential.FileMTime),
 			credential.ActiveAccountSelected, credential.AccountCount, credential.LifetimeSeconds,

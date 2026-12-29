@@ -127,13 +127,17 @@ func (s *Service) credentialActionVerdicts(req MachineActionsRequest, out map[Ma
 		}
 		return machineActionVerdict{}, fmt.Errorf("operator: unrecognized credential refusal %q", rejection.Code)
 	}
-	_, rotateErr := s.store.PreviewAgentCredentialRotation(machineID)
-	if out[MachineActionRotateCredential], err = verdict(rotateErr); err != nil {
-		return fmt.Errorf("operator: machine action credential rotation preview: %w", err)
+	if req.wants(MachineActionRotateCredential) {
+		_, rotateErr := s.store.PreviewAgentCredentialRotation(machineID)
+		if out[MachineActionRotateCredential], err = verdict(rotateErr); err != nil {
+			return fmt.Errorf("operator: machine action credential rotation preview: %w", err)
+		}
 	}
-	_, revokeErr := s.store.PreviewAgentCredentialRevocation(machineID)
-	if out[MachineActionRevokeCredential], err = verdict(revokeErr); err != nil {
-		return fmt.Errorf("operator: machine action credential revocation preview: %w", err)
+	if req.wants(MachineActionRevokeCredential) {
+		_, revokeErr := s.store.PreviewAgentCredentialRevocation(machineID)
+		if out[MachineActionRevokeCredential], err = verdict(revokeErr); err != nil {
+			return fmt.Errorf("operator: machine action credential revocation preview: %w", err)
+		}
 	}
 	return nil
 }

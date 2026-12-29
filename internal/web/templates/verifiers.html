@@ -25,8 +25,7 @@
 
 <h2 id="registry" class="section-anchor">{{$.Locale.T "verifiers.registry"}}</h2>
 {{if $v.Rows}}
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "verifiers.registry"}}" tabindex="0">
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$.Locale.T "verifiers.registry"}}" tabindex="0">
   <table>
     <thead><tr><th>{{$.Locale.T "verifiers.column.name"}}</th><th>{{$.Locale.T "verifiers.column.kind"}}</th><th>{{$.Locale.T "verifiers.column.domain"}}</th><th>{{$.Locale.T "verifiers.column.state"}}</th><th>{{$.Locale.T "verifiers.column.reports"}}</th><th>{{$.Locale.T "verifiers.column.last_report"}}</th></tr></thead>
     <tbody>{{range $v.Rows}}
@@ -39,7 +38,6 @@
       <td class="small dim">{{$.Locale.Text .LastReport}}</td>
     </tr>{{end}}</tbody>
   </table>
-  </div>
 </div>
 {{else}}
 <div class="panel"><p class="empty">{{$.Locale.T "verifiers.empty"}}{{if $v.Register}} {{$.Locale.T "verifiers.empty.admin"}}{{end}}</p></div>

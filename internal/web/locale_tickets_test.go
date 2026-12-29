@@ -69,12 +69,17 @@ func ticketLanguagePages(t *testing.T, acceptLanguage string) []machineFlowLangu
 	admin := func(s *Server, method, path string, form url.Values) *httptest.ResponseRecorder {
 		return adminRequestInLanguage(t, s, method, path, form, acceptLanguage)
 	}
-	approvals, policy := approvalLanguageLedger(t)
+	approvals, policy := approvalLanguageLedger(t, true)
+	frozen, frozenPolicy := approvalLanguageLedger(t, false)
 	return []machineFlowLanguagePage{
 		{"approvals", http.StatusOK, admin(approvals, http.MethodGet, "/tenant/approvals", nil), []localizedText{
-			localized("approvals.summary"), localized("approvals.writes_disabled"), localized("approvals.state.expired"),
+			localized("approvals.summary"), localized("approvals.state.expired"),
 			localized("approvals.operation.usage_advice"), localized("approvals.item.policy_revision", policy.ID, policy.Revision),
 			localized("approvals.approve"), localized("approvals.monitor_only"),
+		}},
+		{"approvals, disk changes off", http.StatusOK, admin(frozen, http.MethodGet, "/tenant/approvals", nil), []localizedText{
+			localized("approvals.summary"), localized("disk.writes_off"), localized("approvals.state.expired"),
+			localized("approvals.item.policy_revision", frozenPolicy.ID, frozenPolicy.Revision), localized("approvals.monitor_only"),
 		}},
 		{"approvals, viewer", http.StatusOK, principalRequestInLanguage(t, approvals, http.MethodGet, "/tenant/approvals?state=expired&operation=restore", nil,
 			diskWebPrincipal(false, false, ""), acceptLanguage),
@@ -161,12 +166,12 @@ func signinLanguageFleet(t *testing.T) *Server {
 
 // approvalLanguageLedger has pending, approved, rejected and expired
 // approvals, one of them for usage advice and one on a monitor-only device,
-// while disk writes are off.
-func approvalLanguageLedger(t *testing.T) (*Server, store.OpsPolicy) {
+// with disk changes on or off.
+func approvalLanguageLedger(t *testing.T, writes bool) (*Server, store.OpsPolicy) {
 	t.Helper()
 	s, st := newServer(t)
 	policy := createDiskWebPolicy(t, s, st)
-	st.ConfigureDiskOpsV2Writes(false)
+	st.ConfigureDiskOpsV2Writes(writes)
 	now := time.Now().UTC().Truncate(time.Second)
 	for _, id := range []string{"approval-host", "approval-monitor"} {
 		if err := st.UpsertMachine(store.Machine{MachineID: id, DisplayName: id, OS: "linux", CreatedAt: now}); err != nil {
@@ -229,9 +234,7 @@ VALUES('ticket-openclaw',?,?,?,'openclaw','','{"db":{"occupancy_rows_no_provider
 	}
 }
 
-// TestTicketPlainErrorsFollowTheRequestLanguage covers the plain-text answers
-// on ticket usage and the generic answer for an unexpected failure: the body
-// is in the request language and the status code stays the same.
+// Check the localized refusal pages alongside plain CSV and server errors.
 func TestTicketPlainErrorsFollowTheRequestLanguage(t *testing.T) {
 	s, _ := newServer(t)
 	broken, brokenStore := newServer(t)
@@ -244,19 +247,19 @@ func TestTicketPlainErrorsFollowTheRequestLanguage(t *testing.T) {
 		status int
 		id     string
 	}{
-		{s, "/reports/tickets?days=0", http.StatusBadRequest, "tickets.query_invalid"},
+		{s, "/reports/tickets?days=0", http.StatusBadRequest, "link.tickets.period"},
 		{s, "/reports/tickets.csv?unknown=1", http.StatusBadRequest, "tickets.query_invalid"},
-		{s, "/reports/tickets?days=31", http.StatusBadRequest, "tickets.query_invalid"},
+		{s, "/reports/tickets?days=31", http.StatusBadRequest, "link.tickets.period"},
 		{broken, "/reports/tickets", http.StatusInternalServerError, "errors.internal"},
-		{s, "/machines?limit=0", http.StatusBadRequest, "errors.devices_query"},
+		{s, "/machines?limit=0", http.StatusBadRequest, "link.machine_limit"},
 		{s, "/machines/missing-machine", http.StatusNotFound, "action.refusal.machine_not_found"},
 		{s, "/jobs/missing-job", http.StatusNotFound, "jobs.detail.not_found"},
 	} {
 		for _, tag := range []string{"en", "zh-Hant"} {
 			rec := getWithLanguage(t, test.server, test.path, nil, tag)
-			want := mustText(t, navigationLocale(tag), test.id)
+			want := mustTextOf(t, queryFilterText(test.id), navigationLocale(tag))
 			if rec.Code != test.status || rec.Header().Get("Content-Language") != tag ||
-				strings.TrimSpace(rec.Body.String()) != want {
+				!refusalMatches(rec, test.path, want) {
 				t.Errorf("%s %s: status=%d Content-Language=%q body=%q, want %d %q", tag, test.path, rec.Code,
 					rec.Header().Get("Content-Language"), rec.Body.String(), test.status, want)
 			}

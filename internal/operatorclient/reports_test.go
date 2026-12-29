@@ -14,7 +14,7 @@ import (
 
 func reportClientIndex(t *testing.T, now time.Time) operator.ReportIndex {
 	t.Helper()
-	index, err := operator.ReportIndexFor(store.DefaultRetention(), now)
+	index, err := operator.ReportIndexFor(store.DefaultRetention(), now, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func reportClientTimeline(now time.Time) operator.MachineTimelineResult {
 			{
 				At: to.Add(-time.Hour), Kind: operator.MachineTimelineOperatorAction,
 				Source: operator.MachineTimelineSourceAction, Summary: "diagnostic_noop",
-				Detail: "ok, operator@example.com", Href: "/audit?action=diagnostic_noop&machine_id=m1",
+				Detail: "ok, operator@example.com", Href: "/audit?audit_id=7&machine_id=m1",
 			},
 			{
 				At: to.Add(-2 * time.Hour), Kind: operator.MachineTimelineJobOpened,
@@ -151,7 +151,7 @@ func TestTheReportsClientAcceptsACatalogueThatAgreesWithItself(t *testing.T) {
 	if err != nil {
 		t.Fatalf("一致的報告清單被拒絕：%v", err)
 	}
-	if index.Total != len(operator.ReportKinds()) || len(index.Entries) != index.Total {
+	if index.Total != len(operator.ReportKinds(false)) || len(index.Entries) != index.Total {
 		t.Fatalf("index=%+v", index)
 	}
 }
@@ -259,7 +259,7 @@ func TestTheTimelineClientRefusesAStoryThatContradictsItself(t *testing.T) {
 		},
 		"說讀完了卻有來源沒讀完": func(r *operator.MachineTimelineResult) {
 			r.Sources[0].Complete = false
-			r.Sources[0].NextStep = operator.MachineTimelineIncompleteNextStep(r.Sources[0].Source)
+			r.Sources[0].NextStep = r.Sources[0].IncompleteNextStep(r.Window.Days)
 		},
 		"沒讀完卻不說下一步": func(r *operator.MachineTimelineResult) {
 			r.Sources[0].Complete, r.Complete = false, false

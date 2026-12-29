@@ -23,9 +23,18 @@ import (
 var argonMemory uint32 = 64 * 1024
 var argonTime uint32 = 3
 var argonThreads uint8 = 2
+
+// Password and second-factor failures share the same account and client limit.
+const (
+	LoginFailureLimit = 5
+	LoginLockDuration = 15 * time.Minute
+)
+
 var usernamePattern = regexp.MustCompile(`^[a-z0-9._-]{3,64}$`)
 var ErrAccountAuth = errors.New("invalid username or password")
 var ErrSessionAuth = errors.New("invalid or expired session")
+var ErrAccountUsername = errors.New("username must be 3–64 lowercase letters, digits, dots, underscores or hyphens")
+var ErrAccountPassword = errors.New("password must be at least 12 characters and at most 256 bytes")
 var ErrAdminExists = errors.New("admin already exists")
 
 type HubAccount struct {
@@ -44,7 +53,7 @@ type HubAccount struct {
 
 func passwordHash(password string) (string, error) {
 	if len(password) < 12 || len(password) > 256 {
-		return "", errors.New("password must be at least 12 characters and at most 256 bytes")
+		return "", ErrAccountPassword
 	}
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
@@ -106,7 +115,7 @@ func (s *Store) CreateFirstAdmin(username, password string, metadata ...AuditEnt
 	username = strings.ToLower(strings.TrimSpace(username))
 	a := HubAccount{Username: username, Role: "admin"}
 	if !usernamePattern.MatchString(username) {
-		return a, errors.New("username must be 3–64 lowercase letters, digits, dots, underscores or hyphens")
+		return a, ErrAccountUsername
 	}
 	hash, err := passwordHash(password)
 	if err != nil {
@@ -227,8 +236,8 @@ func (s *Store) VerifyPassword(username, password, clientIP string, metadata ...
 			}
 			failed++
 			var lock any
-			if failed >= 5 {
-				lock = fmtTime(now.Add(15 * time.Minute))
+			if failed >= LoginFailureLimit {
+				lock = fmtTime(now.Add(LoginLockDuration))
 				action = AuditHubLockout
 			}
 			_, err = tx.Exec(`INSERT INTO hub_login_failures(account_id,client_ip,failed_attempts,locked_until,last_failed_at) VALUES(?,?,?,?,?) ON CONFLICT(account_id,client_ip) DO UPDATE SET failed_attempts=excluded.failed_attempts,locked_until=excluded.locked_until,last_failed_at=excluded.last_failed_at`, a.AccountID, clientIP, failed, lock, fmtTime(now))

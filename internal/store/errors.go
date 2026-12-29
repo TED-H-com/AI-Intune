@@ -10,6 +10,8 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/errlog"
 )
 
+const ErrorRetention = 30 * 24 * time.Hour
+
 const errorTimeFormat = "2006-01-02T15:04:05.000000000Z"
 
 const countMachineErrorsSQL = `SELECT COUNT(*) FROM error_records WHERE machine_id=? AND received_at>=?`
@@ -34,9 +36,12 @@ func openErrors(path string) (*sql.DB, error) {
  CREATE INDEX IF NOT EXISTS error_records_time ON error_records(ts);
  CREATE INDEX IF NOT EXISTS error_records_retention ON error_records(received_at);
  CREATE INDEX IF NOT EXISTS error_records_machine_received ON error_records(machine_id, received_at);
+ CREATE INDEX IF NOT EXISTS error_records_window ON error_records(received_at, fingerprint, machine_id, component, count);
+ CREATE INDEX IF NOT EXISTS error_records_fingerprint_latest ON error_records(fingerprint, received_at DESC, ts DESC, machine_id DESC);
  CREATE TABLE IF NOT EXISTS error_ingest_limits (
  machine_id TEXT NOT NULL, hour TEXT NOT NULL, records INTEGER NOT NULL, occurrences INTEGER NOT NULL,
- PRIMARY KEY(machine_id, hour));`)
+ PRIMARY KEY(machine_id, hour));
+ CREATE INDEX IF NOT EXISTS error_limits_hour ON error_ingest_limits(hour, machine_id, records, occurrences);`)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -232,7 +237,7 @@ func (s *Store) TopErrors(ctx context.Context, since time.Time) ([]ErrorAggregat
 }
 
 func (s *Store) pruneErrors(now time.Time, dry bool) (PruneCount, error) {
-	c := PruneCount{Table: "error_records", Older: now.Add(-30 * 24 * time.Hour)}
+	c := PruneCount{Table: "error_records", Older: now.Add(-ErrorRetention)}
 	if dry {
 		err := s.errorsDB.QueryRow(`SELECT COUNT(*) FROM error_records WHERE received_at < ?`, fmtTime(c.Older)).Scan(&c.Deleted)
 		return c, err

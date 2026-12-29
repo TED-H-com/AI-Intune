@@ -22,12 +22,26 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
 func TestOperatorOpenAPIFullSchemasMatchHubResponses(t *testing.T) {
 	doc := readOperatorOpenAPIDocument(t)
 	f := observedOperatorFixture(t)
+	// The console serves the join list. Include a live installer in its schema check.
+	ui, err := web.New(f.store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := operator.New(f.store)
+	ui.SetOperatorService(svc)
+	ui.Routes(f.mux)
+	if _, err := svc.StartJoin(operator.JoinStart{Hostname: "sample-host-1", OS: "linux", Arch: "amd64", User: "sample-agent"}, "192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC()
 	if err := f.store.RecordCheckin(f.machine.id, model.Checkin{SentAt: now, AgentStartedAt: now}, now); err != nil {
 		t.Fatal(err)
@@ -59,12 +73,17 @@ func TestOperatorOpenAPIFullSchemasMatchHubResponses(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := f.store.RecordAudit(store.AuditEntry{Action: store.AuditFindingReopen, MachineID: f.machine.id, Subject: "credential.health / sample-provider", OK: true}); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct{ pattern, path string }{
+		{"GET /v1/operator/audit-events", "/v1/operator/audit-events"},
 		{"GET /v1/operator/machines", "/v1/operator/machines"},
 		{"GET /v1/operator/machines/{id}", "/v1/operator/machines/" + f.machine.id},
 		{"GET /v1/operator/machines/{id}/evidence", "/v1/operator/machines/" + f.machine.id + "/evidence"},
 		{"GET /v1/operator/machines/{id}/credential", "/v1/operator/machines/" + f.machine.id + "/credential"},
 		{"GET /v1/operator/stale-machines", "/v1/operator/stale-machines"},
+		{"GET /v1/operator/joins", "/v1/operator/joins"},
 		{"GET /v1/operator/jobs", "/v1/operator/jobs"},
 		{"GET /v1/operator/jobs/{id}", "/v1/operator/jobs/" + jobID},
 		{"GET /v1/operator/deployments", "/v1/operator/deployments"},

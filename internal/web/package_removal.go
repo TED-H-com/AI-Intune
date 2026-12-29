@@ -319,8 +319,13 @@ func (s *Server) previewPackageRemoval(w http.ResponseWriter, r *http.Request) {
 		scope = localized("packages.removal.scope.machine", name)
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	returnTo := back
+	if preview.ScopeType == "machine" {
+		returnTo = "/machines/" + preview.ScopeID + "?section=apps-and-credentials"
+	}
 	s.render(w, r, "package_removal_review.html", page{
-		Title: "Remove " + preview.PackageTitle, TitleText: localized("packages.removal.page", packageTitleText(packageID)),
+		ReturnTo: returnTo,
+		Title:    "Remove " + preview.PackageTitle, TitleText: localized("packages.removal.page", packageTitleText(packageID)),
 		Nav: "machines-detail", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		PackageRemovalReview: packageRemovalReviewFrom(preview, scope, back, reason, key),
 	})

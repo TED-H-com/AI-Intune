@@ -27,8 +27,7 @@
 
 <h2>{{$t.T "network.fetches"}}</h2>
 <p>{{$t.T "network.fetches.summary"}}</p>
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$t.T "network.fetches"}}" tabindex="0">
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "network.fetches"}}" tabindex="0">
     <table>
       <thead><tr><th scope="col">{{$t.T "network.column.package"}}</th><th scope="col">{{$t.T "network.column.host"}}</th><th scope="col">{{$t.T "network.column.reads"}}</th></tr></thead>
       <tbody>
@@ -39,7 +38,6 @@
       </tr>{{end}}
       </tbody>
     </table>
-  </div>
 </div>
 <p>{{$t.T "network.fetches.allowlist"}}</p>
 <pre class="copy" aria-label="{{$t.T "network.fetches.allowlist.label"}}">{{range $v.FetchHosts}}{{.}}
@@ -48,8 +46,7 @@
 
 <h2>{{$t.T "network.optional"}}</h2>
 <p>{{$t.T "network.optional.summary"}}</p>
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{$t.T "network.optional"}}" tabindex="0">
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "network.optional"}}" tabindex="0">
     <table>
       <thead><tr><th scope="col">{{$t.T "network.column.host"}}</th><th scope="col">{{$t.T "network.column.feature"}}</th><th scope="col">{{$t.T "network.column.setting"}}</th></tr></thead>
       <tbody>
@@ -60,7 +57,6 @@
       </tr>{{end}}
       </tbody>
     </table>
-  </div>
 </div>
 
 <section class="panel">

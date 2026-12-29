@@ -68,6 +68,7 @@ Every document under `docs/`, grouped by purpose. The [README](../README.md) nam
 - [Corporate network](runbooks/CORPORATE-NETWORK.md)
 - [Generic deploy pattern](runbooks/DEPLOY-PATTERN.md)
 - [Host migration](runbooks/HOST-MIGRATION.md)
+- [Hub upgrades and installer retention](runbooks/UPGRADE-HUB.md)
 - [New Linux host](runbooks/NEW-HOST.md)
 - [Operator box SSH](runbooks/OPERATOR-BOX-SSH.md)
 - [Runbooks](runbooks/README.md)

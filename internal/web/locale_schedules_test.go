@@ -283,7 +283,7 @@ func TestOfflineAlertQueryErrorFollowsTheRequestLanguage(t *testing.T) {
 	for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
 		rec := adminGetInLanguage(t, s, offlineAlertsBack+"?minutes=5", string(locale))
 		if rec.Code != http.StatusBadRequest || rec.Header().Get("Content-Language") != string(locale) ||
-			strings.TrimSpace(rec.Body.String()) != mustText(t, locale, "schedules.offline.query") {
+			!queryPageMatches(rec, offlineAlertsBack, mustText(t, locale, "schedules.offline.query")) {
 			t.Errorf("%s query error = %d %q %q", locale, rec.Code, rec.Header().Get("Content-Language"), rec.Body.String())
 		}
 	}

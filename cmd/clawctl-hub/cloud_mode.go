@@ -32,12 +32,13 @@ func parseAuthMode(raw string) (authMode, error) {
 
 // cloudBoundaryConfig contains only startup-validated origins, never proxy headers.
 type cloudBoundaryConfig struct {
-	requireMFA       bool
-	adminMFAWindow   time.Duration
-	setupCode        *setupCodeHash
-	mode             authMode
-	public           operatorendpoint.PublicURL
-	tailnetAuthority string
+	requireMFA        bool
+	adminMFAWindow    time.Duration
+	setupCode         *setupCodeHash
+	setupCodeSupplied bool
+	mode              authMode
+	public            operatorendpoint.PublicURL
+	tailnetAuthority  string
 }
 
 func (c cloudBoundaryConfig) matches(host string) bool {

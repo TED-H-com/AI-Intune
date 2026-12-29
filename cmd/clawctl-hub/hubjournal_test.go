@@ -77,3 +77,83 @@ func TestJournalStartReportsGapSinceLastAlive(t *testing.T) {
 		t.Errorf("第二次啟動缺少 gap：%+v", evs)
 	}
 }
+
+// A requested stop is the last moment the Hub ran. The next start measures
+// from it, not from the reconcile round before it.
+func TestJournalStartMeasuresARequestedStop(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	h := &hub{store: st}
+	now := time.Date(2026, 9, 6, 3, 55, 48, 0, time.UTC)
+	if err := st.TouchHubAlive(now.Add(-28 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	h.journalStop(now.Add(-6 * time.Second))
+	h.journalStart(now)
+	evs, err := st.HubEventsBetween(now.Add(-time.Minute), now.Add(time.Minute))
+	if err != nil || len(evs) != 2 || evs[0].Kind != store.HubStopping || evs[1].Kind != store.HubStarted {
+		t.Fatalf("events = %+v, %v", evs, err)
+	}
+	if !strings.Contains(evs[1].Detail, "down for 6s; last running ") {
+		t.Errorf("start after a requested stop = %q", evs[1].Detail)
+	}
+}
+
+// Every start that follows an earlier run records a stop: when the previous
+// run was last alive and when this run started listening. A start with no
+// earlier run on record adds none, and later stops add to earlier ones.
+func TestJournalStartRecordsTheHubsStops(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	h := &hub{store: st}
+	now := time.Date(2026, 9, 6, 3, 55, 48, 0, time.UTC)
+	want := func(stops ...string) {
+		t.Helper()
+		rows, err := st.DB().Query(`SELECT down_from || ' ' || listening_since FROM hub_stops ORDER BY listening_since`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var got []string
+		for rows.Next() {
+			var stop string
+			if err := rows.Scan(&stop); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, stop)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(got, "|") != strings.Join(stops, "|") {
+			t.Fatalf("hub stops = %q, want %q", got, stops)
+		}
+	}
+
+	h.journalStart(now)
+	want()
+
+	if err := st.TouchHubAlive(now.Add(5 * time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	h.journalStart(now.Add(20 * time.Minute))
+	want("2026-09-06T04:00:48Z 2026-09-06T04:15:48Z")
+
+	if _, err := st.DB().Exec(`DELETE FROM schema_meta WHERE key='hub_last_alive'`); err != nil {
+		t.Fatal(err)
+	}
+	h.journalStart(now.Add(40 * time.Minute))
+	want("2026-09-06T04:00:48Z 2026-09-06T04:15:48Z")
+
+	if err := st.TouchHubAlive(now.Add(41 * time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	h.journalStart(now.Add(42 * time.Minute))
+	want("2026-09-06T04:00:48Z 2026-09-06T04:15:48Z", "2026-09-06T04:36:48Z 2026-09-06T04:37:48Z")
+}

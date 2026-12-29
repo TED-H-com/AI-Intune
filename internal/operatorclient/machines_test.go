@@ -84,7 +84,7 @@ func validMachineDetailJSON(item string) string {
 	displayName, _ := json.Marshal(identity.DisplayName)
 	affectsFleetState := identity.RetiredAt == nil
 	return fmt.Sprintf(`{
-	"schema_version":7,
+	"schema_version":8,
   "evaluated_at":"2026-09-07T12:02:30.987654321Z",
   "item":%s,
   "judgement":{
@@ -125,7 +125,7 @@ func validMachineDetailJSON(item string) string {
   }]},
   "state_history":{"rows_seen":0,"invalid":0,"truncated":false,"items":[]},
   "identity":{"observed":false,"decoded":false,"observed_at":null,"value":null},
-  "identity_hints":{"total":0,"invalid":0,"truncated":false,"items":[]},
+  "identity_hints":{"active_count":0,"decision":null,"total":0,"invalid":0,"truncated":false,"items":[]},
   "resources":{"observed":false,"decoded":false,"invalid":false,"observed_at":null,"value":null}
 }`, item, affectsFleetState, machineID, displayName)
 }
@@ -865,7 +865,6 @@ func TestMachineReadClientKeepsRetiredJudgementOutsideFleetState(t *testing.T) {
 	retired := strings.Replace(validMachineSummaryJSON, `"retired_at":null`, `"retired_at":"2026-09-07T12:02:00Z"`, 1)
 	retired = strings.Replace(retired, `"state":"Online"`, `"state":null`, 1)
 	retired = strings.Replace(retired, `"reporting":true`, `"reporting":null`, 1)
-	retired = strings.Replace(retired, `"last_checkin_received_at":"2026-09-07T12:02:00Z"`, `"last_checkin_received_at":null`, 1)
 
 	server := machineReadResponseServer(t, http.StatusOK, validMachineDetailJSON(retired), nil)
 	if _, err := operatorClientForServer(t, server).Machine(t.Context(), "machine-1"); err != nil {
@@ -892,6 +891,60 @@ func TestMachineReadClientKeepsRetiredJudgementOutsideFleetState(t *testing.T) {
 	_, err := operatorClientForServer(t, server).Machine(t.Context(), "machine-1")
 	if err == nil || !strings.Contains(err.Error(), "retired machine judgement") {
 		t.Fatalf("retired fleet-state contradiction error=%v", err)
+	}
+}
+
+// A retired machine keeps the times of the last check-in and observation the
+// Hub received from it, the same in its summary as in its monitor, and claims
+// no live health evaluation.
+func TestMachineReadClientAcceptsTheLastReceiptsOfARetiredMachine(t *testing.T) {
+	retired := strings.NewReplacer(
+		`"retired_at":null`, `"retired_at":"2026-09-07T12:02:10Z"`,
+		`"state":"Online"`, `"state":null`,
+		`"reporting":true`, `"reporting":null`,
+		`"last_observation_received_at":null`, `"last_observation_received_at":"2026-09-07T12:01:30Z"`,
+	).Replace(validMachineSummaryJSON)
+	retiredList := func(item string) string {
+		return strings.NewReplacer(
+			`"active":1`, `"active":0`, `"retired":0`, `"retired":1`, `"expected":1`, `"expected":0`,
+			`"reporting":1,`, `"reporting":0,`, `{"state":"Online","count":1}`, `{"state":"Online","count":0}`,
+		).Replace(validMachineListJSON(item))
+	}
+	server := machineReadResponseServer(t, http.StatusOK, retiredList(retired), nil)
+	list, err := operatorClientForServer(t, server).Machines(t.Context())
+	server.Close()
+	if err != nil || len(list.Items) != 1 || list.Items[0].LastCheckinReceivedAt == nil ||
+		list.Items[0].LastObservationReceivedAt == nil {
+		t.Fatalf("retired list with last receipts=%+v err=%v", list.Items, err)
+	}
+	monitorObservation := func(detail string) string {
+		return strings.Replace(detail, `"linger_enabled":null,"last_observation_received_at":null`,
+			`"linger_enabled":null,"last_observation_received_at":"2026-09-07T12:01:30Z"`, 1)
+	}
+	server = machineReadResponseServer(t, http.StatusOK, monitorObservation(validMachineDetailJSON(retired)), nil)
+	detail, err := operatorClientForServer(t, server).Machine(t.Context(), "machine-1")
+	server.Close()
+	if err != nil || detail.Item.LastCheckinReceivedAt == nil || detail.Item.LastObservationReceivedAt == nil {
+		t.Fatalf("retired detail with last receipts=%+v err=%v", detail.Item, err)
+	}
+
+	for name, test := range map[string]struct{ old, new, want string }{
+		"live reporting":         {`"reporting":null`, `"reporting":false`, "retired machine claims a live health evaluation"},
+		"live state":             {`"state":null`, `"state":"Unreachable"`, "retired machine claims a live health evaluation"},
+		"state since":            {`"state_since":null`, `"state_since":"2026-09-07T12:01:00Z"`, "retired machine claims a live health evaluation"},
+		"check-in not monitored": {`"last_checkin_received_at":"2026-09-07T12:02:00Z"`, `"last_checkin_received_at":"2026-09-07T12:01:00Z"`, "check-in clocks disagree"},
+		"observation dropped":    {`"last_observation_received_at":"2026-09-07T12:01:30Z"`, `"last_observation_received_at":null`, "observation clocks disagree"},
+	} {
+		item := strings.Replace(retired, test.old, test.new, 1)
+		if item == retired {
+			t.Fatalf("%s: fixture did not change", name)
+		}
+		server := machineReadResponseServer(t, http.StatusOK, monitorObservation(validMachineDetailJSON(item)), nil)
+		_, err := operatorClientForServer(t, server).Machine(t.Context(), "machine-1")
+		server.Close()
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: detail error=%v, want %q", name, err, test.want)
+		}
 	}
 }
 

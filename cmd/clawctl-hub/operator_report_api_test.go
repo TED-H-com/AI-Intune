@@ -100,7 +100,7 @@ func TestOperatorReportsAPIAnswersFromThePolicyInForce(t *testing.T) {
 		t.Fatal(err)
 	}
 	if index.SchemaVersion != operator.ReportIndexSchemaVersion ||
-		index.Total != len(operator.ReportKinds()) || len(index.Entries) != index.Total {
+		index.Total != len(operator.ReportKinds(false)) || len(index.Entries) != index.Total {
 		t.Fatalf("index=%+v", index)
 	}
 	changes := operator.ReportEntry{}

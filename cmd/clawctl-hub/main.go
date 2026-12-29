@@ -36,7 +36,6 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/operatorendpoint"
 	"github.com/TED-H-com/AI-Intune/internal/report"
-	"github.com/TED-H-com/AI-Intune/internal/restoredrill"
 	"github.com/TED-H-com/AI-Intune/internal/secrets"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -239,6 +238,12 @@ func main() {
 		case "machines":
 			cmdMachines(os.Args[2:])
 			return
+		case "findings":
+			if err := runFindingsCommand(context.Background(), os.Args[2:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		case "audit":
 			cmdAudit(os.Args[2:])
 			return
@@ -257,6 +262,11 @@ func main() {
 				cmdReportSoftware(os.Args[3:])
 			case len(os.Args) > 2 && os.Args[2] == "install":
 				cmdReportInstall(os.Args[3:])
+			case len(os.Args) > 2 && os.Args[2] == "errors":
+				if err := runErrorReportCommand(context.Background(), os.Args[3:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(1)
+				}
 			case len(os.Args) > 2 && os.Args[2] == "updates":
 				cmdReportUpdates(os.Args[3:])
 			case len(os.Args) > 2 && os.Args[2] == "profile":
@@ -452,8 +462,8 @@ var hubCommands = []struct{ name, summary string }{
 	{"enroll-token", "create or revoke a machine enrollment token"},
 	{"enrollment-limit", "show or set the enrollment limit"},
 	{"joins", "list the devices waiting to join this Hub"},
-	{"machines", "list machines or show one machine"},
-	{"machine", "read or change one machine: readiness, timeline, lifecycle, channel, name, notes"},
+	{"machines", "list machines or show one by exact device name or ID"},
+	{"machine", "read or change one machine: show, readiness, timeline, data, actions, lifecycle, identity, channel, rename, notes, assigned-user, credential, retire-stale"},
 	{"retire", "retire a machine"},
 	{"tailnet", "list tailnet peers, or ignore or unignore one"},
 	{"catalog", "manage packages, profiles, and assignments; remove an app"},
@@ -471,6 +481,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"compliance", "publish and assign compliance policies"},
 	{"offline-alerts", "show or set how long a machine is unreachable before an alert"},
 	{"report", "show the daily report and fleet reports"},
+	{"findings", "list, acknowledge, defer or reopen health findings"},
 	{"audit", "list audit records"},
 	{"tickets", "show AI provider runs for recent days"},
 	{"data", "list the data this Hub keeps for each machine"},
@@ -572,7 +583,7 @@ func serve(argv []string) {
 	hubHost := fs.String("hub-host", hostname(), "name of this host; used to detect whether Hub is running on a machine it manages")
 	notify := fs.String("notify-cmd", os.Getenv("CLAWCTL_NOTIFY_CMD"), "command that receives the report on stdin; when set, built-in channels are not used")
 	notifyEnv := fs.String("notify-env", os.Getenv("CLAWCTL_NOTIFY_ENV"), "path to the notify env file (Telegram/webhook secrets; never taken from flags or the process environment)")
-	reportAt := fs.String("report-at", "08:00", "local time HH:MM to send daily report each day")
+	reportAt := fs.String("report-at", "08:00", "local time HH:MM to send the daily report each day; if the Hub starts after that time and today's report has not gone out, it sends the report about a minute after it starts")
 	stamp := fs.String("report-stamp", os.Getenv("CLAWCTL_REPORT_STAMP"),
 		"write unix timestamp to this file after daily report delivery; read by external dead man's switch (see ops/deadman.sh)")
 	if raw := os.Getenv("CLAWCTL_HUB_ARGON_CONCURRENCY"); raw != "" {
@@ -746,11 +757,9 @@ func serve(argv []string) {
 	artifactsDir := artifactsDirFor(*dbPath)
 	tailnetCache := tailnet.NewCache()
 	operatorService := operator.NewControlPlane(st, artifactsDir, tailnetCache)
-	operatorService.ConfigureRestoreDrill(restoredrill.Runner{
-		BackupsDir: filepath.Join(filepath.Dir(*dbPath), "backups"),
-		StampPath:  drillStampPath(*dbPath),
-		Live:       st,
-	})
+	errorIngestEnabled, _ := strconv.ParseBool(os.Getenv("ERROR_INGEST_ENABLED"))
+	operatorService.SetErrorIngestEnabled(errorIngestEnabled)
+	operatorService.ConfigureRestoreDrill(hubRestoreDrillRunner(*dbPath, st))
 	if objectBlobs != nil {
 		operatorService.SetArtifactBlobPublisher(objectref.Publisher{Backend: objectBlobs, Store: st})
 		log.Printf("object storage: %s", objectBlobSummary)
@@ -840,7 +849,7 @@ func serve(argv []string) {
 	ui.SetBuildInfo(version, commit)
 	ui.SetDrillStampReader(func() (time.Time, bool) { return readDrillStamp(h.drillStamp) })
 	ui.SetTerminalLinks(h.agentLinks)
-	ui.SetDailyReport(h.dailyReportAt, h.reportAt)
+	ui.SetDailyReport(h.dailyReportAt, h.reportAt, h.notifier() != nil)
 	installOperatorTerminalSessionCloser(h)
 	ui.SetArtifactsDir(h.artifactsDir)
 	ui.SetTailnetCache(tailnetCache)
@@ -966,7 +975,7 @@ func serve(argv []string) {
 
 	<-ctx.Done()
 	log.Print("shutdown signal received, winding down")
-	h.journal(store.HubStopping, "received stop signal", time.Now())
+	h.journalStop(time.Now())
 	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	h.agentLinks.CloseAll(agentlink.ReasonAgentDisconnected)
@@ -1306,6 +1315,10 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	quiet, decided, absent, err := h.store.QuietDevices(now, ov.Machines)
+	if err != nil {
+		return "", err
+	}
 	in := report.Input{
 		Now:            now,
 		Since:          since,
@@ -1315,29 +1328,17 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 		BaseURL:        h.publicURL,
 	}
 	in.Reporting = ov.ReportingCount()
-	// ⚠⚠ 真的失聯時刻，不是 StateSince。
-	//
-	// StateSince 講的是「現在這個狀態什麼時候開始的」——只有在失聯剛好是
-	// 這台機器最後發生的一件事時，它才等於失聯時刻。實機上 sampleagent4 的
-	// StateSince 指著 00:46 那次眨眼、sampleagent2 的指著 08:17 那次，而它們在
-	// 00:46 明明是同秒一起失聯的。差七個半小時，永遠併不起來。
-	// 見 report.Machine.UnreachableAt。
-	outages := map[string][]time.Time{}
-	if chs, err := h.store.ChangesSince(since, now); err != nil {
-		// ⚠ 讀不到就要出聲。靜靜地當作「沒有同時失聯」正是這一段在修的那個病：
-		// 一個空的、乾淨的答案跟一個沒問對地方的答案長得一模一樣。
+	// StateSince only describes the current span. Correlate every outage,
+	// including ones that ended before the latest state change.
+	outages, err := h.store.UnreachableBetween(since, now)
+	if err != nil {
 		log.Printf("failed to read state transitions; cannot evaluate concurrent outages in this report: %v", err)
-	} else {
-		for _, c := range chs {
-			if c.Kind == "state" && state.State(c.To) == state.Unreachable {
-				outages[c.MachineID] = append(outages[c.MachineID], c.At)
-			}
-		}
 	}
 	// 還原演練的章：從來沒蓋過、或太久沒蓋，早報都要催（PHASES D 表）。
 	if h.drillStamp != "" {
 		in.RestoreDrill.Tracked = true
 		in.RestoreDrill.At, in.RestoreDrill.Done = readDrillStamp(h.drillStamp)
+		in.RestoreDrill.HasBackup = !in.RestoreDrill.Done && h.operatorService.HasRestoreDrillBackup()
 	}
 	// Hub 自己的日誌：早報要拿它對「同時失聯」。窗口往前多拉一小時，
 	// 因為上一則早報之前的一次重啟，也可能是這一輪窗口開頭那次眨眼的成因。
@@ -1348,17 +1349,60 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 			in.HubEvents = append(in.HubEvents, report.HubEvent{At: e.At, Kind: e.Kind, Detail: e.Detail})
 		}
 	}
-	for _, m := range ov.Machines {
+	in.ScheduledChecks, err = h.store.ScheduledChecks(since, now, true)
+	if err != nil {
+		return "", err
+	}
+	// The dashboard's sign-in sentence and the Sign-ins page count by this
+	// rule, so the report names the same devices.
+	needsSignin := make(map[string]bool)
+	if groups, err := h.store.Signins(); err != nil {
+		log.Printf("failed to read sign-ins; this report has no sign-in line: %v", err)
+	} else {
+		for _, host := range store.NeedingSignin(groups...) {
+			needsSignin[host.MachineID] = true
+		}
+	}
+	targeted := make(map[string]bool)
+	for _, schedule := range in.ScheduledChecks {
+		for _, target := range schedule.Targets {
+			targeted[target.MachineID] = true
+		}
+	}
+	for i, m := range ov.Machines {
 		if !m.InDenominator() {
 			continue
 		}
+		_, fold := quiet[m.MachineID]
 		rm := report.Machine{
-			ID:            m.MachineID,
-			DisplayName:   m.DisplayName,
-			UnreachableAt: outages[m.MachineID],
-			State:         m.State,
-			Reason:        m.Reason,
-			Findings:      m.Findings,
+			Quiet:       fold,
+			Decided:     decided[m.MachineID],
+			ID:          m.MachineID,
+			DisplayName: m.DisplayName,
+			State:       m.State,
+			Reason:      m.Reason,
+			Findings:    m.Findings,
+			Facts:       &ov.Machines[i].Facts,
+			NeedsSignin: needsSignin[m.MachineID],
+		}
+		for _, o := range outages[m.MachineID] {
+			rm.Outages = append(rm.Outages, report.Outage{EnteredAt: o.EnteredAt, LastCheckin: o.LastCheckin})
+		}
+		// Coverage returns names only. Keep the result with its registration
+		// and index the schedule targets once for the whole fleet.
+		if !targeted[m.MachineID] {
+			names, err := h.store.UntargetedScheduleMachines(ov.Machines[i:i+1], nil, now)
+			if err != nil {
+				return "", err
+			}
+			rm.Untargeted = len(names) > 0
+		}
+		for _, item := range absent[m.MachineID] {
+			name := web.FindingNameEnglish(store.FindingItem{Code: item.Code, Subject: item.Subject})
+			rm.OpenAbsent = append(rm.OpenAbsent, report.OpenFinding{
+				Name: findingText(name), Severity: item.Severity, EvidenceState: item.EvidenceState,
+				ClearsAfter: item.ClearsAfter,
+			})
 		}
 		if m.StateSince != nil {
 			rm.StateSince = *m.StateSince
@@ -1367,29 +1411,7 @@ func (h *hub) buildReport(now, since time.Time) (string, error) {
 		if rm.Changed {
 			rm.PreviousState = h.previousState(m.MachineID)
 		}
-		for _, c := range m.Facts.Credentials {
-			// ⚠ 還在寬限內的過期票不進早報。早報答的是「今天要動什麼手」，
-			// 而一張閒置了 2 小時、下次用就會自己續的 claude 票沒有手要動 ——
-			// 讓它天天上早報，就是 SPEC §4.3 刪掉 expires_soon 的那個理由。
-			// 判斷用同一支 state.CredGrace，跟詳細頁的判決不會各說各話。
-			if _, _, inGrace := state.CredGrace(c, m.Facts.Now); inGrace {
-				continue
-			}
-			if c.Status == "expired" || c.Status == "expires_soon" || c.Status == "failed" {
-				rm.CredExpiries = append(rm.CredExpiries, report.CredExpiry{
-					Provider: c.Provider, Status: c.Status, ExpiresAt: c.ExpiresAt, Peers: c.Peers,
-				})
-			}
-		}
 		in.Machines = append(in.Machines, rm)
-	}
-	in.ScheduledChecks, err = h.store.ScheduledChecks(since, now, true)
-	if err != nil {
-		return "", err
-	}
-	in.UntargetedMachines, err = h.store.UntargetedScheduleMachines(ov.Machines, in.ScheduledChecks, now)
-	if err != nil {
-		return "", err
 	}
 	return report.Render(in), nil
 }
@@ -1441,13 +1463,15 @@ func (h *hub) touchReportStamp(kind string, now time.Time) {
 
 func cmdEnrollToken(argv []string) {
 	if err := runEnrollTokenCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
-		log.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
 func cmdMachines(argv []string) {
 	if err := runMachinesCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil &&
 		!errors.Is(err, flag.ErrHelp) {
+		exitOnAmbiguousMachine(err)
 		log.Fatal(terminalSafe(err.Error()))
 	}
 }
@@ -1455,6 +1479,7 @@ func cmdMachines(argv []string) {
 func cmdAudit(argv []string) {
 	if err := runAuditCommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil &&
 		!errors.Is(err, flag.ErrHelp) {
+		exitOnAmbiguousMachine(err)
 		log.Fatal(terminalSafe(err.Error()))
 	}
 }
@@ -1465,6 +1490,7 @@ func cmdRetire(argv []string) {
 		log.Fatal(err)
 	}
 	if err := runMachineCommand(context.Background(), translated, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+		exitOnAmbiguousMachine(err)
 		log.Fatal(err)
 	}
 }

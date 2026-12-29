@@ -23,7 +23,8 @@ type MachineDataTable struct {
 	// Table 是 SQLite 裡的表名。
 	Table string
 	// TimeCol 是 Hub 寫下這一列的時刻；空字串表示這張表沒有自己的時間。
-	TimeCol string
+	TimeCol  string
+	errorsDB bool
 }
 
 // machineDataTables 依「先名冊、再機器自己送的、再 Hub 推出來的、最後人留下的」排。
@@ -41,21 +42,30 @@ var machineDataTables = []MachineDataTable{
 	{Table: "machine_credentials", TimeCol: "updated_at"},
 	{Table: "agent_sessions", TimeCol: "opened_at"},
 	{Table: "machine_identity_hints", TimeCol: "last_seen_at"},
+	{Table: "machine_identity_decisions", TimeCol: "decided_at"},
+	{Table: "machine_identity_reappearances", TimeCol: "seen_at"},
 	{Table: "machine_checkins", TimeCol: "received_at"},
 	{Table: "loop_streams", TimeCol: "last_seen_at"},
 	{Table: "loop_samples", TimeCol: "received_at"},
 	{Table: "loop_episodes", TimeCol: "last_seen_at"},
 	// capability 沒有自己的 Hub 時刻；它跟 exact check-in 同生同滅，保留期由 FK cascade 繼承。
 	{Table: "machine_job_capabilities", TimeCol: ""},
+	// 每台一列：Hub 回覆最近一次報到的設定摘要，每次報到換掉；received_at 是 Hub 收到那次報到的時刻。
+	{Table: "machine_checkin_answer", TimeCol: "received_at"},
 	{Table: "observed_state", TimeCol: "received_at"},
 	{Table: "observed_latest", TimeCol: "received_at"},
 	{Table: "ticket_occupancy_observation", TimeCol: "received_at"},
 	{Table: "credential_on_machine", TimeCol: "updated_at"},
 	{Table: "verification_results", TimeCol: "received_at"},
+	{Table: "error_records", TimeCol: "received_at", errorsDB: true},
+	{Table: "error_ingest_limits", TimeCol: "hour", errorsDB: true},
 	{Table: "machine_state_history", TimeCol: "entered_at"},
 	{Table: "machine_state_transition_events", TimeCol: "entered_at"},
 	{Table: "workload_observation_witness", TimeCol: "received_at"},
 	{Table: "workload_observation_evidence", TimeCol: "received_at"},
+	{Table: "finding_pending", TimeCol: "since"},
+	{Table: "finding_items", TimeCol: "first_seen_at"},
+	{Table: "finding_decisions", TimeCol: "decided_at"},
 	{Table: "canary_silent_failures", TimeCol: "last_seen_at"},
 	{Table: "jobs", TimeCol: "created_at"},
 	{Table: "disk_reports", TimeCol: "created_at"},
@@ -117,8 +127,7 @@ type MachineDataHolding struct {
 
 // MachineDataHoldings 量這個 Hub 現在替這台機器留著多少列。
 //
-// 每一張宣告過的表各一次彙總查詢，全部走 machine_id 的索引；samplehub1 的生產庫
-// （observed_state 3.6 萬列）實測 19 張表一輪 8 毫秒。
+// Each table is counted on its own database's read-only connection.
 func (s *Store) MachineDataHoldings(machineID string) ([]MachineDataHolding, error) {
 	if machineID == "" {
 		return nil, fmt.Errorf("store: machine data holdings requires machine id")
@@ -196,8 +205,12 @@ func (s *Store) machineDataHolding(table MachineDataTable, machineID string) (Ma
 		}
 		return holding, rows.Err()
 	}
+	db := s.rdb
+	if table.errorsDB {
+		db = s.errorsReader
+	}
 	if table.TimeCol == "" {
-		err := s.rdb.QueryRow(
+		err := db.QueryRow(
 			fmt.Sprintf(`SELECT count(*) FROM %s WHERE machine_id = ?`, table.Table),
 			machineID).Scan(&holding.Rows)
 		return holding, err
@@ -205,7 +218,7 @@ func (s *Store) machineDataHolding(table MachineDataTable, machineID string) (Ma
 	// NULLIF 把空字串當成「沒記」，不是當成一個比任何時刻都早的時刻。少了它，
 	// min() 會回一個空字串，畫面上那格就變成一個看起來很久以前的空白。
 	var oldest, newest sql.NullString
-	err := s.rdb.QueryRow(fmt.Sprintf(`
+	err := db.QueryRow(fmt.Sprintf(`
 SELECT count(*),
        coalesce(sum(CASE WHEN %[1]s IS NOT NULL AND %[1]s <> '' THEN 1 ELSE 0 END), 0),
        min(NULLIF(%[1]s, '')),

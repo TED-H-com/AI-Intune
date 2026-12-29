@@ -28,7 +28,7 @@ func (c *Client) JoinRequestsList(ctx context.Context) ([]store.JoinRequest, err
 	if err := decodeStrictJSONDocument(res.body, "joins", &out); err != nil {
 		return nil, err
 	}
-	if len(out.Requests) > 20 {
+	if len(out.Requests) > store.JoinQueueCapacity {
 		return nil, fmt.Errorf("operator client: too many join requests")
 	}
 	for _, row := range out.Requests {

@@ -6,6 +6,7 @@
 </div></div>
 
 <div class="panel">
+<div class="table-scroll" role="region" aria-label="{{$.Locale.T "flows.rename.heading" $p.CurrentDisplayName}}" tabindex="0">
 <table>
   <tbody>
     <tr><th>{{$.Locale.T "flows.field.device_id"}}</th><td class="mono">{{$p.MachineID}}</td></tr>
@@ -15,6 +16,7 @@
     <tr><th>{{$.Locale.T "flows.field.reason"}}</th><td>{{.MachineRenameReason}}</td></tr>
   </tbody>
 </table>
+</div>
 <form method="post" action="/machines/{{$p.MachineID}}/display-name" class="review-form">
   <input type="hidden" name="display_name" value="{{$p.DisplayName}}">
   <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">

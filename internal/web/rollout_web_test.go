@@ -530,7 +530,7 @@ func TestPhaseFourNavigationAndMachineChannelFieldAreVisible(t *testing.T) {
 func deploymentHeadline(t *testing.T, views []store.DeploymentView) string {
 	t.Helper()
 	var texts []localizedText
-	for _, row := range deploymentHeadlineRows(views) {
+	for _, row := range make(deviceNames).deploymentHeadlineRows(views) {
 		texts = append(texts, row.Text)
 	}
 	return strings.Join(traditionalTexts(t, texts), "\n")
@@ -545,7 +545,7 @@ func TestDeploymentHeadlineFourSituationsAndCapsMachineNames(t *testing.T) {
 	}{
 		{"none", nil, "沒有部署在跑。"},
 		{"running", []store.DeploymentView{base}, "canary 部署 12345678 在跑：3 張成功、1 張執行中。"},
-		{"paused", []store.DeploymentView{{Deployment: store.Deployment{DeploymentID: "abcdefghi", Channel: "stable", State: store.DeploymentPaused}, Stuck: 1, Targets: []store.DeploymentTarget{{DisplayName: "samplehub1", JobState: deploy.Rejected, StuckKind: "terminal_failure"}}}}, "部署卡住 —— stable abcdefgh：samplehub1 被拒絕，機器沒有改動（rejected）。"},
+		{"paused", []store.DeploymentView{{Deployment: store.Deployment{DeploymentID: "abcdefghi", Channel: "stable", State: store.DeploymentPaused}, Stuck: 1, Targets: []store.DeploymentTarget{{DisplayName: "samplehub1", JobState: deploy.Rejected, StuckKind: "terminal_failure"}}}}, "部署卡住 —— stable abcdefgh：samplehub1 被拒絕，裝置沒有改動（rejected）。"},
 		{"running-stuck", []store.DeploymentView{{Deployment: store.Deployment{DeploymentID: "fedcba987", Channel: "canary", State: store.DeploymentRunning}, Stuck: 1, Targets: []store.DeploymentTarget{{DisplayName: "sampleagent4", JobState: deploy.Running, StuckKind: "no_event"}}}}, "部署卡住 —— canary fedcba98：sampleagent4 15 分鐘沒事件（running）。"},
 	}
 	for _, tc := range cases {
@@ -571,7 +571,7 @@ func TestDeploymentHeadlineDistinguishesTerminalOutcomes(t *testing.T) {
 		want  string
 	}{
 		{deploy.Failed, "部署卡住 —— canary abcdefgh：samplehub1 失敗（failed）。"},
-		{deploy.Rejected, "部署卡住 —— canary abcdefgh：samplehub1 被拒絕，機器沒有改動（rejected）。"},
+		{deploy.Rejected, "部署卡住 —— canary abcdefgh：samplehub1 被拒絕，裝置沒有改動（rejected）。"},
 		{deploy.LeaseExpired, "部署卡住 —— canary abcdefgh：samplehub1 代理程式沒有回報，Hub 收了這張單（lease_expired）。"},
 		{deploy.ManualIntervention, "部署卡住 —— canary abcdefgh：samplehub1 需要人介入，沒有回退證據（manual_intervention）。"},
 	}
@@ -660,7 +660,7 @@ func TestDeploymentPageDistinguishesTerminalOutcomesAndKeepsRawTokens(t *testing
 	}
 	for _, want := range []string{
 		"manual-machine</a>：需要人介入，沒有回退證據（<code>manual_intervention</code>",
-		"rejected-machine</a>：被拒絕，機器沒有改動（<code>rejected</code>",
+		"rejected-machine</a>：被拒絕，裝置沒有改動（<code>rejected</code>",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("部署頁缺少終態文案或原始 token %q", want)
@@ -693,7 +693,7 @@ func TestBoundaryPausedDeploymentShowsItsRealReasonInsteadOfClaimingBatchFailure
 
 	dashboard := getInLanguage(t, s, "/", "zh-Hant")
 	if !strings.Contains(dashboard, "安全閘門") || !strings.Contains(dashboard, reason) ||
-		strings.Contains(dashboard, "部署已暫停，但帳本沒有列出卡住機器") {
+		strings.Contains(dashboard, "部署已暫停，但沒有列出卡住的裝置") {
 		t.Fatalf("dashboard did not expose boundary reason truthfully: %s", dashboard)
 	}
 	list := getInLanguage(t, s, "/deployments", "zh-Hant")
@@ -718,7 +718,7 @@ func TestMachinePagesScrubPersistedBoundaryAndHubEventText(t *testing.T) {
 		// The reason appears once in the deployment headline and once in the
 		// persisted Hub event. Both paths must scrub presentation controls.
 		if !strings.Contains(page, "安全閘門") || strings.Count(page, safeReason) < 2 ||
-			strings.Contains(page, "部署已暫停，但帳本沒有列出卡住機器") ||
+			strings.Contains(page, "部署已暫停，但沒有列出卡住的裝置") ||
 			strings.Contains(page, "\u202e") || strings.Contains(page, "\a") {
 			t.Fatalf("GET %s did not safely expose headline and Hub-event boundary truth: %s", path, page)
 		}
@@ -883,12 +883,12 @@ func TestUpdatesStrictQueryAndDiscoverableArtifactPagination(t *testing.T) {
 	} {
 		for _, tag := range []string{"en", "zh-Hant"} {
 			rec := getWithLanguage(t, s, path, nil, tag)
-			key := "gaps.link_invalid"
+			key := "link.sections.updates"
 			if path == "/updates?cursor=not-a-cursor" {
 				key = "gaps.updates_cursor"
 			}
-			want := mustText(t, navigationLocale(tag), key)
-			if rec.Code != http.StatusBadRequest || strings.TrimSpace(rec.Body.String()) != want {
+			want := mustTextOf(t, queryFilterText(key), navigationLocale(tag))
+			if rec.Code != http.StatusBadRequest || !refusalMatches(rec, path, want) {
 				t.Errorf("GET %s in %s = %d %q, want 400 %q", path, tag, rec.Code, rec.Body.String(), want)
 			}
 		}

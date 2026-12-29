@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/compliance"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -79,6 +80,8 @@ type complianceAssignmentReviewPage struct {
 	Reason         string
 	IdempotencyKey string
 	ScopeLabel     localizedText
+	// DeviceName names the device a machine-scope assignment targets.
+	DeviceName string
 }
 
 // complianceRuleTextIDs are the catalog name and form help of every rule.
@@ -439,8 +442,8 @@ func (s *Server) previewCompliancePolicy(w http.ResponseWriter, r *http.Request)
 		s.renderRefusal(w, r, http.StatusBadRequest, policyID, complianceBack, localized("flows.compliance.policy_preview_failed"), localized("flows.compliance.refusal.thresholds"))
 		return
 	}
-	reason := r.FormValue("reason")
-	if !validWebBoundedText(reason, 500) {
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, policyID, complianceBack, localized("flows.compliance.policy_preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
@@ -457,6 +460,7 @@ func (s *Server) previewCompliancePolicy(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.render(w, r, "compliance_policy_review.html", page{
+		ReturnTo:  complianceBack,
 		TitleText: localized("compliance.policy_review.title"), Nav: "machines-compliance",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		CompliancePolicyReview: &compliancePolicyReviewPage{
@@ -499,13 +503,20 @@ func (s *Server) previewComplianceAssignment(w http.ResponseWriter, r *http.Requ
 		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, complianceBack, localized("flows.assignment.preview_failed"), localized("action.refusal.incomplete"))
 		return
 	}
-	reason := r.FormValue("reason")
-	if !validWebBoundedText(reason, 500) {
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, complianceBack, localized("flows.assignment.preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
+	scope, deviceName := compliance.Scope(r.FormValue("scope")), ""
+	if scope == compliance.ScopeMachine {
+		var ok bool
+		if scopeID, deviceName, ok = s.assignmentMachineID(w, r, scopeID, complianceBack); !ok {
+			return
+		}
+	}
 	preview, err := s.operator.PreviewComplianceAssignment(operator.ComplianceAssignmentPreviewRequest{
-		Scope: compliance.Scope(r.FormValue("scope")), ScopeID: scopeID,
+		Scope: scope, ScopeID: scopeID,
 		PolicyID: strings.TrimSpace(r.FormValue("policy_id")), Revision: revision,
 	})
 	if err != nil {
@@ -518,11 +529,12 @@ func (s *Server) previewComplianceAssignment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.render(w, r, "compliance_assignment_review.html", page{
+		ReturnTo:  complianceBack,
 		TitleText: localized("compliance.assignment_review.title"), Nav: "machines-compliance",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		ComplianceAssignmentReview: &complianceAssignmentReviewPage{
 			Preview: preview, Reason: reason, IdempotencyKey: key,
-			ScopeLabel: complianceScopeText(preview.Scope),
+			ScopeLabel: complianceScopeText(preview.Scope), DeviceName: deviceName,
 		},
 	})
 }

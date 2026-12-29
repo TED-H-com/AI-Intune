@@ -18,9 +18,15 @@ func TestRestoreDrillNagsWhenNeverDoneOrOverdue(t *testing.T) {
 	now := time.Date(2026, 9, 6, 12, 0, 0, 0, time.UTC)
 
 	in := quietFleet(now)
+	// Never drilled is not overdue: the line gives the first step.
 	in.RestoreDrill = RestoreDrill{Tracked: true, Done: false}
-	if got := Render(in); !strings.Contains(got, "restore drill overdue") || !strings.Contains(got, "no restore drill on record") {
-		t.Errorf("從來沒做過要催：\n%s", got)
+	if got := Render(in); strings.Contains(got, "overdue") || !strings.Contains(got,
+		"no restore drill on record; put a clawctl-*.sqlite backup in the backups directory next to the Hub database, then run the drill on Maintenance\n") {
+		t.Errorf("從來沒做過、也沒有備份，要說先做備份：\n%s", got)
+	}
+	in.RestoreDrill = RestoreDrill{Tracked: true, Done: false, HasBackup: true}
+	if got := Render(in); strings.Contains(got, "overdue") || !strings.Contains(got, "no restore drill on record; run the drill on Maintenance\n") {
+		t.Errorf("從來沒做過、有備份，要說去執行演練：\n%s", got)
 	}
 
 	in.RestoreDrill = RestoreDrill{Tracked: true, Done: true, At: now.Add(-91 * 24 * time.Hour)}

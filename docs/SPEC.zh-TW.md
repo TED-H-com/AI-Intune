@@ -188,20 +188,28 @@ WantedBy=default.target
 ```
 NeverReported       未退役且從未成功 check-in
 Online              最近一次 received_at 在門檻內
-Degraded            在線，但工作負載 / 憑證 / crash-loop / 碟不足其中之一
-Unreachable         曾經在線，超過「下次應到 + 90s」沒收到
+Degraded            在線，但有工作負載停滯、憑證過期、Agent 反覆重啟或磁碟空間不足等問題
+Unreachable         曾經在線，超過「下次應到 + 寬限期」沒收到
 Identity conflict    憑證或指紋衝突（兩列都保留，不合併）
 Hub unhealthy       外部死人之鐘沒響（這一列不是 Hub 自己寫的）
 ```
+
+失聯理由以 UTC 列出 Hub 最後一次收到報到的時間和報到期限，精確到分鐘，例如「自 15:04 UTC 起沒有報到；15:07 UTC 起視為失聯」。Hub 從收件時間起算，加上裝置的約定間隔和寬限期，超過這個時間才判定失聯。寬限期是 90 秒，再加上間隔五分之一超過 24 秒的部分，所以一定涵蓋 agent ±20% 的抖動：預設 2 分鐘時是 90 秒，10 分鐘時 186 秒，1 小時 786 秒。裝置的約定間隔取 Hub 回覆它最近一次報到的報到間隔和那次報到所回報設定裡的間隔中較長的那個，所以還沒換上新設定的裝置會以兩者中較慢的那個判定，回覆之後才指派的設定也不會縮短裝置已經拿到的等待時間。沒有記下回覆，或 Hub 不認得回覆的 digest 時，改用 Hub 現在指派的設定。Hub 不認得的回報 digest 不列入計算。Hub 自己停機過的話，在 Hub 最後一次還活著之後才到期的期限，改從 Hub 重新開始接收的時間起算，再加上裝置的間隔和寬限期，所以只因 Hub 停機而沒送到的報到不會讓裝置判定失聯。Hub 保留最近 64 次停機，由舊到新套用，所以接連第二次快速重啟不會抵銷第一次給的時間。在 Hub 停機前就已經到期的期限維持原樣。狀態歷史以「心跳中斷」搭配該段的起訖時間。Hub 每 30 秒判定一次整個機隊，判定時寫入狀態歷史。在兩次判定之間開始又結束的狀態不會留下歷史列，但當時的報到與證據仍看得到。
+
+一小時內的報到記錄若出現至少三個不同的 Agent 啟動時間，Hub 會檢查 systemd 對 `clawctl-agent.service` 的自動重啟次數。只有 systemd 確實重啟過 Agent，Hub 才會判定為反覆崩潰（crash-loop，嚴重程度 4）並列出次數。自動重啟一次時，裝置頁面會顯示「（systemd 已經替它重新拉起來 1 次）」，英文日報則顯示「(systemd restarted it once)」。未收到該服務的觀測時，Hub 會回報 Agent 反覆重啟、重啟原因不明（嚴重程度 3）。這兩種情況都會讓裝置進入 Degraded 狀態。若量到的次數為零，Hub 只會提示手動重啟（嚴重程度 1）。
+
+磁碟空間以 Agent 可用的位元組數為準。低於 512 MiB 時，理由會列出可用容量並提醒寫入隨時可能失敗。其餘情況以可用容量除以總容量，百分比無條件捨去小數。剩餘 7% 以下時同時列出百分比和容量，剩餘 8–15% 時只列百分比。容量使用二進位單位。
+
+Degraded 裝置的理由講它最嚴重的問題；同樣嚴重時講 Hub 最先檢查的那一條：Agent 重啟、重開機、觀測過期與磁碟空間排在工作負載、登入與記憶體之前。這個問題還沒被確認或延後處理時，儀表板的狀態摘要、裝置的「目前的判斷」與每日報告都點它；有了決定之後，狀態摘要與每日報告改點這台裝置還沒有決定的問題中最嚴重的一條（同樣嚴重取第一條）。
 
 ### 3.5 時間門檻
 
 | 項目 | 值 | 為什麼是這個數 |
 |---|---|---|
-| 心跳間隔 | **2 分鐘** ±20% jitter | jitter 防止 30 台在整分鐘同時撞 Hub |
-| Unreachable 門檻 | **下次應到 + 90s** | ⚠️ 心跳間隔 = 失聯門檻會製造假紅，第一週就會讓人關掉通知 |
-| observed state 上報 | 10 分鐘 | 比心跳慢；心跳失敗不等於狀態過期 |
-| 本機狀態檔過期 | mtime > 10 分鐘 | 顯示「Agent 在線，狀態檔過期 N 分鐘」 |
+| 心跳間隔 | 預設 **2 分鐘** ±20% jitter；設定政策可指派 30 秒到 1 小時 | jitter 防止 30 台在整分鐘同時撞 Hub |
+| Unreachable 門檻 | **下次應到 + 寬限期**：預設間隔時 90s，間隔越長越多，涵蓋 ±20% 抖動。在 Hub 最後一次還活著之後才到期的期限，改為 Hub 重新開始接收的時間 + 間隔 + 寬限期 | ⚠️ 心跳間隔 = 失聯門檻會製造假紅，第一週就會讓人關掉通知 |
+| observed state 上報 | 預設 10 分鐘；設定政策可指派 1 分鐘到 24 小時 | 比心跳慢；心跳失敗不等於狀態過期 |
+| 狀態資料過期 | 最近一次完整觀測的收件時間超過裝置觀測間隔的兩倍，且至少 20 分鐘。在 Hub 最後一次還活著之後才到期的期限，改為 Hub 重新開始接收的時間再加上這段時間。裝置的觀測間隔取 Hub 回覆它最近一次報到的值和那次報到所回報的值中較長的那個 | 顯示「Agent 在線，但狀態資料已經 N沒更新」 |
 | silent failure | 8 小時無合格完成事件 | |
 | job Stuck | 非終態且 `now - last_event.received_at > 15 分鐘` | |
 | job 執行逾時 | 預設 15 分鐘 | |
@@ -269,7 +277,8 @@ CREATE TABLE machine_checkins (
   sent_at              TEXT NOT NULL,
   received_at          TEXT NOT NULL,   -- 生死只用這個
   agent_version        TEXT,
-  boot_id              TEXT,            -- crash-loop 偵測
+  boot_id              TEXT,            -- 偵測裝置重新開機
+  agent_started_at     TEXT,            -- 區分 Agent 各次啟動
   agent_seq            INTEGER,         -- 單調遞增
   disk_free_bytes      INTEGER,
   current_job_id       TEXT,
@@ -344,9 +353,16 @@ CREATE TABLE credential_on_machine (    -- 該機看得到的狀態
 > 現在的規則（`state.CredGrace`，判決、早報、Prometheus 規則三處同一條）：
 > **過期不到一個壽命 = 還沒被用到，看得見但不降級；過了一個壽命還沒續 = 續不回來，降級、要人。**
 > 壽命 = `expires_at − file_mtime`（claude 8h、grok 6h、codex 10d），寬限上限一天；
-> 算不出壽命的票沒有寬限。Hub 從 append-only 的歷史數出「看了多久、它自己續了幾次」，
-> 這兩個數字一起出現在判決句、詳細頁與 `/metrics`
+> 算不出壽命的票沒有寬限。Hub 從觀測紀錄算出「看了多久、它自己續了幾次」。
+> 對每台裝置的每家供應商，Hub 從截至評估時收到的觀測中，為每個不同的檔案時間各取最早收到的一筆，
+> 依檔案時間排序，以第一筆為基準。之後每筆狀態為 `configured` 或 `expires_soon`，且 `expires_at` 或 `last_refresh`
+> 任一時間比前一筆晚，或前一筆缺少該值而這一筆有值，才算續期一次。
+> 只改檔案時間不算續期。同儕最近一次續期取最後一筆符合條件的檔案時間。本機顯示的寫入時間與壽命仍以目前檔案為準。
+> 只有在另一台未退役的裝置上，同一家供應商的登入至少續期一次，且截至評估時收到的最新回報顯示登入仍可用，Hub 才會指出該裝置仍在續期。
+> 最新回報必須可讀，狀態為 `configured` 或 `expires_soon`，且未提供到期時間或到期時間晚於評估時間。
+> 觀測期間與續期次數一起出現在判決句、詳細頁與 `/metrics`
 > （`clawctl_credential_lifetime_seconds` / `_refreshes_seen` / `_watched_seconds`）。
+> 檔案既沒有 `expires_at` 也沒有 `last_refresh` 的登入，詳細頁顯示「未回報續期」。
 > 上線當天的效果：四台 `Degraded` 變成三台，剩下的三張過期票（4 天／16 天／70 天）全部是真的要重新登入。
 > 跨機器那一半 **2026-09-06 做了 provider 層級的**：一張過了寬限還沒續的票，判決句會補上
 > 「同一家的登入這段時間在 hub-01 上自己續了 8 次（最近 2 小時前）」，用來排除「那家整個掛了」，
@@ -542,7 +558,7 @@ authority=`dependency_graph` 的 `DEPENDENCY_FAILED` 事件。相同 resource �
 | `POST` | `/v1/enrollments` | 用一次性 enroll token 換憑證 ⚠ 見下方註 |
 | `GET`  | `/v1/capabilities` | Hub 支援哪些 resource kind / adapter 版本 |
 | `POST` | `/v1/checkins` | 心跳（2 分鐘）。**UPSERT-only**；同一筆帶 nullable executor capability，舊 agent 的 `device_sync_v1` 維持未回報 |
-| `POST` | `/v1/observations:batch` | observed state（10 分鐘）批次 |
+| `POST` | `/v1/observations:batch` | observed state（10 分鐘）批次。一批超過 64 筆憑證、任一筆憑證的 JSON 超過 16 KiB（16384 bytes）、同一個 provider 出現兩次，或新的 provider 會讓這台裝置超過 64 個，整批拒收（400 `invalid credential evidence`），不寫入任何內容 |
 | `GET`  | `/v1/jobs/next` | 拉工作單（pull-based） |
 | `POST` | `/v1/jobs/{id}/claims` | 取得 lease + fencing token |
 | `POST` | `/v1/jobs/{id}/lease:renew` | 續租 |
@@ -593,7 +609,7 @@ revision 不會互相擋住。Hub 的領單回應必須同時帶 `resource_kind`
 
 | Path | 用途 |
 |---|---|
-| `GET /reports/tickets` | §4.4 的週表 |
+| `GET /reports/tickets` | §4.4 的票證使用量，預設 7 天。套用與匯出都保留指定的 1 至 30 天 |
 | `GET /machines/{id}` | 詳細頁（`Connect BAT` 在**最底下**） |
 | `POST /deployments/{id}/continue` | **`Continue next batch`，不是 `Retry all`** |
 
@@ -641,6 +657,12 @@ CLI 版本不在 `SupportedVersions()` 內時：**`Discover` 與 `AuthStatus` �
 
 第一版只做到第 1 級 + 第 4 級。中間兩級等真的需要再說。
 
+從主控台啟動的登入會等到裝置取走才開始。沒有即時 agent 連線時，要等裝置下次報到，登入狀態頁會寫 **已排入：等待 <裝置> 下次報到（預計 <時間> 前）。** 時間是下次報到最晚會到的時間：最後一次收到報到的時間加上報到間隔，再加五分之一的抖動，和裝置頁顯示的時間相同。過了這個時間，以及從未報到的裝置，寫 **已排入：等待 <裝置> 下次報到。** 裝置判定失聯後寫 **已排入：<裝置> 自 <日期時間> 起沒有報到。**
+
+CLI 結束時讓登入失敗的話，Agent 只回報結束狀態碼，不回報 CLI 印出的任何內容。登入狀態頁會寫 **無法登入：<指令> 以狀態碼 <n> 結束。請執行 <指令>（在 <裝置> 上）查看訊息，然後再登入一次。** 指令就是 Agent 執行的那一個，例如 `claude setup-token`。沒有回報狀態碼時，沿用原本的失敗句子，後面接同樣的下一步。
+
+哪些機器需要登入只看一條規則：機器上的帳號已登出、儲存的登入無效、最近一次請求失敗，或登入已超過續期寬限期、讀不到（agy）。即將到期，或已過期但下次使用時就會續期的登入，不需要處理。Dashboard 的 **<裝置> 的登入需要重新處理。** 那一句、每日報告的 `Sign in again on …` 那一行、登入狀態頁的計數和 `clawctl-hub signins` 都照這條規則數，所以點到的是同一批機器。那一句點到的每台機器都連到 **登入狀態**。CLI 已安裝但沒有憑證時，裝置頁 **登入憑證** 那一列顯示這台在登入狀態頁上的狀態與說明，不顯示 **沒有安裝**；這台需要登入時，那一列另附 **登入狀態** 的連結。
+
 ### 6.5 憑證離線過期的配方（實測）
 
 | CLI | 檔案 | 欄位 | 有效期 |
@@ -658,6 +680,9 @@ CLI 版本不在 `SupportedVersions()` 內時：**`Discover` 與 `AuthStatus` �
 3. ⚠️ **`~/.codex/auth.json` 會被 BAT 熱抽換**，要同時讀 `codex-accounts.json` 的 `activeAccountId`。
 
 Credential probes are offline file inspections. Claude automation uses a plain setup-token line; agy uses JSON. See [Fleet AI CLIs](FLEET-AI-CLIS.md#agent-credential-observations) for file safety checks and the additive `source` contract. Refreshable agy and long-lived Claude automation report `configured` without `expires_at`; legacy Gemini credentials are ignored when agy is present.
+
+當 `claude-automation` 或 `agy` 回報憑證狀態為 `failed`，畫面會顯示「儲存的登入無效」。
+裝置無法使用本機檔案，未送出請求。它的發現寫成 `<提供者> 儲存的登入無效：<原因>`。其他來源（含未提供來源）的 `failed` 會顯示「最近一次請求失敗」。
 
 ---
 
@@ -790,19 +815,31 @@ Phase 1 的 UI 就兩頁：**Dashboard + Machines**。
 
 ### 8.3 早報是產品，網頁是下鑽
 
-- **每天固定一則**，沒變化也要送 `alive; 0 changes` —— 「沒收到」必須明確代表「Hub 死了」
-- **最多 5 行**，超過寫 `+12 more in hub`
+- **每天固定一則**，沒變化也要送 `alive; 0 changes` —— 「沒收到」必須明確代表「Hub 死了」。送出時間是 Hub 當地時間的 `--report-at`；Hub 在這個時間之後才啟動、而今天的報告還沒送出時，會在啟動後約一分鐘送出
+- **還在回報的裝置，每一個沒有決定的問題都點名一次**：當成狀態行的原因、登入或工作負載那一行，或在它們後面自己一行 `名稱 — 問題`。已確認、延後處理與僅供參考的問題不列
+- **`Sign in again on …`** 一行點名所有需要重新登入的裝置，照 Dashboard 那一句的規則（§6.4），不管它的問題有沒有決定；排在登入相關各行的最前面，超過四台時列三個名字加總數
+- **裝置狀態最多 5 行**，超過寫 `+12 more in hub`。另列的 **Scheduled checks** 會完整顯示最長 256 個 UTF-8 位元組的裝置名稱，涵蓋個別檢查結果及未納入任何啟用中排程的裝置。
 - 同一條 Degraded 超過 7 天，第一行改成 `still broken since Sep 1`，**不是再加一盞燈**
 - 早報走公網（Telegram），Hub UI 可以留在 tailnet —— 早上不想先連 VPN 才看得到
 - **連續 14 天沒開網頁不算荒廢。** 成功指標是「早報準，而且人相信它」
-- **幾台在同一分鐘一起失聯，先懷疑觀測者。** 早報把它們合成一行，並拿 Hub
-  對自己寫的日誌（重啟／迴圈卡住／時鐘跳動；2026-09-06 起）講成因。
-  ⚠ 日誌裡找不到的時候要**明說沒有解釋**，不能寫成「Hub 沒問題」——
+- **即使各台裝置停止報到的時間不同，Hub 也可能同時記錄失聯。**
+  若 Hub 在五分鐘內將至少兩台裝置列為失聯，且這些裝置占名冊中曾報到的非退役裝置至少一半，早報就會合併為一行。
+  這一行先列出已知的最後報到時間或時間範圍，再列出 Hub 記錄失聯的時間。
+  若只有部分裝置有報到紀錄，早報會列出缺少先前報到紀錄的裝置名稱。若全都沒有紀錄，就省略報到時間。
+  若只有部分裝置恢復報到，早報會分別列出已恢復和仍失聯的裝置。
+  恢復報到後又再次失聯的裝置算作已恢復，這次失聯另起一行。
+  在同一個五分鐘內再次被列為失聯的裝置，只有在同組另一台裝置於它最後一次報到之後、且不晚於這次失聯五分鐘內也被列為失聯時，才算與這一組一起仍失聯。
+  早報會查閱 Hub 日誌中的重啟、迴圈卡住、時鐘跳動和對帳過慢等事件。
+  只有發生在最後一筆已知報到之後的 Hub 事件，才能解釋這次集體失聯。
+  若這些裝置在失聯前都沒有報到紀錄，就依原有的時間範圍和優先順序選擇事件。
+  ⚠ 找不到符合條件的事件時要**明說沒有解釋**，不能寫成「Hub 沒問題」——
   Hub 看不到自己的網路斷線，而「觀測者被排除了」是一句它沒量過的話
 
 ### 8.4 每一盞燈都能展開到證據
 
 實際跑的指令、exit code、輸出摘要、驗證時間。點不進去的燈等於沒有燈。
+
+「待處理事項」中，未結案項目的「最近的裝置同步」（`sync_job`）會顯示該裝置最近一次的同步，除非該次同步在 Hub 首次發現問題之前就已結束。
 
 ---
 

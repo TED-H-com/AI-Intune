@@ -40,11 +40,16 @@ func localAccountHandlerForMode(t *testing.T, mode authMode) (http.Handler, *sto
 	if err := initializeSetupCode(st, &config, func(string, ...any) {}); err != nil {
 		t.Fatal(err)
 	}
+	return accountHandlerWithConfig(t, st, config), st
+}
+
+func accountHandlerWithConfig(t *testing.T, st *store.Store, config cloudBoundaryConfig) http.Handler {
+	t.Helper()
 	ui, err := web.New(st, "hub")
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth, err := withSessionAuthorizer(st, mode, true, "", nil)
+	auth, err := withSessionAuthorizer(st, config.mode, true, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +61,7 @@ func localAccountHandlerForMode(t *testing.T, mode authMode) (http.Handler, *sto
 	if err != nil {
 		t.Fatal(err)
 	}
-	return handler, st
+	return handler
 }
 func accountRequest(handler http.Handler, method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "https://hub.example.com"+path, strings.NewReader(body))
@@ -89,7 +94,7 @@ func TestLocalAccountLifecycle(t *testing.T) {
 		if strings.Contains(w.Body.String(), `pattern="[a-z0-9`) {
 			t.Fatal("browser blocks username normalization")
 		}
-		if path == "/setup" && (!strings.Contains(w.Body.String(), `name="setup_code"`) || !strings.Contains(w.Body.String(), "Find the setup code in the Hub log")) {
+		if path == "/setup" && (!strings.Contains(w.Body.String(), `name="setup_code"`) || !strings.Contains(w.Body.String(), "Enter the setup code set in CLAWCTL_SETUP_CODE when this Hub was started.")) {
 			t.Fatal("missing setup code field/help")
 		}
 	}
@@ -303,7 +308,7 @@ func TestSetupCodeRequired(t *testing.T) {
 	for _, code := range []string{"", "wrong-code"} {
 		body := url.Values{"username": {"admin"}, "password": {"long admin password"}, "setup_code": {code}}.Encode()
 		w := accountRequest(h, "POST", "/setup", body, nil)
-		if w.Code != 401 || !strings.Contains(w.Body.String(), "Unable to create admin.") || len(w.Result().Cookies()) != 0 {
+		if w.Code != 401 || !strings.Contains(w.Body.String(), "The setup code is incorrect. Enter the CLAWCTL_SETUP_CODE value this Hub was started with.") || len(w.Result().Cookies()) != 0 {
 			t.Fatalf("setup: %d %s", w.Code, w.Body.String())
 		}
 	}
@@ -367,6 +372,22 @@ func TestInitializeSetupCode(t *testing.T) {
 	if len(matches) != 2 || !config.setupCode.matches(matches[1]) {
 		t.Fatal(lines)
 	}
+	checkSetup := func(help, wrong, excluded, secret string) {
+		t.Helper()
+		h := accountHandlerWithConfig(t, st, config)
+		for _, method := range []string{"GET", "POST"} {
+			w := accountRequest(h, method, "/setup", "username=admin&setup_code=incorrect", nil)
+			body := w.Body.String()
+			if !strings.Contains(body, `<p id="setup-help">`+help+`</p>`) || strings.Contains(body, excluded) || strings.Contains(body, secret) {
+				t.Errorf("%s /setup must show only the code source, without the code", method)
+			}
+			if method == "POST" && (w.Code != http.StatusUnauthorized || !strings.Contains(body, `<p role="alert">`+wrong+`</p>`)) {
+				t.Errorf("wrong-code alert must point to the current source, HTTP %d", w.Code)
+			}
+		}
+	}
+	checkSetup(`Find the setup code in the Hub log: the terminal that runs the Hub, <code>docker logs clawctl-hub</code>, <code>fly logs</code>, or <code>journalctl --user -u clawctl-hub</code>.`,
+		"The setup code is incorrect. Find the current code in the Hub log.", "CLAWCTL_SETUP_CODE", matches[1])
 	old := config.setupCode
 	if err := initializeSetupCode(st, &config, logger); err != nil {
 		t.Fatal(err)
@@ -388,8 +409,10 @@ func TestInitializeSetupCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !config.setupCode.matches(code) || len(lines) != 1 || strings.Contains(lines[0], code) || !strings.Contains(lines[0], "operator-provided setup code is required") {
-		t.Fatal(lines)
+		t.Fatal("expected only the supplied-code notice in the log")
 	}
+	checkSetup("Enter the setup code set in CLAWCTL_SETUP_CODE when this Hub was started.",
+		"The setup code is incorrect. Enter the CLAWCTL_SETUP_CODE value this Hub was started with.", "Hub log", code)
 	assertSetupCodeNotPersisted(t, st, code)
 	if _, err := st.CreateFirstAdmin("admin", "long admin password"); err != nil {
 		t.Fatal(err)
@@ -605,6 +628,54 @@ func TestRegenerateRecoveryCodesCommand(t *testing.T) {
 
 // The setup page states the password rule in characters a person counts, and
 // a refused setup repeats it the same way.
+func TestSetupFieldRules(t *testing.T) {
+	const usernameRule = "3–64 characters from A–Z, a–z, 0–9, dots, underscores or hyphens."
+	const wrongCode = "The setup code is incorrect. Enter the CLAWCTL_SETUP_CODE value this Hub was started with."
+	const passwordPrompt = "Choose a password of at least 12 characters and at most 256 bytes."
+	t.Run("hints", func(t *testing.T) {
+		h, _ := localAccountHandler(t)
+		w := accountRequest(h, "GET", "/setup", "", nil)
+		for _, want := range []string{
+			`aria-describedby="username-help"></label><p id="username-help">Use ` + usernameRule,
+			`aria-describedby="password-help"></label><p id="password-help">Use at least 12 characters. A password can be up to 256 bytes`,
+		} {
+			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
+				t.Errorf("setup missing %q", want)
+			}
+		}
+	})
+	for _, tc := range []struct {
+		name, username, password, want string
+	}{
+		{"username", "sample host", usersPassword, "Choose a username of " + usernameRule},
+		{"short password", "sample-admin", "short", passwordPrompt},
+		{"long password", "sample-admin", strings.Repeat("界", 86), passwordPrompt},
+		{"wrong setup code", "Ab", "short", wrongCode},
+		{"other failure", "sample-admin", usersPassword, "Admin creation failed. Try again."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, st := localAccountHandler(t)
+			code := os.Getenv("CLAWCTL_SETUP_CODE")
+			switch tc.name {
+			case "wrong setup code":
+				code = ""
+			case "other failure":
+				if _, err := st.DB().Exec("CREATE TRIGGER refuse_admin BEFORE INSERT ON hub_accounts BEGIN SELECT RAISE(ABORT, 'admin refused'); END"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fields := url.Values{"username": {tc.username}, "password": {tc.password}, "setup_code": {code}}
+			w := accountRequest(h, "POST", "/setup", fields.Encode(), nil)
+			if !strings.Contains(w.Body.String(), `name="username" value="`+tc.username+`"`) || strings.Contains(w.Body.String(), `value="`+tc.password+`"`) || code != "" && strings.Contains(w.Body.String(), code) {
+				t.Error("refusal must keep only the username")
+			}
+			if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `<p role="alert">`+tc.want+"</p>") {
+				t.Errorf("HTTP %d, expected setup alert %q", w.Code, tc.want)
+			}
+		})
+	}
+}
+
 func TestSetupStatesThePasswordRuleInCharacters(t *testing.T) {
 	h, _ := localAccountHandler(t)
 	w := accountRequest(h, "GET", "/setup", "", nil)
@@ -614,5 +685,25 @@ func TestSetupStatesThePasswordRuleInCharacters(t *testing.T) {
 	w = accountRequest(h, "POST", "/setup", "username=admin&password=short&setup_code=abcdefghijklmnop", nil)
 	if !strings.Contains(w.Body.String(), "a password of at least 12 characters and at most 256 bytes") {
 		t.Fatalf("short password: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestSetupUsernamePatternMatchesStore(t *testing.T) {
+	h, st := localAccountHandler(t)
+	page := accountRequest(h, "GET", "/setup", "", nil)
+	match := regexp.MustCompile(`name="username"[^>]* pattern="([^"]+)"`).FindStringSubmatch(page.Body.String())
+	if len(match) != 2 || !strings.Contains(match[1], `\-`) {
+		t.Fatal("missing browser-safe username pattern")
+	}
+	pattern := regexp.MustCompile("^(?:" + match[1] + ")$")
+	for _, name := range []string{"aB3", "sample-1", "a._", strings.Repeat("A", 64), "ab", strings.Repeat("a", 65), "a b", "a/b", "a@b", "名a1"} {
+		// An empty password stops the store immediately after its username check.
+		_, err := st.CreateFirstAdmin(name, "")
+		if !errors.Is(err, store.ErrAccountUsername) && !errors.Is(err, store.ErrAccountPassword) {
+			t.Fatal(err)
+		}
+		if pattern.MatchString(name) != errors.Is(err, store.ErrAccountPassword) {
+			t.Errorf("username rule differs for %q", name)
+		}
 	}
 }

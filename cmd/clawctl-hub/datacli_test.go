@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -23,7 +25,7 @@ func TestDataDisclosureCLIPrintsEveryCategoryAndEveryClause(t *testing.T) {
 		t.Fatalf("err=%v errOut=%s", err, errOut.String())
 	}
 	text := out.String()
-	disclosure, err := operator.DataDisclosureFor(store.DefaultRetention(), hubNow())
+	disclosure, err := operator.New(f.store).DataDisclosure(store.DefaultRetention(), hubNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +40,7 @@ func TestDataDisclosureCLIPrintsEveryCategoryAndEveryClause(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(text, "data categories across") {
+	if !strings.Contains(text, "20 data categories across 71 tables for each machine; 10 categories are pruned by retention") {
 		t.Fatalf("沒有總計那一行：\n%s", text)
 	}
 }
@@ -61,7 +63,7 @@ func TestDataDisclosureCLIPrintsHubVocabularyUnquoted(t *testing.T) {
 // 一段很長的「留的是什麼」不能把整張表撐開。撐開之後就看不出哪一類留多久了。
 func TestALongDescriptionDoesNotWidenTheDisclosureColumns(t *testing.T) {
 	render := func(holds string) string {
-		disclosure, err := operator.DataDisclosureFor(store.DefaultRetention(),
+		disclosure, err := operator.New(boundaryStore(t)).DataDisclosure(store.DefaultRetention(),
 			time.Date(2026, 9, 12, 9, 0, 0, 0, time.UTC))
 		if err != nil {
 			t.Fatal(err)
@@ -82,7 +84,7 @@ func TestALongDescriptionDoesNotWidenTheDisclosureColumns(t *testing.T) {
 }
 
 func TestMachineDataCLIPrintsEveryCategoryAndTheCutoff(t *testing.T) {
-	f, _ := reportFixture(t)
+	f := errorReportFixture(t, true)
 	base, deps := reportCLIServer(t, f)
 	var out, errOut bytes.Buffer
 	if err := runMachineDataSubcommand(t.Context(),
@@ -90,6 +92,11 @@ func TestMachineDataCLIPrintsEveryCategoryAndTheCutoff(t *testing.T) {
 		t.Fatalf("err=%v errOut=%s", err, errOut.String())
 	}
 	text := out.String()
+	line := dataLineContaining(t, text, "Error records")
+	fields := strings.Fields(line)
+	if len(fields) < 3 || fields[2] != strconv.Itoa(errlog.MaxMachineRecordsPerHour+1) || !strings.Contains(line, "Kept 30 days after the Hub receives them.") {
+		t.Fatalf("error records: %s", line)
+	}
 	for _, want := range []string{
 		"total rows in the Hub", "still checking in, will continue to increase",
 		"CATEGORY", "ROWS", "OLDEST (UTC)", "RETENTION",
@@ -105,7 +112,7 @@ func TestMachineDataCLIPrintsEveryCategoryAndTheCutoff(t *testing.T) {
 // 的列數已經不會再動了。
 func TestMachineDataCLISaysWhetherMoreRowsAreStillComing(t *testing.T) {
 	now := time.Date(2026, 9, 12, 9, 0, 0, 0, time.UTC)
-	disclosure, err := operator.DataDisclosureFor(store.DefaultRetention(), now)
+	disclosure, err := operator.New(boundaryStore(t)).DataDisclosure(store.DefaultRetention(), now)
 	if err != nil {
 		t.Fatal(err)
 	}

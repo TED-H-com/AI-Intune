@@ -464,7 +464,7 @@ func (h *hub) handleMetrics(w http.ResponseWriter, r *http.Request) {
 				line("clawctl_credential_lifetime_seconds", c.labels, int64(c.lifetime.Seconds()))
 			}
 		}
-		gauge("clawctl_credential_refreshes_seen", "Times the credential file refreshed while the Hub watched it; read 0 with clawctl_credential_watched_seconds to tell a missed refresh from a watch that just started")
+		gauge("clawctl_credential_refreshes_seen", "Renewals seen while the Hub watched this credential: new files whose expiry or refresh time moved later; read 0 with clawctl_credential_watched_seconds to tell a missed renewal from a watch that just started")
 		for _, c := range creds {
 			line("clawctl_credential_refreshes_seen", c.labels, c.refreshes)
 		}

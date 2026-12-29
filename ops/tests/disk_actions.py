@@ -1,15 +1,42 @@
 """Quarantine/restore drill and adversarial filesystem fixtures; no host actions."""
 import base64, hashlib, importlib.util, json, os, pathlib, subprocess, tempfile, time, unittest
+import contextlib, fnmatch, runpy, secrets, shutil
 from unittest.mock import patch
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 POLICY=dict(schema_version=1,quarantine_ttl_days=7,protect_paths=[],scan_budgets=dict(max_items=100,max_seconds=60))
+
+def setUpModule():
+    script = pathlib.Path(__file__).resolve().parents[2] / 'internal/scriptcatalog/disk-approved-quarantine-v1.py'
+    patterns = runpy.run_path(str(script))['BUILTIN']
+    base = pathlib.Path(tempfile.gettempdir())
+    for path in (base, base.resolve()):
+        if any(fnmatch.fnmatch(part.lower(), pattern.lower()) for part in path.parts for pattern in patterns):
+            raise SystemExit('TMPDIR is protected. Set TMPDIR to an unprotected directory.')
+
+@contextlib.contextmanager
+def fixture_directory(prefix='disk-fixture-'):
+    base = tempfile.gettempdir()
+    for _ in range(tempfile.TMP_MAX):
+        root = os.path.join(base, prefix + str(secrets.randbits(64)))
+        try:
+            os.mkdir(root, 0o700)
+        except FileExistsError:
+            continue
+        try:
+            yield root
+        finally:
+            shutil.rmtree(root)
+        return
+    raise FileExistsError('Could not create a unique fixture directory in TMPDIR.')
 
 class Actions(unittest.TestCase):
     def setUp(self):
         # The scripts refuse group- or world-writable files, so fixtures must not depend on the caller's umask.
         self.addCleanup(os.umask,os.umask(0o022))
-        self.temp=tempfile.TemporaryDirectory(prefix='disk-action-fixture-');self.addCleanup(self.temp.cleanup)
-        self.root=pathlib.Path(self.temp.name);self.home=self.root/'home';self.home.mkdir()
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        self.root = pathlib.Path(stack.enter_context(fixture_directory('disk-action-fixture-')))
+        self.home=self.root/'home';self.home.mkdir()
         self.file=self.root/'original'/'old.txt';self.file.parent.mkdir();self.file.write_bytes(b'preserved content')
         os.chmod(self.file,0o640);os.utime(self.file,ns=(123000000000,123000000000))
         self.mods={}
@@ -386,5 +413,14 @@ class Actions(unittest.TestCase):
         request=dict(authorization={},args=args,canonical_args=json.dumps(args),job_id='job-1',machine_id='machine-1')
         with patch.object(self.mod,'verify_signed',return_value=grant):
             with self.assertRaisesRegex(self.mod.Denied,'policy_binding'):self.mod.authorized(request)
+
+class FixtureTests(unittest.TestCase):
+    def test_protected_random_name(self):
+        case = Actions()
+        self.addCleanup(case.doCleanups)
+        with patch.object(tempfile, '_name_sequence', iter(['_agyw1lz'])):
+            case.setUp()
+        case.test_interrupted_restore_never_infers_completion_from_destination()
+        self.assertRegex(case.root.name, r'^disk-action-fixture-[0-9]+$')
 
 if __name__=='__main__':unittest.main()

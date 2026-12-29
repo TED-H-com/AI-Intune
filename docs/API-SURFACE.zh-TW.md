@@ -14,9 +14,11 @@ operator JSON route: parameters, request bodies, success responses, the shared e
 envelope, and the service-token and local-session security schemes. It is generated from
 the route table and Go types by `TestOperatorOpenAPIDocumentIsGenerated`, and
 `TestOperatorOpenAPIDocumentMatchesRouter` fails when the router and the document disagree.
-`TestOperatorOpenAPIFullSchemasMatchHubResponses` validates the ten full read schemas against
+`TestOperatorOpenAPIFullSchemasMatchHubResponses` validates full read schemas, including audit events, against
 responses from a store-backed Hub and rejects fields the document does not list.
 A running Hub serves the same document at `GET /v1/operator/openapi.json`.
+
+操作人員與代理程式送出的 JSON 欄位型別錯誤時，HTTP 400 `BAD_REQUEST` 會指出該改哪個欄位。例如 `{"item_ids":["x"]}` 會收到 `Set item_ids.0 to a whole number.`，陣列位置從零開始。內容不是單一 JSON 物件或不完整時，訊息為 `Send the request body as one valid JSON object.`。讀取失敗時，訊息為 `The request body could not be read. Send the request again.`。
 
 The additional provider-authenticated `POST /v1/channels/{id}/inbound` operation
 is off by default and uses its own signature/secret boundary. See [CHANNELS.md](CHANNELS.md).
@@ -63,8 +65,9 @@ Operator auth boundary、Tailscale grant、deterministic CLI discovery 與 write
 | Method | Route | Authority | 語意 |
 |---|---|---|---|
 | `POST` | `/v1/enrollments` | one-time enroll token | 建立 machine credential |
-| `POST` | `/v1/checkins` | machine bearer | 心跳與 agent instance |
+| `POST` | `/v1/checkins` | machine bearer | 心跳與 agent instance。啟用錯誤收集時，回應包含 `"error_ingest":true`。 |
 | `POST` | `/v1/observations:batch` | machine bearer | append actual-state observation |
+| `POST` | `/api/v1/machines/{id}/errors` | 機器 Bearer 憑證 | 開啟收集後，欄位無效時會[拒收整批記錄](ERROR_API.zh-TW.md#上傳)，回傳 HTTP 400 `INVALID_RECORD`，列出從 1 起算的記錄位置和欄位規則，例如 `Record 2: ts is required.` |
 | `GET` | `/v1/jobs/next` | machine bearer | 只取自己的下一張單；回應帶 resource kind/ID、revision、spec 與 artifact digest；合規性動作生效中的機器回 `204`，恢復報到後不需要任何人解鎖就再領得到 |
 | `POST` | `/v1/agent/credential` | machine bearer, current credential only | Exchange the current credential for a new one, only while an operator-requested rotation waits; a replaced credential inside its 10-minute overlap, an unused new one, or no waiting rotation gets `409 CREDENTIAL_ROTATION_NOT_REQUESTED`. Strict `{"schema_version":1}` body; the new credential is returned once with `no-store`, and the Hub keeps only its hash. Asking again before the Agent uses it replaces the unused one |
 | `GET` | `/v1/agent/readiness` | machine bearer | 回傳這個 credential 對應 machine ID 的最新 Hub-owned check-in receipt，以及最新 agent-measured identity evidence 的 `identity_received_at`（Hub 時鐘）、`identity_measured_at`（agent 時鐘）、OS、arch，四欄來自同筆已存證據；macOS bootstrap 用 agent 量測時間與本機啟動時間比較，確認新證據已落帳且解析為執行中 binary 的 darwin/arch、同時 exact process 與 fixed sync executor capability 已回讀後成功；缺少量測時間時仍待證據；舊 agent 的 capability 保持未回報 |
@@ -93,17 +96,25 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 
 ### Operator
 
+執行 `clawctl-hub job create` 時，請以 `--machine <machine-id>` 指定從 `clawctl-hub machines list` 查到的裝置 ID。使用 `--db` 時也可指定唯一的顯示名稱。
+
+noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規則超過報到期限時，回傳 `not_reporting_since`（裝置最後一次報到時間）。工作單在裝置下次向 Hub 詢問工作時開始，逾時從開始時起算。裝置仍在報到時沒有這個欄位；它不屬於 `preview_digest`。合規性原則正在停發這台裝置的工作單時，同樣的預覽回傳 `compliance_hold`，內含 `policy_id`、`policy_revision` 與未符合的規則結果 `unmet`；工作單等到裝置符合規定才開始。沒有停發時沒有這個欄位，它也不屬於 `preview_digest`。
+
+`clawctl-hub machines show <name-or-id>` 和所有使用 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。透過 HTTP 查詢時，ID 或名稱以 UTF-8 編碼計算最多 256 位元組，前後不得有空白，也不得含控制字元或格式字元。ID 優先。透過 HTTP 查名稱需要 `view` 權限。同名時會列出所有相符的 ID（含已退場的裝置）。在原指令中以其中一個 ID 取代名稱，例如 `machines show <id>` 或 `machine timeline --machine <id>`。查無裝置時，請執行 `clawctl-hub machines list`。確認身分時，`machine identity` 先顯示結果，只有可以重試的失敗才會顯示重試指示。
+接受身分後，稽核記錄、事件時間軸及匯出的時間軸 CSV 會列出每個身分首次與最後回報的時間（UTC）、回報次數，並標示保留的身分。
+若裝置沒有身分衝突，預覽與套用的 API 都會傳回 HTTP 409 `IDENTITY_NO_CONFLICT`。CLI 顯示 `<裝置名稱> has no identity conflict. Nothing changed.`。若無法取得名稱，則顯示 `--machine` 指定的值。
+
 | Method | Route | UI | CLI transport | 現況 |
 |---|---|---|---|---|
 | `GET` | `/v1/operator/machines` | All devices 與 Dashboard SSR 直接共用 in-process operator service | `machines` 預設由 explicit URL → env → `operator.json` discovery 走 HTTP；`--db` 僅 stopped-service break-glass，且 workload policy identity 必須與 Hub 最後發布值一致 | `schema_version=2`；exact machine/display、repeatable state、lifecycle/reporting/channel、1..100 limit 與 filter-bound cursor；registry creation ceiling + live health，不是 snapshot；safe presentation DTO；分母只看 active/retired，頂層 legacy `expected` 數必須等於 `active`，逐列 legacy `expected` 不參與重數；不接受沒有可管理 producer 的 `expected` filter |
 | `GET` | `/v1/operator/stale-machines` | Devices > 名冊整理（`/machines/lifecycle`）共用同一 operator service | `clawctl-operator call stale_machines_list`／MCP `stale_machines_list`；整批退役用 host-local `clawctl-hub machine retire-stale` | `view`；只讀、`Cache-Control: no-store`。沿用 `store.StaleMachineCandidates` 的資格（未完成註冊、從未 check-in、建立滿 1 小時、無有效 ticket／pending join，且同名有回報的 active 裝置或建立滿 24 小時）；每頁最多 100 筆、`created_at`＋`machine_id` live keyset `cursor`／`next_cursor`；同名裝置 ID 每筆最多 100 個，以 `related_truncated` 標示。不退役、不刪除 |
-| `GET` | `/v1/operator/machines/{id}` | machine detail SSR 的 judgement、expectations/artifact/event evidence、monitor、identity、resources、check-in/state history 直接共用 in-process typed service；pending card 另讀 dedicated typed operator service，BAT connect 另讀 coordinate-bearing `MachineConnect` v1 BFF projection；不再有 raw Store bridge | `machines show <machine-id>` 預設走 discovery HTTP，human／JSON 都讀同一 DTO | `schema_version=6` explicit bounded allowlist（v6：resources 的記憶體與負載改成 typed absence —— `mem_measured` 由 Hub 從「總量為 0 不可能是量測結果」推導，`load_1m` 可為 null 因為 0.00 是合法的已量到值）：Hub judgement 含 4 KiB reason 與最多 100 筆 findings；expectations 分開保留 unconfigured／config read failure／configured-but-no-applicable-rules，最多 50 條 display definitions。Artifact observation 明列 observed/decoded/invalid/read_failed/exists/mtime 與 agent/Hub clocks；event evidence 最多各 20 個 operator-declared failure enums、declared／undeclared counts，另保留 partial coverage、malformed、unknown 與 truthful total/invalid/truncated。Artifact freshness probe 不讀內容且不等於 work outcome；event observer 只解析人宣告的結構化 enum 欄位，不掃 free text 關鍵字，raw content 不進 DTO。Config path 專用欄位與 parser 欄位結構性 excluded，但 artifact path 與 bounded why/error 是 display-only、可能含嵌入路徑，不做 path/secret 掃描／遮罩；known dedicated secret fields 仍由結構排除。Active judgement 須與 fleet state 相等；retired 保留 diagnosis 但 `affects_fleet_state=false`。心跳固定 24h／1000 筆、狀態歷史 20 段、identity hints 100 筆；producer 是 machine-bearer observer agent、非獨立 verifier，存活只採 Hub received_at。BAT URL/argv/listener 與 pending enrollment 仍 excluded；HTML 的 pending metadata 改由 `/enrollment-token` 同一 service contract 提供、不回 token/hash；BAT HTML 另用不設 HTTP route 的 `MachineConnect` v1，保留 observed/decoded/invalid、agent/Hub clocks、20 個 listener 上限、bounded argv/why、producer 與 coordinate source；URL 只從 explicit non-loopback listener 或最新 decoded identity Tailscale IP 形成，永不 fallback 到 enrollment-time registry IP |
+| `GET` | `/v1/operator/machines/{id}` | machine detail SSR 的 judgement、expectations/artifact/event evidence、monitor、identity、resources、check-in/state history 直接共用 in-process typed service；pending card 另讀 dedicated typed operator service，BAT connect 另讀 coordinate-bearing `MachineConnect` v1 BFF projection；不再有 raw Store bridge | `machines show <name-or-id>`（也可用 `machine show`） 預設走 discovery HTTP，human／JSON 都讀同一 DTO | `schema_version=6` explicit bounded allowlist（v6：resources 的記憶體與負載改成 typed absence —— `mem_measured` 由 Hub 從「總量為 0 不可能是量測結果」推導，`load_1m` 可為 null 因為 0.00 是合法的已量到值）：Hub judgement 含 4 KiB reason 與最多 100 筆 findings；expectations 分開保留 unconfigured／config read failure／configured-but-no-applicable-rules，最多 50 條 display definitions。Artifact observation 明列 observed/decoded/invalid/read_failed/exists/mtime 與 agent/Hub clocks；event evidence 最多各 20 個 operator-declared failure enums、declared／undeclared counts，另保留 partial coverage、malformed、unknown 與 truthful total/invalid/truncated。Artifact freshness probe 不讀內容且不等於 work outcome；event observer 只解析人宣告的結構化 enum 欄位，不掃 free text 關鍵字，raw content 不進 DTO。Config path 專用欄位與 parser 欄位結構性 excluded，但 artifact path 與 bounded why/error 是 display-only、可能含嵌入路徑，不做 path/secret 掃描／遮罩；known dedicated secret fields 仍由結構排除。Active judgement 須與 fleet state 相等；retired 保留 diagnosis 但 `affects_fleet_state=false`。心跳固定 24h／1000 筆、狀態歷史 20 段、identity hints 100 筆；producer 是 machine-bearer observer agent、非獨立 verifier，存活只採 Hub received_at。monitor 的 `checkin_interval_seconds` 是 Hub 判定這台用的報到間隔；`unreachable_at` 是再沒有報到就判定失聯的時間，和 judgement 用同一個期限，第一次報到前不出現。BAT URL/argv/listener 與 pending enrollment 仍 excluded；HTML 的 pending metadata 改由 `/enrollment-token` 同一 service contract 提供、不回 token/hash；BAT HTML 另用不設 HTTP route 的 `MachineConnect` v1，保留 observed/decoded/invalid、agent/Hub clocks、20 個 listener 上限、bounded argv/why、producer 與 coordinate source；URL 只從 explicit non-loopback listener 或最新 decoded identity Tailscale IP 形成，永不 fallback 到 enrollment-time registry IP |
 | `GET` | `/v1/operator/machines/{id}/evidence` | machine detail 的 OpenClaw、CLI tools、credentials、occupancy、systemd observations、run summaries／journals 由同一 in-process service 的 typed evidence 渲染，不再經 `Store.Detail` raw 欄位 | `machines evidence <machine-id>` 預設走 discovery HTTP；`--db` 僅 stopped-service break-glass | `schema_version=6` typed bounded disclosure；OpenClaw/CLI 分開保留 CLI/gateway/upstream/running/package sources 與 source conflict，不折成單一版本；unsupported raw version 只顯示、不解析。專用 host path、DB location 與 process ID 欄位結構性排除，只公開 observed/count/boolean 及由 agent 路徑座標推導的 `same|different` relationship；CLI tool 另帶 `process_scan`（`complete`／`restricted`／`unavailable`／空字串＝舊 agent）說出這一輪的 process 掃描本身有沒有跑完，掃描沒跑完時 `running_reason` 不得被讀成「沒有在跑」；bounded reason/raw text 不做 path/PID/secret 掃描或遮罩。Credentials 明列六態、驗證方法、續期史／bounded peers 與 agent/Hub clocks，但 status 不等於 session validity，active account ID／secret fields 結構性排除；occupancy 只由完成回合的 append-only Hub ledger 聚合，保留上游 provider/source、不用 process、不分類 error，profile/session/job/model/raw error 等 event details 結構性排除，另列 latest scan 的 rows_seen／rows_without_provider 與 clocks。Systemd unit/name/state/restart/two clocks 與 summary/journal 各段同樣有 1..100 筆、truthful total/truncated/invalid；volatile MainPID 排除且 `active/running` 不是 work outcome。所有文字逐欄 scrub/截斷並帶 bytes/truncated/issues；另分 observed/decoded/db_observed、read_failed/quiet/not-collected/undecodable，固定揭露 producer/relay、machine-bearer authority、非獨立驗證及各段 redaction 差異 |
 | `GET` | `/v1/operator/machines/{id}/safe` | machine detail 的 **Bot view** 直接渲染同一份 JSON projection，讓人先稽核 bot 將看到的內容 | MCP/operator-agent `machine_safe_detail` | `view`；`Cache-Control: no-store`；不接受 query。把上述 detail 與 evidence DTO 組成 detached JSON tree，再遞迴 scrub 每一個 string value；遮罩 credential assignment、Authorization/Bearer、常見 provider token prefix、PEM private key、userinfo URL、JWT 與長度至少 20、Shannon entropy 至少 4 bits/byte 的 token。回 `redactions` replacement count、`redacted`、sorted unique `redaction_flags` 與 `scrubber_version`。這是 heuristic defense-in-depth，不是無 secret 證明；長而多樣的 path component 可能 false positive，普通 path、UUID、hex SHA-256 fixture 保留。Route 在 service-token manifest 可明示 opt in，**不在 Hermes default preset**；原 human detail/evidence 不變。 |
 | `GET` | `/v1/operator/jobs` | `/jobs` SSR 直接共用 in-process operator service | `job list` 預設由 explicit URL → env → `operator.json` discovery 走 HTTP；`--db` 僅 stopped-service break-glass | machine/state/deployment/resource filters、1..100 limit、opaque cursor；safe DTO 與 creation-ceiling live keyset |
 | `GET` | `/v1/operator/jobs/{id}` | `/jobs/{id}` SSR 共用同一 in-process service 的 safe detail | `job show <job-id>` 預設走 discovery HTTP | safe detail 只回 desired/event/verification metadata，不回 raw evidence |
 | `GET` | `/v1/operator/jobs/{id}/evidence` | `/jobs/{id}` SSR 以同一 in-process service 的 typed evidence 渲染，不再有 raw Store-model bridge | `job evidence <job-id>` 預設走 discovery HTTP；`--db` 僅 stopped-service break-glass | `schema_version=6` typed、bounded disclosure：desired spec、event metadata＋payload byte 數、window 內最後一筆 rejected 的 code/detail、verification rule/command/stdout/stderr；每欄經 invalid UTF-8/control/Cf scrub，並以該欄自報的 `max_bytes` 截斷（spec/command/stdout/stderr 16 KiB、rule_id 256、reported_phase 與 rejection code 64），帶 bytes/truncated/issues；`disclosure.max_field_bytes` 是各欄上限的最大值，不是逐欄承諾；每段 1..100 筆並標 total/truncated。Event producer 可為 machine-bearer `executor_agent`，或依賴失敗時的 `hub_scheduler`／`dependency_graph`；rejection 連同同一 producer projection。新 event/verification row 保存 producer ID/kind、evidence role、authority 與 `provenance_recorded=true`，verification 另存 Hub `received_at`；legacy row 保留 `provenance_recorded=false`，legacy verification 的 `received_at=null`。Executor 段的 verification role 仍只有 executor。`independent` 是獨立的第二段：verdict 是 absent／producer_revoked／digest_mismatch／release_mismatch／stale／failed／release_unreported／passed 八選一，依此優先序取第一個成立者；每列帶 producer 的 kind／verifier ID／display name／failure domain／state、`verifier_bearer` authority 與 `independent_verifier` role，並同時保留 verifier 自報的 `reported_verified_at` 與 Hub 的 `received_at`。`observed_digest` 與工作單 digest 的比較只由 Hub 計算成 `digest_matches_job`；`observed_version` 只綁通過的 `openclaw.current_release`，並由 Hub 對 desired spec 的 exact OpenClaw 版號算出 `version_matches_job`，兩者都不採信 verifier 的結論，也不解析 stdout。`total` 是證據列數，`live_producers` 是仍有效的 distinct verifier 身分數；同一 verifier 的多條規則或多次派工不會膨脹 producer 數。`disclosure.independent_verifier` 由這張單的 live producer 數計算，不是常數；它為 true 也不改變工作單完成 gate——`Store.CompleteJob` 仍只採 executor 證據；stable promotion 另用 fleet-peer 完整 report 與 exact version 判斷。`independent.assignments` 每一列說明誰被指派、何時指派、以及四種互斥狀態之一（`reported`／`producer_revoked`／`waiting_for_job`／`awaiting_report`），讓 `absent` 這個 verdict 分得出「沒有人被指派」與「有人被指派但還沒回報」。Fleet peer 要該次派工後三個必要 rule ID 全到齊才是 reported；狀態由既有事實推導，沒有 state 欄位可以被宣告成完成。不回 raw payload、lease token 或 `created_by` |
-| `POST` | `/v1/operator/machines/{id}/diagnostic-noop-preview` | Devices > Diagnostics 的確認頁 | `job create --kind noop --machine <id> --preview` | `operate`；綁 machine lifecycle、最新 heartbeat 的 `jobs_enabled`、active-job occupancy、OpenClaw revision、timeout 與固定 noop spec；execution 未回報或未啟用時回 typed blocker |
+| `POST` | `/v1/operator/machines/{id}/diagnostic-noop-preview` | Devices > Diagnostics 的確認頁 | `job create --kind noop --machine <id> --preview` | `operate`；綁 machine lifecycle、最新 heartbeat 的 `jobs_enabled`、active-job occupancy、timeout 與固定 noop spec；execution 未回報或未啟用時回 typed blocker |
 | `POST` | `/v1/operator/machines/{id}/diagnostic-noop-jobs` | typed machine-name confirm 後建立並導向 job detail | `job create --kind noop --machine <id> --confirm-name <name> --reason <reason>` | `operate`；desired state、job、immutable receipt 與 audit 同一 transaction；fresh `201`、replay `200`，回 Location 與 revision ETag |
 | `GET` | `/v1/operator/artifacts` | Apps > Artifacts；Updates 亦消費同一 read model | `artifact list` 預設走 discovery HTTP；`--db` 僅 stopped-service break-glass | status/version/limit/filter-bound cursor；bounded no-follow metadata-only scan，list 的 `available_unverified` 不代表本 request 已 hash bytes |
 | `GET` | `/v1/operator/artifacts/{artifact_id}` | Artifact detail | `artifact show <artifact-id>` 預設走 discovery HTTP | canonical identity 可為 64 位小寫 SHA-256，或 isolated malformed evidence 的 `invalid-<64hex>`；以已開啟的 no-follow descriptor 檢查，可信材料完整重算 SHA-256 且相符才回 `ready`／`verified_at`，並與 deployment preview/apply 共用單目錄限流及 request cancellation；safe DTO 不回 URL、path 或 fetched-by identity |
@@ -135,40 +146,44 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `POST` | `/v1/operator/deployments/{id}/abandonment-preview` | detail → Abandon review | abandon 前自動 preview | `admin`；明列不再開單 targets，要求已開 jobs 全終態 |
 | `POST` | `/v1/operator/deployments/{id}/abandonments` | full deployment ID confirm | `deployment abandon` preview→apply | `admin`；paused → finished，保留原 jobs/evidence |
 | `GET` | `/v1/operator/machines/{id}/channel` | machine detail | `machine channel` 正常模式在 PUT 前先讀 | 回 display name、channel、revision 與 `ETag`；CLI 不得拿 display name 自動代填 typed confirmation |
-| `PUT` | `/v1/operator/machines/{id}/channel` | machine detail form | 預設由 explicit URL → env → `operator.json` discovery 走真實 HTTP；`--db` 僅 stopped-service break-glass | 要求 JSON、`Idempotency-Key`、typed name、`expected_revision`；持久化 success / rejection replay |
+| `PUT` | `/v1/operator/machines/{id}/channel` | machine detail form | 預設由 explicit URL → env → `operator.json` discovery 走真實 HTTP；`--db` 僅 stopped-service break-glass | 要求 JSON、`Idempotency-Key`、typed name、`expected_revision`；持久化 success / rejection replay。裝置已退役、尚未回報觀測資料或仍有未完成的工作時，動作目錄會擋下通道變更。工作尚未完成時，指定目前通道的請求仍會成功，且不變更修訂版號。 |
 | `GET` | `/v1/operator/machines/{id}/assigned-user` | 機器明細與 Devices 指派使用者欄 | `machine assigned-user` 寫入前讀取；`machines show` 顯示指派使用者 | `view`；回使用者識別碼、登入名稱與版本；`ETag` 為 `"assigned-user-revision-N"`；未指派顯示「未指派」 |
-| `PUT` | `/v1/operator/machines/{id}/assigned-user` | `admin` 預覽指派後輸入機器名稱確認 | `machine assigned-user --machine ID --user USER_ID或none --confirm-name NAME`；可指定 `--hub-url` 或 `--db` | `admin`；JSON 欄位 `user_id`、`expected_revision`、`confirm_display_name`，要求 `Idempotency-Key`；`none` 取消指派；重放帶 `Idempotency-Replayed: true`；來源不可用為 `503 TAILNET_SOURCE_UNAVAILABLE`，使用者不在名冊為 `400 ASSIGNED_USER_NOT_IN_ROSTER`，輸入無效為 `400 BAD_ASSIGNED_USER` |
-| `GET` | `/v1/operator/machines/{id}/actions` | machine detail 的「動作」那一節；每個可用動作連到同一頁上那張表單 | `machine actions --machine <id>`（`--json` 出同一份 DTO） | `view`；`schema_version=6` 的裝置動作目錄，十一個具名動作中 retire／restore 只出現會改變狀態的方向，所以這台的指派使用者在 Linux 機器上最多十列，其他人最多九列。每個 action 的 available 直接取自守住它寫入路徑的 preview／read contract；重新命名與編輯名冊備註對 active／retired 都可用，輸入與 stale 由各自的專用 preview 判斷。被擋的動作回 typed blocker、現況與下一步；沒有下一步的 blocker 不硬編一句。只列出 principal 握有 capability 的動作，view-only 拿到空清單而不是按不動的按鈕。每個動作帶封閉的 `surface`：`operator-api` 的動作必須指到一條真的註冊過、是 JSON、是 operator API、而且要求同一個 capability 的路由；`surface=web`（`connect` 與 `open_terminal`）沒有 operator API 路徑，`method`／`path` 缺席。`open_terminal` 只出現給這台機器的指派使用者，而且只出現在 Linux 機器上。這條由 `TestEveryOperatorAPIMachineActionMatchesItsRegisteredRoute` 對著路由表守住 |
-| `POST` | `/v1/operator/machines/{id}/display-name-preview` | machine detail 的「重新命名」review 頁 | `machine rename --machine <id> --set <name> --preview`；apply 未帶 replay coordinates 時也會先呼叫 | `admin`；只讀、`Cache-Control: no-store`。驗 1..256 bytes、UTF-8、邊界空白／控制字元與跨名冊重複；digest 綁 machine ID、目前名稱、新名稱與固定影響。回應明列 machine ID、agent、機器 hostname 不變，名稱型 expectations 改用新名稱，以及 pending enrollment ticket 標籤是否會更新 |
-| `PUT` | `/v1/operator/machines/{id}/display-name` | review typed-confirm 後套用，完成後仍以 immutable machine ID 導回 detail | `machine rename --machine <id> --set <name> --confirm-name <current> --reason <reason>`，只走 HTTP operator API | `admin`；要求 JSON、`Idempotency-Key`、目前名稱確認、reason 與 preview digest。套用時重驗目前名稱與唯一性；名冊名稱、所有未兌換 ticket 的標籤、immutable receipt 與 audit 同 transaction。machine ID、agent credential、token/hash、hostname 與 lifecycle 不變；名稱型 expectations 自此以新名稱匹配。成功／拒絕 replay 都回原判決，不再次改名 |
-| `POST` | `/v1/operator/machines/{id}/notes-preview` | machine detail 的「名冊備註」review 頁 | `machine notes --machine <id> --set <notes> --preview`；apply 未帶 replay coordinates 時也會先呼叫 | `admin`；只讀、`Cache-Control: no-store`。備註可為空字串（清除），其餘要求 UTF-8、最多 1000 bytes，不接受邊界空白、控制字元或 format control；digest 綁 machine ID、目前名稱、舊備註、新備註與固定影響 |
-| `PUT` | `/v1/operator/machines/{id}/notes` | review typed-confirm 後套用，完成後導回單機動作 | `machine notes --machine <id> --set <notes> --confirm-name <current> --reason <reason>`；`--set ''` 清除，只走 HTTP operator API | `admin`；要求 JSON、`Idempotency-Key`、目前名稱確認、reason 與 preview digest。以目前名稱／舊備註 CAS 寫回名冊，receipt 只記錄變更前後是否有備註，audit detail 只記錄更新或清除，兩者都不複製備註內容。machine ID、機器設定與 agent 不變；active／retired 都可更新，成功／拒絕 replay 不再寫入 |
-| `GET` | `/v1/operator/machines/{id}/lifecycle` | Machine detail 生命週期動作的原生狀態來源 | `machine lifecycle --machine <id>` 預設走 discovery HTTP | 回 `active|retired`、獨立 `lifecycle_revision` / `ETag`、由 lifecycle 唯一決定的分母、保留 credential/pending-ticket 存在性、當前驗證／兌換是否允許及非終態 job 數；不回 legacy `expected` 或任何 secret/hash |
-| `POST` | `/v1/operator/machines/{id}/lifecycle-preview` | Machine detail → 確認頁 | `machine lifecycle --set active|retired --preview` 或 apply 前自動預覽 | `admin`；綁 exact machine/revision/state、分母 delta、channel/history 保留、bearer 驗證與 pending-ticket 兌換前後影響；另回 preview-time `open_agent_session_count`，但不綁 preview digest；退役遇非終態 job 回 `nonterminal_jobs` blocker |
+| `PUT` | `/v1/operator/machines/{id}/assigned-user` | `admin` 預覽指派後輸入機器名稱確認 | `machine assigned-user --machine <name-or-id> --user USER_ID或none --confirm-name NAME`；可指定 `--hub-url` 或 `--db` | `admin`；JSON 欄位 `user_id`、`expected_revision`、`confirm_display_name`，要求 `Idempotency-Key`。請使用 Tailnet 的十進位正整數 ID 或 `local:<UUID>`（啟用中的本機帳號的小寫 UUIDv4）。`none` 取消指派。CLI 顯示已儲存的登入名稱或 `unassigned` 以及版本；重放帶 `Idempotency-Replayed: true`；來源不可用為 `503 TAILNET_SOURCE_UNAVAILABLE`，使用者不在名冊為 `400 ASSIGNED_USER_NOT_IN_ROSTER`，輸入無效為 `400 BAD_ASSIGNED_USER` |
+| `GET` | `/v1/operator/machines/{id}/actions` | 裝置的「動作」表格只會連到可用動作的表單，只監控的裝置也一樣 | `machine actions --machine <name-or-id>`（`--json` 出同一份 DTO） | `view`；`schema_version=9` 的裝置動作目錄，十四個具名動作中 retire／restore 只出現會改變狀態的方向，所以這台的指派使用者在 Linux 機器上最多十三列，其他人最多十二列。只有身分衝突裝置的管理員看得到 `identity_accept`。裝置最新一次 check-in 表明它的 agent 能依要求同步之前，同步裝置資料以 `device_sync_capability_unconfirmed` 擋住；表明它的 agent 能收集診斷之前，收集診斷以 `diagnostics_capability_unconfirmed` 擋住。未兌換的註冊票過期後，`revoke_enrollment_token` 會以 `enrollment_token_expired` 標示為不可用，並以 UTC 顯示到期時間。每個 action 的 available 直接取自守住它寫入路徑的 preview／read contract；重新命名與編輯名冊備註對 active／retired 都可用，輸入與 stale 由各自的專用 preview 判斷。被擋的動作回 typed blocker、現況與下一步；沒有下一步的 blocker 不硬編一句。只列出 principal 握有 capability 的動作，view-only 拿到空清單而不是按不動的按鈕。每個動作帶封閉的 `surface`：`operator-api` 的動作必須指到一條真的註冊過、是 JSON、是 operator API、而且要求同一個 capability 的路由；`surface=web`（`connect` 與 `open_terminal`）沒有 operator API 路徑，`method`／`path` 缺席。`open_terminal` 只出現給這台機器的指派使用者，而且只出現在 Linux 機器上。這條由 `TestEveryOperatorAPIMachineActionMatchesItsRegisteredRoute` 對著路由表守住 |
+| `POST` | `/v1/operator/machines/{id}/display-name-preview` | machine detail 的「重新命名」review 頁 | `machine rename --machine <name-or-id> --set <name> --preview`；apply 未帶 replay coordinates 時也會先呼叫 | `admin`；只讀、`Cache-Control: no-store`。驗 1..256 bytes、UTF-8、邊界空白／控制字元與跨名冊重複；digest 綁 machine ID、目前名稱、新名稱與固定影響。回應明列 machine ID、agent、機器 hostname 不變，名稱型 expectations 改用新名稱，以及 pending enrollment ticket 標籤是否會更新 |
+| `PUT` | `/v1/operator/machines/{id}/display-name` | review typed-confirm 後套用，完成後仍以 immutable machine ID 導回 detail | `machine rename --machine <name-or-id> --set <name> --confirm-name <current> --reason <reason>`，只走 HTTP operator API | `admin`；要求 JSON、`Idempotency-Key`、目前名稱確認、reason 與 preview digest。套用時重驗目前名稱與唯一性；名冊名稱、所有未兌換 ticket 的標籤、immutable receipt 與 audit 同 transaction。machine ID、agent credential、token/hash、hostname 與 lifecycle 不變；名稱型 expectations 自此以新名稱匹配。成功／拒絕 replay 都回原判決，不再次改名 |
+| `POST` | `/v1/operator/machines/{id}/notes-preview` | machine detail 的「名冊備註」review 頁 | `machine notes --machine <name-or-id> --set <notes> --preview`；apply 未帶 replay coordinates 時也會先呼叫 | `admin`；只讀、`Cache-Control: no-store`。備註可為空字串（清除），其餘要求 UTF-8、最多 1000 bytes，不接受邊界空白、控制字元或 format control；digest 綁 machine ID、目前名稱、舊備註、新備註與固定影響 |
+| `PUT` | `/v1/operator/machines/{id}/notes` | review typed-confirm 後套用，完成後導回單機動作 | `machine notes --machine <name-or-id> --set <notes> --confirm-name <current> --reason <reason>`；`--set ''` 清除，只走 HTTP operator API | `admin`；要求 JSON、`Idempotency-Key`、目前名稱確認、reason 與 preview digest。以目前名稱／舊備註 CAS 寫回名冊，receipt 只記錄變更前後是否有備註，audit detail 只記錄更新或清除，兩者都不複製備註內容。machine ID、機器設定與 agent 不變；active／retired 都可更新，成功／拒絕 replay 不再寫入 |
+| `GET` | `/v1/operator/machines/{id}/lifecycle` | Machine detail 生命週期動作的原生狀態來源 | `machine lifecycle --machine <name-or-id>` 預設走 discovery HTTP | 回 `active|retired`、獨立 `lifecycle_revision` / `ETag`、由 lifecycle 唯一決定的分母、保留 credential/pending-ticket 存在性、當前驗證／兌換是否允許及非終態 job 數；不回 legacy `expected` 或任何 secret/hash |
+| `POST` | `/v1/operator/machines/{id}/lifecycle-preview` | Machine detail → 確認頁 | `machine lifecycle --set active|retired --preview` 或 apply 前自動預覽 | `admin`；綁 exact machine/revision/state、分母 delta、channel/history 保留、bearer 驗證與 pending-ticket 兌換前後影響；另回 preview-time `open_agent_session_count`、`attention_items_closed`（退役會關閉的待處理事項數）與 `attention_items_quiet`（其中已確認或延後處理的數量），都不綁 preview digest；恢復時兩個待處理事項數都是 0；`queued_jobs_withdrawn` 是這台機器還沒領取的排隊裝置動作數（同步裝置資料、收集診斷資料、診斷工作單），退役會把它們結束為 `rejected`，恢復時是 0；退役遇其他非終態 job 回 `nonterminal_jobs` blocker |
 | `PUT` | `/v1/operator/machines/{id}/lifecycle` | 原 `retire` / `unretire` Web routes 皆改為 canonical apply adapter | `machine lifecycle --set ... --confirm-name ... --reason ...`；`--db` 僅 stopped-service break-glass | `admin`；兩方向都要 exact display-name、reason、preview digest、expected lifecycle revision 與 `Idempotency-Key`；退役會結束套用時仍開啟的終端工作階段；projection＋transition event＋immutable receipt＋audit 同 transaction，fresh/replay 均回 `200`，apply response／receipt 不帶 preview-time session count |
-| `POST` | `/v1/operator/machines/{id}/diagnostic-noop-preview` | Devices > Diagnostics → confirmation | `job create --kind noop --machine <id> --preview` 或 apply 前自動預覽 | `operate`；固定 noop spec，綁 machine lifecycle、最新 heartbeat 的 `jobs_enabled`、active-job occupancy、OpenClaw revision、timeout 與 preview digest；unknown/false 不建立工作單 |
+| `POST` | `/v1/operator/machines/{id}/diagnostic-noop-preview` | Devices > Diagnostics → confirmation | `job create --kind noop --machine <id> --preview` 或 apply 前自動預覽 | `operate`；固定 noop spec，綁 machine lifecycle、最新 heartbeat 的 `jobs_enabled`、active-job occupancy、timeout 與 preview digest；unknown/false 不建立工作單 |
 | `POST` | `/v1/operator/machines/{id}/diagnostic-noop-jobs` | typed machine-name confirm；成功後導向 job detail | `job create --kind noop --machine <id> --confirm-name ... --reason ...`；`--db` 僅 stopped-service break-glass | `operate`；fresh `201`／replay `200`，desired state、job、idempotency receipt 與 audit 同 transaction；回 job Location 與 revision ETag |
-| `POST` | `/v1/operator/enrollment-tokens/preview` | Machines > Enrollment 的 review 頁 | `enroll-token` create 前或 `--preview` | 純 preview；驗 display name 與 60..86400 秒 TTL，回到期時間、分母影響與 policy-bound `preview_digest`，不建 machine/token/idempotency state |
-| `POST` | `/v1/operator/enrollment-tokens` | review confirm | `enroll-token` 正常模式由 discovery 走 HTTP；`--db` 僅 stopped-service break-glass | 要求 preview digest 與 `Idempotency-Key`；fresh `201` 只在該 response 回一次明文，replay `200` 只回 redacted receipt；復原必須撤原票、退役原本未報到的名冊列，再建立新列與票，沒有原 machine reissue |
+| `POST` | `/v1/operator/enrollment-tokens/preview` | Machines > Enrollment 的 review 頁 | `enroll-token` create 前或 `--preview` | 檢查裝置名稱及 60 至 86400 整秒的有效期。傳回預計到期時間、尚未退役的裝置數、上限狀態及綁定原則的 `preview_digest`。預覽不會建立裝置、權杖或收據 |
+| `POST` | `/v1/operator/enrollment-tokens` | review confirm | `enroll-token` 正常模式由 discovery 走 HTTP；`--db` 僅 stopped-service break-glass | 要求 preview digest 與 `Idempotency-Key`；fresh `201` 只在該 response 回一次明文，replay `200` 只回 redacted receipt；復原時，若原票仍有效，請先撤銷。將未報到的註冊退役，再建立新的註冊與票 |
 | `GET` | `/v1/operator/machines/{id}/enrollment-token` | machine detail 的 pending-ticket 狀態 | —；revoke CLI 直接取較完整的 revocation preview | 只回這台 machine 唯一一張尚未兌換的 enrollment ticket 與到期狀態；不存在、已用、已撤銷或多張歧義狀態都不冒充 active credential／成功結果 |
 | `POST` | `/v1/operator/machines/{id}/enrollment-token/revocation-preview` | revoke review | `enroll-token revoke --preview` 或 mutation 前自動呼叫 | exact `{}` 純讀 preview；digest 綁 ticket identity 與固定影響：registry 保留、分母變化 0、active agent credential 不受影響 |
 | `POST` | `/v1/operator/machines/{id}/enrollment-token/revocations` | revoke confirm | `enroll-token revoke` 正常模式走 HTTP；`--db` 僅 stopped-service break-glass | 要求 preview digest 與 `Idempotency-Key`；fresh `201`、redacted replay `200`，刪除 exact pending ticket 並將 receipt、idempotency、audit 同 transaction commit |
-| `GET` | `/v1/operator/machines/{id}/credential` | machine page credential panel | `machine credential --machine <id>` (`--json` for the same DTO) | `view`; state (`none`, `active`, `rotation_waiting_agent`, `rotation_requested`, `rotation_issued`, `revoked`), issued, last rotated, rotation requested, previous credential valid until, revoked, and whether the latest check-in came from an Agent that can rotate. Never a credential or hash |
+| `GET` | `/v1/operator/machines/{id}/credential` | machine page credential panel | `machine credential --machine <name-or-id>` (`--json` for the same DTO) | `view`; state (`none`, `active`, `rotation_waiting_agent`, `rotation_requested`, `rotation_issued`, `revoked`), issued, last rotated, rotation requested, previous credential valid until, revoked, and whether the latest check-in came from an Agent that can rotate. Never a credential or hash |
 | `POST` | `/v1/operator/machines/{id}/credential-rotation-preview` | rotate review | `machine credential --rotate --preview`, or called before the apply | `admin`; exact `{}`; refuses revoked (`409 AGENT_CREDENTIAL_UNAVAILABLE`), retired (`409 MACHINE_RETIRED`) and already-rotating (`409 AGENT_CREDENTIAL_ROTATION_PENDING`) machines; digest binds the credential state |
 | `POST` | `/v1/operator/machines/{id}/credential-rotations` | rotate confirm | `machine credential --rotate --reason R` | `admin`; `{preview_digest, reason}` and `Idempotency-Key`; fresh `201`, replay `200` with `Idempotency-Replayed: true`; request, receipt and audit in one transaction. State becomes `rotation_requested`, or `rotation_waiting_agent` when the latest check-in came from an Agent that cannot rotate |
 | `POST` | `/v1/operator/machines/{id}/credential-revocation-preview` | revoke review | `machine credential --revoke --preview` | `admin`; exact `{}`; refuses a machine with no working credential; a retired machine can still be revoked |
 | `POST` | `/v1/operator/machines/{id}/credential-revocations` | revoke confirm | `machine credential --revoke --reason R --confirm-name NAME` | `admin`; `{confirm_display_name, preview_digest, reason}` and `Idempotency-Key`; wrong name `428 AGENT_CREDENTIAL_CONFIRMATION_MISMATCH`; clears every credential at once, and an open terminal link closes within 5 seconds |
-| `GET` | `/v1/operator/audit-events` | `/audit` SSR 共用同一 operator service | `audit [list]` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | machine/action/outcome/principal/capability/source-kind/correlation/time/denials filters、1..100 limit 與 filter-bound cursor；explicit safe allowlist、creation-ceiling live keyset 與 bounded denial sampling |
+| `GET` | `/v1/operator/audit-events` | `/audit` SSR 共用同一 operator service | `audit [list] [--audit-id ID]` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `machine_name` 為裝置目前名稱，查無裝置時為 `null`。`audit_id`（正整數）與 machine/action/outcome/principal/capability/source-kind/correlation/time/denials filters、1..100 limit 與 filter-bound cursor；explicit safe allowlist、creation-ceiling live keyset 與 bounded denial sampling |
 | `GET` | `/v1/operator/reports` | `/reports` 落地頁共用同一 operator service | `report list`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的報告清單。每一份報告說出自己回答什麼、範圍多大、看得到多遠、能不能整份匯出。「看得到多遠」讀的是這台 Hub 現行的保留期，並取它與該報告單次讀取上限的較小者；不接受任何 query parameter |
-| `GET` | `/v1/operator/daily-report` | — | `report` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `view`；`schema_version=1` 的每日早報本文預覽。`since_seconds` 只接受 canonical 整數 1..2592000，預設 86400；回 Hub 的整秒評估時刻、窗起點、秒數與 exact notification body。GET 不送出通知也不寫推播紀錄；官方 client 重驗時間窗、64 KiB 本文上限、UTF-8、結尾換行與終端控制字元 |
-| `GET` | `/v1/operator/machines/{id}/timeline` | machine detail 的「事件時間軸」 | `machine timeline --machine <id>`（`--json`／`--csv`） | `view`；`schema_version=1`、1..30 天（預設 7）的單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自該頁自己在用的讀取器，不另外重查；每一個來源各自交代讀到幾列與有沒有讀完這段期間；窗的兩端取整秒以對齊稽核的時間篩選 |
-| `GET` | `/v1/operator/data-disclosure` | `/tenant/data` 揭露面共用同一 operator catalogue | `data`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的資料揭露面。十四類資料涵蓋二十四張存著 `machine_id` 的表，各自說出留的是什麼、誰產生的、含不含自由文字、留多久、退役之後還剩什麼、去哪一頁看。「哪些表存著機器的資料」由 SQLite 自己回答，「哪些表會被清、看哪一個保留期」由真的在刪東西的 prune 表與已驗證的 FK cascade 回答；不接受任何 query parameter |
+| `GET` | `/v1/operator/daily-report` | — | `report` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `view`；`schema_version=1` 的每日報告本文預覽。`since_seconds` 只接受 canonical 整數 1..2592000，預設 86400；回 Hub 的整秒評估時刻、窗起點、秒數與 exact notification body。GET 不送出通知也不寫推播紀錄；官方 client 重驗時間窗、64 KiB 本文上限、UTF-8、結尾換行與終端控制字元 |
+| `GET` | `/v1/operator/machines/{id}/timeline` | machine detail 的「事件時間軸」 | `machine timeline --machine <name-or-id>`（`--json`／`--csv`） | `view`；`schema_version=1`、1..30 天（預設 7）的單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自該頁自己在用的讀取器，不另外重查；每一個來源各自交代讀到幾列與有沒有讀完這段期間；窗的兩端取整秒以對齊稽核的時間篩選。操作員動作的 `href` 依 `audit_id` 選取單筆記錄，保留裝置與期間，並以 `#audit-<id>` 跳至該列。期間選單、套用與匯出都保留指定天數。每個未讀完的來源在 CSV 檔尾各有一列 `incomplete` 與英文提示。操作員動作未讀完時，網頁與 CSV 都會連至同一裝置、同一期間的所有稽核記錄 |
+| `GET` | `/v1/operator/data-disclosure` | `/tenant/data` 揭露面共用同一 operator catalogue | `data`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的資料揭露面。20 類資料涵蓋 71 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。每類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。`timed` 包含磁碟清理、迴圈和兩類 AI 用量資料。Hub 會列出目前的迴圈視窗秒數與實際用量保留天數。不接受查詢參數 |
 | `GET` | `/v1/operator/openapi.json` | — | Any HTTP client or code generator | `view`；service-token eligible；`Cache-Control: no-store`；不接受 query。Returns the [OpenAPI 3.1 description](openapi/operator-v1.json) embedded in the Hub binary, byte for byte the file in the repository |
-| `GET` | `/v1/operator/machines/{id}/data` | machine detail 的「資料」 | `machine data --machine <id>`（`--json`／`--csv`） | `view`；同一份目錄加上這台實際的列數、最舊與最新、現在的清除界線。時間一律用 Hub 自己的鐘；沒有 Hub 時刻的列照樣算進列數但不進最舊 / 最新；不接受任何 query parameter |
+| `GET` | `/v1/operator/machines/{id}/data` | machine detail 的「資料」 | `machine data --machine <name-or-id>`（`--json`／`--csv`） | `view`；同一份目錄加上這台裝置的實際列數，包含錯誤紀錄與每小時的超額統計。最舊與最新時間採用 Hub 時鐘。沒有時間的列照樣計數，不影響最舊與最新時間。只有單一保留期的類別才列出清除界線。不接受任何 query parameter |
 | `GET` | `/v1/operator/enrollment-report` | `/reports/enrollment` 與 `/reports/enrollment.csv` | `report enrollment`（`--json`／`--csv`） | `view`；`schema_version=1` 的註冊報告。名冊就是分母，每一列剛好落在一個階段，各自附「這是什麼」與「下一步」。「報到過沒有」讀機隊清單那一份投影，「票過期了沒有」讀單機頁在用的同一條 SQL 判準；離開分母只有一條路：退役。名冊超過 2,000 列時拒絕回一份少算的分母；不接受任何 query parameter |
-| `GET` | `/v1/operator/software-report` | `/reports/software` 與 `/reports/software.csv`，總覽的「工具版本」也讀同一份 | `report software`（`--json`／`--csv`） | `view`；`schema_version=2` 的軟體清查。每一台每一個工具一格，六種互斥且窮盡的狀態各自附「這是什麼」與「下一步」；「沒回報過」與「這台上沒有」是兩件事，不併成一個「沒有」。分母與註冊報告共用同一份名冊投影，退役的機器不出現也不決定「最新是哪一版」，只有退役那台有過的工具整列都不在。「最新」指的是這個機隊裡看到的最新版，不是上游發布的最新版——這個 Hub 沒有上游版本來源，所以那句限制隨報告一起送出。版號用點分數字比大小，比不出來的既不當基準也不被講成落後。⚠ 裝著東西的那幾格還帶第二個軸 `runtime`：那個版號講的是不是正在跑的那一份，七種互斥且窮盡（量的就是跑的／正在跑的是另一個檔案／正在跑的那個檔案已經不在磁碟上／有 process 在跑它但說不出跑的是哪一個檔案／process 偵測沒有跑到底／沒有找到在跑它的 process／這一筆觀測沒有講 process 的事），各自附「這是什麼」「下一步」與它講的那兩個檔案。它跟 `shadowed` 是兩個獨立的軸，不合成一個布林。只有中間那兩種算進 `misattributed`——「我不知道」不是發現，算進去機隊上每一格都會變成待辦事項；`misattributed` 在摘要與下一步裡都排在版號不一致前面，因為那幾格的版號量的是沒在跑的那一份，拿它們比「誰比較新」比的是沒有人在用的檔案。`running_exe` 對 node CLI 一律是解譯器，所以對不上安裝路徑的 exe 算「說不出來」，不算「另一個檔案」。這一軸不回答「哪一份是 Hub 放的」——agent 還沒把那件事講進觀測裡，由 Hub 比對路徑長相等於猜。分母超過 2,000 台或回報超過 200 個工具時拒絕回一份少算的清查；不接受任何 query parameter |
+| `GET` | `/v1/operator/software-report` | `/reports/software` 與 `/reports/software.csv`，總覽的「工具版本」也讀同一份 | `report software`（`--json`／`--csv`） | `view`；`schema_version=2` 的軟體清查。`headline` 會另計 `spread=0` 的工具，即使 `installed_on` 大於零也一樣。只有 `spread=1` 才表示回報了一種版本。每一台每一個工具一格，六種互斥且窮盡的狀態各自附「這是什麼」與「下一步」；「沒回報過」與「這台上沒有」是兩件事，不併成一個「沒有」。分母與註冊報告共用同一份名冊投影，退役的機器不出現也不決定「最新是哪一版」，只有退役那台有過的工具整列都不在。「最新」指的是這個機隊裡看到的最新版，不是上游發布的最新版——這個 Hub 沒有上游版本來源，所以那句限制隨報告一起送出。版號用點分數字比大小，比不出來的既不當基準也不被講成落後。⚠ 裝著東西的那幾格還帶第二個軸 `runtime`：那個版號講的是不是正在跑的那一份，七種互斥且窮盡（量的就是跑的／正在跑的是另一個檔案／正在跑的那個檔案已經不在磁碟上／有 process 在跑它但說不出跑的是哪一個檔案／process 偵測沒有跑到底／沒有找到在跑它的 process／這一筆觀測沒有講 process 的事），各自附「這是什麼」「下一步」與它講的那兩個檔案。它跟 `shadowed` 是兩個獨立的軸，不合成一個布林。只有中間那兩種算進 `misattributed`——「我不知道」不是發現，算進去機隊上每一格都會變成待辦事項；`misattributed` 在摘要與下一步裡都排在版號不一致前面，因為那幾格的版號量的是沒在跑的那一份，拿它們比「誰比較新」比的是沒有人在用的檔案。`running_exe` 對 node CLI 一律是解譯器，所以對不上安裝路徑的 exe 算「說不出來」，不算「另一個檔案」。這一軸不回答「哪一份是 Hub 放的」——agent 還沒把那件事講進觀測裡，由 Hub 比對路徑長相等於猜。分母超過 2,000 台或回報超過 200 個工具時拒絕回一份少算的清查；不接受任何 query parameter |
 | `GET` | `/v1/operator/install-report` | `/reports/install` 與 `/reports/install.csv` | `report install`（`--json`／`--csv`） | `view`；`schema_version=2` 的每機安裝狀態。每一台每一個資源一格，十種互斥且窮盡的狀態各自附「這是什麼」與「下一步」。「指派的」是這台最後真的收到的那一筆安裝意圖：machine scope 與它所在 channel 的 scope 合起來取 revision 最大的一筆——revision 的計數器 key 是**資源**不是 scope，所以兩種 scope 永遠比得出先後，agent 用來擋跨 scope 降版的 `MaxSeen` 走的是同一條規則，這一頁不會跟機器實際收到的那一筆不一致。`{"kind":"noop"}` 的診斷單不是安裝意圖，它不會蓋掉它前面那一筆真的指派。對不起來的情況拆成五種不同的答案而不是一個「未知」：指派那一筆沒講版號、東西在但問不到版號、機器回報說它上面沒有、機器有回報但回報裡沒有這個東西、機器從來沒回報過——五種各自有各自的下一步。「指派的比看到的舊」不講成落後也不講成安裝失敗：機器上的東西可以從指派以外的路徑裝上去，那句限制隨報告一起送出，每一個平面都印。這台回報說它上面有的那幾格再答第二個問題：**看到的那個版號量的是不是正在跑的那一份**——`runtime` 帶著軟體清查那一份 `ToolRuntimeOf` 的同一個判準與同一組句子（`other_file`／`gone_file`／`same_file`／`unattributed`／`unscanned`／`idle`／`unstated`），以及量版號的那個檔案與正在跑的那個檔案。只有 `other_file` 與 `gone_file` 算在 `misattributed`／`misattributed_on` 裡；那個數字在整份報告的那一行字與下一步上都**排在「指派的跟看到的不一樣」前面**，因為那幾格的版號量在一個沒有人在跑的檔案上，比方向比的是一個沒有人在用的檔案——正式庫 2026-09-12 hub-01 就是這一格，照「指派的比看到的舊」動手會把一台其實沒事的機器部署回舊版。`misattributed_on` 跟 `matching_on`／`differing_on` 是兩個獨立的軸：一台「指派的跟看到的一樣」也可以是量錯了檔案。「沒有被指派過」是一種正面狀態，不是空白。分母與註冊報告共用同一份名冊投影，退役的機器不出現。分母超過 2,000 台或超過 200 個資源時拒絕回一份少算的報告；不接受任何 query parameter |
 | `GET` | `/v1/operator/profile-report` | `/reports/profile` 與 `/reports/profile.csv` | `report profile`（`--json`／`--csv`） | `view`；`schema_version=2` 的發佈與指派對照。它回答的是每機安裝狀態問不到的那一半：一份發佈了卻一台都沒指派的 profile，在那一頁上不存在，因為那一頁的分母是機器。每一個已發佈的 profile revision 一列，四種互斥且窮盡的狀態各自附「這是什麼」與「下一步」：機隊上有機器穿著這一版／只有已退役的機器身上還是這一版／這個 profile 已經發佈到更新的版本／發佈了一台都沒指派。後兩種刻意分開——前者是舊 revision 的預期樣子，後者才是要被看見的那一列。每一列再把它點名的每一個（套件, 版本）拆成四種狀態：指派過也看得到／指派過但沒有一台回報它／沒有指派過但看得到／沒有指派過也沒有看到過。「指派過沒有」與「看到過沒有」是兩個獨立的軸，不併成一個「有沒有」：前者是工作單那一側的事，後者是有人從指派以外的路徑裝上去的。每一格的 `seen_misattributed_on` 另數 `seen_on` 裡有幾台量到的版號不是正在跑的那一份，整份的 `seen_misattributed` 數這種格子；量錯檔案的機器仍算看得到，這一軸不改四種狀態。有量錯檔案的那一格，下一步改成到每機安裝狀態核對執行檔與其版號（`operator.ProfilePackageNextStep`，Hub 與用戶端共用同一條規則）；摘要那一列的下一步仍是狀態那一句。⚠「指派過沒有」讀的是整條 `desired_state` 的歷史（`FleetIntentVersions`），不是現行意圖——拿「現在沒有人被叫去裝它」回答「從來沒有人被叫去裝它」，會讓一版指派過後來被蓋掉的套件顯示成從來沒有指派過。沒講版號的意圖不算一版。分母與註冊報告、每機安裝狀態共用同一份名冊投影；退役機器的觀測不算「機隊上看得到」，但它身上的指派照樣列出來。這個 Hub 沒有上游版本來源，所以它不講「那一版是不是最新」，那句限制隨報告一起送出。分母超過 2,000 台或發佈超過 500 版 profile 時拒絕回一份少算的報告；不接受任何 query parameter |
+| `GET` | `/v1/operator/error-records/summary` | `/reports/errors` | `report errors top` | 啟用收集後，具備 `view` 權限可依發生次數查看前 200 組指紋和最近一筆記錄的預覽。 |
+| `GET` | `/v1/operator/error-records/devices` | `/reports/errors` | `report errors devices` | 啟用收集後，具備 `view` 權限可查看最多 200 組機器與元件的記錄數、發生次數及最後接收時間。 |
+| `GET` | `/v1/operator/error-records/limits` | `/reports/errors` | `report errors limits` | 啟用收集後，具備 `view` 權限可查看各機器遭拒收的記錄數、發生次數和最近受影響的 UTC 時段。 |
+| `GET` | `/v1/operator/error-records/records` | `/reports/errors/records` | `report errors show --fingerprint FINGERPRINT` 或 `show --fingerprint-encoded VALUE` | 啟用收集後，具備 `view` 權限可依完整指紋查詢，每頁最多 50 筆。指紋至少含一個非空白字元，最多 128 位元組。[400 BAD_REQUEST](ERROR_API.zh-TW.md#重新開啟記錄清單) 會指出缺少指紋、指紋過長或游標無效。移除 `cursor` 或 `--cursor` 可保留篩選條件並重新開啟第一頁。 |
 | `GET` | `/v1/operator/enrollment-limit` | `/machines/enrollment` 的「註冊上限」那一節 | `enrollment-limit`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的註冊上限。有沒有設上限、上限幾台、名冊上幾台、還可以再納管幾台，以及到了上限要再納管該做什麼。算的台數與註冊報告的分母共用同一條 SQL 判準與同一個 Go 投影，不各自算一次；沒有設上限回的是「沒有上限」，不是上限 0；不接受任何 query parameter |
 | `POST` | `/v1/operator/enrollment-limit/preview` | 改上限的 review 頁 | `enrollment-limit --set N --preview` 或 `--clear --preview`，apply 前自動呼叫 | `admin`；純 preview，驗 0..10000 的台數，回現在的上限、要改成什麼、名冊上幾台、會不會立刻擋住開票，以及一個比目前台數還小的上限退役不了任何一台。digest 綁「要改成什麼」，不綁「現在有幾台」——後者是機隊隨時在動的事實，放進去會讓一份沒有問題的確認在有機器報到時失效 |
 | `POST` | `/v1/operator/enrollment-limit` | review confirm | `enrollment-limit --set N --reason R` 或 `--clear --reason R` | `admin`；要求 preview digest、`expected_revision` 與 `Idempotency-Key`，fresh/replay 均回 `200`。取消上限是把 `limit_set` 寫成 0 的一次 upsert，不是刪列：`revision` 只往前走，才不會在設了又取消之後把一份過期的預覽重新變成有效的；replay 回的是今天的上限，不是當時改成什麼。preview 過期回 `412`，開票撞上限回 `409`——那是機隊現在的事實，不是送錯的 request |
@@ -180,12 +195,12 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 | `GET` | `/v1/operator/settings` | Devices > Configuration 的盤面 | `settings list` 預設走 discovery HTTP | `view`；一次回已發佈原則、目前指派、每台的 effective settings、verdict 與最後回報時間，以及 Hub 預設值；verdict 依 never_reported／unknown／mismatch／pending／applied 的優先序取第一個成立者，量不到的機器永遠不會是 applied |
 | `POST` | `/v1/operator/setting-policies/preview` | 發佈設定原則 → review | `settings publish --preview` | `admin`；純讀；回 current/next revision、canonical settings digest、preview digest、是否 unchanged，以及今天解析到這個原則的機器數 |
 | `POST` | `/v1/operator/setting-policies` | typed policy-id confirm | `settings publish --reason ...` | `admin`；`expected_revision` 不符回 `409`，preview digest 不符回 `412`；同值重發不產生新 revision；policy row、idempotency receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
-| `POST` | `/v1/operator/setting-assignments/preview` | 指派設定原則 → review | `settings assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的值、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404` |
+| `POST` | `/v1/operator/setting-assignments/preview` | 指派設定原則 → review | `settings assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的值、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404`；`scope=machine` 時，`scope_id` 不是已登記的機器 ID 回 `404 MACHINE_NOT_FOUND`，已退役的機器回 `409 MACHINE_RETIRED`，與指派本身相同 |
 | `POST` | `/v1/operator/setting-assignments` | typed scope-id confirm | `settings assign --reason ...` | `admin`；scope 只接受 machine（須存在且未退役）或 channel（canary／stable）；指派同一 digest 不產生新 assignment revision；assignment、receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `GET` | `/v1/operator/compliance` | Devices > 合規性 的盤面 | `compliance list` 預設走 discovery HTTP | `view`；一次回已發佈的合規性原則、目前指派、每台的判決與推出那個判決的每一條規則結果（每一條帶型別化的 `finding` 代碼、規則本身與比對值 `observed`／`reported_version`，主控台用它們以瀏覽器語言寫出結果）、原則的不合規動作對每一台做到哪一步（未觸發／寬限中／生效中），以及被停發工作單的台數與判決時間；判決與動作狀態都現算不落表，因為它們是「現在幾點」的函數 |
 | `POST` | `/v1/operator/compliance-policies/preview` | 發佈合規性原則 → review | `compliance publish --preview` | `admin`；純讀；回 current/next revision、canonical rules digest、preview digest、是否 unchanged、不合規動作各自會做什麼與寬限期怎麼算的說明，以及今天由這個原則判決的機器數 |
 | `POST` | `/v1/operator/compliance-policies` | typed policy-id confirm | `compliance publish --reason ...` | `admin`；`expected_revision` 不符回 `409`，preview digest 不符回 `412`；`actions[]` 寫在原則文件裡（目前唯一一種是 `block_jobs`，`grace_seconds` 0–86400），所以換寬限期或拿掉動作都是新的 revision；同一組規則與動作換順序寫仍是同一份，不產生新 revision；policy row、idempotency receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
-| `POST` | `/v1/operator/compliance-assignments/preview` | 指派合規性原則 → review | `compliance assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的規則與不合規動作、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404` |
+| `POST` | `/v1/operator/compliance-assignments/preview` | 指派合規性原則 → review | `compliance assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的規則與不合規動作、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404`；`scope=machine` 時，`scope_id` 不是已登記的機器 ID 回 `404 MACHINE_NOT_FOUND`，已退役的機器回 `409 MACHINE_RETIRED`，與指派本身相同 |
 | `POST` | `/v1/operator/compliance-assignments` | typed scope-id confirm | `compliance assign --reason ...` | `admin`；scope 只接受 machine（須存在且未退役）或 channel（canary／stable）；指派同一 digest 不產生新 assignment revision；assignment、receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `GET` | `/v1/operator/disk-clean/summaries` | 維護頁的磁碟清理一節 | `clawctl-operator call disk_clean_summaries` | `view`；不接受 query。回已指派或已回報的機器。每列含 Hub 判決、是否過期、config_digest 是否等於指派的 revision、Hub 自己的 disk_free_min_percent 評估，以及腳本的 attention。摘要裡的 root 物件只讀 |
 | `GET` | `/v1/operator/disk-clean/summaries/{id}` | 同上，單機 | `clawctl-operator call disk_clean_summary` | `view`；名冊沒有這台回 `404`。已註冊但尚未指派的機器仍回一列，判決是 stale |
@@ -261,6 +276,10 @@ denial sampling 前的符合數，`total` 是採樣後整段 traversal 的可見
 generation 保證。Safe projection 不直接序列化 ledger row：畸形時間／結果改為 `null` 並附 `issues`，
 無效 UTF-8、Unicode control/format 字元會替換且列入 `altered_fields`。
 
+API 與 CLI 的 `--json` 保留 `schema_version`、`consistency`，以及稽核與裝置清單的 `creation_ceiling` 或變更記錄的 `creation_ceilings`。
+主控台和 CLI 的摘要顯示筆數與時間。`service-token-list` 的 `subject` 留空表示所有服務權杖，`issues` 不含 `empty_subject`。
+其他動作若 `subject` 留空，`issues` 必須包含 `empty_subject`，主控台顯示「缺少對象」。
+
 Changes Web、JSON 與 CLI 只走 `operator.Service.ListChanges`。名冊建立／retire／unretire 與 Hub
 state history 是逐筆 durable transition；identity、credential、CLI、systemd 與 OpenClaw 則只比較
 window 起點與終點的最新 Hub-received observation，不能被稱為完整事件流。Window 固定為 `(from,to]`，
@@ -271,7 +290,8 @@ Exact filters 下推至 Store；`total`、相容欄位 `matched_total` 與 kind 
 兩個 total 必須相等。單次 read 最多檢查 250,000 筆 window observation、每個 selected source
 250,000 筆 malformed timestamps、10,000 endpoint keys、10,000 transitions、32 MiB candidate metadata
 與 32 MiB endpoint payload，超過即回 `422 CHANGE_READ_TOO_BROAD`；最多兩個
-並行 reader，忙碌回 `429`，10 秒逾時回 `503`。Safe DTO 只含固定 typed fields；credential／CLI／
+並行查詢，額滿時最多等兩秒，仍忙碌則回 `429 CHANGE_READ_BUSY`。查詢逾時（10 秒）回 `503 CHANGE_READ_TIMEOUT`。
+這兩種回應都包含 `Retry-After: 1`。主控台提供「重試」連結，保留原查詢。Safe DTO 只含固定 typed fields；credential／CLI／
 systemd subject 僅保留公開 allowlist，未知值固定成 `(redacted subject)` 且不可作 query filter。
 Raw payload、hostname/account/path/PID/argv/free-form note/error/reason 不會離開 operator projection；
 retention、舊 ledger registry/state transition tracking 起點及 malformed/unplaceable timestamp 都在
@@ -399,6 +419,9 @@ redirect，且 success body 的 machine ID、requested channel、typed display n
 `415`、畸形、未知欄位、尾隨內容與
 過大的 JSON 等 transport rejection 會留下失敗 audit，但不占用 idempotency ledger、也不
 冒充已取得 canonical digest；修正 request 後可以沿用同一把 key。
+最上層有未知或大小寫不符的欄位時，回 `400 BAD_REQUEST` 並列出該路由接受的欄位，例如
+「Remove fields that are not allowed. Allowed fields: item_ids, decision, for_seconds, until, reason.」。大小寫
+不符的欄位會寫出正確拼法，例如「Write the field as reason.」。回應不會重複 request 裡的其他欄位名稱。
 
 Machine lifecycle 的 `active` / `retired` 是名冊狀態，不是 credential rotation。原生
 read/preview 會同時投影 lifecycle 分母、channel revision、保留的 agent credential、pending
@@ -414,18 +437,29 @@ projection、revision+1、append-only lifecycle event、immutable idempotency re
 audit 在同一個 writer transaction commit；no-op 也會留 receipt/audit，但不增 revision、
 不建 transition event。相同 key/body 只回放原判決，不以今日狀態重新解釋。
 
-Enroll create 的 preview digest 綁住 exact display name、整數秒 TTL 與目前 policy；Web 固定預覽
-2 小時，CLI 預設預覽 24 小時。Machine registry row、token hash、redacted idempotency receipt 與
+預覽或建立註冊票、核准加入及重新命名時，裝置名稱須為有效的 UTF-8，長度為 1 至 256 位元組。
+建立註冊票、從 Tailnet 選取裝置、核准加入和重新命名時，名稱欄位會即時顯示位元組數。超過 256 位元組時，請縮短名稱後再送出。
+名稱首尾不可有空白，也不可含控制字元或 Unicode 格式字元。名稱無效時，操作員 API 會傳回
+HTTP 400，註冊票的錯誤碼為 `BAD_DISPLAY_NAME`，重新命名則為 `MACHINE_RENAME_INVALID`。
+重新命名或編輯備註時，即使原名超過 256 位元組，也須用預覽顯示的完整原名確認。
+註冊票建立後，權杖只會顯示一次，請當場儲存。
+
+主控台建立的註冊票有效期為 2 小時。CLI 預設為 24 小時，送出請求前會檢查 `--ttl` 是否為 `1m` 到 `24h` 之間的整秒數。
+`enroll-token --preview` 顯示確認前後的裝置總數、預計到期時間（UTC）及建立註冊票的指令。
+請將 `REASON` 換成加上引號的理由。指令包含新的 `--idempotency-key`，以及綁定名稱、有效期、監控模式與原則的 `--preview-digest`。
+達到上限時，CLI 會顯示尚未退役的裝置數與上限，不提供建立指令。請將不再使用的裝置退役或提高上限，再重新預覽。
+
+Machine registry row、token hash、redacted idempotency receipt 與
 structured audit 在同一個 transaction commit；DB、audit 與 response cache 都沒有 token 明文。
 Fresh response 若在網路上變成 ambiguous，資訊上不可能同時做到「Hub 不保存／不重顯明文」與
-「client 無損取回」。因此相同 key/body 的 retry 不另開票，只回原 machine receipt，client 必須
-先 revoke 原票、retire 原本未報到的名冊列，再以新 key preview/create 新的名冊列與票；目前沒有原
+「client 無損取回」。因此相同 key/body 的 retry 不另開票，只回原 machine receipt。若原票仍有效，請先撤銷。
+將未報到的註冊退役，再用新的 key 預覽並建立新的註冊與票。目前沒有原
 machine reissue。CLI 對這種 redacted
 replay 保持 stdout 空白並以 non-zero 結束，不能把 receipt 誤當成可用 token。
 
 Pending enrollment ticket 的撤銷與 active agent credential 是兩種不同 capability。撤銷只讓尚未
 兌換的 ticket 失效；不刪 registry row、不改分母，也不輪替或撤銷已啟用 agent bearer。Preview
-以 exclusive expiry boundary 說明 ticket 是否已過期；apply 與 enroll redeem 競爭時由同一個
+以 exclusive expiry boundary 說明 ticket 是否已過期。撤銷 API 與 `clawctl-hub enroll-token revoke` 仍可移除過期且未兌換的註冊票。apply 與 enroll redeem 競爭時由同一個
 SQLite writer transaction 決勝，不能同時成功。撤銷 replay 只回不含 secret/hash 的完整 receipt，
 因此 CLI 將它視為成功，而不是重新執行刪除。
 
@@ -456,13 +490,22 @@ HTML、CSV 與 `GET /downloads/agent/{arch}` 是 browser/BFF surface；bundle do
 no-follow descriptor 並重驗版本、可執行檔架構、archive layout（Linux：installer 與 systemd
 units；Darwin：`install-agent-macos.sh` 與 LaunchAgent plist）、大小與 SHA-256。這些 routes
 不冒充穩定 JSON API。
+主控台拒絕連結或表單時，HTML 頁面保留 4xx 狀態碼、導覽與返回連結。
+例如，找不到裝置時回傳 404，提供返回 `/machines` 的連結。登入表單不完整時回傳 400，
+提供返回 `/signins` 的連結。API 回應與檔案下載各有自己的格式。
+
 `POST /preferences/navigation-language` 也是 `view` HTML route，而且是唯一歸為 `view` 的 unsafe
 route：form 恰好一個 `locale`（`en`／`zh-Hant`）與一個 `return_to`，URL 不帶 query；cross-site
 POST 在 handler 之前以 `403 CROSS_ORIGIN_REQUEST` 拒絕並留下 denial 稽核。成功時
 以 HttpOnly、SameSite=Lax、Path=/ 的 browser cookie 保存管理中心導覽偏好，再以 `303` 返回同站且
-長度受限的 `return_to`。它不寫 Store、audit 或任何 fleet state；英文目前只套用 product bar、
-workload/resource navigation、breadcrumb 與 document title，證據內容仍以明確的 `lang="zh-Hant"`
-邊界呈現，不能把尚未翻譯的操作判斷標成英文。
+長度受限的 `return_to`。GET 和 HEAD 頁面保留路徑與查詢參數。
+在預覽頁面切換語言會以 GET 開啟原表單。註冊會返回 `/machines/enrollment`，
+裝置動作會返回 `/machines/{id}?section=actions`。操作結果或拒絕頁面使用同站的返回連結。
+若 POST 回應沒有有效的返回頁面，則返回 `/`。
+表單無效或語言不受支援時，會回傳 400，不設定 cookie。返回連結使用通過驗證的 `return_to`，
+若沒有唯一且有效的目標，則返回 `/`。
+「待處理事項」會保留有效的裝置篩選條件。若篩選條件遭拒，則返回所有裝置的佇列。
+切換語言不寫入資料庫、稽核記錄或機隊狀態。導覽、頁面標題與主控台內容都會使用選定的語言。
 Machine/public 與 operator 的兩份 route manifest 在啟動時雙向核對且不得重疊；
 machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root mux 蓋過
 `/v1/operator/*`。
@@ -476,12 +519,13 @@ machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root 
 |---|---:|---:|---:|---|
 | Machines list / detail | ✅ list／△ detail evidence | ✅ list／△ detail evidence | ✅ list + show + evidence | List v2、detail v5 與 machine evidence v4 已有 strict typed contracts。Detail v5 收斂 Hub judgement、bounded findings、expectation display definitions、artifact/event evidence、monitor、identity/resources、24h check-ins、state history 與 durable identity hints；retired diagnosis 與 fleet state 以 `affects_fleet_state` 分離。Expectation/artifact/event 文字 display-only，不做 path/secret 內容掃描；artifact freshness 不讀內容、不冒充 outcome，event 只使用 operator-declared enum 與 agent 結構化 counts，不掃關鍵字。Evidence v4 負責 OpenClaw／CLI、credentials／occupancy、systemd、run-summary/journal。Pending HTML 與 BAT connect 已分別改讀 dedicated typed operator service／coordinate-bearing BFF v1，Machine detail HTML 不再有 raw Store bridge；獨立 verifier 仍不存在；`7082e5d`、pending bridge `faa0659` 與 BAT bridge `c82de07`／`713f276` 已 live 驗收 |
 | 機器 channel 讀／改 | ✅ | ✅ | ✅ | CLI 預設以 deterministic discovery GET+PUT；typed confirmation／retry inputs 完整，`--db` 只保留 exact stopped-service break-glass；`bf39c04` 已 live 驗收 |
-| 機器指派使用者讀／改 | ✅ | ✅ | ✅ | Tailnet 名冊選人、預覽、名稱確認、版本檢查與請求重放；`none` 取消指派；來源不可用與空名冊分別顯示 |
+| 機器指派使用者讀／改 | ✅ | ✅ | ✅ | 選擇 Tailnet 使用者或本機帳號、預覽、名稱確認、版本檢查與請求重放；`none` 取消指派；來源不可用與空名冊分別顯示 |
 | enroll token 建立 | ✅ | ✅ | ✅ | canonical preview/create、一次性 secret delivery、idempotency/recovery 與 stopped-service `--db` 已完成；`88fb5ff` 已 live 驗收 |
 | pending enrollment ticket 查詢／撤銷 | ✅ | ✅ | ✅ | canonical get + preview + idempotent revoke；固定顯示 registry 保留、分母 0、active credential 不受影響 |
 | 註冊上限 | ✅ | ✅ | ✅ | 上限算的台數與註冊報告的分母共用同一條判準；「沒有設上限」與「上限 0」是兩件事；改上限走 preview/`expected_revision`/idempotency，取消是 upsert 不是刪列；擋人那一次數在開票的同一筆 writer transaction 裡 |
 | 軟體清查 | ✅ | ✅ | ✅ | 只讀 Hub 已經持有的 `cli_tool` 觀測，不新增任何要 agent 自己說「我做到了」的欄位；「沒有觀測」與「沒有安裝」分成兩種狀態；總覽那張表已改讀同一份 operator projection，`internal/web/toolmatrix.go` 已移除；`schema_version=2` 起每一格再帶「那個版號講的是不是正在跑的那一份」，2026-09-12 實測 17 格裝著的沒有一格量的是正在跑的那一份 |
 | 每機安裝狀態（指派意圖 vs 觀測）| ✅ | ✅ | ✅ | 比的是 Hub 自己知道的兩件事：最後一筆安裝意圖，跟最新一筆工具觀測。意圖的解析與 agent 收到的那一筆同規則（machine ∪ channel 取最大 revision，計數器 key 是資源不是 scope），所以頁面不會跟機器實際收到的不一致；noop 診斷單不算安裝意圖。對不起來拆成五種各有下一步的答案，不併成一個「未知」；「指派的比看到的舊」不講成失敗——指派以外的安裝路徑這個 Hub 看不到，那句限制隨報告送到每一個平面 |
+| 錯誤記錄 | ✅ | ✅ | ✅ | [報告 → 錯誤記錄](ERROR_API.zh-TW.md#操作員查詢)、四個 `/v1/operator/error-records/` 端點和 `report errors` 可查詢 Hub 在過去 24 小時、7 天或 30 天收到的記錄。 |
 | 發佈的 vs 指派的（profile 發佈 vs 指派） | ✅ | ✅ | ✅ | Web、CSV 匯出、報告落地頁與子選單那一列、JSON API、`report profile` 子命令與 store 讀取器（`FleetProfileAssignments`、`FleetIntentVersions`）都已交付。一列是「一份已發佈的 revision × 它點名的一個套件版本」，不是一台機器一列——後者會讓一份一台都沒指派的 profile 在匯出檔裡一列都沒有，而那正是這份報告存在的理由。用戶端自己把每一格重數一次，連「這一列該是哪一種狀態」都自己算——那四種狀態只差一句話。缺的只剩部署 |
 | active agent credential rotate／revoke | ✅ machine page credential panel＋review | ✅ GET＋rotation/revocation preview/apply | ✅ `machine credential [--rotate|--revoke]` HTTP | Catalogue kinds `rotate_credential`／`revoke_credential`. Rotate: preview, reason, digest, `Idempotency-Key`, audit; the Agent rotates at its next check-in and the old credential stops 10 minutes after the new one is first used. Revoke adds a typed display name and refuses the Agent at once; the registry row and history stay and the way back is a new enrollment ticket. Not the pending-ticket revoke above |
 | retire / unretire | ✅ machine detail＋preview/confirm | ✅ GET/preview/PUT | ✅ `machine lifecycle` HTTP／break-glass | Retire preview 明列當下開啟的終端工作階段數與套用時仍開啟者會結束；count 不綁 digest/receipt。獨立 revision、typed confirm/reason、active-job blocker、atomic event/receipt/audit 已實作並經合約測試；`c91695b` 已 live 驗收（retired→retired no-op 與 CLI/JSON replay） |
@@ -679,8 +723,16 @@ unknown. Times are normalized UTC. Old network reports lack `online_peer_count`,
 rather than being inferred. New report bytes and example hashes include these
 additive metrics.
 
-Human Operate `POST /checks/schedules/preview` accepts one `target` and previews
-all five embedded example bodies through the existing schedule upsert contract.
+具備 Operate 權限的操作員可在「檢查」選擇尚未退役且允許執行工作的裝置。
+未指定 `target` 時，預設選取第一台可用裝置。`GET /checks?target=<id>` 會選取連結指定的裝置。
+若該裝置無法執行檢查，頁面會顯示提示，操作員須自行選擇裝置才能預覽。
+若沒有可用的裝置，頁面會隱藏排程設定表單。
+
+具備 Operate 權限的操作員送出 `POST /checks/schedules/preview` 時，系統會再次確認所選的 `target`。
+若裝置無法執行檢查，系統會回傳 HTTP 400，提供返回「檢查」的連結，並在稽核紀錄中記下一次表單拒絕。
+若裝置可用，系統會透過現有的排程新增或更新流程預覽五個範例。
+預覽會在儲存按鈕上方顯示目標裝置名稱和識別碼的前八個字元。
+每個請求在計算預覽摘要前，會以頁面語言填入「檢查名稱，以停用狀態儲存」作為原因。
 It shares schedule admission, authorization and audit behavior. Each confirmation
 posts to the existing `/tenant/schedules/apply`, preserving revision, digest,
 idempotency, MFA and CSRF checks. Every helper body has `enabled:false`,
@@ -927,8 +979,9 @@ policy, preview digest, revision, 30-minute `expires_at`, and warnings.
 are 201/200. Authorization precedes replay. Revision replacement, revocation of
 pending/approved ledger entries and rejection of queued consumed jobs, receipt
 and audit commit atomically. Audit stores
-digests, never policy paths. `--disk-ops-v2-writes` (`disk_ops_v2_writes`) defaults
-off and gates policy apply and approval writes; preview remains available.
+digests, never policy paths. 磁碟變更預設關閉。交接、套用政策、寫入核准決定及提交清理工作會收到
+HTTP 412（`DISK_WRITES_DISABLED`，detail 為 `Disk changes are off on this Hub.`）；`--disk-ops-v2-writes` 會開啟磁碟變更。
+仍可預覽政策與核准決定，也可復原交接。
 
 MCP tools: `disk_policy_list`, `disk_policy_get`, `disk_policy_upsert_preview`,
 `disk_policy_upsert_apply`; they share the operator service and strict HTTP client.
@@ -1199,6 +1252,71 @@ preview/apply and reauthentication. `/tenant/disk-alerts`, machine detail, and
 The existing policy APIs accept the same optional object. Omission preserves old
 canonical policy digests and inherits Hub defaults.
 
+## 待處理事項
+
+`/attention?machine=…` 可指定完整的裝置識別碼或顯示名稱。同名裝置會包含所有符合的註冊記錄，包括已退役的裝置。篩選條件無效時回傳 400，找不到裝置時回傳 404。其他佇列的數量涵蓋所有裝置。同一頁若有同名裝置，佇列、預覽和收據會在名稱後加上裝置識別碼的前八個字元。
+
+儀表板及裝置清單會為有待處理項目的裝置提供 `/attention?machine=<id>` 連結。若沒有使用中的裝置，「待處理事項」會提供 `/machines/enrollment` 註冊連結。只有執行操作的人員可以查看 `/attention?receipt=…` 收據。若決定或期限已變更，每個變更項目都會顯示原操作時間、目前狀態及通往該裝置佇列 `#needs`、`#quiet` 或 `#resolved` 區段的連結。
+
+儀表板、「檢查」（含「目標裝置」選單）和註冊報告中，同一頁有多筆同名註冊記錄時，名稱後會顯示各自裝置 ID 的前八個字元，即使記錄分屬不同區段也一樣。裝置清單中的問題與工具版本欄名、軟體清查和 `clawctl-hub report software` 的文字輸出也會以相同方式區分同名裝置，例如 `Fir · abcd1234`。
+
+`GET /v1/operator/findings` 與 `clawctl-hub findings list --json` 列出尚未排除的問題和過去 14 天內已排除的項目。未結案的項目會列出最新證據、已知的清除時間、最近一次同步和操作人員目前可用的裝置操作。已排除的項目沒有後續操作。`counts` 統計符合 `machine` 和 `code` 篩選條件的所有項目，不受 `status` 或分頁影響。`fleet_counts` 統計所有裝置。未指定裝置或問題代碼時，兩者相同。
+
+兩者的 `confirming` 都會統計仍存在、尚未開立項目、沒有生效中決定且正在等待五分鐘確認的問題。重新啟動後仍待裝置回報的計時不列入計數。數量大於零時，`confirming_at` 是最早觀察到這些問題的時間加五分鐘（UTC）。數量為零時省略此欄位。Hub 在該時間起的 30 秒內檢查，若問題仍存在，就會列入「需要處理」。儀表板、「待處理事項」和 CLI 純文字清單頁尾會顯示這段時間的起訖時刻，以 UTC 顯示至秒。
+
+`machine` 篩選條件（`clawctl-hub findings list --machine ID|NAME`）依裝置 ID 或目前的顯示名稱完全比對，包含已退役的裝置和所有同名裝置。找不到符合的登錄時，回傳 HTTP 404 `MACHINE_NOT_FOUND`。裝置存在但沒有符合的項目時，回傳 HTTP 200 和空清單。
+
+篩選條件無效時，HTTP 400 `BAD_REQUEST` 會指出需要修正的欄位。
+
+| 欄位 | 修正方式 |
+| --- | --- |
+| `status` | 請指定 `needs-action`、`quiet` 或 `resolved`。 |
+| `machine` | 請填入最長 256 位元組的裝置名稱或識別碼，前後不可有空白。 |
+| `code` | 請填入最長 128 位元組的問題代碼，前後不可有空白。 |
+| `cursor` | 請沿用相同的篩選條件和上一頁的 `next_cursor`，或省略 `cursor` 從第一頁開始。 |
+
+CLI 會在送出要求前檢查 `--status`。若游標無效，請移除 `--cursor` 或改用上一頁列出的值，再執行一次。
+
+未結案項目在狀態已知時提供 `device_state`。Hub 收到裝置報到後，`last_contact_at` 記錄最近一次收到報到的時間。已結案項目省略這兩個欄位，`display_name` 仍顯示目前的登錄名稱。`last_decision` 和 `sync_job` 是 `first_seen_at` 到 `changed_at`（含起訖時間）之間的最後一筆決定與最近一次裝置同步。決定保留結案時的內容；同步工作單顯示目前狀態，所以結案後才跑完的同步會顯示它的結果。
+
+未結案項目的 `evidence_state` 表示裝置最新的狀態。已排除的項目或總覽中沒有該裝置時，省略此欄位。
+
+| 狀態 | 意義 |
+| --- | --- |
+| `current` | 最新證據仍顯示這個問題。 |
+| `clearing` | 問題已不存在。在 Hub 確認持續五分鐘不存在之前，仍留在原清單並列入計數。 |
+| `not-reporting` | 裝置失聯或從未回報。若曾報到，`last_contact_at` 是 Hub 最近一次收到報到的時間。 |
+| `not-evaluated` | 裝置有身分衝突，暫停評估。 |
+
+`findings list` 會在問題下方另起一行，說明等待清除、裝置未回報或暫停評估的情況。時間已知時，會以 UTC 顯示問題首次消失及最早可清除的時間，或最近一次回報時間。文字清單每一列都會在名稱後顯示裝置 ID 的前八個字元，例如 `Dune · a1b2c3d4`，即使該頁只有一筆也一樣。同一份預覽或收據中有多台同名裝置時，會顯示完整的裝置 ID，例如 `Dune (machine sample-device-a)`。JSON 仍分別提供 `display_name` 和 `machine_id`。
+
+Hub 無法讀取某台裝置的操作時，該裝置的未結案項目會包含 `"actions_unavailable": true` 與 `"action_kinds": []`。其他裝置的操作不受影響。已完成評估（包括沒有可用操作）或已結案的項目會省略 `actions_unavailable`。`clawctl-hub findings list` 的文字輸出會在指令的位置顯示 `Next steps unavailable.`。
+
+等待清除時，`absent_since` 是首次發現問題已不存在的時間，`clears_after` 是五分鐘後最早可清除的時間。Hub 每 30 秒檢查一次。Hub 重新啟動後會保留新增項目、變更嚴重程度和清除項目的計時起點。在觀察到問題已不存在之前，省略這兩個欄位。重新啟動後，若證據仍相符，就沿用原本的時間。若已滿五分鐘，該次檢查即生效。失聯和身分衝突的計時在第一次檢查就依 Hub 的判定處理。裝置最後一次報到已超過間隔和寬限期時，其他計時會等到它下一次報到，即使 Hub 停機讓裝置仍未判定失聯也一樣。`action_kinds` 只列出這台裝置上目前可用的相關操作。若註冊票已過期且裝置可退役，管理員在未結案的 `reachability.never-reported` 項目只會看到 `["retire"]`。等待清除時只可能有 `device_sync`，已排除時為 `[]`。
+
+若裝置最近一次同步的要求時間為 `first_seen_at` 或之後、同步尚未結束，或結束時間為 `first_seen_at` 或之後，未結案項目就會以 `sync_job` 顯示該次同步。`sync_job` 包含要求時間 `created_at`，完成後另有 `finished_at`。
+
+已清除項目的 `resolved_at` 是首次發現問題已不存在的時間，`changed_at` 是項目移出清單的時間。若 `changed_at` 未晚於 `resolved_at`，則清除時間不明。裝置退役時立即結案並結束生效中的決定，兩個時間均為退役時間。恢復裝置後，這些項目仍維持結案。
+
+決定包含操作人員的固定識別碼 `actor` 和顯示名稱 `actor_name`。管理員可一次選取最多 200 個項目，確認收到、延後處理或重新開啟。預覽中的 `current_decision` 和 `active_until` 顯示目前生效的決定和期限。套用結果中的這兩個欄位顯示請求完成後的決定和期限。若沒有生效中的決定（例如重新開啟後），則省略這兩個欄位。只有在請求結束了原本生效的決定時，套用結果才會在 `replaced_decision` 顯示該決定。
+
+以 `POST /v1/operator/findings/decision-preview` 預覽期限。時長至少一小時，也可指定未來的 RFC 3339 時間。確認收到最長七天，延後處理最長 30 天。以 `POST /v1/operator/findings/decisions` 套用預覽傳回的 `until` 和 `preview_digest`。重新開啟時，以 `POST /v1/operator/findings/reopen-preview` 預覽，再以 `POST /v1/operator/findings/reopens` 套用，省略期限。重送同一筆套用請求時，請沿用原本的 `Idempotency-Key`。
+
+### 問題處理決定的錯誤
+
+`item_ids` 中每個正整數只能出現一次。零或負數會收到 HTTP 400 `FINDING_ITEMS_INVALID` 和 `Select items by their positive item IDs.`，重複的識別碼則會收到 `Select each open item once.`。
+
+`for_seconds` 和 `until` 只能擇一。預覽或套用同時帶兩者時，會收到 HTTP 400 `FINDING_DURATION_INVALID` 和 `Choose a duration or an end time, not both.`；時長超出範圍時訊息為 `Choose a duration from 1 hour to 7 days.`（延後處理為 30 天）；套用時帶 `for_seconds` 則為 `Apply with the deadline from the preview.`。理由含換行或其他控制字元時，會收到 HTTP 400 `REASON_REQUIRED` 和 `Enter the reason on one line without control characters.`；其他不合格的理由則收到 `Enter a reason of 1 to 200 characters without credentials or surrounding spaces.`。
+
+預覽遭拒時，回應會列出無法套用決定的項目識別碼。
+
+- HTTP 400 `FINDING_NOT_OPEN` 表示問題已清除、裝置已退役或項目已無法取得。例如 `Nothing changed. Item 999999 is unavailable. List findings and preview again.`
+- HTTP 400 `FINDING_NOT_QUIET` 表示選取的項目沒有生效中的決定。只有已確認或延後處理的項目才能重新開啟。例如 `Nothing changed. Only acknowledged or deferred items can be reopened. Item 2 needs action. List findings with status quiet and preview again.`
+
+套用時，這兩個錯誤或 HTTP 412 `PRECONDITION_FAILED` 表示送出的內容或項目狀態與預覽不符。回應訊息為 `Nothing changed. Some selected items changed since the preview. List findings and preview again.`。以上回應都包含 `Cache-Control: no-store`。
+
+錯誤回應的 `items` 依要求中的順序排列。每筆包含 `item_id`、`machine_id`、`display_name`、`code` 和 `current_state`。狀態為 `needs-action`、`acknowledged`、`deferred`、`cleared`、`retired` 或 `unavailable`。只有 `acknowledged` 和 `deferred` 會提供 RFC 3339 格式的期限 `until`。無法取得的項目保留項目識別碼，裝置與問題代碼欄位留空。CLI 會以非零狀態碼結束。預覽遭拒時會顯示原因，確認時若狀態與預覽不符，則以表格列出各項目的目前狀態。
+
 ## Loop episodes (UI first)
 
 Human entry: **Troubleshooting + support → Attention / Loops** (`GET /attention/loops`), also linked from
@@ -1256,6 +1374,7 @@ and opt-in tool coverage mean missing episodes are never proof of health.
 Human workflow: **Tenant → Certificates** (`/tenant/certificates`). Viewers can
 inspect all evidence; human administrators can add, edit, remove, and request a
 probe using the server-rendered forms. Empty inventory links to the add form.
+若表單遭拒，主控台會保留導覽並提供返回「憑證」的連結。沒有變更權限時傳回 HTTP 403。表單格式錯誤、提醒天數不是整數或無法辨識操作時傳回 HTTP 400。
 The HTML and JSON adapters share the operator service; configuration mutations
 and their actor-attributed audit records commit atomically. Stale revisions are
 rejected. The existing operator boundary enforces authorization, same-origin
@@ -1425,22 +1544,56 @@ at server dispatch and claim even when jobs are enabled. See the Windows
 commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
-Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The public
-`GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
-and `--user` are explicit alternatives. Viewers can read waiting requests;
-`POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve all uses the displayed suggested names. Names capitalise the
-first letter of each dash-separated word, preserving the rest (`host-b` → `Host-B`).
-`GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. There is no MCP join write tool.
+有空位時，`/machines/join` 會顯示兩種 Linux 加入指令。20 個加入名額都用完時，頁面改為顯示最早的到期時間（UTC）。
+頁面和 `clawctl-hub joins` 都會提示你核准或拒絕等待中的裝置，或等到請求到期。核准後，安裝程式領取核准或請求到期才會釋出名額。
+輕點指令即可選取整段指令。以 agent 帳號執行
+`curl -fsSL https://hub.example.com/join.sh | sudo bash`。若主機沒有 sudo，請以 root 執行
+`curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`，
+把 `sample-agent` 換成現有的非 root 帳號。公開的 `GET /join.sh` 使用已驗證的
+HTTPS `CLAWCTL_PUBLIC_URL`，也可指定 `--hub` 與 `--user`。
 
-Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
-`GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
-requests per client IP per minute, and fails closed at 20 waiting/approved
-requests globally. IPs use the existing trusted-proxy resolver. Join codes and
-256-bit device secrets expire after 15 minutes; poll delivers approval once,
-atomically marking the request redeemed. All join responses use no-store.
+檢視者可以讀取 `GET /v1/operator/joins`、唯讀 MCP 工具 `join_requests_list`
+或執行 `clawctl-hub joins`（加上 `--json` 可取得相同的 API 文件）。清單不含憑證。
+主控台和 `clawctl-hub joins` 顯示安裝程式最後聯絡的時間與核准狀態，包括已核准但尚未領取的請求。
+`last_contact_at` 是安裝程式開始加入、下載套件或輪詢時最後一次聯絡 Hub 的時間。
+Hub 重啟後，在安裝程式再次聯絡之前會省略此欄位。`installer_waiting` 表示最近
+30 秒內有聯絡。已核准的列在安裝程式領取核准前會帶 `approved_name`。這些欄位都不影響
+`preview_digest` 或決定的請求摘要。
+
+請比對機器上的代碼。只有通過近期 MFA 驗證的人類管理員可透過
+`POST /machines/join/decide` 核准或拒絕。表單不完整、未選擇裝置或未指定決定時，會回傳 HTTP 400，
+保留主控台導覽並提供返回等待加入清單的連結。「核准」和「全部核准」須選擇「只監控」或「可管理」。
+管理模式缺漏或無效時，主控台會回傳 HTTP 400，這次送出的裝置都不會核准。拒絕時可省略管理模式。
+只有尚待核准且安裝程式在最近 30 秒內
+曾聯絡 Hub 的請求才能核准。至少有兩筆符合條件時才顯示「全部核准」，並只使用這些請求的建議名稱。
+建議名稱會將每個以連字號分隔的字首改成大寫。即使安裝程式已停止，也可以拒絕，
+不必填寫顯示名稱。每個表單包含一次性的 `idempotency_key` 和檢視時的
+`preview_digest`。Hub 會稽核決定，再次送出相同的表單會重播原結果。
+請求狀態改變時會傳回 `REVISION_CONFLICT`，不再等待決定時會傳回
+`JOIN_NOT_WAITING`，頁面會說明請求目前的狀態：已核准（含名稱和時間）、
+已領取、已拒絕或已到期（含時間），以及下一步。若安裝程式停止詢問，核准會傳回 HTTP 409
+`JOIN_INSTALLER_NOT_WAITING`，不建立票券或名冊項目。請重新載入頁面，
+若仍未收到詢問，請重新執行加入指令並核准新代碼。批次核准中途停止時，
+先前核准的裝置仍維持核准，頁面會列出名稱。拒絕後，主控台會回到
+`/machines/join?rejected=<代碼>`，列出被拒絕的代碼和它的主機。
+
+機器使用 `POST /v1/join/start`、`POST /v1/join/poll` 和
+`GET /v1/join/bundle/{arch}`。開始請求須符合 JSON 格式及大小限制，
+每個來源 IP 每分鐘最多五次，整個 Hub 最多同時保留 20 筆等待或已核准的請求。
+Hub 透過受信任的代理伺服器設定判斷來源 IP。代碼和 256 位元裝置密鑰有效期為
+15 分鐘。開始回應的 `expires_in` 是剩餘的整秒數（新請求為 900）。
+安裝程式從收到回應起計時，下載時間也算在內。輪詢無回應、收到 HTTP 429 或
+5xx 時，每五秒重試一次，直到到期。收到 410 `approval_expired` 時會繼續輪詢。
+核准內容只交付一次，Hub 同時將請求標為已領取。所有回應都使用 `no-store`。
+
+若 Linux 安裝程式在送出開始請求時無法連上 Hub，會顯示
+`No join code was received.`（未收到加入代碼），並以狀態碼 1 結束。
+請確認這台機器能連上畫面中的 Hub 網址，再重新執行加入指令。
+
+開始請求收到 HTTP 429 時不會建立加入代碼。來源 IP 超過上限時，
+回應為 `{"error":"Too Many Requests"}` 和 `Retry-After: 60`。佇列已滿時，
+回應為 `{"error":"JOIN_QUEUE_FULL"}`，`Retry-After` 為最早到期的請求
+剩餘的秒數（1 到 900）。管理員可在 `/machines/join` 核准或拒絕等待中的請求。
 
 **Example usage for `POST /v1/join/start`:**
 ```bash
@@ -1457,6 +1610,11 @@ Windows bundle keys are `windows-amd64` and `windows-arm64`; `linux-amd64`
 and `linux-arm64` select Linux, as do the legacy `amd64` and `arm64` keys.
 Approval selects the digest by OS and architecture; cross-OS downloads fail.
 
+若 Linux 裝置註冊後無法啟動 fleet applier，加入指令會以狀態碼 1 結束。
+請執行 `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer` 檢查原因，
+排除問題後[重新執行加入指令](AUTOPILOT.md#join-a-linux-machine-over-https)。
+指令會啟動已停止的 applier 單元，不會要求新的加入代碼。
+
 Enrollment tickets use the canonical operator service, are single-use and
 last 600 seconds. Optional Hub-issued Tailscale keys for Linux joins are single-use,
 non-ephemeral, pre-authorised, tagged (default `tag:fleet`) and last 600 seconds.
@@ -1468,9 +1626,11 @@ always uses the official API. The CLI reads its key using `--auth-key=file:...`.
 
 SQLite stores only device-secret hashes and request metadata. Minted credentials
 are held in process memory for at most ten minutes and deleted on redemption.
-Restart or delivery expiry shows “Approval expired”; a human can approve again
-while the request is still valid. An already minted enrollment ticket expires
-naturally and cannot be reconstructed. Join decisions and their secret-free
+
+若 Hub 在交付前重啟，或核准已過期，請等安裝程式再次詢問，並在代碼到期前重新核准。
+每次核准都會建立新的票券和註冊。未使用的票券會到期，原註冊會留在名冊上，直到管理員將它退役。
+
+Join decisions and their secret-free
 `join_approve` / `join_reject` audit rows commit together. Rows older than seven
 days past expiry are pruned lazily on start/list, without changing ledger retention.
 
@@ -1496,10 +1656,25 @@ receipt. No wipe, force, overwrite or reuse fields are accepted. See
 `GET /signins` provides the View page; `GET /v1/operator/signins` provides the
 metadata-only JSON summary. Read-only MCP tool: `signins_list`. Neither JSON nor
 MCP exposes login URLs, device codes, pasted codes, or credentials.
+`clawctl-hub signins` 會將未安裝 CLI 但已儲存的登入資訊需要處理的裝置分組列出。
+`--json` 回傳相同陣列。這些群組的主機標有 `not_installed=true` 且計入 `needs`。
+帳號在某台機器上需要登入時，該主機標有 `needs_signin=true`：
+已登出、儲存的登入無效、最近一次請求失敗，或已超過續期寬限期、讀不到（agy）。即將到期或下次使用時會續期的登入不計入。
+群組的 `needs` 是其中 `needs_signin=true` 的機器數，和 Dashboard 與登入狀態頁用同一條規則。
+群組欄位 `saved_signin_issue` 的值為 `expired`（已過續期寬限期）、`failed`（失敗）
+或 `unknown`（無法讀取 agy 登入資訊），其他群組省略此欄位。
+若儲存的登入無效，主機狀態為 `saved_signin_invalid`。請將儲存的登入換成有效的登入，或將其移除。
+裝置會在下次報到時再次回報。整備檢查的登入項目失敗時也會顯示相同的處理步驟。
+機器證據與變更中，來自 `claude-automation` 或 `agy` 且狀態為 `failed` 的憑證帶有 `failure_source`。
+其他來源的失敗憑證表示最近一次請求失敗。
+
 Admin HTML forms `POST /signins/start`, `POST /signins/{session}/code`,
 `POST /signins/{session}/cancel`, and `POST /signins/notifications` require
 fresh local MFA and same-origin form checks. `POST /v1/agent/signins` accepts
-machine-bearer sanitized results bound to that machine. All Sign-ins responses
+machine-bearer sanitized results bound to that machine. A result whose CLI exit
+failed the sign-in (`reason` `exit_failed`) may carry `exit_status`, 1 to 255;
+the Hub keeps it with the session and treats an absent or out-of-range value as
+unknown. CLI output never leaves the device. All Sign-ins responses
 are no-store. Start, code submission, cancel, result, and preference changes
 are audited atomically with their durable state.
 
@@ -1517,9 +1692,12 @@ The list, changes, service-token eligibility and BAT coordinate rules are unchan
 
 ## Monitoring-only enrollment profile
 
-Enrollment-token preview/create accept optional `monitor_only: true`. The value
-is included in the preview digest, semantic request identity, audit and replay
-receipt. Omission retains managed enrollment and existing receipt identities.
+主控台預覽票券、建立票券及核准加入時，表單須送出一個 `monitor_only` 值，
+只能是 `true`（只監控）或 `false`（受管理）。若缺漏或無效，主控台會回傳 HTTP 400，
+提供返回表單的連結，不會建立票券或註冊裝置。
+
+操作員 API 預覽及建立票券時，可選填 JSON 布林值 `monitor_only`。預覽摘要、請求識別、
+稽核與重播收據都包含這項設定。省略時採用受管理模式，沿用原有的收據識別。
 The enrollment page, waiting-machine approval and `enroll-token --monitor-only`
 select **只監控 / Monitor only**. Enrollment rejects an older agent or an unsafe
 root applier without consuming the token. The join installer skips applier

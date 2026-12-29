@@ -11,15 +11,16 @@
 </div>
 {{else if eq $p.DesiredState "active"}}
 <div class="caveat">
-  {{$.Locale.T "flows.lifecycle_preview.restore_note"}}
+  {{$.Locale.T "flows.lifecycle_preview.restore_note"}}{{range $p.Effects}} {{$.Locale.Text .}}{{end}}
 </div>
 {{else}}
 <div class="caveat">
-  {{$.Locale.T "flows.lifecycle_preview.retire_note"}}
+  {{$.Locale.T "flows.lifecycle_preview.retire_note"}}{{range $p.Effects}} {{$.Locale.Text .}}{{end}}
 </div>
 {{end}}
 
 <div class="panel">
+<div class="table-scroll" role="region" aria-label="{{$.Locale.T "flows.lifecycle_preview.page" $p.DisplayName}}" tabindex="0">
 <table><tbody>
   <tr><th class="col-270">{{$.Locale.T "flows.lifecycle_preview.device"}}</th><td>{{$p.DisplayName}}<div class="mono small dim">{{$p.MachineID}}</div></td></tr>
   <tr><th>{{$.Locale.T "flows.lifecycle_preview.state"}}</th><td><span class="mono">{{$p.CurrentState}} → {{$p.DesiredState}}</span> / {{$p.Revision}}</td></tr>
@@ -32,6 +33,7 @@
   {{if eq $p.DesiredState "retired"}}<tr><th>{{$.Locale.T "flows.lifecycle_preview.sessions"}}</th><td>{{$p.OpenAgentSessionCount}}</td></tr>{{end}}
   <tr><th>{{$.Locale.T "flows.field.reason"}}</th><td>{{$p.Reason}}</td></tr>
 </tbody></table>
+</div>
 </div>
 
 {{if not $p.Blockers}}

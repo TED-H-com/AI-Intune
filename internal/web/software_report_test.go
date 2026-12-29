@@ -161,6 +161,155 @@ func TestTheSoftwarePageDoesNotTurnSilenceIntoConfirmation(t *testing.T) {
 	}
 }
 
+func TestDashboardToolVersionFootnote(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	enroll(t, st, "silent", now.Add(-time.Hour))
+	var ids []string
+	for stage, version := range []string{"", "1.2.3", "1.2.4"} {
+		id := enroll(t, st, "device-"+strconv.Itoa(stage), now.Add(-time.Hour))
+		ids = append(ids, id)
+		device1 := ""
+		if len(ids) > 1 {
+			device1 = ids[1]
+		}
+		behind := `<a href="/machines/` + device1 + `#cli-tools">device-1</a>`
+		if err := st.RecordObservation(id, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: now.Add(-time.Minute),
+			CLITools: []model.CLITool{{Name: "claude", Present: version != "", VersionReported: version}},
+		}, now); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			lang, absent, silent string
+			footnotes            []string
+			behind, link, count  string
+		}{
+			{"en", "Not installed", "Never reported", []string{"No tool versions reported yet.", "Tool versions match.", `<p class="small footnote">claude: ` + behind + ` behind 1.2.4.</p>`},
+				`<span class="st amber">1.2.3 · behind 1.2.4</span>`, `<a href="/reports/software#drifted">Software inventory →</a>`, "Tools with version differences"},
+			{"zh-Hant", "沒有", "沒回報過", []string{"還沒有裝置回報工具版本。", "工具版本一致。", `<p class="small footnote">claude：` + behind + ` 落後 1.2.4。</p>`},
+				`<span class="st amber">1.2.3 · 落後 1.2.4</span>`, `<a href="/reports/software#drifted">軟體清查 →</a>`, "個工具有版本差異"},
+		} {
+			body := getInLanguage(t, s, "/", tc.lang)
+			for _, cell := range []string{tc.absent, tc.silent} {
+				if !strings.Contains(body, ">"+cell+"</span>") {
+					t.Errorf("%s missing cell %q", tc.lang, cell)
+				}
+			}
+			for i, text := range tc.footnotes {
+				if strings.Contains(body, text) != (stage == i) {
+					t.Errorf("%s with %d versions: expected %q, presence of %q incorrect", tc.lang, stage, tc.footnotes[stage], text)
+				}
+			}
+			for _, text := range []string{tc.behind, tc.link} {
+				if strings.Contains(body, text) != (stage == 2) {
+					t.Errorf("%s with %d versions: presence of %q incorrect", tc.lang, stage, text)
+				}
+			}
+			if strings.Contains(body, tc.count) {
+				t.Errorf("%s with %d versions: the drift is a count, not named tools and devices", tc.lang, stage)
+			}
+		}
+	}
+}
+
+// Under the tool table, the dashboard names each tool on more than one
+// version with the devices behind the fleet's newest version: three tools at
+// most, then how many more.
+func TestDashboardNamesDriftingTools(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	versions := map[string][]string{
+		"sample-a": {"1.0.0", "2.0.0", "3.0", "4.0", "5.0", "2.1"},
+		"sample-b": {"1.0.1", "2.0.0", "3.1", "4.1", "5.1", "2.1.0"},
+		"sample-c": {"1.0.1", "2.1.0", "3.1", "", "", ""},
+	}
+	link := map[string]string{}
+	for _, name := range []string{"sample-a", "sample-b", "sample-c"} {
+		id := enroll(t, st, name, now.Add(-time.Hour))
+		link[name] = `<a href="/machines/` + id + `#cli-tools">` + name + `</a>`
+		var tools []model.CLITool
+		for i, tool := range []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot"} {
+			if version := versions[name][i]; version != "" {
+				tools = append(tools, model.CLITool{Name: tool, Present: true, VersionReported: version})
+			}
+		}
+		if err := st.RecordObservation(id, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: now.Add(-time.Minute), CLITools: tools,
+		}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		lang  string
+		lines []string
+		cell  string
+	}{
+		{"en", []string{
+			`<p class="small footnote">alpha: ` + link["sample-a"] + ` behind 1.0.1.</p>`,
+			`<p class="small footnote">bravo: ` + link["sample-a"] + `, ` + link["sample-b"] + ` behind 2.1.0.</p>`,
+			`<p class="small footnote">charlie: ` + link["sample-a"] + ` behind 3.1.</p>`,
+			`<p class="small footnote">+3 more</p>`,
+			`<p class="small footnote"><a href="/reports/software#drifted">Software inventory →</a></p>`,
+		}, `<span class="st amber">2.0.0 · behind 2.1.0</span>`},
+		{"zh-Hant", []string{
+			`<p class="small footnote">alpha：` + link["sample-a"] + ` 落後 1.0.1。</p>`,
+			`<p class="small footnote">bravo：` + link["sample-a"] + `、` + link["sample-b"] + ` 落後 2.1.0。</p>`,
+			`<p class="small footnote">charlie：` + link["sample-a"] + ` 落後 3.1。</p>`,
+			`<p class="small footnote">另 3 項</p>`,
+			`<p class="small footnote"><a href="/reports/software#drifted">軟體清查 →</a></p>`,
+		}, `<span class="st amber">2.0.0 · 落後 2.1.0</span>`},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/", tc.lang))
+		at := 0
+		for _, line := range tc.lines {
+			next := strings.Index(body[at:], line)
+			if next < 0 {
+				t.Fatalf("%s: dashboard lacks %s after the previous line", tc.lang, line)
+			}
+			at += next + len(line)
+		}
+		for _, line := range []string{"delta:", "delta：", "echo:", "echo：", "foxtrot:", "foxtrot："} {
+			if strings.Contains(body, `<p class="small footnote">`+line) {
+				t.Errorf("%s: dashboard names a fourth tool: %s", tc.lang, line)
+			}
+		}
+		if strings.Count(body, tc.cell) != 2 {
+			t.Errorf("%s: want two cells %s", tc.lang, tc.cell)
+		}
+	}
+}
+
+// A tool whose versions differ only in how they are written has no device
+// behind; the dashboard counts it and links to the inventory.
+func TestDashboardCountsDriftWithNoDeviceBehind(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	for name, version := range map[string]string{"sample-a": "2.1", "sample-b": "2.1.0"} {
+		id := enroll(t, st, name, now.Add(-time.Hour))
+		if err := st.RecordObservation(id, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: now.Add(-time.Minute),
+			CLITools: []model.CLITool{{Name: "alpha", Present: true, VersionReported: version}},
+		}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for lang, want := range map[string][]string{
+		"en":      {`<p class="small footnote">Tools with version differences: 1.</p>`, `<a href="/reports/software#drifted">Software inventory →</a>`},
+		"zh-Hant": {`<p class="small footnote">1 個工具有版本差異。</p>`, `<a href="/reports/software#drifted">軟體清查 →</a>`},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/", lang))
+		for _, text := range want {
+			if !strings.Contains(body, text) {
+				t.Errorf("%s: dashboard lacks %s", lang, text)
+			}
+		}
+		if strings.Contains(body, "+1 more") || strings.Contains(body, "另 1 項") {
+			t.Errorf("%s: dashboard counts more tools than it names", lang)
+		}
+	}
+}
+
 // ⚠⚠ 總覽是最多人看的那一頁。一張「工具版本一致」的表講的是一批沒有人在跑的檔案時，
 // 那一頁就變成了一個讓人放心的謊。
 func TestTheDashboardDoesNotCallTheFleetConsistentWhenTheVersionIsNotRunning(t *testing.T) {
@@ -293,8 +442,8 @@ func TestTheDashboardMatrixAndTheReportAgreeOnEveryCell(t *testing.T) {
 	if len(matrix.Rows) != len(report.Tools) {
 		t.Fatalf("總覽列了 %d 個工具，報告有 %d 個", len(matrix.Rows), len(report.Tools))
 	}
-	if len(matrix.Labels) != report.Machines {
-		t.Fatalf("總覽有 %d 欄，分母是 %d 台", len(matrix.Labels), report.Machines)
+	if len(matrix.Columns) != report.Machines {
+		t.Fatalf("總覽有 %d 欄，分母是 %d 台", len(matrix.Columns), report.Machines)
 	}
 	if matrix.Misattributed != report.Misattributed || matrix.Misattributed == 0 {
 		t.Fatalf("總覽說 %d 格錯歸因，報告說 %d 格", matrix.Misattributed, report.Misattributed)
@@ -305,14 +454,14 @@ func TestTheDashboardMatrixAndTheReportAgreeOnEveryCell(t *testing.T) {
 			t.Errorf("第 %d 列：總覽說 %+v，報告說 %s/%s/%d",
 				i, row, tool.Name, tool.Newest, tool.Spread)
 		}
-		if len(row.Cells) != len(matrix.Labels) {
-			t.Fatalf("%s 有 %d 格，表頭有 %d 欄", row.Name, len(row.Cells), len(matrix.Labels))
+		if len(row.Cells) != len(matrix.Columns) {
+			t.Fatalf("%s 有 %d 格，表頭有 %d 欄", row.Name, len(row.Cells), len(matrix.Columns))
 		}
 		for j, cell := range row.Cells {
 			// ⚠ 第 j 格永遠是表頭第 j 欄那一台。一張對不上欄位的表等於沒有。
-			if cell.DisplayName != matrix.Labels[j] {
-				t.Errorf("%s 第 %d 格是 %s，表頭那一欄是 %s",
-					row.Name, j, cell.DisplayName, matrix.Labels[j])
+			if cell.DisplayName != matrix.Columns[j].DisplayName || cell.MachineID != matrix.Columns[j].MachineID {
+				t.Errorf("%s 第 %d 格是 %s/%s，表頭那一欄是 %s/%s",
+					row.Name, j, cell.DisplayName, cell.MachineID, matrix.Columns[j].DisplayName, matrix.Columns[j].MachineID)
 			}
 			if cell.State != tool.Rows[j].State || cell.Version != tool.Rows[j].Version {
 				t.Errorf("%s/%s：總覽 %s %q，報告 %s %q", row.Name, cell.DisplayName,
@@ -456,6 +605,94 @@ func TestTheSoftwarePageRejectsAQueryItCannotHonour(t *testing.T) {
 	} {
 		if rec := webRequest(t, s, target); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s status=%d，應該拒絕", target, rec.Code)
+		}
+	}
+}
+
+func TestSoftwareReportVersionCoverage(t *testing.T) {
+	s, st := newServer(t)
+	now := st.Now().UTC()
+	check := func(en, zh string) {
+		t.Helper()
+		for lang, want := range map[string]string{"en": en, "zh-Hant": zh} {
+			body := getInLanguage(t, s, "/reports/software", lang)
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing headline %q", lang, want)
+			}
+			for _, wrong := range []string{"each on one version", "Every tool is on one version", "的版號在機隊上都一致", "每一個工具在機隊上都是同一版"} {
+				if strings.Contains(body, wrong) {
+					t.Errorf("%s claims %q", lang, wrong)
+				}
+			}
+		}
+	}
+	check("No devices on the roster, so there is nothing to inventory.", "名冊上沒有機器，沒有東西可以清查。")
+	enroll(t, st, "Solo", now)
+	observe := func(name string, tools ...model.CLITool) {
+		t.Helper()
+		id := enroll(t, st, name, now)
+		if err := st.RecordObservation(id, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: now, CLITools: tools,
+		}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	observe("Ash", model.CLITool{Name: "gemini"}, model.CLITool{Name: "codex"})
+	check("2 devices counted, tools reported from 1 device; 2 tools, none with a reported version.",
+		"分母 2 台，1 台回報過；2 個工具都沒有回報版本。")
+	observe("Elm", model.CLITool{Name: "claude", Present: true, VersionReported: "1.0"},
+		model.CLITool{Name: "codex", Present: true})
+	check("3 devices counted, tools reported from 2 devices; 3 tools, 1 on one version across the fleet, 2 with no reported version.",
+		"分母 3 台，2 台回報過；3 個工具裡有 1 個的版號在機隊上一致、2 個沒有回報版本。")
+	observe("Oak", model.CLITool{Name: "claude", Present: true, VersionReported: "2.0"})
+	check("4 devices counted, tools reported from 3 devices; 3 tools, 1 of them on more than one version across the fleet, 2 with no reported version.",
+		"分母 4 台，3 台回報過；3 個工具裡有 1 個的版號在機隊上不一致、2 個沒有回報版本。")
+}
+
+// Every place that names a tool's drift links the device behind to the CLI
+// tools on its page: the dashboard and device list line, the drifted table's
+// next step and the device's own row, which says which version it is behind.
+func TestEveryToolDriftLinksTheDeviceBehind(t *testing.T) {
+	s, st := newServer(t)
+	now := time.Now().UTC()
+	ids := map[string]string{}
+	for name, version := range map[string]string{"sample-old": "1.2.3", "sample-new": "1.2.4"} {
+		ids[name] = enroll(t, st, name, now.Add(-time.Hour))
+		if err := st.RecordObservation(ids[name], model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: now.Add(-time.Minute),
+			CLITools: []model.CLITool{{Name: "claude", Present: true, VersionReported: version}},
+		}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := `<a href="/machines/` + ids["sample-old"] + `#cli-tools">sample-old</a>`
+	for _, tc := range []struct{ lang, line, next, heading, behind, marker string }{
+		{"en", `<p class="small footnote">claude: ` + old + ` behind 1.2.4.</p>`,
+			`<td class="small">Upgrade ` + old + ` to 1.2.4.</td>`,
+			`<h2 id="cli-tools" class="section-anchor" tabindex="-1">CLI tools</h2>`,
+			`<span class="mono">1.2.3</span> · <span class="st amber">behind 1.2.4</span>`, ` · <span class="st amber">behind `},
+		{"zh-Hant", `<p class="small footnote">claude：` + old + ` 落後 1.2.4。</p>`,
+			`<td class="small">把 ` + old + ` 升到 1.2.4。</td>`,
+			`<h2 id="cli-tools" class="section-anchor" tabindex="-1">CLI 工具</h2>`,
+			`<span class="mono">1.2.3</span> · <span class="st amber">落後 1.2.4</span>`, ` · <span class="st amber">落後 `},
+	} {
+		for _, path := range []string{"/", "/machines"} {
+			if body := getInLanguage(t, s, path, tc.lang); !strings.Contains(body, tc.line) {
+				t.Errorf("%s %s lacks %s", tc.lang, path, tc.line)
+			}
+		}
+		drifted := sectionOf(t, getInLanguage(t, s, "/reports/software", tc.lang), `<h2 id="drifted"`, "</table>")
+		if !strings.Contains(drifted, tc.next) || strings.Contains(drifted, ids["sample-new"]) {
+			t.Errorf("%s drifted table does not name only the device behind:\n%s", tc.lang, drifted)
+		}
+		for name, behind := range map[string]bool{"sample-old": true, "sample-new": false} {
+			body := getInLanguage(t, s, "/machines/"+ids[name], tc.lang)
+			if strings.Count(body, tc.heading) != 1 {
+				t.Errorf("%s %s page lacks one %s", tc.lang, name, tc.heading)
+			}
+			if strings.Contains(body, tc.behind) != behind || strings.Contains(body, tc.marker) != behind {
+				t.Errorf("%s %s page: behind marker present = %v, want %v", tc.lang, name, !behind, behind)
+			}
 		}
 	}
 }

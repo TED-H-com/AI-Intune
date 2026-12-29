@@ -35,6 +35,7 @@ var machineDetailTextPolicies = map[string]evidenceTextFieldPolicy{
 	"identity.kernel":                     {maxBytes: 256, policy: evidenceTextStrict},
 	"identity.arch":                       {maxBytes: 64, policy: evidenceTextStrict},
 	"identity.unix_user":                  {maxBytes: 256, policy: evidenceTextStrict},
+	"identity.actor":                      {maxBytes: 256, policy: evidenceTextStrict},
 	"identity.machine_id_hint":            {maxBytes: 256, policy: evidenceTextStrict},
 	"identity.tailscale_ip":               {maxBytes: 64, policy: evidenceTextStrict},
 	"judgement.reason":                    {maxBytes: operator.MachineDetailMaxTextBytes, policy: evidenceTextBlock},
@@ -160,6 +161,12 @@ func encodeMachineListQuery(request operator.MachineListRequest) (url.Values, op
 		}
 	}
 	return query, request, nil
+}
+
+// A stored name may predate the write limit. Keep the response size bound
+// and terminal safety checks without applying the new-name length limit.
+func validateStoredMachineName(value string) error {
+	return validateMachineClientText("display_name", value, maxResponseBytes)
 }
 
 func validateMachineClientText(name, value string, maxBytes int) error {
@@ -766,10 +773,10 @@ func validateMachineMonitor(result operator.MachineDetailResult) error {
 			return err
 		}
 	}
-	if result.Item.RetiredAt == nil && !sameOptionalTime(m.LastCheckinReceivedAt, result.Item.LastCheckinReceivedAt) {
+	if !sameOptionalTime(m.LastCheckinReceivedAt, result.Item.LastCheckinReceivedAt) {
 		return errors.New("operator client: machine monitor and summary check-in clocks disagree")
 	}
-	if result.Item.RetiredAt == nil && !sameOptionalTime(m.LastObservationReceivedAt, result.Item.LastObservationReceivedAt) {
+	if !sameOptionalTime(m.LastObservationReceivedAt, result.Item.LastObservationReceivedAt) {
 		return errors.New("operator client: machine monitor and summary observation clocks disagree")
 	}
 	return validateOptionalMachineDetailText(m.AgentVersion, result.Disclosure.MaxTextBytes, "monitor.agent_version")
@@ -883,9 +890,38 @@ func validateMachineIdentityHints(result operator.MachineDetailResult) error {
 		p.Truncated != (len(p.Items)+p.Invalid < p.Total) {
 		return errors.New("operator client: machine identity hint page metadata is inconsistent")
 	}
+	if p.ActiveCount < 0 || p.ActiveCount > p.Total || p.Decision == nil && p.ActiveCount != p.Total || (p.ActiveCount > 1) != (result.Judgement.State == state.IdentityConflict) {
+		return errors.New("operator client: identity conflict and active count disagree")
+	}
+	if d := p.Decision; d != nil {
+		if d.Actor.Text == "" || d.KeptHint.Text == "" || p.ActiveCount == 0 {
+			return errors.New("operator client: incomplete identity decision")
+		}
+		if err := validateMachineDetailText(d.Actor, result.Disclosure.MaxTextBytes, "identity.actor"); err != nil {
+			return err
+		}
+		if err := validateMachineDetailText(d.KeptHint, result.Disclosure.MaxTextBytes, "identity.machine_id_hint"); err != nil {
+			return err
+		}
+		if err := validateMachineDetailTime(&d.DecidedAt, "identity.decided_at", result.EvaluatedAt, true); err != nil {
+			return err
+		}
+	}
+	active, declared := 0, 0
+	keptSeen := false
 	for _, item := range p.Items {
-		if item.ObservationCount < 0 || (item.ObservationCount == 0 && !item.RegistryDeclared) ||
-			(item.ObservationCount > 0) != (item.FirstSeenAt != nil && item.LastSeenAt != nil) {
+		kept := p.Decision != nil && item.Hint.Text == p.Decision.KeptHint.Text
+		keptSeen = keptSeen || kept
+		if item.Active {
+			active++
+		} else if kept || item.RegistryDeclared || p.Decision == nil {
+			return errors.New("operator client: inconsistent inactive identity")
+		}
+		if item.RegistryDeclared {
+			declared++
+		}
+		if item.ObservationCount < 0 || (item.ObservationCount == 0 && !item.RegistryDeclared && !kept) ||
+			(item.ObservationCount > 0) != (item.FirstSeenAt != nil) || (item.ObservationCount > 0) != (item.LastSeenAt != nil) {
 			return errors.New("operator client: machine identity hint metadata is inconsistent")
 		}
 		if err := validateMachineDetailText(item.Hint, result.Disclosure.MaxTextBytes, "identity.machine_id_hint"); err != nil {
@@ -902,6 +938,9 @@ func validateMachineIdentityHints(result operator.MachineDetailResult) error {
 				return errors.New("operator client: machine identity hint interval is inverted")
 			}
 		}
+	}
+	if active > p.ActiveCount || active+p.Total-len(p.Items) < p.ActiveCount || declared > 1 || p.Decision != nil && !p.Truncated && p.Invalid == 0 && !keptSeen {
+		return errors.New("operator client: identity summary and evidence disagree")
 	}
 	return nil
 }
@@ -1061,8 +1100,7 @@ func validateMachineSummary(item operator.MachineSummary, evaluatedAt time.Time)
 		return fmt.Errorf("operator client: machine summary has invalid channel %q", *item.Channel)
 	}
 	if item.RetiredAt != nil {
-		if item.State != nil || item.StateSince != nil || item.Reporting != nil ||
-			item.LastCheckinReceivedAt != nil || item.LastObservationReceivedAt != nil {
+		if item.State != nil || item.StateSince != nil || item.Reporting != nil {
 			return errors.New("operator client: retired machine claims a live health evaluation")
 		}
 		return nil

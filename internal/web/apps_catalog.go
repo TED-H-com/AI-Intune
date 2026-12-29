@@ -225,14 +225,17 @@ func (s *Server) previewCatalogPackage(w http.ResponseWriter, r *http.Request) {
 	}
 	values, err := parseCatalogWebForm(w, r, map[string]int{
 		"artifact_sha256": 1, "node_runtime_version": 1, "reason": 1,
-	}, []string{"artifact_sha256", "reason"})
+	}, []string{"artifact_sha256"})
 	if err != nil {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Store package", "/apps?view=store", localized("flows.apps.package_preview_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	artifactSHA, nodeVersion, reason := values.Get("artifact_sha256"), values.Get("node_runtime_version"), values.Get("reason")
-	if !artifact.ValidSHA256Hex(artifactSHA) || nodeVersion != strings.TrimSpace(nodeVersion) || len(nodeVersion) > 128 ||
-		!validWebBoundedText(reason, 500) {
+	if !validAppsPreviewReason(reason) {
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Store package", "/apps?view=store", localized("flows.apps.package_preview_failed"), localized("flows.refusal.reason_bounded"))
+		return
+	}
+	if !artifact.ValidSHA256Hex(artifactSHA) || nodeVersion != strings.TrimSpace(nodeVersion) || len(nodeVersion) > 128 {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Store package", "/apps?view=store", localized("flows.apps.package_preview_failed"), localized("flows.apps.refusal.package_form"))
 		return
 	}
@@ -256,6 +259,7 @@ func (s *Server) previewCatalogPackage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
+		ReturnTo:  "/apps?view=store",
 		TitleText: localized("apps.package_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{NavItem: "nav.app_catalog"},
 		CatalogPackageReview: &catalogPackageReviewPage{
@@ -308,14 +312,18 @@ func (s *Server) previewCatalogProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	values, err := parseCatalogWebForm(w, r, map[string]int{
 		"profile_id": 1, "revision": 1, "package": appcatalog.MaxDependencies, "reason": 1,
-	}, []string{"profile_id", "revision", "package", "reason"})
+	}, []string{"profile_id", "revision", "package"})
 	if err != nil {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Profile", "/apps?view=profiles", localized("flows.apps.profile_preview_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	revision, err := strconv.ParseInt(values.Get("revision"), 10, 64)
+	if !validAppsPreviewReason(values.Get("reason")) {
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Profile", "/apps?view=profiles", localized("flows.apps.profile_preview_failed"), localized("flows.refusal.reason_bounded"))
+		return
+	}
 	if err != nil || revision <= 0 || strconv.FormatInt(revision, 10) != values.Get("revision") ||
-		!validWebBoundedText(values.Get("profile_id"), 128) || !validWebBoundedText(values.Get("reason"), 500) {
+		!validWebBoundedText(values.Get("profile_id"), 128) {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Profile", "/apps?view=profiles", localized("flows.apps.profile_preview_failed"), localized("flows.apps.refusal.profile_form"))
 		return
 	}
@@ -352,6 +360,7 @@ func (s *Server) previewCatalogProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
+		ReturnTo:  "/apps?view=profiles",
 		TitleText: localized("apps.profile_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{NavItem: "nav.profiles"},
 		CatalogProfileReview: &catalogProfileReviewPage{
@@ -402,12 +411,12 @@ func (s *Server) previewDefaultProfiles(w http.ResponseWriter, r *http.Request) 
 	if !s.requireCatalogAdmin(w, r, "/apps?view=profiles") {
 		return
 	}
-	values, err := parseCatalogWebForm(w, r, map[string]int{"reason": 1}, []string{"reason"})
+	values, err := parseCatalogWebForm(w, r, map[string]int{"reason": 1}, nil)
 	if err != nil {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_preview_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
-	if !validWebBoundedText(values.Get("reason"), 500) {
+	if !validAppsPreviewReason(values.Get("reason")) {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, operator.DefaultProfileSetID, "/apps?view=profiles", localized("flows.apps.defaults_preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
@@ -424,6 +433,7 @@ func (s *Server) previewDefaultProfiles(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
+		ReturnTo:  "/apps?view=profiles",
 		TitleText: localized("apps.default_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{NavItem: "nav.profiles"},
 		CatalogDefaultReview: &catalogDefaultProfilesReviewPage{
@@ -465,6 +475,7 @@ func (s *Server) applyDefaultProfiles(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Idempotency-Replayed", "true")
 	}
 	s.render(w, r, "catalog_review.html", page{
+		ReturnTo:  "/apps?view=profiles",
 		TitleText: localized("apps.default_result.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps:                 &appsSurfacePage{NavItem: "nav.profiles"},
 		CatalogDefaultResult: &catalogDefaultProfilesResultPage{Result: result},
@@ -478,16 +489,20 @@ func (s *Server) previewCatalogAssignment(w http.ResponseWriter, r *http.Request
 	}
 	values, err := parseCatalogWebForm(w, r, map[string]int{
 		"machine_id": 1, "profile": 1, "reason": 1,
-	}, []string{"machine_id", "profile", "reason"})
+	}, []string{"machine_id", "profile"})
 	if err != nil {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Assignment", "/apps?view=assignments", localized("flows.assignment.preview_failed"), localized("flows.apps.refusal.form"))
 		return
 	}
 	profileID, revisionText, ok := strings.Cut(values.Get("profile"), "@")
 	revision, parseErr := strconv.ParseInt(revisionText, 10, 64)
+	if !validAppsPreviewReason(values.Get("reason")) {
+		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Assignment", "/apps?view=assignments", localized("flows.assignment.preview_failed"), localized("flows.refusal.reason_bounded"))
+		return
+	}
 	if !ok || strings.Contains(revisionText, "@") || parseErr != nil || revision <= 0 ||
 		!validWebBoundedText(values.Get("machine_id"), 128) || strings.Contains(values.Get("machine_id"), "/") ||
-		!validWebBoundedText(profileID, 128) || !validWebBoundedText(values.Get("reason"), 500) {
+		!validWebBoundedText(profileID, 128) {
 		s.renderAppsRefusal(w, r, http.StatusBadRequest, "Assignment", "/apps?view=assignments", localized("flows.assignment.preview_failed"), localized("flows.apps.refusal.assignment_form"))
 		return
 	}
@@ -506,6 +521,7 @@ func (s *Server) previewCatalogAssignment(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.render(w, r, "catalog_review.html", page{
+		ReturnTo:  "/apps?view=assignments",
 		TitleText: localized("apps.assignment_review.heading"), Nav: "apps", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Apps: &appsSurfacePage{NavItem: "nav.assignments"},
 		CatalogAssignmentReview: &catalogAssignmentReviewPage{

@@ -101,8 +101,7 @@ CREATE INDEX IF NOT EXISTS ix_registry_lifecycle_occurred_malformed
 
 -- 看過的 /etc/machine-id 是不可自動復原的身分證據，不是 latest health sample。
 -- observed_state 會受 retention 清理；若只從最近 N 筆重算，clone 停止回報後衝突
--- 會自己消失。這張 projection/latch 永不由 retention 刪除，只有 retire 舊名冊身分
--- 並重新 enroll 才會讓新身分有一個乾淨的 machine_id。
+-- 會自己消失。保留所有身分線索。管理員選定身分後，其他身分再次回報就會恢復衝突。
 CREATE TABLE IF NOT EXISTS machine_identity_hints (
   machine_id        TEXT NOT NULL REFERENCES machine_registry(machine_id),
   hint              TEXT NOT NULL,
@@ -111,6 +110,26 @@ CREATE TABLE IF NOT EXISTS machine_identity_hints (
   observation_count INTEGER NOT NULL CHECK (observation_count > 0),
   PRIMARY KEY (machine_id, hint)
 );
+
+CREATE TABLE IF NOT EXISTS machine_identity_decisions (
+  decision_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  machine_id  TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  kept_hint   TEXT NOT NULL,
+  decided_at  TEXT NOT NULL,
+  actor       TEXT NOT NULL,
+  reason      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_identity_decisions_machine
+  ON machine_identity_decisions(machine_id, decision_id DESC);
+CREATE TABLE IF NOT EXISTS machine_identity_reappearances (
+  decision_id INTEGER NOT NULL REFERENCES machine_identity_decisions(decision_id),
+  machine_id  TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  hint        TEXT NOT NULL,
+  seen_at     TEXT NOT NULL,
+  PRIMARY KEY (decision_id, hint)
+);
+CREATE INDEX IF NOT EXISTS ix_identity_reappearances_machine
+  ON machine_identity_reappearances(machine_id);
 
 -- 一次性 enroll token。用過即焚。
 CREATE TABLE IF NOT EXISTS enrollment_tokens (
@@ -222,6 +241,22 @@ CREATE TABLE IF NOT EXISTS machine_job_capabilities (
   capability  TEXT NOT NULL,
   supported   INTEGER NOT NULL CHECK (supported IN (0,1)),
   PRIMARY KEY (machine_id, sent_at, capability),
+  FOREIGN KEY (machine_id, sent_at) REFERENCES machine_checkins(machine_id, sent_at) ON DELETE CASCADE
+);
+
+-- The settings digest the Hub answered each machine's latest check-in with,
+-- and when the Hub received that check-in. The agent adopts the answer before
+-- it waits for its next check-in, so the Hub judges the machine by these
+-- settings as well as the ones the check-in reported. The answer belongs only
+-- to the check-in whose sent_at it names and goes when retention removes that
+-- check-in; a later check-in recorded without one falls back to the settings
+-- the Hub assigns now. One row per machine; a separate optional table keeps a
+-- Hub rollback compatible.
+CREATE TABLE IF NOT EXISTS machine_checkin_answer (
+  machine_id      TEXT PRIMARY KEY,
+  sent_at         TEXT NOT NULL,
+  received_at     TEXT NOT NULL,
+  settings_digest TEXT NOT NULL,
   FOREIGN KEY (machine_id, sent_at) REFERENCES machine_checkins(machine_id, sent_at) ON DELETE CASCADE
 );
 
@@ -846,6 +881,10 @@ CREATE INDEX IF NOT EXISTS ix_jobs_read_desired_created
   ON jobs (desired_id, created_at DESC, revision DESC, job_id DESC);
 CREATE INDEX IF NOT EXISTS ix_desired_state_read_resource
   ON desired_state (resource_kind, resource_id, desired_id);
+-- A device's latest sync starts from that device's sync requests, so the
+-- lookup follows what operators requested, not every job the device ran.
+CREATE INDEX IF NOT EXISTS ix_desired_state_read_scope
+  ON desired_state (resource_kind, resource_id, scope_type, scope_id, desired_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_desired_state_resource_revision
   ON desired_state (resource_kind, resource_id, revision);
 
@@ -1445,6 +1484,15 @@ CREATE TABLE IF NOT EXISTS hub_events (
   detail   TEXT NOT NULL    -- 人看得懂的一句話
 );
 CREATE INDEX IF NOT EXISTS ix_hub_events_at ON hub_events(at DESC);
+
+-- The Hub's own stops, newest 64 kept: the last moment a run was alive and the
+-- moment the next run started listening. A machine cannot check in while the
+-- Hub is down, so a check-in deadline that had not run out when a stop began
+-- restarts from listening_since (state.CheckinDeadline).
+CREATE TABLE IF NOT EXISTS hub_stops (
+  listening_since TEXT PRIMARY KEY,
+  down_from       TEXT NOT NULL
+);
 
 -- 設定原則是不可變的：發佈一次就釘死一個 (policy_id, policy_revision)。
 -- 改值等於發佈下一個 revision，舊的留著，因為機器可能還在跑它。
@@ -2056,7 +2104,8 @@ CREATE TABLE IF NOT EXISTS signin_sessions (
  state TEXT NOT NULL CHECK(state IN ('pending','started','waiting_for_code','submitted','done','failed','expired','cancelled')),
  created_at TEXT NOT NULL,
  expires_at TEXT NOT NULL,
- reason TEXT NOT NULL DEFAULT ''
+ reason TEXT NOT NULL DEFAULT '',
+ exit_status INTEGER CHECK (exit_status IS NULL OR exit_status BETWEEN 1 AND 255)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS signin_one_active ON signin_sessions(machine_id,cli,slot)
  WHERE state IN ('pending','started','waiting_for_code','submitted');
@@ -2105,3 +2154,92 @@ BEGIN
  WHERE (excluded.received_at,excluded.measured_at,excluded.observation_sequence) >
  (observed_latest.received_at,observed_latest.measured_at,observed_latest.observation_sequence);
 END;
+
+CREATE TABLE IF NOT EXISTS finding_pending (
+  machine_id  TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  finding_key TEXT NOT NULL,
+  code        TEXT NOT NULL,
+  since       TEXT NOT NULL,
+  severity    INTEGER NOT NULL CHECK (severity >= 0),
+  PRIMARY KEY (machine_id, finding_key)
+);
+
+CREATE TABLE IF NOT EXISTS finding_items (
+  item_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  machine_id    TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  finding_key   TEXT NOT NULL,
+  kind          TEXT NOT NULL,
+  code          TEXT NOT NULL,
+  subject       TEXT NOT NULL,
+  first_seen_at TEXT NOT NULL,
+  severity      INTEGER NOT NULL,
+  changed_at    TEXT NOT NULL,
+  resolved_at   TEXT,
+  resolution    TEXT CHECK (resolution IN ('cleared','retired'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS finding_items_open
+  ON finding_items(machine_id, finding_key) WHERE resolved_at IS NULL;
+CREATE INDEX IF NOT EXISTS finding_items_resolved
+  ON finding_items(resolved_at) WHERE resolved_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS finding_decisions (
+  decision_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+  machine_id   TEXT NOT NULL,
+  finding_key  TEXT NOT NULL,
+  decision     TEXT NOT NULL CHECK (decision IN ('acknowledged','deferred')),
+  reason       TEXT NOT NULL,
+  actor        TEXT NOT NULL,
+  decided_at   TEXT NOT NULL,
+  until        TEXT NOT NULL,
+  severity_at_decision INTEGER NOT NULL,
+  ended_at     TEXT,
+  end_reason   TEXT CHECK (end_reason IN ('expired','worsened','reopened','replaced','retired'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS finding_decisions_active
+  ON finding_decisions(machine_id, finding_key) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS finding_decisions_history
+  ON finding_decisions(machine_id, finding_key, decision_id DESC) WHERE ended_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS finding_decisions_ended
+  ON finding_decisions(ended_at) WHERE ended_at IS NOT NULL;
+
+-- Later syncs, decision ends and operator renames must not change a closed
+-- item. Keep the sync job chosen at closure and the decision as it stood then
+-- for the lifetime of the item. The read shows the job's current state while
+-- the job row exists.
+CREATE TABLE IF NOT EXISTS finding_closures (
+  item_id INTEGER PRIMARY KEY REFERENCES finding_items(item_id) ON DELETE CASCADE,
+  job_id TEXT, job_state TEXT, created_at TEXT, finished_at TEXT,
+  decision_id INTEGER, decision TEXT, reason TEXT, actor TEXT, actor_name TEXT,
+  decided_at TEXT, until TEXT, severity_at_decision INTEGER, ended_at TEXT, end_reason TEXT
+);
+CREATE VIEW IF NOT EXISTS finding_closure_values AS
+ SELECT i.item_id,j.job_id,j.state,j.created_at,j.terminal_at,
+   d.decision_id,d.decision,d.reason,d.actor,COALESCE(a.username,d.actor),d.decided_at,d.until,d.severity_at_decision,
+   CASE WHEN d.ended_at<=i.changed_at THEN d.ended_at
+        WHEN d.until<=i.changed_at THEN d.until
+        WHEN d.decision_id IS NOT NULL AND i.resolution='retired' THEN i.changed_at END,
+   CASE WHEN d.ended_at<=i.changed_at THEN d.end_reason
+        WHEN d.until<=i.changed_at THEN 'expired'
+        WHEN d.decision_id IS NOT NULL AND i.resolution='retired' THEN 'retired' END
+ FROM finding_items i
+ LEFT JOIN jobs j ON j.job_id=(SELECT j2.job_id FROM jobs j2 JOIN desired_state ds ON ds.desired_id=j2.desired_id
+   WHERE j2.machine_id=i.machine_id AND ds.resource_kind='device' AND ds.resource_id='sync'
+   AND j2.created_at BETWEEN i.first_seen_at AND i.changed_at
+   ORDER BY j2.created_at DESC,j2.revision DESC,j2.job_id DESC LIMIT 1)
+ LEFT JOIN finding_decisions d ON d.decision_id=(SELECT decision_id FROM finding_decisions
+   WHERE machine_id=i.machine_id AND finding_key=i.finding_key AND decided_at BETWEEN i.first_seen_at AND i.changed_at
+   ORDER BY decided_at DESC,decision_id DESC LIMIT 1)
+ LEFT JOIN hub_accounts a ON substr(d.actor,1,11)='local-user:' AND a.account_id=substr(d.actor,12)
+ WHERE i.resolved_at IS NOT NULL;
+CREATE TRIGGER IF NOT EXISTS finding_closure_update AFTER UPDATE OF resolved_at ON finding_items
+ WHEN OLD.resolved_at IS NULL AND NEW.resolved_at IS NOT NULL
+BEGIN
+ INSERT INTO finding_closures SELECT * FROM finding_closure_values WHERE item_id=NEW.item_id;
+END;
+CREATE TRIGGER IF NOT EXISTS finding_closure_insert AFTER INSERT ON finding_items
+ WHEN NEW.resolved_at IS NOT NULL
+BEGIN
+ INSERT INTO finding_closures SELECT * FROM finding_closure_values WHERE item_id=NEW.item_id;
+END;
+INSERT INTO finding_closures SELECT * FROM finding_closure_values
+ WHERE item_id NOT IN (SELECT item_id FROM finding_closures);

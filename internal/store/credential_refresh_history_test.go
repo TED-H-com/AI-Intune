@@ -2,33 +2,36 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand"
 	"path/filepath"
 	"reflect"
-	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
-// credRefreshHistoryReferenceSQL is the statement credRefreshHistorySQL
-// replaced. It reads every retained credential observation.
+// Rank all retained rows independently of the indexed walk.
 const credRefreshHistoryReferenceSQL = `
-SELECT o.machine_id,
-       COALESCE(NULLIF(m.display_name, ''), o.machine_id),
-       o.subject,
-       COUNT(DISTINCT json_extract(o.payload, '$.file_mtime')),
-       MIN(o.measured_at),
-       MAX(json_extract(o.payload, '$.file_mtime')),
-       CASE WHEN m.retired_at IS NULL THEN 0 ELSE 1 END
-  FROM observed_state o
-  JOIN machine_registry m ON m.machine_id = o.machine_id
- WHERE o.kind = 'credential' AND o.received_at <= ?
- GROUP BY o.machine_id, m.display_name, o.subject, m.retired_at`
+WITH ranked AS (
+ SELECT machine_id, subject, json_extract(payload, '$.file_mtime') AS mt, payload,
+        MIN(measured_at) OVER (PARTITION BY machine_id, subject) AS first_seen,
+        ROW_NUMBER() OVER (PARTITION BY machine_id, subject, json_extract(payload, '$.file_mtime')
+                           ORDER BY received_at, rowid) AS position
+   FROM observed_state
+  WHERE kind = 'credential' AND received_at <= ?
+)
+SELECT r.machine_id, COALESCE(NULLIF(m.display_name, ''), r.machine_id),
+       r.subject, r.mt, r.first_seen, m.retired_at IS NOT NULL, r.payload
+  FROM ranked r JOIN machine_registry m ON m.machine_id = r.machine_id
+ WHERE position = 1
+ ORDER BY r.machine_id, r.subject, r.mt`
 
-func credHistoryRows(t *testing.T, st *Store, query, at string, columns int) ([]string, error) {
+func credHistoryRows(t *testing.T, st *Store, query, at string) ([]string, error) {
 	t.Helper()
 	rows, err := st.DB().Query(query, at)
 	if err != nil {
@@ -49,8 +52,8 @@ func credHistoryRows(t *testing.T, st *Store, query, at string, columns int) ([]
 		if err := rows.Scan(targets...); err != nil {
 			return nil, err
 		}
-		parts := make([]string, columns)
-		for i := range parts {
+		parts := make([]string, len(values))
+		for i := range values {
 			parts[i] = fmt.Sprintf("%T:%v", values[i], values[i])
 		}
 		out = append(out, strings.Join(parts, "|"))
@@ -58,7 +61,6 @@ func credHistoryRows(t *testing.T, st *Store, query, at string, columns int) ([]
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	sort.Strings(out)
 	return out, nil
 }
 
@@ -70,26 +72,74 @@ func referenceCredRefreshHistory(t *testing.T, st *Store, at time.Time) (credRef
 	}
 	defer rows.Close()
 	out := credRefreshFleet{}
+	type observation struct {
+		Status  string     `json:"status"`
+		Expiry  *time.Time `json:"expires_at"`
+		Refresh *time.Time `json:"last_refresh"`
+	}
+	var prev *observation
 	for rows.Next() {
-		var machineID, displayName, subject, first string
-		var distinct, retired int
-		var fileMTime sql.NullString
-		if err := rows.Scan(&machineID, &displayName, &subject, &distinct, &first, &fileMTime, &retired); err != nil {
-			return nil, fmt.Errorf("store: scan credential refresh history: %w", err)
-		}
-		h := credRefresh{DisplayName: displayName, FirstSeen: parseTime(first), FileMTime: parseTimePtr(fileMTime), Retired: retired != 0}
-		if distinct > 1 {
-			h.Refreshes = distinct - 1
+		var machineID, displayName, subject, first, payload string
+		var retired bool
+		var mt sql.NullString
+		if err := rows.Scan(&machineID, &displayName, &subject, &mt, &first, &retired, &payload); err != nil {
+			return nil, err
 		}
 		if out[machineID] == nil {
 			out[machineID] = map[string]credRefresh{}
+		}
+		h, seen := out[machineID][subject]
+		if !seen {
+			h = credRefresh{DisplayName: displayName, FirstSeen: parseTime(first), Retired: retired}
+			prev = nil
+		}
+		if mt.Valid {
+			var c observation
+			if err := json.Unmarshal([]byte(payload), &c); err != nil {
+				return nil, err
+			}
+			if prev != nil && (c.Status == "configured" || c.Status == "expires_soon") {
+				expiry := c.Expiry != nil && (prev.Expiry == nil || prev.Expiry.Before(*c.Expiry))
+				refresh := c.Refresh != nil && (prev.Refresh == nil || prev.Refresh.Before(*c.Refresh))
+				if expiry || refresh {
+					h.Refreshes++
+					h.FileMTime = parseTimePtr(mt)
+				}
+			}
+			prev = &c
 		}
 		out[machineID][subject] = h
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: iterate credential refresh history: %w", err)
 	}
-	return out, nil
+
+	latest, err := st.DB().Query(`
+SELECT machine_id, subject, payload FROM (
+ SELECT machine_id, subject, payload,
+        ROW_NUMBER() OVER (PARTITION BY machine_id, subject
+                           ORDER BY received_at DESC, measured_at DESC, rowid DESC) AS position
+   FROM observed_state WHERE kind = 'credential' AND received_at <= ?
+) WHERE position = 1`, fmtTime(at))
+	if err != nil {
+		return nil, err
+	}
+	defer latest.Close()
+	for latest.Next() {
+		var machineID, subject, payload string
+		if err := latest.Scan(&machineID, &subject, &payload); err != nil {
+			return nil, err
+		}
+		var c model.Credential
+		if json.Unmarshal([]byte(payload), &c) != nil || (c.Status != "configured" && c.Status != "expires_soon") ||
+			(c.ExpiresAt != nil && !at.Before(*c.ExpiresAt)) {
+			continue
+		}
+		h := out[machineID][subject]
+		h.Usable = true
+		out[machineID][subject] = h
+	}
+	return out, latest.Err()
 }
 
 func insertCredHistoryMachine(t *testing.T, st *Store, id, name string, retired any) {
@@ -111,6 +161,14 @@ func TestCredRefreshHistoryMatchesReference(t *testing.T) {
 	rng := rand.New(rand.NewSource(20261114))
 	t0 := time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC)
 	pool := []string{`{"provider":"x"}`, `{"file_mtime":null}`, `{"file_mtime":""}`, `{"file_mtime":"2026-11-01T00:00:00Z"}`, `{"file_mtime":"2026-11-02T00:00:00Z"}`, `{"file_mtime":"2026-11-03T00:00:00.5+08:00"}`, `{"file_mtime":"2026-11-01T00:00:00Z","status":"ok"}`, `{"file_mtime":7}`, `{"file_mtime":7.5}`, `{"file_mtime":true}`, `{"file_mtime":{"a":1}}`, `{"file_mtime":[1,2]}`, `{"file_mtime":"a","file_mtime":"b"}`, `[1,2]`, `"text"`}
+	pool = append(pool,
+		`{"status":"configured","expires_at":"2026-11-10T00:00:04Z"}`,
+		`{"status":"expires_soon","file_mtime":"2026-11-01T00:00:00Z"}`,
+		`{"file_mtime":"2026-11-01T00:00:00Z","status":"configured","expires_at":"2026-11-02T00:00:00Z"}`,
+		`{"file_mtime":"2026-11-02T00:00:00Z","status":"configured","expires_at":"2026-11-03T00:00:00Z"}`,
+		`{"file_mtime":"2026-11-02T00:00:00Z","status":"failed","expires_at":"2026-11-04T00:00:00Z"}`,
+		`{"file_mtime":7.5,"status":"expires_soon","last_refresh":"2026-11-02T00:00:00Z"}`,
+	)
 	subjects := []string{"", "claude", "claude-2", "codex", "克勞德"}
 	var last []string
 	for r := 0; r < credRefreshHistoryRounds; r++ {
@@ -144,19 +202,10 @@ func TestCredRefreshHistoryMatchesReference(t *testing.T) {
 		}
 		instants = append(instants, t0.Add(7*time.Second), t0.Add(8*time.Second))
 		for _, at := range instants {
-			want, we := credHistoryRows(t, st, credRefreshHistoryReferenceSQL, fmtTime(at), 7)
-			got, ge := credHistoryRows(t, st, credRefreshHistorySQL, fmtTime(at), 7)
+			want, we := credHistoryRows(t, st, credRefreshHistoryReferenceSQL, fmtTime(at))
+			got, ge := credHistoryRows(t, st, credRefreshHistorySQL, fmtTime(at))
 			if we != nil || ge != nil || !reflect.DeepEqual(got, want) {
 				t.Fatalf("round %d instant %s: reference error %v, query error %v; got %v; want %v", r, at, we, ge, got, want)
-			}
-			full, err := credHistoryRows(t, st, credRefreshHistorySQL, fmtTime(at), 8)
-			if err != nil {
-				t.Fatalf("round %d instant %s: %v; got %v; want %v", r, at, err, got, want)
-			}
-			for _, row := range full {
-				if !strings.HasSuffix(row, "|int64:0") {
-					t.Fatalf("round %d instant %s: invalid row %s; got %v; want %v", r, at, row, got, want)
-				}
 			}
 			actual, ae := st.credRefreshHistory(at)
 			expected, ee := referenceCredRefreshHistory(t, st, at)
@@ -179,18 +228,16 @@ func TestCredRefreshHistoryTextInstants(t *testing.T) {
 		insertCredHistoryObservation(t, st, fmt.Sprint(i), "m1", "claude", "credential", at, at, payload)
 	}
 	for _, at := range []string{"", "2026", "2026-11-10T00:00:01Z", "2026-11-10t00:00:01z", "2026-11-10T00:00:01+00:00", "zzzz", "9999-12-31T23:59:59Z"} {
-		want, we := credHistoryRows(t, st, credRefreshHistoryReferenceSQL, at, 7)
-		got, ge := credHistoryRows(t, st, credRefreshHistorySQL, at, 7)
+		want, we := credHistoryRows(t, st, credRefreshHistoryReferenceSQL, at)
+		got, ge := credHistoryRows(t, st, credRefreshHistorySQL, at)
 		if we != nil || ge != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("instant %q: errors %v, %v; got %v; want %v", at, we, ge, got, want)
 		}
 	}
 }
 
-// Numerically equal file times written in different JSON number forms are one
-// value. Which form SQLite reports for that value is not defined, so the two
-// statements may differ there; credRefreshHistory maps every value that is not
-// a timestamp to no file time, so its result is the same.
+// Numerically equal keys collapse to one value, including 1 and true.
+// Non-timestamp keys contribute evidence but cannot supply a wall clock.
 func TestCredRefreshHistoryNumericFileTimes(t *testing.T) {
 	st := newTestStore(t)
 	insertCredHistoryMachine(t, st, "m1", "one", nil)
@@ -231,21 +278,66 @@ func TestCredRefreshHistoryNumericFileTimes(t *testing.T) {
 				t.Fatalf("instant %s subject %s: got %+v, present %t", at, subject, h, ok)
 			}
 		}
-		for _, query := range []struct{ name, sql string }{
-			{"reference", credRefreshHistoryReferenceSQL},
-			{"history", credRefreshHistorySQL},
-		} {
-			rows, err := credHistoryRows(t, st, query.sql, fmtTime(at), 7)
-			if err != nil || len(rows) != 5 {
-				t.Fatalf("instant %s subject all: %s rows %v, error %v", at, query.name, rows, err)
-			}
-			for _, row := range rows {
-				columns := strings.Split(row, "|")
-				if columns[3] != "int64:1" {
-					t.Fatalf("instant %s subject %s: %s row %s", at, columns[2], query.name, row)
-				}
-			}
+		rows, err := credHistoryRows(t, st, credRefreshHistorySQL, fmtTime(at))
+		expected, refErr := credHistoryRows(t, st, credRefreshHistoryReferenceSQL, fmtTime(at))
+		if err != nil || refErr != nil || len(rows) != 5 || !reflect.DeepEqual(rows, expected) {
+			t.Fatalf("instant %s: errors %v, %v; got %v; want %v", at, err, refErr, rows, expected)
 		}
+	}
+}
+
+func TestCredRefreshHistoryRenewalEvidence(t *testing.T) {
+	st := newTestStore(t)
+	insertCredHistoryMachine(t, st, "m", "one", nil)
+	const (
+		a = `"2026-11-01T00:00:00Z"`
+		b = `"2026-11-02T00:00:00Z"`
+		c = `"2026-11-03T00:00:00Z"`
+	)
+	row := func(mt, status, expiry, refresh string) string {
+		return fmt.Sprintf(`{"file_mtime":%s,"status":%q,"expires_at":%s,"last_refresh":%s}`, mt, status, expiry, refresh)
+	}
+	first := row(a, "configured", b, "null")
+	touch := row(b, "configured", b, "null")
+	renew := row(b, "configured", c, "null")
+	for _, tc := range []struct {
+		name     string
+		payloads []string
+		count    int
+		latest   string
+	}{
+		{"touch", []string{first, touch}, 0, ""},
+		{"expiry", []string{first, renew, row(c, "configured", c, "null")}, 1, b},
+		{"equal instant", []string{first, row(b, "configured", `"2026-11-02T08:00:00+08:00"`, "null")}, 0, ""},
+		{"refresh", []string{row(a, "configured", "null", a), row(b, "configured", "null", b)}, 1, b},
+		{"expires soon", []string{first, row(b, "expires_soon", c, "null")}, 1, b},
+		{"no advance", []string{row(a, "configured", c, a), row(b, "configured", b, a)}, 0, ""},
+		{"failed", []string{first, row(b, "failed", c, "null")}, 0, ""},
+		{"first receipt", []string{first, touch, renew}, 0, ""},
+		{"file order", []string{renew, first, touch}, 1, b},
+		{"previous file", []string{first, row(b, "failed", c, "null"), row(c, "configured", c, "null")}, 0, ""},
+		{"new evidence", []string{row(a, "failed", "null", "null"), renew, row(c, "configured", b, a)}, 2, c},
+		{"numeric", []string{row("2", "configured", b, "null"), row("10", "configured", c, "null")}, 1, ""},
+		{"text", []string{row(`"a"`, "configured", b, "null"), row(`"b"`, "configured", c, "null")}, 1, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for i, payload := range tc.payloads {
+				at := fmt.Sprintf("2026-11-10T00:00:%02dZ", i)
+				insertCredHistoryObservation(t, st, tc.name+fmt.Sprint(i), "m", tc.name, KindCredential, at, at, payload)
+			}
+			got, err := st.credRefreshHistory(parseTime("2026-11-10T00:00:02Z"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			h, ok := got["m"][tc.name]
+			var latest string
+			if h.FileMTime != nil {
+				latest = fmt.Sprintf("%q", fmtTime(*h.FileMTime))
+			}
+			if !ok || h.Refreshes != tc.count || latest != tc.latest {
+				t.Fatalf("got %+v, want %d renewals, latest %s", h, tc.count, tc.latest)
+			}
+		})
 	}
 }
 
@@ -282,7 +374,7 @@ func TestCredRefreshHistoryReportsUnreadablePayload(t *testing.T) {
 	setup := func(t *testing.T, payload string, retired any, kind string) *Store {
 		st := newTestStore(t)
 		insertCredHistoryMachine(t, st, "m1", "one", retired)
-		for i, p := range []string{`{"file_mtime":"2026-11-01T00:00:00Z"}`, payload, `{"file_mtime":"2026-11-02T00:00:00Z"}`} {
+		for i, p := range []string{`{"file_mtime":"2026-11-01T00:00:00Z"}`, payload, `{"file_mtime":"2026-11-02T00:00:00Z","status":"configured","expires_at":"2026-11-03T00:00:00Z"}`} {
 			at := fmt.Sprintf("2026-11-10T00:00:%02dZ", i*10)
 			k := "credential"
 			if i == 1 {
@@ -306,7 +398,7 @@ func TestCredRefreshHistoryReportsUnreadablePayload(t *testing.T) {
 					t.Fatalf("instant %s: got %v, want invalid payload error", at, err)
 				}
 			}
-			if _, err := credHistoryRows(t, st, credRefreshHistoryReferenceSQL, "2026-11-10T00:00:30Z", 7); (err != nil) != tc.referenceFails {
+			if _, err := credHistoryRows(t, st, credRefreshHistoryReferenceSQL, "2026-11-10T00:00:30Z"); (err != nil) != tc.referenceFails {
 				t.Fatalf("reference error %v, want failure %t", err, tc.referenceFails)
 			}
 			checkCredHistoryIntegrity(t, st)
@@ -333,17 +425,12 @@ func TestCredRefreshHistoryPlan(t *testing.T) {
 	var got []string
 	temp := 0
 	for _, entry := range strings.Split(plan, "; ") {
-		for _, prefix := range []string{"SEARCH o ", "SCAN o ", "SEARCH h ", "SCAN h "} {
-			if strings.HasPrefix(entry, prefix) {
-				got = append(got, entry)
-			}
-		}
-		if strings.Contains(entry, "ORDER BY") {
-			t.Fatalf("unexpected ORDER BY: %s", plan)
+		if strings.HasPrefix(entry, "SEARCH o ") || strings.HasPrefix(entry, "SCAN o ") {
+			got = append(got, entry)
 		}
 		if strings.Contains(entry, "TEMP B-TREE") {
 			temp++
-			if entry != "USE TEMP B-TREE FOR GROUP BY" {
+			if entry != "USE TEMP B-TREE FOR ORDER BY" {
 				t.Fatalf("unexpected temporary tree: %s", plan)
 			}
 		}
@@ -351,11 +438,12 @@ func TestCredRefreshHistoryPlan(t *testing.T) {
 	want := []string{
 		"SEARCH o USING COVERING INDEX ix_observed_credential_mtime (machine_id=?)",
 		"SEARCH o USING COVERING INDEX ix_observed_credential_mtime (machine_id=? AND subject>?)",
+		"SEARCH o EXISTS USING COVERING INDEX ix_observed_prune (machine_id=? AND kind=? AND subject=? AND received_at<?)",
+		"SEARCH o USING INDEX ix_observed_recent (machine_id=? AND kind=? AND subject=?)",
 		"SEARCH o USING INDEX ix_observed_credential_mtime (machine_id=? AND subject=?)",
 		"SEARCH o USING INDEX ix_observed_credential_mtime (machine_id=? AND subject=? AND <expr>>?)",
-		"SEARCH h USING COVERING INDEX ix_observed_changes (kind=?)",
-		"SEARCH o USING INDEX ix_observed_credential_mtime (machine_id=? AND subject=? AND <expr>=?)",
-		"SEARCH o USING INDEX ix_observed_recent (machine_id=? AND kind=? AND subject=?)",
+		"SEARCH o USING INTEGER PRIMARY KEY (rowid=?)",
+		"SEARCH o USING INTEGER PRIMARY KEY (rowid=?)",
 	}
 	if !reflect.DeepEqual(got, want) || temp != 1 {
 		t.Fatalf("unexpected plan: %s", plan)
@@ -405,7 +493,7 @@ SELECT ? || '-' || i, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 1790812800 + i, 'unixepo
 		var result []string
 		for i := 0; i < 3; i++ {
 			start := time.Now()
-			rows, err := credHistoryRows(t, st, query, at, 7)
+			rows, err := credHistoryRows(t, st, query, at)
 			elapsed := time.Since(start)
 			if err != nil {
 				t.Fatal(err)
@@ -426,15 +514,8 @@ SELECT ? || '-' || i, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 1790812800 + i, 'unixepo
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("instant %s: got %v; want %v", at, got, want)
 		}
-		if i == 0 {
-			if len(got) != 8 {
-				t.Fatalf("got %d groups, want 8", len(got))
-			}
-			for _, row := range got {
-				if strings.Split(row, "|")[3] != "int64:20" {
-					t.Fatalf("expected 20 distinct times: %s", row)
-				}
-			}
+		if len(got) != 8*20 {
+			t.Fatalf("got %d rows, want 20 distinct file times in each of 8 groups", len(got))
 		}
 	}
 	t.Logf("instant A: reference=%s new=%s; instant B: reference=%s new=%s", durations[0][0], durations[0][1], durations[1][0], durations[1][1])

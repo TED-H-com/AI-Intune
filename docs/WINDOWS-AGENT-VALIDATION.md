@@ -17,10 +17,22 @@ Each bundle contains `VERSION`, `clawctl-agent.exe`, `clawctl-agent.task.xml`, a
 `install-agent-windows.ps1`. The Makefile's `VERSION` sets the version value. To set it yourself, use
 `make agent-bundles-windows VERSION='<chosen version>'`.
 
-The agent runs as a scheduled task of the installing account. It is the counterpart of the Linux systemd system unit that runs with an explicit `User=`, and of the macOS
-LaunchAgent. There is no LocalSystem service. The task signs in with S4U: it runs as that account whether or not anyone is signed in,
-and it stores no password. It starts once at boot and once when that account signs in. After the agent exits, a once-a-minute trigger starts it again,
-and the trigger is skipped while the agent runs. After sign-out, or after a restart that stops at the sign-in screen, the device keeps checking in.
+## Choose the task mode
+
+Both modes run the GUI agent directly as the installing account with least privilege. The agent detaches
+from a console unless started with `--console`. Commands run without a console window. Task Scheduler
+starts the agent at the user's sign-in and checks every minute whether it needs restarting.
+
+- `--task-mode background` is the default. S4U starts the agent in session 0 at boot without storing a
+  password. Sign-out leaves the agent checking in. Commands run off the user's desktop.
+- `--task-mode signed-in` uses InteractiveToken. Choose it for CLI sign-ins stored in Windows Credential
+  Manager. Sign in as the installing account before running the installer. The agent runs only while
+  that account is signed in. Sign-out stops check-ins and job execution until the next sign-in.
+
+In background mode the agent and everything it starts run outside the interactive desktop.
+None of them can show a window there. In signed-in mode they run on the signed-in user's desktop.
+The agent and the programs it starts get no console window. A program that opens its own window
+shows it on that desktop.
 
 S4U limits:
 
@@ -56,24 +68,60 @@ The enrollment page lists the published OSes and architectures. The existing Lin
    .\install-agent-windows.ps1 --hub '<Hub-URL>' --token-file '<token-file-on-the-Windows-machine>'
    ```
 
-   Replace the address and path inside the quotes first. A machine that already has a valid enrollment can pass only
-   `--hub '<Hub-URL>'`. When an older task that starts at sign-in is installed, the installer first stops that task and its
-   agent, then registers the new task, so two agents never run at once.
-4. The installer must end by reporting Hub ready, with a machine ID, agent version, and
-   `evidence=windows/amd64` or `evidence=windows/arm64` that match the machine.
+   Replace the address and path inside the quotes. Add `--task-mode signed-in` for the interactive account.
+   On an enrolled device, omit the token file.
+4. Check for `Hub ready` with the device ID, agent version and `evidence=windows/amd64` or
+   `evidence=windows/arm64`. The final `Managed` line names the version, task, mode and config path.
    This step waits until the Hub has stored the check-in, identity measurement, and execution capability from this start.
 5. On the Hub's page for the device, check the Windows NT version, architecture, and check-in time. The OS on the Hub must be
    `Windows NT` plus the measured version. Blank means unknown.
-6. Check that the task runs with S4U:
-   `(Get-ScheduledTask -TaskPath '\clawctl\' -TaskName clawctl-agent).Principal.LogonType`
-   is `S4U`, and State is `Running`. Sign out, or restart and stop at the sign-in screen. After five minutes the device
-   is still Online on the Hub.
+6. Inspect `Get-ScheduledTask -TaskPath '\clawctl\' -TaskName clawctl-agent`. Check for `Running` and
+   the selected principal logon type. For S4U, sign out or restart to the sign-in screen and check that
+   the device stays Online. For InteractiveToken, sign out and back in and check for a fresh check-in.
 7. Check the journal summary for `clawctl-agent.service`: it has a line count, or it is quiet (0 lines and no read failure).
    A read failure is kept separate from quiet. The summary has only line counts and message shapes; it is not a health verdict.
 8. Record the bundle version, machine ID, the Hub ready result, the Hub's OS and architecture, and the acceptance time.
    Do not record any token.
 
 On failure, keep the installer's failed step. A build and `go test` on Linux do not count as this step.
+
+## Upgrade and recovery
+
+Extract the new four-file bundle to a separate folder. From an Administrator PowerShell in that folder,
+run `.\install-agent-windows.ps1 --hub '<Hub-URL>'` as the original account. Include
+`--task-mode signed-in` on every upgrade that should use Credential Manager.
+
+The installer checks the GUI executable, version, task definition and account before stopping anything.
+It saves the task definition and state, executable and private configuration, then ends the old task,
+agent and child processes. This also replaces earlier sign-in tasks whose console window stayed open.
+The new agent must report fresh platform evidence to the Hub within 120 seconds. Use
+`--readiness-timeout 300` to allow five minutes. The accepted range is 1 to 600 seconds.
+
+If installation fails, the installer exits with an error. It restores the previous files and task and
+restarts the agent if it was running. Check the version on the final line. If restoration fails, correct
+the reported step and run the installer again.
+
+On a first install with no previous configuration, a failure at `Hub readiness` leaves the agent,
+configuration and running task in place. The installer exits with status 24. Check `/readiness`
+for the first report. At earlier steps, rollback removes the new task and binary after the agent stops.
+If enrollment succeeded, the private configuration stays in place. Retry the installer without a token.
+
+Recovery keeps a rotated credential for the same device and Hub. Read the final line to decide
+what to do next.
+
+- `Previous agent kept: <version>. Run this installer again.` The first stop failed and the task remains registered.
+- `Previous agent restored: <version>.` The previous task restarted the agent.
+- `Previous agent restored: <version>. The agent is not running. Run this installer again.` There was no saved task to restart the agent.
+- `Previous agent restored: <version>. Run this installer again.` The previous agent was stopped before installation.
+- `Restore failed: <restore step>. Previous agent files: <snapshot directory>. Run this installer again.`
+  Keep these files private. Copy them to a protected location before retrying if you need them later.
+  A successful installation removes earlier installer backups from the same temporary directory.
+
+The Windows acceptance run measures visible classic console and Windows Terminal windows against the
+signed-in desktop's baseline. It must see the console-subsystem fixture before testing both upgrades.
+It checks recovery from an agent that exits immediately, watches the signed-in agent through an
+observation and an OpenClaw job, and checks that killing the agent ends the job's grandchild while
+the same gateway process keeps answering health checks.
 
 ## Removing an AI CLI in CI acceptance
 
@@ -103,9 +151,9 @@ The Agent deletes the folder only when Windows names this user as its owner. The
 Windows makes the Administrators group the owner of the folders it creates; the Agent also accepts the owner its own
 token gives new files for that reason.
 
-GitHub's Windows runners start with the system drive close to 85% used, the line where the Agent reports a disk
-warning and the Hub reads the machine Degraded. Both runs therefore also pass when the Hub reads the machine Degraded
-for that disk warning and nothing else, while the driver's own reading of the same volume is 84% or more. The run
+GitHub's Windows runners start with the system drive close to 15% free, where the Hub can report
+“Only 15% of disk free”. Both runs also pass when that disk warning alone makes the machine Degraded
+and the driver's own reading of the same volume shows at most 16% free, rounded down. The run
 then prints an `acceptance: disk` line with the Hub's warning and the driver's reading. A low or critical disk, or any
 other finding that degrades the machine, still fails the run.
 
@@ -113,7 +161,7 @@ other finding that degrades the machine, still fails the run.
 
 The installer also registers a second scheduled task, `\clawctl\openclaw-gateway`, for the same account. It is
 disabled, so it starts nothing until the Agent installs OpenClaw on this machine. It signs in with S4U at least
-privilege, like the Agent's task, and has a boot trigger and a sign-in trigger for that account. Its action is fixed:
+privilege in both modes and has a boot trigger and a sign-in trigger for that account. Its action is fixed:
 `cmd.exe /d /s /c ""%USERPROFILE%\.local\share\clawctl\openclaw\gateway.cmd""`, with the account's real home
 written in at install time. That launcher lives in the folder where the Agent keeps OpenClaw, and the Agent writes it
 when it installs or upgrades OpenClaw, so the task runs whatever release the launcher names. Until then the file does
@@ -250,7 +298,17 @@ To enroll a Windows `amd64` or `arm64` machine with a public HTTPS Hub, open **P
 irm https://hub.example.com/join.ps1 | iex
 ```
 
-Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join`, and approve it before the printed expiry. The bootstrap verifies the approved bundle checksum and installs a scheduled task that runs the agent as that account at startup and at sign-in, whether or not anyone is signed in. Windows joins use the public HTTPS Hub and do not configure Tailscale.
+Match the printed `Join code: XXXX-XXXX` at `https://hub.example.com/machines/join` and approve before expiry while the installer is waiting. The Hub requires contact within 30 seconds. After a restart, reload the page in a few seconds. If contact has not resumed, rerun the command and approve the new code. If the approval expires first, approve again while the installer waits. Check the live byte count before approval and keep the device name within 256 UTF-8 bytes. Choose **Monitor only** or **Managed** in the approval form. Each approval counts toward the device total until you retire the registration.
+
+PowerShell displays the Hub's expiry and counts the remaining seconds from receipt of the code, including the bundle download. It retries unanswered polls, HTTP 429 and 5xx every five seconds until expiry. A rejected or expired request ends the join and leaves the interactive session open. A failed `-File` run returns a nonzero status.
+
+A repeat join to the same Hub uses the registered `\clawctl\clawctl-agent` task. It starts a stopped
+agent and waits up to 30 seconds for the installed executable to run. Check `/readiness`.
+If the task is missing or the account belongs to another Hub, retire the device in the original
+Hub, remove `%APPDATA%\clawctl\agent.json`, then run the join command again. Restore an unreadable
+or invalid configuration before joining.
+
+The bootstrap verifies the approved bundle checksum and installs a scheduled task that runs the agent as that account at startup and at sign-in, whether or not anyone is signed in. Windows joins use the public HTTPS Hub and do not configure Tailscale.
 
 A Windows join defaults to monitor-only (`jobs_enabled=false`). Observations and check-ins continue, and jobs stay off. To turn on supported Windows jobs, download the script and run it with options:
 
@@ -280,7 +338,7 @@ accepted. Omitting `-Proxy` leaves the existing environment proxy behavior in pl
 Reinstall or upgrade with `install-agent-windows.ps1` preserves `proxy_url`
 and other existing configuration fields. Use `--proxy URL` on that installer
 to set or replace it. The task launches the GUI-subsystem agent executable
-directly as the installing user, with S4U logon and least privilege, 30 seconds
+directly as the installing user. In background mode it starts with S4U logon and least privilege, 30 seconds
 after startup or that user's sign-in, and again within a minute if it exits. It
 needs no `cmd` wrapper or machine-wide environment changes. S4U gives the agent
 no network credentials, so a proxy that requires Windows authentication refuses

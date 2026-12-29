@@ -26,7 +26,7 @@
 </div>
 
 <h2 id="timeline-sources" class="section-anchor" tabindex="-1">{{$t.T "timeline.sources.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "timeline.sources.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "timeline.column.source"}}</th><th>{{$t.T "timeline.sources.rows"}}</th><th>{{$t.T "timeline.sources.reads"}}</th></tr></thead>
 <tbody>
@@ -34,19 +34,27 @@
 <tr>
   <td>{{$t.Text .Label}}</td>
   <td>{{.Count}}</td>
-  <td class="small">{{$t.Text .Evidence}}{{if not .Complete}}<div class="sub"><span class="st amber">{{$t.T "timeline.sources.incomplete"}}</span> {{$t.Text .NextStep}}</div>{{end}}</td>
+  <td class="small">
+    {{$t.Text .Evidence}}
+    {{if not .Complete}}
+    <div class="sub">
+      <span class="st amber">{{$t.T "timeline.sources.incomplete"}}</span>
+      {{if .NextHref}}<a href="{{.NextHref}}">{{$t.Text .NextStep}}</a>{{else}}{{$t.Text .NextStep}}{{end}}
+    </div>
+    {{end}}
+  </td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
 <p class="small dim">
-  {{$t.T "timeline.total.lead" $r.Window.Days}} <strong>{{$r.Total}}</strong> {{$t.T "timeline.total.rows"}}
+  {{if eq $r.Window.Days 1}}{{$t.T "timeline.total.lead_day"}}{{else}}{{$t.T "timeline.total.lead" $r.Window.Days}}{{end}} <strong>{{$r.Total}}</strong> {{$t.T "timeline.total.rows"}}
   {{if $r.Complete}}{{$t.T "timeline.complete"}}{{else}}{{$t.T "timeline.incomplete"}}{{end}}
 </p>
 
 <h2 id="timeline" class="section-anchor" tabindex="-1">{{$t.T "timeline.events.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "timeline.events.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "timeline.events.time"}}</th><th>{{$t.T "timeline.column.source"}}</th><th>{{$t.T "timeline.events.what"}}</th></tr></thead>
 <tbody>

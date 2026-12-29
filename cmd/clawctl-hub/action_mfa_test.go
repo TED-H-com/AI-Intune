@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/TED-H-com/AI-Intune/internal/totp"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -131,6 +132,103 @@ func TestActionMFARoundTrip(t *testing.T) {
 	}
 	got, err := st.LookupSession(session.Value)
 	if err != nil || !operatorauth.MFAWithin(got.SessionMFAVerifiedAt, time.Now(), time.Minute) {
+		t.Fatal("step-up proof not persisted", err)
+	}
+}
+
+// A sign-in action with stale MFA asks for the person inside the console,
+// in the page language, and keeps the original form for the retry.
+func TestSigninStepUpRendersInsideConsole(t *testing.T) {
+	unsetMFARequirement(t)
+	h, st := localAccountHandler(t)
+	a, err := st.CreateFirstAdmin("admin", "a long test password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := accountRequest(h, "POST", "/login", "username=admin&password=a+long+test+password", nil).Result().Cookies()[0]
+	secret, err := st.BeginTOTPEnrollment(a.AccountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _ := totp.Code(secret, time.Now().Unix()/30-1)
+	if _, err = st.ConfirmTOTPForSession(a.AccountID, code, session.Value); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = st.DB().Exec(`UPDATE hub_sessions SET mfa_verified_at=?`, time.Now().Add(-6*time.Minute).UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	_, why := actionMFAWindow("POST /signins/start", operatorauth.Admin, 0)
+	if why != "Fresh MFA is needed for starting or changing a CLI sign-in." {
+		t.Fatalf("why = %q", why)
+	}
+	body := "target=" + url.QueryEscape("sample-machine|claude|1")
+	post := func(locale, form string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "https://hub.example.com/signins/start", strings.NewReader(form))
+		r.RemoteAddr = "192.0.2.1:1234"
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.AddCookie(session)
+		if locale != "" {
+			r.AddCookie(&http.Cookie{Name: "clawctl_navigation_locale", Value: locale})
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	hidden := `<input type="hidden" name="target" value="sample-machine|claude|1">`
+	for _, tc := range []struct {
+		locale, language string
+		want             []string
+	}{
+		{"", "en", []string{
+			`<a href="/apps" class="nav-item on" aria-current="page">`,
+			`<h1>Confirm your identity</h1><p>` + why + `</p>`,
+			`<span class="field-label">Your current password</span><input type="password" name="password" required maxlength="256" autocomplete="current-password">`,
+			`<span class="field-label">Authenticator code</span><input name="code" required maxlength="6" inputmode="numeric" autocomplete="one-time-code">`,
+			`<button>Confirm and continue</button>`,
+		}},
+		{"zh-Hant", "zh-Hant", []string{
+			`<a href="/apps" class="nav-item on" aria-current="page">`,
+			`<h1>請確認你的身分</h1><p>開始或變更 CLI 登入前，需要重新完成 MFA。</p>`,
+			`<span class="field-label">目前的密碼</span>`,
+			`<span class="field-label">驗證器代碼</span>`,
+			`<button>確認並繼續</button>`,
+		}},
+	} {
+		w := post(tc.locale, body)
+		got := w.Body.String()
+		if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Language") != tc.language {
+			t.Fatalf("%s: status=%d cache=%q language=%q", tc.language, w.Code, w.Header().Get("Cache-Control"), w.Header().Get("Content-Language"))
+		}
+		for _, want := range append(tc.want, `<form method="post" action="/signins/start" class="action-form">`, hidden) {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: missing %s", tc.language, want)
+			}
+		}
+		if strings.Contains(got, `role="alert">`+"Reauthentication failed") {
+			t.Errorf("%s: failure shown before any attempt", tc.language)
+		}
+	}
+
+	w := post("", body+"&password=wrong+password&code=000000")
+	got := w.Body.String()
+	if w.Code != 403 || !strings.Contains(got, `<p role="alert">Reauthentication failed; check your current password and authenticator code.</p>`) ||
+		!strings.Contains(got, hidden) || !strings.Contains(got, `<a href="/apps" class="nav-item on" aria-current="page">`) {
+		t.Fatalf("failed confirmation: status=%d", w.Code)
+	}
+	if strings.Contains(got, "wrong password") || strings.Contains(got, `value="000000"`) {
+		t.Fatal("factors echoed into the form")
+	}
+	w = post("zh-Hant", body+"&password=wrong+password&code=000000")
+	if w.Code != 403 || !strings.Contains(w.Body.String(), `<p role="alert">重新驗證失敗；請檢查目前的密碼和驗證器代碼。</p>`) {
+		t.Fatalf("failed confirmation in Chinese: status=%d", w.Code)
+	}
+
+	code, _ = totp.Code(secret, time.Now().Unix()/30)
+	w = post("", body+"&password=a+long+test+password&code="+code)
+	if strings.Contains(w.Body.String(), "<h1>Confirm your identity</h1>") {
+		t.Fatalf("confirmed step-up asked again: %d", w.Code)
+	}
+	if got, err := st.LookupSession(session.Value); err != nil || !operatorauth.MFAWithin(got.SessionMFAVerifiedAt, time.Now(), time.Minute) {
 		t.Fatal("step-up proof not persisted", err)
 	}
 }

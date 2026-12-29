@@ -49,12 +49,12 @@ Being in the catalog does not mean being installed on every device. An observed 
 
 The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_registry.os` and `arch` are TEXT with no CHECK. In `internal/catalog/catalog.go`, `Platform{OS,Arch}` has no enum, and `validPlatform` in the same file only applies identifier rules, so the strings `"darwin"` and `"windows"` both pass. A string that passes does not mean that an adapter or installer exists.
 
-## Baseline of 441 production operations
+## Baseline of 461 production operations
 
-This count is by HTTP method and route: 35 non-operator operations and 406 operator
-operations. Of the operator operations, 191 are operator JSON and 215 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=154`, `operate=54` and `admin=198`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 441-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+This count is by HTTP method and route: 35 non-operator operations and 426 operator
+operations. Of the operator operations, 202 are operator JSON and 224 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=162`, `operate=54` and `admin=210`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 461-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the error records report, the Attention queue with its acknowledge, defer and reopen decisions, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -64,7 +64,7 @@ When you add or remove a route or change a method, update this section and the r
 | # | Method / route | Native source | Manual action | Operator presentation |
 |---:|---|---|---|---|
 | 1 | `POST /v1/enrollments` | `cmd/clawctl-hub/api.go` | No; the agent redeems a one-time ticket | Enrollment shows the ticket and the device result, and does not redeem the ticket for the agent |
-| 2 | `POST /v1/checkins` | `cmd/clawctl-hub/api.go` | No; agent callback | Device > Monitor shows freshness, agent instance and version |
+| 2 | `POST /v1/checkins` | `cmd/clawctl-hub/api.go` | No; agent callback | Device > Monitor shows freshness, agent instance and version. The response includes `"error_ingest":true` when error collection is on. |
 | 3 | `POST /v1/observations:batch` | `cmd/clawctl-hub/api.go` | No; agent callback | Device inventory / discovered apps / health evidence |
 | 4 | `GET /v1/jobs/next` | `cmd/clawctl-hub/jobs.go` | No; agent polling | Jobs queue and the read-only state of each device; carries the resource kind and ID so the Agent can pick an independent revision watermark; a device under a compliance action in effect gets `204` |
 | 5 | `GET /v1/agent/readiness` | `cmd/clawctl-hub/api.go` | No; bootstrap verification | Returns the latest Hub-owned check-in receipt of the authenticated device; the candidate installer binds it to this process start, the exact agent version, jobs-enabled and the fixed `device_sync_v1` executor capability; for an old agent that field is null |
@@ -96,25 +96,25 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 23 | `POST /v1/channels/{id}/inbound` | Signed provider webhook | Chat commands | Disabled by default; Telegram secret / Discord signature, allowlist, canonical permissions and one-time approvals; see CHANNELS.md |
 | 24 | `GET /version` | JSON | Public | Build version, commit and build time only |
 | 25 | `GET /join.sh` | Embedded public script | No | Secret-free Linux join command |
-| 26 | `POST /v1/join/start` | Join service | No | Rate limited device request; no operator authority |
+| 26 | `POST /v1/join/start` | Join service | No | Rate-limited device request with remaining seconds in `expires_in` |
 | 27 | `POST /v1/join/poll` | Join service | No | Device secret body; single-use approval delivery |
 | 28 | `GET /v1/join/bundle/{arch}` | Join service | No | Pending/approved device bearer; expires with request |
 | 29 | `POST /v1/agent/signins` | Agent transport | No | Machine bearer; sanitized sign-in updates only |
 | 30 | `GET /join.ps1` | Embedded public script | No | Secret-free Windows join; monitor-only by default |
 
-| 31 | `POST /api/v1/machines/{id}/errors` | `cmd/clawctl-hub/errors_api.go` | No | Machine bearer; target-bound sanitized error batches; opt-in ingest |
-| 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; filtered error records; opt-in ingest |
-| 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | Scoped errors:read token; error aggregates; opt-in ingest |
-| 441 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | No | The `errors:read` token grants access to limited record and occurrence totals by machine and UTC hour when ingest is enabled. |
+| 31 | `POST /api/v1/machines/{id}/errors` | `cmd/clawctl-hub/errors_api.go` | No | Machine bearer, opt-in ingest, sanitized batches for the authenticated machine. [HTTP 400 INVALID_RECORD](ERROR_API.md#upload) rejects the batch and names the record and field without echoing values, e.g. `Record 2: level must be warn or error.` |
+| 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | `errors:read`. Accepts `since`, `component`, `machine` and `limit` once each. [Responses with ingest off](ERROR_API.md) |
+| 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | `errors:read`. Error aggregates accept only `since`, once. |
+| 441 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | No | The `errors:read` token grants access to limited record and occurrence totals by machine and UTC hour when ingest is enabled. Accepts only `since`, once. |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF and JSON (406)
+### Operator HTML/BFF and JSON (426)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
 | 34 | `GET /metrics` | plain text | Read | Requires the operator view grant. A caller without that grant, including every managed machine, receives 403. `/healthz` stays public. |
-| 35 | `GET /` | HTML | Read | Overview dashboard |
-| 36 | `GET /machines` | HTML | Read | All devices |
+| 35 | `GET /` | HTML | Read | **Needs action** counts undecided open items. **Devices with problems** counts degraded, unreachable, never-reported and conflicting devices. A device with an item needing action links to its Attention queue, including when Online. |
+| 36 | `GET /machines` | HTML | Read | All devices. **Review findings and next steps** opens the device’s Attention queue when an item needs action. |
 | 37 | `GET /machines/enrollment` | HTML | Read / create entry | Enrollment page and the Tailnet candidate comparison |
 | 38 | `GET /machines/{id}` | HTML | Read | Device detail; judgement, expectation/artifact/event, monitor/identity/resources/history and machine evidence all render from typed bounded DTOs; pending metadata reads the dedicated typed operator service; BAT coordinates read the `MachineConnect` v1 typed BFF, and no raw Store bridge remains |
 | 39 | `GET /jobs` | HTML | Read | Global Jobs list, filters and keyset paging; SSR shares the in-process operator service |
@@ -125,16 +125,16 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 44 | `GET /deployments` | HTML | Read | Deployment list |
 | 45 | `GET /deployments/{id}` | HTML | Read | Deployment detail; the Previous release block carries the previous version into the create preview (admin); when another deployment is still running or paused, the page lists that deployment and its next step instead; the targets table has a cross-failure-domain evidence column (for each target with an opened job: verdict, rows, distinct usable producers), and a header line counts "how many of the N devices with an opened job a second producer reported as passed". A target without an opened job stays empty and gets no verdict |
 | 46 | `GET /updates` | HTML | Read / preview | Artifacts, channel members, recent deployments and the rollout gate from the shared native Updates model |
-| 47 | `GET /reports/tickets` | HTML | Read | Ticket ledger |
+| 47 | `GET /reports/tickets` | HTML | Read | Ticket usage. The picker, Apply and Export keep the requested 1–30 days |
 | 48 | `GET /reports/tickets.csv` | CSV | Read / download | Browser export, not a stable JSON API |
-| 49 | `GET /audit` | HTML | Read | Audit safe ledger; SSR shares the operator service, full filters and creation-ceiling paging |
+| 49 | `GET /audit` | HTML | Read | Newest entries first, 1–100 per page. Individual timeline actions open the selected `audit_id` above the filters with Actions collapsed |
 | 50 | `POST /machines/{id}/connect` | BFF | Yes | Redirects to BAT; the Web does not proxy the remote session |
 | 51 | `POST /apps/artifact-fetches/preview` | HTML form | Yes, preview | Exact-version intake review against the fixed production registry |
 | 52 | `POST /apps/artifact-fetches` | HTML form | Yes | Typed package/version, idempotent durable enqueue and atomic audit |
 | 53 | `POST /machines/{id}/retire` | HTML form | Yes | Stable Web apply route; the canonical lifecycle service now requires preview, revision, typed confirmation and idempotency |
 | 54 | `POST /machines/{id}/unretire` | HTML form | Yes | Stable Web apply route; shares one atomic lifecycle writer and the full confirmation with retire |
-| 55 | `POST /enrollments/preview` | HTML form | Yes, preview | The Web adapter calls the canonical operator service |
-| 56 | `POST /enrollments` | HTML form | Yes | One-time secret; the Web adapter calls the canonical service |
+| 55 | `POST /enrollments/preview` | HTML form | Yes, preview | Choose Monitor only or Managed. A missing or invalid mode returns HTTP 400. |
+| 56 | `POST /enrollments` | HTML form | Yes | Confirms the reviewed mode and shows the ticket once. A missing or invalid mode returns HTTP 400. |
 | 57 | `POST /machines/{id}/revoke-token/preview` | HTML form | Yes, preview | Shows the exact pending-ticket identity and the fixed impact |
 | 58 | `POST /machines/{id}/revoke-token` | HTML form | Yes | **Revokes only the pending enrollment ticket**, not the active credential |
 | 59 | `POST /machines/{id}/channel` | HTML form | Yes | The Web adapter calls the canonical channel service |
@@ -154,7 +154,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 73 | `POST /v1/operator/machines/{id}/enrollment-token/revocation-preview` | JSON | Yes, preview | Canonical; the digest binds the exact ticket and the impact policy |
 | 74 | `POST /v1/operator/machines/{id}/enrollment-token/revocations` | JSON | Yes | Canonical; fresh `201`, redacted replay `200`, atomic audit |
 | 75 | `GET /v1/operator/machines` | JSON | Read | Schema v2; safe DTO, machine/display/state/lifecycle/reporting/channel filters, 1..100 paging, a filter-bound registry-creation ceiling live keyset; the denominator counts only active/retired, and legacy `expected` is not counted again; the `expected` filter is not accepted |
-| 76 | `GET /v1/operator/machines/{id}` | JSON | Read | Schema v7 typed detail; safe summary + Hub judgement / 100 findings + at most 50 expectation display definitions and bounded artifact/event evidence + monitor/identity/resources/check-ins/state history. Keeps clocks and unknown/read-failed/invalid/truncated; artifact freshness does not read content and does not pass as an outcome, and events use only operator-declared enums and structured counts, with no keyword scan; connect/pending excluded |
+| 76 | `GET /v1/operator/machines/{id}` | JSON | Read | Schema v8 typed detail with active identity flags and the latest decision; safe summary + Hub judgement / 100 findings + at most 50 expectation display definitions and bounded artifact/event evidence + monitor/identity/resources/check-ins/state history. Keeps clocks and unknown/read-failed/invalid/truncated; artifact freshness does not read content and does not pass as an outcome, and events use only operator-declared enums and structured counts, with no keyword scan; connect/pending excluded |
 | 77 | `GET /v1/operator/jobs` | JSON | Read | Jobs list read slice; filters, creation-ceiling live keyset and safe DTO |
 | 78 | `GET /v1/operator/jobs/{id}` | JSON | Read | Job safe detail; omits the desired spec, raw event payload and verifier command/output (typed evidence is row 104) |
 | 79 | `GET /v1/operator/artifacts` | JSON | Read | Metadata-only catalog list; `available_unverified` does not pass as byte verification |
@@ -174,20 +174,20 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 93 | `POST /v1/operator/deployments/{id}/retries` | JSON | Yes | New attempt, fresh `201`, lineage receipt |
 | 94 | `POST /v1/operator/deployments/{id}/abandonment-preview` | JSON | Yes, preview | Terminal-job gate and unopened impact |
 | 95 | `POST /v1/operator/deployments/{id}/abandonments` | JSON | Yes | Paused → finished; full-ID confirmation |
-| 96 | `GET /v1/operator/audit-events` | JSON | Read | Safe allowlist audit read; full filters, creation-ceiling cursor and bounded denial sampling |
-| 97 | `GET /reports/changes` | HTML | Read | Changes typed safe read; SSR shares the operator service, fixed window/ceilings, coverage and paging |
+| 96 | `GET /v1/operator/audit-events` | JSON | Read | Safe allowlist audit read; `audit_id` filter, `machine_name`, creation-ceiling cursor and bounded denial sampling |
+| 97 | `GET /reports/changes` | HTML | Read | Time range, evaluation time, counts, coverage and paging. Busy and timeout pages keep navigation and retry the same query with **Try again** |
 | 98 | `GET /v1/operator/changes` | JSON | Read | Transition + endpoint-delta safe DTO; Hub clock, bounded filters/window/paging, retention/malformed disclosure |
 | 99 | `GET /machines/lifecycle` | HTML | Read | Devices > Registry cleanup; the same candidates and paging as `GET /v1/operator/stale-machines`; an admin previews and confirms retirement from the device page |
 | 100 | `POST /machines/{id}/lifecycle-preview` | HTML form | Yes, preview | The Web adapter calls the canonical lifecycle service; the retire confirmation also shows the count of terminal sessions open now, and says that sessions still open at apply time end; restore does not show this retirement impact |
 | 101 | `GET /v1/operator/machines/{id}/lifecycle` | JSON | Read | Safe current projection; returns `lifecycle_revision` / `ETag`, and only active/retired decide the denominator; does not return legacy `expected` or a credential/token hash |
-| 102 | `POST /v1/operator/machines/{id}/lifecycle-preview` | JSON | Yes, preview | `admin`; also returns `open_agent_session_count`, a preview-time fact that the digest and receipt do not bind; the other retention and access impacts bind the exact revision; a non-terminal job blocks active→retired |
+| 102 | `POST /v1/operator/machines/{id}/lifecycle-preview` | JSON | Yes, preview | `admin`; also returns `open_agent_session_count`, `attention_items_closed`, `attention_items_quiet` and `queued_jobs_withdrawn`, preview-time facts that the digest and receipt do not bind; the other retention and access impacts bind the exact revision; retiring withdraws queued device actions the device has not claimed, and any other non-terminal job blocks active→retired |
 | 103 | `PUT /v1/operator/machines/{id}/lifecycle` | JSON | Yes | `admin`; typed name/reason, preview digest, revision, idempotency; retire ends the terminal sessions still open at apply time; projection/event/receipt/audit commit atomically |
 | 104 | `GET /v1/operator/jobs/{id}/evidence` | JSON | Read | `view`; `schema_version=6` typed bounded evidence: desired spec, event metadata + payload bytes, the last rejected code/detail, verification rule/command/stdout/stderr; each field is scrubbed and truncated by its self-reported `max_bytes` (16 KiB / 256 / 64), with 1..100 items per section; events and rejections name the agent or Hub scheduler producer; new event and verification rows name producer/role/authority and row provenance, and verifications also carry the Hub received_at; legacy rows say that this was not recorded; an `independent` section adds eight verdicts, the verifier's kind / ID / display name / failure domain / revocation state, the `verifier_bearer` authority, two clocks and the expected / observed version; the Hub compares both digest and version matches, and stdout does not take part in the version check; `independent_verifier` is computed from the job's live producer count, not a constant; does not return the raw payload or lease token |
 | 105 | `GET /v1/operator/machines/{id}/evidence` | JSON | Read | `view`; `schema_version=6` typed bounded OpenClaw/CLI/credential/occupancy/systemd/run-summary/journal evidence; a systemd unit carries `measured` / `reason` and a CLI tool carries `process_scan`, which separate "could not ask" from "really absent"; version sources and conflicts are not merged, and the raw version is shown but not parsed; dedicated host paths, DB location, PID, credential secret/account and occupancy event identity are structurally excluded; each section has clocks, truthful totals/invalid, producer/relay, redaction differences and strict-client coherence |
 | 106 | `GET /machines/diagnostics` | HTML | Read / create entry | Devices > Diagnostics; lists the devices in the registry and the noop protocol drill form |
-| 107 | `POST /machines/{id}/diagnostic-noop-preview` | HTML form | Yes, preview | `operate`; shows timeout, revision, heartbeat execution state, active-job occupancy, fixed impact and blockers |
+| 107 | `POST /machines/{id}/diagnostic-noop-preview` | HTML form | Yes, preview | `operate`; shows timeout, heartbeat execution state, active-job occupancy, fixed impact and blockers |
 | 108 | `POST /machines/{id}/diagnostic-noop-jobs` | HTML form | Yes | `operate`; typed machine-name confirmation, and on success redirects to the canonical job detail |
-| 109 | `POST /v1/operator/machines/{id}/diagnostic-noop-preview` | JSON | Yes, preview | `operate`; pins the noop spec, machine lifecycle, latest `jobs_enabled`, active jobs, OpenClaw revision and preview digest; execution unknown/false returns a typed blocker |
+| 109 | `POST /v1/operator/machines/{id}/diagnostic-noop-preview` | JSON | Yes, preview | `operate`; pins the noop spec, machine lifecycle, latest `jobs_enabled`, active jobs and preview digest; execution unknown/false returns a typed blocker |
 | 110 | `POST /v1/operator/machines/{id}/diagnostic-noop-jobs` | JSON | Yes | `operate`; fresh `201` / replay `200`; atomic desired state, job, idempotency receipt and audit, returns Location/ETag |
 | 111 | `POST /apps/store/packages/preview` | HTML form | Yes, preview | `admin`; builds a fixed Node/OpenClaw/Hermes/Claude Code/Codex/Grok/Antigravity/Linux BAT Server manifest review from a verified artifact |
 | 112 | `POST /apps/store/packages` | HTML form | Yes | `admin`; canonical token, typed package/version confirmation and atomic publication/audit |
@@ -254,14 +254,14 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 173 | `POST /v1/operator/compliance-policies` | JSON | Yes | `admin`; fresh `201`, replay/unchanged `200`; policy row, receipt and audit in the same transaction
 | 174 | `POST /v1/operator/compliance-assignments/preview` | JSON | Yes, preview | `admin`; writes zero rows; returns the count of devices that this scope covers
 | 175 | `POST /v1/operator/compliance-assignments` | JSON | Yes | `admin`; scope accepts only machine (must exist and not be retired) or channel; the same digest creates no new assignment revision
-| 176 | `GET /v1/operator/machines/{id}/actions` | JSON | Read | `view`; the `schema_version=8` device action catalog. Each action carries a closed `surface` (`operator-api` / `web`); a `web` action has no operator API path, so `method` / `path` are absent rather than filled with a path that cannot do the job. Of the thirteen named actions, retire / restore shows only the direction that changes state, so the device's assigned user sees at most twelve rows on a Linux device and everyone else at most eleven. Sync device data is blocked with `device_sync_capability_unconfirmed` until the device's latest check-in says its agent can sync on request, and Collect diagnostics with `diagnostics_capability_unconfirmed` until it says its agent can collect diagnostics. `connect` and `open_terminal` are the two `surface=web` actions, and `open_terminal` appears only for the device's assigned user and only on a Linux device; each action's availability comes straight from the preview/read contract that guards its write path, and the catalog does not judge it a second time; rename and registry notes are available for active and retired devices, and their own dedicated previews judge the input; lists only the actions for which the principal holds the capability
+| 176 | `GET /v1/operator/machines/{id}/actions` | JSON | Read | `view`; the `schema_version=9` device action catalog. Each action carries a closed `surface` (`operator-api` / `web`); a `web` action has no operator API path, so `method` / `path` are absent rather than filled with a path that cannot do the job. Of the fourteen named actions, retire / restore shows only the direction that changes state, so the device's assigned user sees at most thirteen rows on a Linux device and everyone else at most twelve. Only an administrator of a device in conflict sees `identity_accept`. Sync device data is blocked with `device_sync_capability_unconfirmed` until the device's latest check-in says its agent can sync on request, and Collect diagnostics with `diagnostics_capability_unconfirmed` until it says its agent can collect diagnostics. An expired unused ticket blocks revocation with `enrollment_token_expired`. `connect` and `open_terminal` are the two `surface=web` actions, and `open_terminal` appears only for the device's assigned user and only on a Linux device; each action's availability comes straight from the preview/read contract that guards its write path, and the catalog does not judge it a second time; rename and registry notes are available for active and retired devices, and their own dedicated previews judge the input; lists only the actions for which the principal holds the capability
 | 177 | `GET /reports` | HTML | Read | `view`; the reports landing page. Before you open a report, it says what it answers, how wide its scope is, how far back it can see and whether it can be exported whole; "how far back" is the smaller of the current retention period and the report's single-read limit; only a report that is complete within its scope gets an export link
 | 178 | `GET /v1/operator/reports` | JSON | Read | `view`; the canonical DTO of the same report list; accepts no query parameter
-| 179 | `GET /machines/{id}/timeline` | HTML | Read | `view`; the event timeline of one device. Registry, health judgement, jobs and operator actions form one line from newest to oldest, and each row comes from the reader that its own page uses; each source states how many rows it read and whether it read them all; 1..30 days, default 7
-| 180 | `GET /machines/{id}/timeline.csv` | CSV | Read / download | `view`; exports exactly the rows on screen, no more and no fewer; the file name carries the machine_id, not the display name; follows the same CSV contract as the ticket export (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
+| 179 | `GET /machines/{id}/timeline` | HTML | Read | `view`; the event timeline of one device. Registry, health judgement, jobs and operator actions form one line from newest to oldest, and each row comes from the reader that its own page uses; each source states how many rows it read and whether it read them all. The picker and Apply keep the requested 1–30 days (default 7). The one-day summary starts with **Last day:**. Incomplete operator actions link to Audit for the same device and period
+| 180 | `GET /machines/{id}/timeline.csv` | CSV | Read / download | `view`; exports the selected period’s events, then one `incomplete` row per affected source with English guidance and, for operator actions, the Audit path. The file name includes the machine ID. The ticket CSV rules apply (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
 | 181 | `GET /v1/operator/machines/{id}/timeline` | JSON | Read | `view`; the canonical DTO of the same timeline; both ends of the window round to whole seconds to match the audit time filter, and only `days` is accepted
-| 182 | `GET /tenant/data` | HTML | Read | `view`; the data disclosure page. Each of the eighteen data categories states what is kept, who produces it, whether it holds free text, how long it is kept, what remains after retirement, and which page shows it; "how long" reads this Hub's current retention period, and "will it be pruned" reads the prune table that really deletes data
-| 183 | `GET /machines/{id}/data` | HTML | Read | `view`; the retained data of one device. The same catalog plus this device's actual row counts, oldest and newest, and the current prune boundary; rows without a Hub time still count toward the row count but not toward oldest / newest
+| 182 | `GET /tenant/data` | HTML | Read | `view`; 20 data categories cover 71 tables with device data. In 10 categories, some or all rows expire by age. Each entry lists contents, source, free text, retention, effect of retirement and where to view it. Disk cleanup, loops and AI usage list their separate periods.
+| 183 | `GET /machines/{id}/data` | HTML | Read | `view` shows per-device counts including error records and hourly totals above the limit. Only categories with one period have a cutoff. Undated rows count without affecting the oldest and newest times.
 | 184 | `GET /machines/{id}/data.csv` | CSV | Read / download | `view`; exports exactly the categories on screen, no more and no fewer; follows the same CSV contract as tickets and the timeline (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
 | 185 | `GET /v1/operator/data-disclosure` | JSON | Read | `view`; the `schema_version=1` canonical DTO of the disclosure page; accepts no query parameter
 | 186 | `GET /v1/operator/machines/{id}/data` | JSON | Read | `view`; the canonical DTO of the same per-device retained data; accepts no query parameter
@@ -273,7 +273,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 192 | `GET /v1/operator/enrollment-limit` | JSON | Read | `view`; the `schema_version=1` canonical DTO of the enrollment limit; the device count shares one SQL rule with the enrollment report's denominator; with no limit set it returns "no limit", not a limit of 0; accepts no query parameter
 | 193 | `POST /v1/operator/enrollment-limit/preview` | JSON | Yes | `admin`; pure preview, checks 0..10000 devices; the digest binds "what to change it to", not "how many devices there are now"
 | 194 | `POST /v1/operator/enrollment-limit` | JSON | Yes | `admin`; fresh and replay both return `200`; an expired preview returns `412`, and a ticket that hits the limit returns `409`; a replay returns today's limit, not the value it was changed to then
-| 195 | `GET /reports/software` | HTML | Read | `view`; the software inventory. What is installed across the fleet, which version each is, which devices lack it, and whether that version describes the copy that is running; one cell per device per tool, six mutually exclusive and exhaustive states (same as the newest on the fleet / older than the newest on the fleet / cannot compare / installed but the version cannot be read / not on this device / never reported), each with "what this is" and "next step"; cells where something is installed carry a second axis (the measured file is the running file / the running file is another file / the running file is no longer on disk / a process runs it but cannot say which file / process detection did not finish / no process running it was found / this observation says nothing about processes) and the two files it names; the "the running file is another file" and "no longer on disk" cells get their own section ahead of version mismatches; "newest" means the newest version seen on the fleet, and that limitation stays on screen; accepts no query parameter
+| 195 | `GET /reports/software` | HTML | Read | `view`; the software inventory. The headline counts tools without reported versions separately, including installed tools whose version is unknown. What is installed across the fleet, which version each is, which devices lack it, and whether that version describes the copy that is running; one cell per device per tool, six mutually exclusive and exhaustive states (same as the newest on the fleet / older than the newest on the fleet / cannot compare / installed but the version cannot be read / not on this device / never reported), each with "what this is" and "next step"; cells where something is installed carry a second axis (the measured file is the running file / the running file is another file / the running file is no longer on disk / a process runs it but cannot say which file / process detection did not finish / no process running it was found / this observation says nothing about processes) and the two files it names; the "the running file is another file" and "no longer on disk" cells get their own section ahead of version mismatches; "newest" means the newest version seen on the fleet, and that limitation stays on screen; accepts no query parameter
 | 196 | `GET /reports/software.csv` | CSV | Read / download | `view`; one row is "one device × one tool", no more and no fewer cells, with 15 columns including "Version source", "File the version was measured on" and "Running file"; follows the same CSV contract as tickets, the timeline, the data disclosure and the enrollment report (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
 | 197 | `GET /v1/operator/software-report` | JSON | Read | `view`; the `schema_version=2` canonical DTO of the software inventory (`runtime` / `misattributed` / `runtime_states`; adding a field means raising the version by 1, and the strict decoder refuses a whole document with an unknown field); accepts no query parameter; refuses to return an undercounted inventory when the denominator exceeds 2,000 devices or the report exceeds 200 tools
 | 198 | `GET /reports/install` | HTML | Read | `view`; per-device install state. Which devices did I tell to install what, and what do I see on them? One cell per device per resource, ten mutually exclusive and exhaustive states (assigned matches seen / assigned is newer than seen / assigned is older than seen / cannot compare / the assignment states no version / installed but the version cannot be read / assigned but not on this device / assigned but this item cannot be seen / assigned but this device never reported / never assigned), each with "what this is" and "next step"; "assigned" takes the highest revision among the machine scope and the scope of the device's channel, the same rule as what the agent actually receives; "assigned is older than seen" is not described as behind or failed, and the sentence "software can reach a device by paths other than assignments" stays on screen; cells that the device reports as present also answer "does the seen version describe the copy that is running" (the same rule and sentences as the software inventory); cells measured on the wrong file get their own section ahead of "assigned differs from seen" and are also marked in every cell of the resource × device table, and the summary card and the report's line both carry that count; accepts no query parameter
@@ -291,9 +291,9 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 210 | `POST /v1/operator/machines/{id}/notes-preview` | JSON | Yes, preview | `admin`; read only, no-store; an empty string clears the notes, any other notes are limited to 1000 bytes of UTF-8 with no leading or trailing whitespace; the digest binds the old and new values
 | 211 | `PUT /v1/operator/machines/{id}/notes` | JSON | Yes | `admin`; notes CAS, immutable receipt and audit in the same transaction; the receipt and audit do not copy the free text; machine ID, device settings and agent do not change; stale preview `412`, missing preview or mismatched name `428`
 | 212 | `GET /v1/operator/daily-report` | JSON | Read | `view`; `schema_version=1`; the running Hub builds the exact notification body from its own expectations, public URL and restore drill section; 1 second to 30 days, default 24 hours; does not send and does not write a notification receipt; `clawctl-hub report` uses only this API in normal mode, and enters the stopped-service fence only with an explicit `--db`
-| 213 | `POST /preferences/navigation-language` | HTML form | Yes, browser preference | `view`; the top-right control switches the admin center frame and navigation between `en` / `zh-Hant`; the same-origin form carries exactly one `locale` and one `return_to`, and a cross-site POST is refused with `CROSS_ORIGIN_REQUEST`; HttpOnly SameSite=Lax cookie, same-site bounded `return_to`, no Store or audit write; without a cookie it follows `Accept-Language`, default English; the device enrollment flow is complete in both languages, and evidence content not yet translated keeps `lang="zh-Hant"`
+| 213 | `POST /preferences/navigation-language` | HTML form | Yes, browser preference | `view` · Switch between `en` and `zh-Hant`. The same-origin form sends one `locale` and one bounded local `return_to`. GET and HEAD pages keep their URL. Reviews return to the original form by GET. Action results and refusals return to their back page. An invalid switch returns 400 with navigation and a link to the validated return page or `/`. Cross-site POST returns `CROSS_ORIGIN_REQUEST`. An HttpOnly SameSite=Lax cookie stores the choice without a Store or audit write. Without the cookie the console follows `Accept-Language` and defaults to English. |
 | 214 | `GET /v1/operator/machines/{id}/assigned-user` | JSON | Read | `view`; user identifier, sign-in name, version and `ETag` |
-| 215 | `PUT /v1/operator/machines/{id}/assigned-user` | JSON | Yes | `admin`; checks the Tailnet user roster, name confirmation, version, request replay and audit; `none` removes the assignment |
+| 215 | `PUT /v1/operator/machines/{id}/assigned-user` | JSON | Yes | `admin`; checks the Tailnet roster or active local account, name confirmation, version, request replay and audit; `none` removes the assignment |
 | 216 | `POST /machines/{id}/assigned-user-preview` | HTML form | Read / preview | `admin`; shows the current and target user and keeps the expected version; requires the device name |
 | 217 | `POST /machines/{id}/assigned-user` | HTML form | Yes | `admin`; applies the assignment or its removal, then returns to the device detail; an unavailable source and an empty roster are shown differently |
 | 218 | `GET /machines/{id}/terminals/{session}` | HTML | Read / input | `operate`; a terminal that this operator opened on this device, which shows output as it arrives and accepts input. The device page's "Open terminal" posts to row 219 |
@@ -425,7 +425,7 @@ domain service is in `internal/operator/`.
 | 319 | `POST /attention/loops` | HTML form | Write | `admin`; policy update and acknowledge/resolve actions; key, revision and audit row on each |
 | 320 | `GET /v1/operator/loops` | JSON | Read | `view`; bounded agent-reported loop evidence; optional machine filter |
 | 321 | `GET /tenant/certificates` | HTML | Yes | View; TLS evidence, empty state and next actions |
-| 322 | `POST /tenant/certificates` | HTML form | Yes | Human Admin; audited add/edit/remove/queued probe |
+| 322 | `POST /tenant/certificates` | HTML form | Yes | The Hub audits administrator changes and probe requests. Refusals keep navigation and link back to Certificates (403 for access, 400 for invalid form, days or action) |
 | 323 | `GET /v1/operator/certificates` | JSON | Yes | View; sorted certificate inventory |
 | 324 | `GET /v1/operator/certificates/{id}` | JSON | Yes | View; certificate configuration and latest evidence |
 | 325 | `POST /v1/operator/certificates` | JSON | Yes | Human Admin; create certificate monitor |
@@ -435,11 +435,11 @@ domain service is in `internal/operator/`.
 | 329 | `GET /v1/operator/machines/{id}/oom-kills` | JSON | Read | `view`; recent typed OOM attribution; machine detail UI and MCP |
 | 330 | `GET /readiness` | HTML | Read | View; grouped Needs you / Fixing itself / Done, fleet defaults and next actions |
 | 331 | `POST /readiness` | HTML | Yes | Human Admin; configure machine targets or audited fleet defaults; key, revision and audit row on each |
-| 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP; `clawctl-hub machine readiness` prints it in the page's sections or, with `--json`, as the same document |
+| 332 | `GET /v1/operator/machines/{id}/readiness` | JSON | Read | View; same checklist as UI and MCP; `clawctl-hub machine readiness` prints it in the page's sections or, with `--json`, as the same document. Groups with `saved_signin_issue` count toward `needs` even when the CLI is absent. |
 | 333 | `GET /v1/operator/machines/{id}/safe` | JSON | Read | `view`; opt-in service-token route and MCP `machine_safe_detail`; recursive secret-shape/high-entropy scrub with counts and flags; machine detail Bot view renders the same projection; excluded from Hermes defaults |
-| 334 | `GET /machines/join` | HTML | Read | View: waiting machines and join command |
-| 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA; approve/reject, including approve all; Idempotency-Key, reviewed preview digest and audit row on each |
-| 336 | `GET /v1/operator/joins` | JSON | Read | View: pending metadata only; read MCP join_requests_list; `clawctl-hub joins` prints it as the page's table or, with `--json`, as the same document |
+| 334 | `GET /machines/join` | HTML | Read | View approval state, last installer contact and both Linux join commands when space is available, or the next expiry when full |
+| 335 | `POST /machines/join/decide` | HTML form | Yes | Human Admin and fresh MFA. Approval requires installer contact within 30 seconds. Reject without a name. Each decision uses a key, reviewed digest and audit row |
+| 336 | `GET /v1/operator/joins` | JSON | Read | View request metadata including `last_contact_at` and `installer_waiting` via MCP `join_requests_list` or `clawctl-hub joins --json` |
 | 337 | `GET /machines/host-profile` | HTML | Read | View; Linux host setup profile and status |
 | 338 | `POST /machines/host-profile` | HTML form | Yes | Human Admin; audited fleet host profile; key and revision |
 | 339 | `GET /v1/operator/host-profile` | JSON | Read | View; same profile and host reports; MCP `host_profile_get` |
@@ -447,13 +447,13 @@ domain service is in `internal/operator/`.
 | 341 | `POST /machines/{id}/disks/cancel` | HTML form | Yes | Human Admin + fresh MFA; pending jobs only, atomic audit |
 | 342 | `GET /v1/operator/machines/{id}/disks` | JSON | Read | View; machine disk facts and setup results; read-only MCP `machine_disks` |
 | 343 | `GET /signins` | HTML | Yes | View; fleet sign-in status and login panels |
-| 344 | `GET /v1/operator/signins` | JSON | Yes | View; metadata only, no URLs or codes; `clawctl-hub signins` prints it in the page's sections or, with `--json`, as the same document |
+| 344 | `GET /v1/operator/signins` | JSON | Yes | View; metadata only, no URLs or codes; A host with an invalid saved sign-in shows `saved_signin_invalid`. `clawctl-hub signins` prints it in the page's sections or, with `--json`, as the same document |
 | 345 | `POST /signins/start` | HTML form | Yes | Admin + fresh MFA + CSRF; start one or several logins |
 | 346 | `POST /signins/{session}/code` | HTML form | Yes | Admin + fresh MFA + CSRF; code delivered once from memory |
 | 347 | `POST /signins/{session}/cancel` | HTML form | Yes | Admin + fresh MFA + CSRF; cancel login |
 | 348 | `POST /signins/notifications` | HTML form | Yes | Admin + fresh MFA + CSRF; optional channel notification; key and revision |
-| 349 | `GET /checks` | HTML | Read | `view`; read-only fleet check results |
-| 350 | `POST /checks/schedules/preview` | HTML form | Preview | `operate`; five disabled schedules |
+| 349 | `GET /checks` | HTML | Read | `view`; read-only fleet check results. Operators must choose a device if the linked device is unavailable |
+| 350 | `POST /checks/schedules/preview` | HTML form | Preview | `operate`; target name and short ID, five disabled schedules with localized reasons. Unavailable targets return HTTP 400 |
 | 351 | `GET /v1/operator/offline-alert-settings` | JSON | Read | `view`; No-store threshold and revision |
 | 352 | `POST /v1/operator/offline-alert-settings/preview` | JSON | Yes | `admin`; Read-only threshold preview and digest |
 | 353 | `POST /v1/operator/offline-alert-settings` | JSON | Yes | `admin`; Revision, digest, confirmation, idempotency and audit |
@@ -500,19 +500,19 @@ domain service is in `internal/operator/`.
 | 395 | `POST /apps/packages/{id}/removal-preview` | HTML form | Yes, preview | `admin`; required reason; review page lists each device's outcome in the page's language |
 | 396 | `POST /apps/packages/{id}/removals` | HTML form | Yes | `admin`; digest and request key; redirects to the device page or the install report |
 | 397 | `POST /channels/test` | HTML form | Write | `admin`; sends a test message through one configured channel; audited and same-origin; changes no Hub setting |
-| 398 | `POST /machines/{id}/device-sync-preview` | HTML form | Yes, preview | `operate`; required reason; shows timeout, the latest check-in and whether its Agent said it can sync on request, job execution, active jobs, revision and blockers |
+| 398 | `POST /machines/{id}/device-sync-preview` | HTML form | Yes, preview | `operate`; required reason; shows timeout, the latest check-in and whether its Agent said it can sync on request, job execution, active jobs and blockers |
 | 399 | `POST /machines/{id}/device-sync-jobs` | HTML form | Yes | `operate`; typed machine-name confirmation, preview digest and request key; on success redirects to the job detail |
-| 400 | `POST /v1/operator/machines/{id}/device-sync-preview` | JSON | Yes, preview | `operate`; pins the fixed `device-sync` spec, machine lifecycle, the latest check-in's `device_sync_v1` and `jobs_enabled`, active jobs, revision and preview digest |
+| 400 | `POST /v1/operator/machines/{id}/device-sync-preview` | JSON | Yes, preview | `operate`; pins the fixed `device-sync` spec, machine lifecycle, the latest check-in's `device_sync_v1` and `jobs_enabled`, active jobs and preview digest |
 | 401 | `POST /v1/operator/machines/{id}/device-sync-jobs` | JSON | Yes | `operate`; fresh `201` / replay `200`; atomic desired state, job, idempotency receipt and audit, returns Location/ETag |
-| 402 | `POST /machines/{id}/collect-diagnostics-preview` | HTML form | Yes, preview | `operate`; required reason; shows timeout, the latest check-in and whether its Agent said it can collect diagnostics, job execution, active jobs, revision and blockers |
+| 402 | `POST /machines/{id}/collect-diagnostics-preview` | HTML form | Yes, preview | `operate`; required reason; shows timeout, the latest check-in and whether its Agent said it can collect diagnostics, job execution, active jobs and blockers |
 | 403 | `POST /machines/{id}/collect-diagnostics-jobs` | HTML form | Yes | `operate`; typed machine-name confirmation, preview digest and request key; on success redirects to the job's diagnostics page |
 | 404 | `GET /jobs/{id}/diagnostics` | HTML | Read | `view`; the redacted bundle a collect diagnostics job sent: agent version and platform, uptime, root disk space, job journal watermarks and recent log lines, or a note that it has not arrived yet; any other kind of job is a 404 |
-| 405 | `POST /v1/operator/machines/{id}/collect-diagnostics-preview` | JSON | Yes, preview | `operate`; pins the fixed `collect-diagnostics` spec, machine lifecycle, the latest check-in's `collect_diagnostics_v1` and `jobs_enabled`, active jobs, revision and preview digest |
+| 405 | `POST /v1/operator/machines/{id}/collect-diagnostics-preview` | JSON | Yes, preview | `operate`; pins the fixed `collect-diagnostics` spec, machine lifecycle, the latest check-in's `collect_diagnostics_v1` and `jobs_enabled`, active jobs and preview digest |
 | 406 | `POST /v1/operator/machines/{id}/collect-diagnostics-jobs` | JSON | Yes | `operate`; fresh `201` / replay `200`; atomic desired state, job, idempotency receipt and audit, returns Location/ETag |
 | 407 | `GET /v1/operator/jobs/{id}/diagnostics` | JSON | Read | `view`, not open to service tokens; the job, device and state, `received`, the Hub `received_at` and the redacted bundle, or `received=false` and a null bundle until it arrives; any other kind of job is `404 JOB_NOT_FOUND` |
 | 408 | `GET /tenant/api` | HTML | Read | `view`; the operator API reference built from the embedded OpenAPI document the Hub serves at `GET /v1/operator/openapi.json`: base address, sign-in and service tokens, the preview and apply rule, errors, and every operation by tag with its method, path, summary, permission and service-token rule; a query string is a 400 |
 | 409 | `POST /account/users/role` | HTML | Mutation | `admin`; active local session only; password and current TOTP for mutations; you cannot change your own role, and the last active admin keeps the admin role |
-| 410 | `GET /reports/daily` | HTML | Read | `view`; previews the daily report the Hub sends to its notification channels, built now by the same code as `GET /v1/operator/daily-report` for the last 1, 3, 7 or 30 days (`?days=`); sends nothing; any other query is a 400 |
+| 410 | `GET /reports/daily` | HTML | Read | `view`; previews the daily report even when delivery is off, built now by the same code as `GET /v1/operator/daily-report` for the last 1, 3, 7 or 30 days (`?days=`); sends nothing; any other query is a 400 |
 | 411 | `GET /v1/operator/fleet-health` | JSON | Read | `view`, open to service tokens; the dashboard's fleet-wide checks from one shared operator read: evidence that stopped arriving (last 6 hours, machines with at least 10 records), machines where more than one Agent reports (last 24 hours, at least 5 minutes of overlap) and the newest 200 events of the Hub's own log for the last 24 hours with `total` and `truncated`. Each section has its own `available` flag, so a section that could not be read says so instead of failing the read or looking clean; the first two list problems only, so an empty list is not proof of health. `no-store`; a query string is a 400; `clawctl-hub fleet-health` prints it and exits non-zero when a check could not be read |
 | 412 | `GET /v1/operator/openclaw-installs` | JSON | Read | `view`, open to service tokens; the same read as the console's Apps > OpenClaw page: every active machine with the OpenClaw version it last reported, whether that copy runs from the release folder AI-Intune manages, its Node version, its channel and its last OpenClaw job that succeeded, plus how many machines run each version. A machine whose Agent does not measure OpenClaw is `not_measured`, a machine with no OpenClaw report is `no_report`, and Agent text that is not safe to show comes back as null. `no-store`; a query string is a 400; `clawctl-hub openclaw-installs` prints it as a table or, with `--json`, as the same document |
 | 413 | `GET /tenant/network` | HTML | Read | `view`; what a firewall has to allow: the host and port devices reach from the Hub's public address (with a warning when it is a loopback address), the hosts a package fetch contacts by package from the same table the fetchers use, an allowlist of those hosts one per line, and the Hub's optional connections with the setting that turns each on; a query string is a 400 |
@@ -543,6 +543,36 @@ domain service is in `internal/operator/`.
 | 438 | `GET /v1/operator/update-report` | JSON | Read | `view`; `schema_version=1`; one row per active device with its ring, the OpenClaw version it was asked for and through which scope, the version it last reported running, its place in the newest OpenClaw deployment and its last check-in, and the typed holds that keep it from the next update (`no_ring`, `monitor_only`, `noncompliant`, `ring_paused`, `deployment_paused`, `excluded`); `ring=canary\|stable\|none` and `held=1` filter the rows, the counts cover every active device; over 2,000 active devices it refuses. `clawctl-hub report updates` |
 | 439 | `GET /reports/updates` | HTML | Read | `view`; Reports > Update status. Which OpenClaw version each device's ring asks for, which one it runs, where its last deployment stands and what holds it back, held devices first; filters by ring and held only, the held count over every active device, each hold as a sentence with the reason a person gave shown as written, including a device whose own job failed, and the Expedited badge on a Stable deployment that skipped the wait |
 | 440 | `GET /reports/updates.csv` | CSV | Read / download | `view`; the same filter as the page; one row per device, with the holds joined in one column; the same CSV contract as the other reports (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection) |
+| 442 | `POST /v1/operator/machines/{id}/identity-preview` | JSON | Read | `admin` reviews a choice, all identities, reachability and the preview digest |
+| 443 | `PUT /v1/operator/machines/{id}/identity` | JSON | Yes | `admin` confirms the display name, kept hint, reason, digest and idempotency key |
+| 444 | `POST /machines/{id}/identity-preview` | HTML form | Read | `admin` reviews identities and the effect of acceptance |
+| 445 | `POST /machines/{id}/identity` | HTML form | Yes | `admin` accepts the reviewed identity and returns to device properties |
+| 446 | `GET /reports/errors` | HTML | Read | `view`. HTTP 200 with setup instructions when ingest is off. Most frequent errors, totals by device and component, and counts of records not stored |
+| 447 | `GET /reports/errors/records` | HTML | Read | `view`. HTTP 200 with setup instructions when ingest is off. Messages and context for one fingerprint, 50 records per page. **Back to error records** opens the summary for a missing, blank or overlong fingerprint or malformed query. **Open the first page** drops an invalid cursor and keeps the filters. |
+| 448 | `GET /v1/operator/error-records/summary` | JSON | Read | `view` with ingest enabled. Top 200 fingerprints by occurrences. `clawctl-hub report errors top` |
+| 449 | `GET /v1/operator/error-records/devices` | JSON | Read | `view` with ingest enabled. Top 200 device and component pairs. `clawctl-hub report errors devices` |
+| 450 | `GET /v1/operator/error-records/limits` | JSON | Read | `view` with ingest enabled. Refusals by device and latest UTC hour. `clawctl-hub report errors limits` |
+| 451 | `GET /v1/operator/error-records/records` | JSON | Read | `view` with ingest enabled. Newest Hub receipt first. `clawctl-hub report errors show --fingerprint FINGERPRINT` or `show --fingerprint-encoded VALUE` requires a nonblank fingerprint of at most 128 bytes. For an [invalid or expired cursor](ERROR_API.md#reopen-a-record-list), omit `cursor` or `--cursor` and retry. |
+| 452 | `GET /v1/operator/findings` | JSON | Read | `view` · List open findings with current evidence, clearing times when known, the latest sync and available device actions. If actions cannot be read, only that device’s open items carry `actions_unavailable: true`. Items resolved in the last 14 days have no actions. Open items show `last_contact_at` when known. Resolved items omit it and `device_state`. Unknown devices return 404 `MACHINE_NOT_FOUND`. `counts` covers the `machine` and `code` filters across all statuses and pages. `fleet_counts` covers the whole fleet. They match without either filter. Both include `confirming` and, when positive, `confirming_at`. Decisions include `actor` and `actor_name`. |
+| 453 | `POST /v1/operator/findings/decision-preview` | JSON | Yes, preview | `admin` · Preview up to 200 open items with a duration of at least 1 hour or a future deadline. Maximum 7 days for acknowledgement or 30 for deferral. Each item’s `current_decision` and `active_until` show the decision and deadline in effect now, if any. |
+| 454 | `POST /v1/operator/findings/decisions` | JSON | Yes | `admin` · Apply the reviewed digest and deadline with an idempotency key. Each item has its own audit entry. In the applied receipt, `current_decision` and `active_until` show the new decision and deadline. `replaced_decision` shows the active decision the request ended, if any. |
+| 455 | `POST /v1/operator/findings/reopen-preview` | JSON | Yes, preview | `admin` · Preview ending active decisions on up to 200 open items. The preview shows each item’s active decision in `current_decision` and its deadline in `active_until`. |
+| 456 | `POST /v1/operator/findings/reopens` | JSON | Yes | `admin` · End the previewed decisions with an idempotency key. The items need action again. The applied receipt shows the ended decision in `replaced_decision` and omits `current_decision` and `active_until`. |
+| 457 | `GET /attention` | HTML | Read | `view` · Review findings and last check-in receipts by device. Open and decided rows show the latest sync and available actions. When next steps are unavailable, the row links to the device. Filter by exact device ID or name, including retired registrations. Other queue counts remain fleet-wide. Attention links to enrollment when no device is active. Shared names on a page include the first eight ID characters, including in previews and receipts. The dashboard, Attention and the `findings list` footer show the count being confirmed and a 30-second UTC window starting at the first five-minute deadline, with seconds shown. Clearing items stay counted until confirmed. Retirement closes items immediately. The daily summary header and names line include devices with decisions on every open item. A device also gets its own line while the Hub confirms a new finding. Its decision count includes items that are clearing. Device lines name undecided causes, including open items awaiting fresh evidence or clearance. |
+| 458 | `POST /attention/decision-preview` | HTML form | Yes, preview | `admin` · Preview acknowledgement or deferral. |
+| 459 | `POST /attention/decisions` | HTML form | Yes | `admin` · Apply a decision with the preview digest and idempotency key. Only the operator who applied the decision can revisit the receipt. If a decision or deadline changes, the receipt shows the original action time, current state and queue link for each changed target, including cleared items and retired devices. A stale confirmation shows current states and offers a fresh preview for eligible items. |
+| 460 | `POST /attention/reopen-preview` | HTML form | Yes, preview | `admin` · Preview reopening an item. |
+| 461 | `POST /attention/reopens` | HTML form | Yes | `admin` · Reopen with the preview digest and idempotency key. The receipt confirms the return to Needs action while every item remains there. Otherwise each changed item shows the reopening time, current state and queue link. |
+
+When registrations on the same page share a name, the dashboard, Checks (including the Target menu) and the enrollment report show the first eight characters of each device ID beside the name, even across sections. The device list uses the same labels in findings and tool version headings. The software inventory and the text output of `clawctl-hub report software` also distinguish shared names, for example `Fir · abcd1234`.
+
+### Findings in the CLI and API
+
+An open item shows the device’s latest sync unless it ended before the Hub first saw the finding.
+
+`clawctl-hub findings list` accepts `--machine ID|NAME` for a device ID or an exact name. A shared name includes all matching devices. The list shows clearing and last report times in UTC when known, and explains when an identity conflict pauses evaluation. Every row in the text list shows the first eight characters of the device ID beside the name, for example `Dune · a1b2c3d4`. This includes single-item pages. Previews and receipts show the full ID for names shared by multiple devices in that output, for example `Dune (machine sample-device-a)`. The CLI checks `--status` before sending the request. The API identifies the invalid filter or cursor in a 400 `BAD_REQUEST` response.
+
+For a decision or reopen preview or apply, 400 `FINDING_NOT_OPEN`, 400 `FINDING_NOT_QUIET` and 412 `PRECONDITION_FAILED` include [the selected items’ current states](API-SURFACE.md#finding-decision-errors) in request order. The CLI exits with an error. At preview, the CLI and Attention name unavailable IDs or identify items that still need action. Only acknowledged or deferred items can be reopened. List them with `clawctl-hub findings list --status quiet`. A stale confirmation shows each selected item’s current state.
 
 ## Workload / submenu parity matrix
 
@@ -562,17 +592,21 @@ domain service is in `internal/operator/`.
 | Machine list / status | `operator.Service.ListMachinesPage`; `internal/operator` | ✅ canonical filters/paging | ✅ `GET /v1/operator/machines` schema v2 | ✅ `machines` HTTP | Read | machine/display/state/lifecycle/reporting/channel filters; creation-ceiling live keyset; received-at evidence cutoff; traversal restarts after restore/VACUUM and does not claim an atomic snapshot |
 | Machine detail | `operator.Service.MachineDetail` + `MachineEvidence` + `MachineSafe`; `internal/operator` | ✅ typed human detail/evidence and auditable Bot view | ✅ human detail/evidence unchanged; opt-in `GET /v1/operator/machines/{id}/safe` recursively scrubs every string and reports redaction count/flags | ✅ `machines show` + `machines evidence`; MCP `machine_safe_detail` | Read | Human DTOs retain their existing bounded display text. Bot view uses a detached combined detail/evidence JSON tree and the reusable `internal/scrubguard` heuristic for credential assignments, authorization values, provider prefixes, private-key PEM, credential URLs, JWTs and high-entropy strings. The service-token editor labels it “scrubbed machine detail”; it is not in Hermes defaults. Heuristics can false-positive on long diverse path components and cannot prove all secrets absent. |
 | Registry display-name rename | `ApplyOperatorMachineRename`; display-name preview + `PUT` | ✅ Device action preview/confirm | ✅ | ✅ `machine rename` HTTP only | Yes | Unique name, typed current-name confirmation, stale preview, idempotent replay and atomic registry/pending-ticket-label/receipt/audit; name-based expectations switch to the new name, and machine ID, agent, hostname, channel and lifecycle do not change |
-| Device assigned user | `MachineAssignedUser/ChangeMachineAssignedUser` | ✅ Detail, Devices column and preview/confirm | ✅ `GET/PUT assigned-user` | ✅ `machine assigned-user` HTTP / database; `machines show` | Yes | Tailnet user identifier or `none`; name confirmation, version check, request replay and audit |
+| Device assigned user | `MachineAssignedUser/ChangeMachineAssignedUser` | ✅ Detail, Devices column and preview/confirm | ✅ `GET/PUT assigned-user` | ✅ `machine assigned-user` HTTP / database; `machines show` | Yes | Use a Tailnet user ID, `local:<UUID>` for a local account, or `none` to clear. The CLI prints the saved login or `unassigned` and the revision. Includes name confirmation, version check, request replay and audit |
 | Registry notes | `ApplyOperatorMachineNotes`; notes preview + `PUT` | ✅ Device action preview/confirm | ✅ | ✅ `machine notes` HTTP only | Yes | An empty string clears the notes; typed current-name confirmation, CAS on the old notes, stale preview, idempotent replay and atomic registry/receipt/audit; the receipt and audit record only presence and action and do not copy the free text; device settings and agent do not change |
-| Actual-state history | checkins/observations; `internal/store/store.go` | ✅ bounded recent history | ✅ detail v7 | ✅ `machines show` | Read | Source provenance, two clocks and a truthful limit/truncated already exist; if an arbitrary range is needed later, add a separate keyset endpoint, and do not present 24h/20 segments as the full history |
+| Actual-state history | checkins/observations; `internal/store/store.go` | ✅ bounded recent history | ✅ detail v8 | ✅ `machines show` | Read | Source provenance, two clocks and a truthful limit/truncated already exist; if an arbitrary range is needed later, add a separate keyset endpoint, and do not present 24h/20 segments as the full history |
 
 ### Devices > Monitor / Agent
 
+For repeated Agent restarts, the Hub reports a crash loop only when systemd restarted the Agent. Without that measurement it reports an unknown restart cause and marks the device Degraded. A measured zero is advisory.
+
+The dashboard, device list, device page and Attention show the Hub's status reason in the page language. The CLI, API and daily report use English. An unreachable reason gives the last check-in and the check-in deadline in UTC. The daily report shows when the Hub marked a group unreachable separately from the devices’ last check-ins. Disk findings give the share or amount of space available to the Agent in whole percentages or binary units.
+
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Agent version / instance | `CheckinPoint`; `internal/store/store.go` | ✅ Latest value + heartbeat strip | ✅ detail v7 | ✅ `machines show` | Read | Agent version, boot ID, sequence, uptime and distinct start/boot identities are all typed; fields that an old agent does not send stay null/unknown |
+| Agent version / instance | `CheckinPoint`; `internal/store/store.go` | ✅ Latest value + heartbeat strip | ✅ detail v8 | ✅ `machines show` | Read | Agent version, boot ID, sequence, uptime and distinct start/boot identities are all typed; fields that an old agent does not send stay null/unknown |
 | Job execution readiness | heartbeat `jobs_enabled`; `machine_checkins` | ✅ Diagnostics preview | ✅ diagnostic preview/apply | ✅ `job create --preview` | Read / preflight | Enabled by default at enrollment; the diagnostic desired state and job are created only when the latest value is true, and unknown/false returns a typed blocker |
-| Observation freshness | `Detail` / observations | ✅ | ✅ detail v7 | ✅ `machines show` | Read | The latest Hub receive time, the agent's measured/sent clocks, clock skew and absent/undecodable are kept apart; liveness uses only received_at |
+| Observation freshness | `Detail` / observations | ✅ | ✅ detail v8 | ✅ `machines show` | Read | The latest Hub receive time, the agent's measured/sent clocks, clock skew and absent/undecodable are kept apart; liveness uses only received_at |
 | Protocol capabilities | check-in `device_sync_v1` + `GET /v1/agent/readiness`; `GET /v1/capabilities` | — | — | agent only | No; agent negotiation | The ninth Devices candidate is "sync device data"; the fixed executor/capability receipt and the Store-only canonical preview/apply have landed, but there is no public operator create path yet, and the Devices catalog still does not show it. Support for an old agent is not guessed from its version |
 | Expected tools / units | `FleetTools`, machine detail resources | ✅ Partial | — | — | Read | A unified compliance/evidence view; depends on the detail API |
 
@@ -580,11 +614,11 @@ domain service is in `internal/operator/`.
 
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
-| Enrollment preview | canonical service; `internal/operator/service.go` | ✅ Enrollment submenu | ✅ | ✅ | Yes, safe preview | Moved to a page that operators can find; the Dashboard keeps a CTA |
+| Enrollment preview | canonical service; `internal/operator/service.go` | ✅ Enrollment submenu | ✅ | ✅ | Yes, safe preview | Ticket, Tailnet, join approval and rename forms show a live UTF-8 byte count and require a name of 1–256 bytes |
 | Enrollment ticket create | canonical service; `internal/operator/service.go` | ✅ | ✅ | ✅ | Yes | Add an enrollment list/history read model; do not store the plaintext token |
 | Agent redeem ticket | `POST /v1/enrollments` | Shows the result only | machine API only | agent `enroll` | **No; agent callback** | The response is a versioned authority receipt; the agent strictly refuses unknown, duplicate or trailing JSON, and when the machine/token/interval/settings identity is incomplete it writes no settings and does not enable deploy jobs. A missing, wrong or expired ticket fails explicitly; no operator or browser redeem action is added |
 | Pending ticket get | `OperatorPendingEnrollToken` | ✅ One per device; several fail closed | ✅ per-machine GET | ✅ revoke preview | Read | Later, add a cross-machine list and expiry/state filters |
-| Pending ticket revoke | `ApplyOperatorEnrollTokenRevocation` | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes | Digest, idempotency, stale-state and an atomic redacted receipt/audit are in place |
+| Pending ticket revoke | `ApplyOperatorEnrollTokenRevocation` | ✅ The device page offers preview and confirmation until expiry | ✅ | ✅ HTTP / break-glass | Yes | Digest, idempotency, stale-state and an atomic redacted receipt/audit are in place |
 
 #### Credential terminology is a security contract
 
@@ -607,8 +641,9 @@ The features and screens are always split into three:
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
 | Registry cleanup | `ListStaleMachineCandidates`; `GET /v1/operator/stale-machines` | ✅ `/machines/lifecycle` paged candidates | ✅ | ✅ `call stale_machines_list` | Read | The same eligibility as `clawctl-hub machine retire-stale`; devices with the same name are only for cross-checking; retire one device through the existing preview/confirm on its page, or a whole batch with the host-local `retire-stale --apply` |
+| Accept identity | `ApplyOperatorMachineIdentity` | ✅ device actions and confirmation | ✅ preview and PUT | ✅ `machine identity` HTTP / break-glass | Yes | An active device in conflict keeps one identity until another reports |
 | Lifecycle read | `OperatorMachineLifecycle`; `GET /v1/operator/machines/{id}/lifecycle` | ✅ machine detail entry | ✅ | ✅ `machine lifecycle` HTTP / break-glass | Read | The safe projection lists the revision, denominator, channel, credential/ticket availability and non-terminal jobs; no secret or hash is exposed; `c91695b` completed the live rollout |
-| Retire | `ApplyOperatorMachineLifecycle`; preview + `PUT .../lifecycle` | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes | The preview lists the count of terminal sessions open now; the Web caveat and the CLI apply notice say that sessions still open at apply time end. The count is not bound to the digest or receipt; the independent `lifecycle_revision`, typed name/reason, digest/idempotency, atomic event/receipt/audit and the `nonterminal_jobs` blocker have contract tests |
+| Retire | `ApplyOperatorMachineLifecycle`; preview + `PUT .../lifecycle` | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes | The preview lists the count of terminal sessions open now; the Web caveat and the CLI preview say that sessions still open at apply time end. The count is not bound to the digest or receipt; the independent `lifecycle_revision`, typed name/reason, digest/idempotency, atomic event/receipt/audit, the withdrawal of unclaimed queued device actions and the `nonterminal_jobs` blocker have contract tests |
 | Restore active | The same canonical lifecycle service/API | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes | Keeps the registry, history and channel; states that after a restore a retained bearer can authenticate again at once and an unexpired pending ticket can be redeemed again, and does not pass as credential rotation |
 | Agent credential rotate | `operator.Service.RotateAgentCredential`; preview + `POST .../credential-rotations` | ✅ machine page credential panel → review | ✅ | ✅ `machine credential --rotate` | Yes | The Hub stores only hashes. The Agent learns of the request at its next check-in, exchanges its current credential over `POST /v1/agent/credential` and writes the new one atomically; the Hub switches on first use and accepts the old one for 10 more minutes. An Agent that cannot rotate keeps working and the console shows the rotation waiting for an Agent update |
 | Agent credential revoke | `operator.Service.RevokeAgentCredential`; preview + `POST .../credential-revocations` | ✅ preview, typed display name | ✅ | ✅ `machine credential --revoke --confirm-name` | Yes, high risk | Refuses the Agent at once and the machine shows "Credential revoked"; the registry row and history stay. The way back is a new enrollment ticket, which enrolls a new registry row; restoring a retired machine does not bring a revoked credential back |
@@ -624,7 +659,7 @@ The features and screens are always split into three:
 | Publish compliance policy | `ApplyOperatorCompliancePolicy`; preview + `POST /v1/operator/compliance-policies` | ✅ preview/confirm | ✅ | ✅ `compliance publish` | Yes | Rules can only rest on facts that the Hub measures; noncompliance actions are written in the same policy document, so changing a grace period is a new revision; the same rules and actions in another order are the same policy and create no new revision; the `expected_revision` CAS, preview digest, idempotency and audit are in the same transaction |
 | Assign compliance policy | `ApplyOperatorComplianceAssignment`; preview + `POST /v1/operator/compliance-assignments` | ✅ preview/confirm | ✅ | ✅ `compliance assign` | Yes | Scope is machine or channel; machine wins over channel; a device without an assigned policy is "not assigned", not compliant |
 | Noncompliance actions | `compliance.DecideActions`; `store.ComplianceBlocksJobs` / `ComplianceBlockedMachines` | ✅ Board action column + held-back device count | ✅ Board and two previews | ✅ `compliance publish --block-jobs-after` | Read | The only consequence is holding back jobs (grace 0–86400 seconds): `GET /v1/jobs/next` returns `204`, and the deployment preview also excludes that device and prints "A compliance action is in effect, so this device takes no new jobs and none is opened for it." "Noncompliant for how long" is proven by every check-in in the grace-period window, judged again; one passing check-in restarts the count; actions are not stored, and they lift on their own when check-ins recover; a device that never checked in or that cannot be measured does not trigger an action |
-| Device action catalog | `operator.MachineActions`; `GET /v1/operator/machines/{id}/actions` | ✅ The "Actions" section of the device page | ✅ | ✅ `machine actions` | Read | `schema_version=8`; thirteen named actions (connect, open terminal, diagnostic job, sync device data, collect diagnostics, rename, edit registry notes, deployment channel, revoke enrollment ticket, retire, restore management, rotate Agent credential, revoke Agent credential). `connect` and `open_terminal` are the two `surface=web` actions: connect uses the `MachineConnect` v1 BFF, which has no coordinate JSON route, and open terminal uses the device page's `POST /machines/{id}/terminals`, so the catalog gives them no operator API path. `open_terminal` appears only for the device's assigned user and only on a Linux device, so the assigned user sees at most twelve rows and everyone else at most eleven. Each action's availability comes straight from the preview/read contract that guards its write path; rename and registry notes are available for active and retired devices, and their dedicated previews judge their input; retire / restore management lists only the direction that changes state, and a view-only principal does not see the actions section |
+| Device action catalog | `operator.MachineActions`; `GET /v1/operator/machines/{id}/actions` | ✅ The "Actions" section of the device page | ✅ | ✅ `machine actions` | Read | `schema_version=9`; fourteen named actions (connect, open terminal, diagnostic job, sync device data, collect diagnostics, rename, edit registry notes, deployment channel, revoke enrollment ticket, retire, restore management, rotate Agent credential, revoke Agent credential, accept identity). `connect` and `open_terminal` are the two `surface=web` actions: connect uses the `MachineConnect` v1 BFF, which has no coordinate JSON route, and open terminal uses the device page's `POST /machines/{id}/terminals`, so the catalog gives them no operator API path. `open_terminal` appears only for the device's assigned user and only on a Linux device, so the assigned user sees at most thirteen rows and everyone else at most twelve. Only an administrator of a device in conflict sees `identity_accept`. An expired unused ticket blocks **Revoke enrollment ticket** with `enrollment_token_expired`. Each action's availability comes straight from the preview/read contract that guards its write path; rename and registry notes are available for active and retired devices, and their dedicated previews judge their input; retire / restore management lists only the direction that changes state, and a view-only principal does not see the actions section |
 | Apply state | `machine_checkins.settings_digest` | ✅ Board state column | ✅ The board's `verdict` | ✅ `settings list` | Read | The only evidence is the digest that the agent sends back. It does not count heartbeat intervals or read agent logs; that would be the self-attestation that foundation two of `docs/PRODUCT.md` forbids |
 | Settings set | `internal/settingpolicy` | ✅ | ✅ | ✅ | — | Only two intervals exist now, check-in (30s–1h) and observation (1m–24h), and observation must not be shorter than check-in. Adding a field means raising `SchemaVersion` and extending `Validate` together |
 
@@ -795,13 +830,19 @@ Enrollment shows only the ignored count and a hint, see `internal/web/templates/
 
 ### Reports > Tickets / Audit / Changes
 
+When active devices share a display name, the daily report adds the first eight characters of each machine ID to the name, as in `Delta · a1b2c3d4`. This applies across all sections, even when only one of those devices appears in a section. The **Scheduled checks** section preserves the full device name (up to 256 UTF-8 bytes) for individual results and for devices outside all enabled schedules.
+
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
 | Tickets ledger | `operator.Service.ListTicketsContext`; `internal/operator/ticket_read.go` | ✅ Intune-style filter/table/detail/CSV | ✅ `GET /v1/operator/tickets` | ✅ HTTP-first text/JSON/CSV; only an explicit `--db` enters the fenced break-glass | Read / export | Shipped: a fixed `[from,to]` received-time snapshot, 7/14/30 UI window, 1..30 API bound, opaque provider filter, cost cap and safe evidence projection |
 | Audit ledger | `operator.Service.ListAudit`; `internal/store/audit_read.go` | ✅ Full filters / paging | ✅ safe read | ✅ HTTP / break-glass | Read | Shipped: an explicit allowlist, malformed evidence, creation-ceiling keyset and bounded denial sampling; a traversal must restart across restore/VACUUM |
 | Changes typed read | `operator.Service.ListChanges`; `internal/operator/change_read.go` | ✅ `/reports/changes` | ✅ `GET /v1/operator/changes` | ✅ `report changes` HTTP; bare `report` keeps the daily preview | Read | Registry/state are per-row transitions; observations are an `(from,to]` endpoint delta; Hub clock, bounded paging, safe DTO and retention/malformed coverage have shipped |
 
-The audit action filter can repeat. The other exact filters are machine, outcome, principal, capability, source kind,
+The audit log names issues in the console language. **List service tokens** targets **All service tokens** (CLI `all service tokens`).
+Only other actions with an empty subject have the `empty_subject` issue. The API and `--json` retain the issue codes.
+For `audit list`, `report changes` and `machines list`, the text summaries show counts and times. JSON also includes schema, consistency and paging details.
+
+The audit action filter can repeat. The other exact filters are audit ID, machine, outcome, principal, capability, source kind,
 correlation and an RFC3339 time window with second precision. `matched_total` is the match count before denial sampling. By default only the newest 50
 `operator-denied` rows of the whole traversal are included; only an explicit `denials=all` turns sampling off. The safe DTO projects a malformed time / result
 as `null` plus `issues`, and replaces invalid UTF-8 and Unicode control/format characters and lists them in
@@ -815,7 +856,8 @@ instant and five source ceilings. If retention deletes an observation that a con
 fails at once with `410`. Exact filters are pushed down into the Store, and `total` / `matched_total` and the kind counts count only the filtered
 set. A single query is hard-limited to 250,000 observation window rows, 250,000 malformed
 timestamps for each selected source, 10,000 endpoint keys, 10,000 transitions, 32 MiB of candidate metadata, 32 MiB of endpoint
-payload, two concurrent readers and 10 seconds; too wide / busy / timed out return `422` / `429` / `503` respectively.
+payload, two concurrent reads and 10 seconds. Oversized requests return `422`. When both slots remain occupied for two seconds,
+the API returns `429 CHANGE_READ_BUSY`. A timeout returns `503 CHANGE_READ_TIMEOUT`. Both retryable responses include `Retry-After: 1`.
 The safe projection does not output raw payload, hostname/account, path/PID/argv or free-form text. Unknown credential /
 CLI / systemd subjects are always masked and cannot be queried. Retention, old-ledger registry/state transition
 tracking and malformed/unplaceable timestamps all count toward coverage; a source that the filter did not select is listed as
@@ -844,16 +886,20 @@ the `artifact fetch list/show` operation status),
 (`add-admin`, `add-user`, `bootstrap-admin`, `reset-admin-password`, `regenerate-recovery-codes`, `set-email`, `rename-user`, `disable-user`, `enable-user`, `set-role`)
 open a writable Store directly with `openExisting`, see `cmd/clawctl-hub/local_accounts.go`. The status of each command:
 
+`clawctl-hub machines show <name-or-id>` and every `clawctl-hub machine` subcommand with `--machine` accept an ID or an exact display name. For HTTP requests, use at most 256 UTF-8 bytes with no surrounding whitespace, control characters or formatting characters. For a shared name, replace the name with one of the listed IDs and repeat the command. For an unknown name, run `clawctl-hub machines list`.
+
 | CLI | Current capability | Submenu/API it should converge on |
 |---|---|---|
 | `machines` | machine list / safe detail / typed free-text evidence | Devices > All devices; `machines evidence` supports a per-section `--limit`; by default it uses deterministic discovery over HTTP, and only an explicit `--db` enters the stopped-service break-glass |
-| `machine lifecycle`; `retire` alias | read/preview/apply active/retired | Machine detail > Lifecycle; the retire preview shows the count of terminal sessions open now, and if it is not zero, apply warns that sessions still open at apply time end; both directions need a typed confirm/reason; only an explicit `--db` enters the stopped-service canonical service |
+| `enroll-token --preview` | Check `--ttl` locally (whole seconds from `1m` to `24h`). Review the device total and expiry. Replace `REASON` with a quoted reason in the printed command. Keep the digest and request key to retry the same ticket. At the limit, retire unused devices or raise the limit and preview again. | Devices > Enrollment |
+| `machine identity` | Preview and accept the identity of a rebuilt or replaced device. The audit log, timeline and timeline CSV show the identities, report times, counts and kept choice. If there is no conflict, both commands identify the device and report that nothing changed. | Device actions > Accept identity |
+| `machine lifecycle`; `retire` alias | read/preview/apply active/retired | Machine detail > Lifecycle; the preview states each effect in one sentence (device total, agent sign-in, history, pending enrollment tickets, and on retire the terminal sessions open now) and ends with the exact `Apply:` command; apply prints one sentence (`Retired <name> (<id>).`, `Restored <name> (<id>).` or `No change: …`); an apply whose answer is lost prints the exact `Retry:` command; both directions need a typed confirm/reason; only an explicit `--db` enters the stopped-service canonical service |
 | `report`, `report changes`, `tickets` | legacy daily preview, typed Changes, typed Ticket usage text/JSON/CSV; `tickets` uses discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass | Reports |
 | `tailnet` | reconcile, stable-ID ignore/unignore; HTTP by default, and only an explicit `--db` enters the stopped-service canonical service | Endpoint security > Tailnet |
 | `prune` | retention preview/apply; HTTP by default, and only an explicit `--db` enters the stopped-service canonical service | Tenant administration > Maintenance |
 | `restore-drill` | restore preview/run/list/show; HTTP by default, and only an explicit `--db` enters the stopped-service canonical service | Tenant administration > Maintenance; the durable async operation/status and writer-fenced break-glass have converged |
 | `job list`, `job show`, `job evidence` | filtered global list, safe detail, typed bounded evidence (`--limit` 1..100) | Devices > Jobs; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass |
-| `audit [list]` | filtered safe audit ledger | Reports > Audit; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass |
+| `audit [list]` | Audit events include current device names (`machine_name`). Use `--audit-id ID` to select one entry. | Reports > Audit; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass |
 | `job create` | noop protocol drill | Devices > Diagnostics; Web, operator JSON, HTTP CLI and stopped-service `--db` share the canonical service |
 | `deployment` | preview/create/list/show/continue/retry/abandon | Deployments; normal read/preview goes over HTTP, and the four mutations go preview → private recovery → apply; only an explicit `--db` enters the stopped-service canonical service |
 | `artifact` | list/show/fetch; fetch list/show is the operation status | Apps > Artifacts / Fetch / Operations; deterministic discovery HTTP by default, and only an explicit `--db` enters the stopped-service fenced break-glass; the HTTP enqueue has a private recovery receipt |
@@ -1019,7 +1065,7 @@ is performed by loop detection. See [API surface](API-SURFACE.md#loop-episodes-u
   access path, scoped sudoers drop-in, and user backup service. Linux agents report
   typed facts; older agents/other OSes remain unknown. Hub derives heartbeat age and
   channel bindings. Read API: `GET /v1/operator/machines/{id}/readiness`; CLI:
-  `clawctl-hub machine readiness --machine <id>`.
+  `clawctl-hub machine readiness --machine <name-or-id>`.
 
 ## Updates and profile task guidance
 
@@ -1065,12 +1111,26 @@ commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The public
+non-root agent account, then match its code at `/machines/join`. The page shows both
+Linux commands while a slot is free. When all 20 slots are taken, the page
+replaces the commands with the earliest expiry time in UTC. Both the page and
+`clawctl-hub joins` tell you to approve or reject a waiting device or wait
+for expiry. An approved request holds its slot until collection or expiry.
+Tap a command to select all of it. As root, use
+`curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
+with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve all uses the displayed suggested names. Names capitalise the
-first letter of each dash-separated word, preserving the rest (`host-b` → `Host-B`).
+window. An incomplete form or a missing decision or device returns HTTP 400
+with console navigation and a link back to the waiting devices.
+Choose **Monitor only** or **Managed** for Approve and Approve all.
+A missing or invalid mode returns HTTP 400 before any device is approved.
+Reject works without a mode.
+Approve and Approve all require a request that still needs approval
+and installer contact within 30 seconds. Reject also works without a display
+name or recent contact. Approve all uses the suggested names, which capitalise the
+first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).
 Each decision form carries a one-time `idempotency_key` and the
 `preview_digest` of the request the administrator reviewed, which
 `GET /v1/operator/joins` also returns. A repeated submit replays the decision
@@ -1080,10 +1140,20 @@ rejected, is refused with `REVISION_CONFLICT`; one that is no longer waiting is
 refused with `JOIN_NOT_WAITING`. Both change nothing and are audited. Approve
 all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
-them.
+them. After a reject, the console returns to `/machines/join?rejected=<code>`,
+which names the rejected code and its host.
+
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. `clawctl-hub joins` prints the same list in the page's
-columns, or with `--json` the same document. There is no MCP join write tool.
+never credentials. The console and `clawctl-hub joins` show the last installer
+contact and approval state, including approvals awaiting collection.
+Add `--json` for the API document. There is no MCP join
+write tool. Each row includes `installer_waiting`, true for 30 seconds after
+the installer starts the request, downloads the bundle or polls. The Hub omits
+`last_contact_at` until the first contact since startup. Neither field affects
+the preview or decision digest. If contact lapses, approval returns HTTP 409
+`JOIN_INSTALLER_NOT_WAITING`. The Hub audits and saves the refusal for that key
+without creating a ticket or registration. Reload the page. If contact has
+not resumed, rerun the join command and approve the new code.
 
 Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
 `GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
@@ -1091,6 +1161,20 @@ requests per client IP per minute, and fails closed at 20 waiting/approved
 requests globally. IPs use the existing trusted-proxy resolver. Join codes and
 256-bit device secrets expire after 15 minutes; poll delivers approval once,
 atomically marking the request redeemed. All join responses use no-store.
+Start returns `expires_in`, the remaining whole seconds (900 for a new request).
+Both installers count from receipt of that response, including download time.
+They retry unanswered polls, HTTP 429 and 5xx every five seconds until expiry.
+A 410 with `approval_expired` keeps the installer polling for a new approval.
+
+If the Linux installer cannot reach the Hub on start, it reports
+`No join code was received.` and exits with status 1. Check the connection
+to the displayed Hub URL, then run the join command again.
+
+HTTP 429 on start creates no code. The per-address limit returns
+`{"error":"Too Many Requests"}` with `Retry-After: 60`. A full queue returns
+`{"error":"JOIN_QUEUE_FULL"}` with `Retry-After` set to the seconds until the
+earliest queued expiry (1–900). An administrator can approve or reject waiting
+requests at `/machines/join`.
 The script downloads the bundle while pending, then checks its SHA-256 from
 the approved payload before extraction. Bundle access requires the matching
 pending/approved, unexpired device secret, OS and architecture; redemption ends
@@ -1098,6 +1182,11 @@ that authority. Secrets stay out of URLs, argv, logs and operator reads.
 Windows bundle keys are `windows-amd64` and `windows-arm64`; `linux-amd64`
 and `linux-arm64` select Linux, as do the legacy `amd64` and `arm64` keys.
 Approval selects the digest by OS and architecture; cross-OS downloads fail.
+
+If the fleet applier fails to start after Linux enrollment, the command exits
+with status 1. Check `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer`
+and run the command again. A [repeat join](AUTOPILOT.md#join-a-linux-machine-over-https)
+starts stopped applier units without requesting a new code.
 
 Enrollment tickets use the canonical operator service, are single-use and
 last 600 seconds. Optional Hub-issued Tailscale keys for Linux joins are single-use,
@@ -1110,9 +1199,11 @@ always uses the official API. The CLI reads its key using `--auth-key=file:...`.
 
 SQLite stores only device-secret hashes and request metadata. Minted credentials
 are held in process memory for at most ten minutes and deleted on redemption.
-Restart or delivery expiry shows “Approval expired”; a human can approve again
-while the request is still valid. An already minted enrollment ticket expires
-naturally and cannot be reconstructed. Join decisions and their secret-free
+After a restart or delivery expiry, approve again only while the code is valid
+and the installer has contacted the Hub within the last 30 seconds.
+Each approval creates a new ticket and registration.
+An unused ticket expires, but its registration stays on the roster until retired.
+Join decisions and their secret-free
 `join_approve` / `join_reject` audit rows commit together. Rows older than seven
 days past expiry are pruned lazily on start/list, without changing ledger retention.
 

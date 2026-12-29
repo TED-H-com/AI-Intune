@@ -96,46 +96,18 @@ func TestAuditClientRejectsContradictoryAndPrivateServerEvidence(t *testing.T) {
 		}, ""},
 		{"missing invalid-at issue", func(v *operator.AuditListResult) { v.Items[0].At = nil }, ""},
 		{"unknown outcome without issue", func(v *operator.AuditListResult) { v.Items[0].Outcome = nil; v.Succeeded = 0; v.UnknownOutcome = 1 }, ""},
-		// 這三筆補上同一條五項雙條件中原本欠缺獨有見證的 empty_subject、
-		// empty_source_addr 與 unknown_action；invalid_at 和 unknown_outcome 已由
-		// 上面兩筆守住，五項至此每一項都有自己的見證。
-		//
-		// 這些空白不是假想形狀：empty_subject 現網天天由
-		// rejectOperatorEnrollTokenTransport、rejectOperatorPolicyTransport 與
-		// rejectOperatorVerifierTransport 產生。三個端點刻意不採信遭拒 request body
-		// 裡的名字，寫出 subject 為空的稽核列；store 端的 audit_read.go:440-442
-		// 會蓋上 empty_subject，並由
-		// TestAnAuditRowWrittenWithoutASubjectIsMarkedUnreadable 守住。這裡守同一規矩
-		// 的另一端：hub 若交出空白卻沒有 stamp，client 必須拒收整頁，不能把無法
-		// 歸因的紀錄當成正常列畫給操作員。
-		//
-		// 每筆刻意只改一個欄位，而且確認只會踩到自己那一項：audit.go:287 與
-		// audit.go:290 呼叫 validateAuditResponseText 驗證 subject、source_addr 時，
-		// requireNonEmpty 都是 false，所以空字串不會提早被擋；AlteredFields 也未
-		// 要求空欄位必須列名。因此失敗必定來自 audit.go:322 或 audit.go:323。
-		// 反之，不能順手把 Issues 補成對應字串；那會讓配對成立，client 將收下它，
-		// 測試便什麼也釘不住。
-		//
-		// 這一筆補上同一條五項雙條件裡最後一項沒有獨有見證的
-		// unknown_action。五項裡 invalid_at、unknown_outcome 原本就有見證，
-		// empty_subject、empty_source_addr 由上面兩筆補上，這一筆補完最後一項。
-		//
-		// 兩行突變缺一不可：Action 讓 knownAction 變成 false；Replayed = false
-		// 則是因為 audit.go:342-347 的 replay 分類吃的是
-		// IsCanonicalOperatorAction。只改 Action 會被 replay 那條先擋掉，量到的
-		// 就不是這一項；同表的 noncanonical replay asserted 正是 replay 那條的
-		// 見證。兩行合起來也是 store 真的會交出來的形狀：
-		// audit_read.go:152-155 的 IsOperatorReplay() 用同一條公式，不是為了繞過
-		// 檢查而拼湊的。
-		//
-		// 這一項是五項裡唯一真的出過事的：internal/store/audit_read.go:31-35 的
-		// ⚠ 註解記著 verification-assign 曾經漏在 allAuditActions 外面，live
-		// ledger 裡每一筆派工列都帶著 unknown_action。所以「action 未知」是合法
-		// 且發生過的狀態，client 必須收得下；這一筆守的只是「hub 交出未知 action
-		// 卻不 stamp」這個方向。「一致時要收下」那個方向這張表放不下（表的斷言
-		// 是 err == nil 就 Fatal），另外一支測試處理。
+		// A rejected request may lack a trusted subject. The client requires
+		// the same issue as the store, except when listing all service tokens.
 		{"empty subject without issue", func(v *operator.AuditListResult) { v.Items[0].Subject = "" }, ""},
+		{"collection with empty subject issue", func(v *operator.AuditListResult) {
+			item := &v.Items[0]
+			item.Action, item.Subject = string(store.AuditServiceTokenList), ""
+			item.Replayed, item.Detail = false, nil
+			item.Issues = []string{"empty_subject"}
+		}, ""},
 		{"empty source_addr without issue", func(v *operator.AuditListResult) { v.Items[0].SourceAddr = "" }, ""},
+		// Unknown actions cannot be replays. Clear that flag so the missing
+		// issue is the only contradiction.
 		{"unknown action without issue", func(v *operator.AuditListResult) {
 			v.Items[0].Action = "future-action"
 			v.Items[0].Replayed = false
@@ -544,5 +516,20 @@ func TestAuditClientAcceptsMarkersWrittenInChinese(t *testing.T) {
 		if err := readAuditClientTestResult(t, result); err != nil {
 			t.Errorf("%q: %v", tc.detail, err)
 		}
+	}
+}
+
+func TestAuditClientIDFilter(t *testing.T) {
+	id := int64(6)
+	request := operator.AuditListRequest{AuditID: &id}
+	page := auditClientTestResult()
+	if err := validateAuditListResult(page, request, 1, operator.AuditDenialsSampled); err == nil {
+		t.Error("accepted another entry")
+	}
+	if auditClientFilterDigest(request, operator.AuditDenialsSampled) == auditClientFilterDigest(operator.AuditListRequest{}, operator.AuditDenialsSampled) {
+		t.Error("audit ID missing from cursor digest")
+	}
+	if _, _, _, err := encodeAuditListQuery(operator.AuditListRequest{AuditID: new(int64)}); err == nil {
+		t.Error("accepted zero audit ID")
 	}
 }

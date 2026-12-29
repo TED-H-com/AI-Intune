@@ -9,8 +9,9 @@ import (
 )
 
 type enrollmentReportView struct {
-	Report     operator.EnrollmentReport
-	ExportHref string
+	DeviceNames deviceNames
+	Report      operator.EnrollmentReport
+	ExportHref  string
 	// Owed 是分母裡還沒到的那幾列，單獨拿出來，因為這份報告存在的理由就是它們。
 	Owed []operator.EnrollmentRow
 	// Stages 只留有機器的階段：一個永遠是 0 的階段在畫面上只是雜訊。
@@ -43,13 +44,13 @@ func (s *Server) enrollmentReportCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) readEnrollmentReport(w http.ResponseWriter, r *http.Request) (operator.EnrollmentReport, bool) {
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return operator.EnrollmentReport{}, false
 	}
 	report, err := s.operator.EnrollmentReport(time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidEnrollmentReport) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.report_unavailable"))
+			s.reportReadError(w, r, http.StatusBadRequest, "/reports", localized("gaps.report_unavailable"))
 			return operator.EnrollmentReport{}, false
 		}
 		s.fail(w, r, "讀取註冊報告失敗", err)
@@ -60,10 +61,12 @@ func (s *Server) readEnrollmentReport(w http.ResponseWriter, r *http.Request) (o
 
 func buildEnrollmentReportView(report operator.EnrollmentReport) *enrollmentReportView {
 	view := &enrollmentReportView{
-		Report:     report,
-		ExportHref: operator.EnrollmentReportExportPath(),
+		DeviceNames: make(deviceNames),
+		Report:      report,
+		ExportHref:  operator.EnrollmentReportExportPath(),
 	}
 	for _, row := range report.Rows {
+		view.DeviceNames.add(row.DisplayName, row.MachineID)
 		if row.InDenominator && !operator.EnrollmentStageArrived(row.Stage) {
 			view.Owed = append(view.Owed, row)
 		}

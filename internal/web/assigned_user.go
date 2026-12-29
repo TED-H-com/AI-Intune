@@ -90,7 +90,7 @@ func (s *Server) previewMachineAssignedUser(w http.ResponseWriter, r *http.Reque
 		s.renderRefusal(w, r, http.StatusInternalServerError, id, back, failed, localized("flows.refusal.request_key"))
 		return
 	}
-	s.render(w, r, "machine_assigned_user_review.html", page{Title: "確認指派使用者", TitleText: localized("flows.assigned_user.page"), Nav: "machines-detail", AssignedUserPreview: &assignedUserPreview{
+	s.render(w, r, "machine_assigned_user_review.html", page{ReturnTo: machineActionsURL(id), Title: "確認指派使用者", TitleText: localized("flows.assigned_user.page"), Nav: "machines-detail", AssignedUserPreview: &assignedUserPreview{
 		MachineID: id, DisplayName: m.DisplayName, UserID: userID, Revision: revision, Current: assignedUserName(m.AssignedUserID, m.AssignedUserLogin), Target: target, Key: key,
 	}})
 }

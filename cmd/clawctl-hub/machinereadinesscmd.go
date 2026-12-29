@@ -13,7 +13,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-const machineReadinessUsage = `Usage: clawctl-hub machine readiness --machine <id> [--json] [--hub-url URL]
+const machineReadinessUsage = `Usage: clawctl-hub machine readiness --machine <name|id> [--json] [--hub-url URL]
   Shows one machine's host readiness checklist, the same way as the console's
   Readiness page: what needs you, what is fixing itself and what is done, each
   with its next step, and the Agent's service user and last report. An admin
@@ -30,7 +30,7 @@ func runMachineReadinessSubcommand(ctx context.Context, argv []string, out, errO
 		fs.PrintDefaults()
 	}
 	var machine, hubURL auditStringFlag
-	fs.Var(&machine, "machine", "machine_id")
+	fs.Var(&machine, "machine", machineTargetHelp)
 	fs.Var(&hubURL, "hub-url", "HTTP operator API base URL (discovered automatically when omitted)")
 	jsonOutput := fs.Bool("json", false, "output the operator JSON document")
 	if err := fs.Parse(argv); err != nil {
@@ -57,7 +57,7 @@ func runMachineReadinessSubcommand(ctx context.Context, argv []string, out, errO
 	if err != nil {
 		return err
 	}
-	checklist, err := client.MachineReadiness(ctx, machine.value)
+	_, checklist, err := readMachineTarget(ctx, client, machine.value, client.MachineReadiness)
 	if err != nil {
 		return fmt.Errorf("failed to read host readiness (HTTP operator API): %w", err)
 	}

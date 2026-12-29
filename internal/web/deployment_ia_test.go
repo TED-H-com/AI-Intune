@@ -91,6 +91,9 @@ func TestDeploymentListViewsAreStrictAndShowDifferentLedgerSlices(t *testing.T) 
 
 func TestNewDeploymentLeafExposesSettingsWithoutMutatingOnGET(t *testing.T) {
 	s, st := newServer(t)
+	dir := t.TempDir()
+	writeWebCatalogArtifact(t, dir, "2026.9.8", []byte("sample deployment"), true)
+	s.SetArtifactsDir(dir)
 	tables := []string{"deployments", "desired_state", "jobs", "operator_idempotency", "audit_log"}
 	before := tableCounts(t, st, tables...)
 	body := getInLanguage(t, s, "/deployments?view=new", "zh-Hant")
@@ -279,4 +282,20 @@ func TestDeploymentActionEligibilityHidesDoomedContinueForm(t *testing.T) {
 			t.Fatal("exhausted deployment did not explain the blocker")
 		}
 	})
+}
+
+func TestNewDeploymentNeedsArtifact(t *testing.T) {
+	s, _ := newServer(t)
+	for _, lang := range []string{"en", "zh-Hant"} {
+		body := getInLanguage(t, s, "/deployments?view=new", lang)
+		_, panel, ok := strings.Cut(body, `id="deployment-new-title"`)
+		if !ok || !strings.Contains(panel, catalogText(t, lang, "deployments.artifacts.empty")) ||
+			!strings.Contains(panel, `href="/apps?view=fetch"`) || !strings.Contains(panel, `href="/machines"`) {
+			t.Errorf("%s missing artifact instructions and links", lang)
+		}
+		if strings.Contains(body, `action="/deployments/preview"`) || strings.Contains(body, catalogText(t, lang, "deployments.new.summary")) ||
+			strings.Contains(panel, catalogText(t, lang, "deployments.artifacts.checked")) {
+			t.Errorf("%s offered preview before fetching an artifact", lang)
+		}
+	}
 }

@@ -34,7 +34,7 @@
 </section>
 
 <h2 id="holdings" class="section-anchor" tabindex="-1">{{$t.T "timeline.data.holdings"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "timeline.data.holdings"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "timeline.data.column.category"}}</th><th>{{$t.T "timeline.data.column.rows"}}</th><th>{{$t.T "timeline.data.column.oldest"}}</th><th>{{$t.T "timeline.data.column.newest"}}</th><th>{{$t.T "timeline.data.column.retention"}}</th></tr></thead>
 <tbody>
@@ -56,7 +56,7 @@
 
 <h2 id="free-text" class="section-anchor" tabindex="-1">{{$t.T "timeline.data.free_text.heading"}}</h2>
 {{if $p.FreeText}}
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "timeline.data.free_text.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "timeline.data.column.category"}}</th><th>{{$t.T "timeline.data.free_text.what"}}</th><th>{{$t.T "timeline.data.column.rows"}}</th></tr></thead>
 <tbody>

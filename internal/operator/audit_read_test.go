@@ -274,3 +274,22 @@ func TestTheAuditWhoColumnSaysTheseExactWords(t *testing.T) {
 		})
 	}
 }
+
+func TestAuditIdentitySubjectAndTimelineEvidence(t *testing.T) {
+	record := store.AuditReadRecord{Action: string(store.AuditIdentityAccept), Subject: "a\u202e" + strings.Repeat("界", 120), Reason: "Device rebuilt", WhoUser: "sample-operator"}
+	event := projectAuditEvent(record)
+	if len(event.Subject) > 256 || !strings.HasPrefix(event.Subject, "a�") || !strings.HasSuffix(event.Subject, "…") || strings.Join(event.AlteredFields, ",") != "subject" {
+		t.Errorf("identity hint scrub: %d bytes, altered fields %v", len(event.Subject), event.AlteredFields)
+	}
+	detail := machineTimelineActionDetail(event)
+	for _, want := range []string{event.Subject, record.Reason, record.WhoUser} {
+		if !strings.Contains(detail, want) {
+			t.Error("missing acceptance evidence in timeline export")
+		}
+	}
+	record.Action = string(store.AuditConnect)
+	record.Subject = strings.Repeat("界", 120)
+	if projectAuditEvent(record).Subject != record.Subject {
+		t.Error("identity limit applied to another action")
+	}
+}

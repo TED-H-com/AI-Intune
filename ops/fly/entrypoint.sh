@@ -246,7 +246,8 @@ fi
 
 export CLAWCTL_DATA="$data"
 export CLAWCTL_CHOWN_EXCLUDE=tailscale
-/bin/sh /usr/local/bin/hub-data-init.sh
+CLAWCTL_KEEP_AGENT_BUNDLES="${CLAWCTL_KEEP_AGENT_BUNDLES-2}" \
+  /bin/sh /usr/local/bin/hub-data-init.sh
 
 export CLAWCTL_DB="${CLAWCTL_DB:-$data/clawctl.sqlite}"
 export CLAWCTL_REPORT_STAMP="${CLAWCTL_REPORT_STAMP:-$data/last-report.stamp}"

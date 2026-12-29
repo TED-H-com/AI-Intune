@@ -199,6 +199,36 @@ type Overview struct {
 	// ⚠ 退役的機器刻意**不算狀態燈**：對一台你故意關掉的機器算出紅燈，
 	// 那盞燈不代表任何事，只會讓真的紅燈變便宜。
 	Retired []Machine `json:"retired,omitempty"`
+	// RetiredReceipts is, for each retired machine, what the Hub last received
+	// from it. A retired machine has no state light, but when it last checked
+	// in stays a fact.
+	RetiredReceipts map[string]Receipts `json:"-"`
+}
+
+// Receipts are the last check-in and the last full observation the Hub
+// received from one machine. A zero time means the Hub received none.
+type Receipts struct {
+	LastCheckin     time.Time
+	LastObservation time.Time
+}
+
+// lastCheckinReceivedSQL and lastObservationReceivedSQL read the latest Hub
+// receipt of one machine, each through the machine's range of one index.
+const (
+	lastCheckinReceivedSQL     = `SELECT MAX(received_at) FROM machine_checkins WHERE machine_id = ? AND received_at <= ?`
+	lastObservationReceivedSQL = `SELECT MAX(received_at) FROM observed_state WHERE machine_id = ? AND received_at <= ?`
+)
+
+// receiptsAt is what the Hub last received from one machine up to now.
+func (s *Store) receiptsAt(machineID string, now time.Time) (Receipts, error) {
+	var checkin, observation sql.NullString
+	if err := s.rdb.QueryRow(lastCheckinReceivedSQL, machineID, fmtTime(now)).Scan(&checkin); err != nil {
+		return Receipts{}, fmt.Errorf("store: last checkin: %w", err)
+	}
+	if err := s.rdb.QueryRow(lastObservationReceivedSQL, machineID, fmtTime(now)).Scan(&observation); err != nil {
+		return Receipts{}, fmt.Errorf("store: last observation: %w", err)
+	}
+	return Receipts{LastCheckin: parseTimeNull(checkin), LastObservation: parseTimeNull(observation)}, nil
 }
 
 // StateCounts 把 Counts 依嚴重度由高到低攤成有序的列，給 UI 用。
@@ -296,12 +326,10 @@ type JournalRow struct {
 	ReceivedAt time.Time `json:"received_at"`
 }
 
-// IdentityHint 是這台機器看過的一個 /etc/machine-id。
-//
-// ⚠ 超過一列就是身分衝突，而且兩列都要留著、兩列都要顯示。
-// 不要在這裡加「哪個才是真的」的欄位 —— Hub 不知道，猜錯的代價是狀態
-// 在兩台真實機器之間跳動，而且沒有人查得出為什麼。
+// IdentityHint preserves all observations, including identities set aside by an operator.
+// Count includes the registry declaration when FromRegistry is true.
 type IdentityHint struct {
+	Active       bool      `json:"active"`
 	Hint         string    `json:"hint"`
 	FirstSeen    time.Time `json:"first_seen"`
 	LastSeen     time.Time `json:"last_seen"`
@@ -338,8 +366,8 @@ type Detail struct {
 	ResourcesObserved   bool              `json:"resources_observed"`
 	ResourcesDecoded    bool              `json:"resources_decoded"`
 	ResourcesObservedAt *ObservationClock `json:"resources_observed_at,omitempty"`
-	// IdentityHints：看過的每一個 machine-id。> 1 列就是衝突，兩列都在這裡。
-	IdentityHints []IdentityHint `json:"identity_hints"`
+	IdentityDecision    *IdentityDecision `json:"identity_decision,omitempty"`
+	IdentityHints       []IdentityHint    `json:"identity_hints"`
 
 	// Connect 是「怎麼連上這台的 BAT」，含**連不上時的理由**。
 	// ⚠ 理由跟位址一樣重要：機隊四台有兩台 --bind=localhost，
@@ -357,25 +385,13 @@ type Detail struct {
 	ExpectErr        string `json:"expect_err,omitempty"`
 }
 
-// Change 是「相對昨天變了什麼」的一列，早報用。
-type Change struct {
-	MachineID   string    `json:"machine_id"`
-	DisplayName string    `json:"display_name"`
-	Kind        string    `json:"kind"`    // state|registry|identity|credential|cli_tool|systemd|openclaw
-	Subject     string    `json:"subject"` // provider 名 / unit 名 / 工具名 ...
-	From        string    `json:"from"`    // 空字串 = 這次才第一次出現
-	To          string    `json:"to"`
-	At          time.Time `json:"at"`
-	// Severity 只有狀態轉移才有值（直接取 state.State.Severity()），因為那是
-	// internal/state 已經判過的。⚠ 其他變化一律 1 —— store 不判斷一個事實
-	// 有多嚴重，那是判決，不是持久化。早報的排序規則見 docs/OPEN-QUESTIONS Q8。
-	Severity int `json:"severity"`
-}
-
 // ---------------------------------------------------------------- Store
 
 type Store struct {
+	findings           findingTracker
 	errorsDB           *sql.DB
+	errorsReader       *sql.DB
+	errorReadSlots     chan struct{}
 	unchangedInterval  atomic.Int64
 	signins            signinMemory
 	usageToolCallLimit atomic.Int64
@@ -396,8 +412,7 @@ type Store struct {
 	// nowFn 讓測試可以固定時間。正式路徑一律 time.Now().UTC()。
 	nowFn func() time.Time
 	// changeReadSlots prevents a few broad operator reports from occupying all
-	// SQLite readers. Acquisition is deliberately non-blocking: callers can
-	// return a typed busy response instead of queuing behind an expensive read.
+	// SQLite readers. The bounded wait happens before a transaction starts.
 	changeReadSlots chan struct{}
 
 	// expects 是人宣告的期望。nil = 沒有人宣告過。
@@ -554,6 +569,11 @@ func (s *Store) matchingActiveWorkloadPolicy(q workloadPolicyQueryRower) (active
 // schema.sql 全部是 CREATE TABLE IF NOT EXISTS，重複跑是安全的。
 // 5 台機器不跑 PostgreSQL —— 那是另一個要備份、升級、會單獨死的 process。
 func Open(path string) (*Store, error) {
+	return OpenWithClock(path, func() time.Time { return time.Now().UTC() })
+}
+
+// OpenWithClock uses the supplied Hub clock for receipts and decisions.
+func OpenWithClock(path string, clock func() time.Time) (*Store, error) {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, fmt.Errorf("store: create dir: %w", err)
@@ -710,7 +730,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	st := &Store{
-		db: db, rdb: rdb, nowFn: func() time.Time { return time.Now().UTC() },
+		db: db, rdb: rdb, nowFn: clock,
 		changeReadSlots: make(chan struct{}, maxConcurrentChangeReads),
 	}
 	st.errorsDB, err = openErrors(path)
@@ -718,6 +738,12 @@ func Open(path string) (*Store, error) {
 		st.Close()
 		return nil, err
 	}
+	st.errorsReader, err = openReader(path + ".errors.sqlite")
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	st.errorReadSlots = make(chan struct{}, maxConcurrentErrorReads)
 	st.gate.stats.init()
 	st.SetObservationUnchangedInterval(30 * time.Minute)
 	if err := st.backfillObservedLatest(); err != nil {
@@ -1007,6 +1033,8 @@ func addMissingColumns(db *sql.DB) error {
 	want["loop_policy"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["loop_episodes"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["signin_notification_setting"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
+	// The exit status of a CLI whose exit failed a sign-in; NULL when unknown.
+	want["signin_sessions"] = map[string]string{"exit_status": "INTEGER CHECK (exit_status IS NULL OR exit_status BETWEEN 1 AND 255)"}
 	want["fleet_readiness_profile"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["host_readiness_config"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
 	want["fleet_host_profile"] = map[string]string{"revision": "INTEGER NOT NULL DEFAULT 1"}
@@ -1137,8 +1165,11 @@ func columnSet(q columnQueryer, table string) (map[string]bool, error) {
 
 func (s *Store) Close() error {
 	var err error
+	if s.errorsReader != nil {
+		err = s.errorsReader.Close()
+	}
 	if s.errorsDB != nil {
-		err = s.errorsDB.Close()
+		err = errors.Join(err, s.errorsDB.Close())
 	}
 	if s.rdb != nil {
 		err = errors.Join(err, s.rdb.Close())
@@ -1295,8 +1326,8 @@ func (s *Store) CreateEnrollToken(displayName string, ttl time.Duration) (string
 // enrollment_tokens.used_by 在開票當下就填好，而 used_at 仍是 NULL ——
 // used_by 的意思是「這張票綁定的名冊列」，用掉與否一律看 used_at。
 func (s *Store) CreateEnrollTokenFor(displayName string, ttl time.Duration) (string, string, error) {
-	if strings.TrimSpace(displayName) == "" {
-		return "", "", errors.New("store: display name required")
+	if err := ValidateMachineDisplayName(displayName); err != nil {
+		return "", "", err
 	}
 	if ttl <= 0 {
 		ttl = time.Hour
@@ -1720,7 +1751,27 @@ func withoutRawOccupancy(oc model.OpenClaw) model.OpenClaw {
 
 // ---------------------------------------------------------------- 心跳
 
-// RecordCheckin 記一次心跳。⚠ UPSERT-only，PK = (machine_id, sent_at)。
+// RecordCheckin records one check-in and the settings the Hub answers it with,
+// for callers that do not send the answer on (see RecordCheckinAnswer).
+func (s *Store) RecordCheckin(machineID string, c model.Checkin, receivedAt time.Time) error {
+	_, err := s.RecordCheckinAnswer(machineID, c, receivedAt)
+	return err
+}
+
+// RecordCheckinAnswer records one check-in together with the settings the Hub
+// answers it with, and returns that answer. The agent adopts the answer
+// before it waits for its next check-in, so the Hub judges the machine by the
+// answered and the reported settings (effectiveMachineIntervals), never by an
+// assignment made after the check-in.
+func (s *Store) RecordCheckinAnswer(machineID string, c model.Checkin, receivedAt time.Time) (AgentSettingsAnswer, error) {
+	answer := s.AnswerAgentSettings(machineID)
+	if err := s.recordCheckin(machineID, c, receivedAt, answer.Digest); err != nil {
+		return AgentSettingsAnswer{}, err
+	}
+	return answer, nil
+}
+
+// recordCheckin 記一次心跳。⚠ UPSERT-only，PK = (machine_id, sent_at)。
 //
 // 30 台帶 jitter 打進來、回應在網路抖動時掉了、Agent 重試 —— 任何非冪等的
 // 實作都會在第一次抖動時長出重複列，然後 BootIDChanges1h 這種「數不同值」的
@@ -1729,7 +1780,7 @@ func withoutRawOccupancy(oc model.OpenClaw) model.OpenClaw {
 // ⚠ received_at 與 clock_skew_seconds 不在 DO UPDATE 裡：第一次收到的時間才是
 // 真的量測值。重試把它改成「現在」會讓時鐘偏移的量測失真，而那是我們用來判斷
 // 「這台回報的時間可不可信」的唯一依據。
-func (s *Store) RecordCheckin(machineID string, c model.Checkin, receivedAt time.Time) error {
+func (s *Store) recordCheckin(machineID string, c model.Checkin, receivedAt time.Time, answeredDigest string) error {
 	if err := ValidateLoopActivity(c.CallActivity); err != nil {
 		return err
 	}
@@ -1777,6 +1828,13 @@ ON CONFLICT(machine_id, sent_at) DO UPDATE SET
 			return fmt.Errorf("store: checkin from %q: %w", machineID, ErrNotFound)
 		}
 		return fmt.Errorf("store: record checkin: %w", err)
+	}
+	if _, err := tx.Exec(`INSERT INTO machine_checkin_answer (machine_id, sent_at, received_at, settings_digest)
+VALUES (?,?,?,?)
+ON CONFLICT(machine_id) DO UPDATE SET sent_at = excluded.sent_at, received_at = excluded.received_at,
+  settings_digest = excluded.settings_digest`,
+		machineID, fmtTime(c.SentAt), fmtTime(receivedAt), answeredDigest); err != nil {
+		return fmt.Errorf("store: record checkin answer: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities
 	 WHERE machine_id=? AND sent_at=? AND capability=?`, machineID, fmtTime(c.SentAt), model.DeviceSyncJobKind); err != nil {
@@ -2027,6 +2085,29 @@ func nullInt(n int) any {
 	return n
 }
 
+// credentialProvidersFit reports whether a batch may name its providers: it
+// may always report providers the device already has, and adds new ones only
+// while the device keeps at most model.MaxCredentialsPerBatch. Every fleet
+// read walks each device's providers, so one device cannot grow them by naming
+// new ones. The count reads the device's latest rows only.
+func credentialProvidersFit(tx dbTx, machineID string, cs []model.Credential) (bool, error) {
+	if len(cs) == 0 {
+		return true, nil
+	}
+	args := make([]any, 0, len(cs)+2)
+	for _, c := range cs {
+		args = append(args, c.Provider)
+	}
+	args = append(args, machineID, KindCredential)
+	var stored, known int
+	if err := tx.QueryRow(`SELECT COUNT(*),COALESCE(SUM(subject IN (?`+strings.Repeat(",?", len(cs)-1)+`)),0)
+		FROM observed_latest WHERE machine_id=? AND kind=?`, args...).Scan(&stored, &known); err != nil {
+		return false, fmt.Errorf("store: count stored credential providers: %w", err)
+	}
+	added := len(cs) - known
+	return added == 0 || stored+added <= model.MaxCredentialsPerBatch, nil
+}
+
 func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, receivedAt time.Time) error {
 	if len(b.OOMKills) > 64 {
 		return model.ErrInvalidOOM
@@ -2035,6 +2116,9 @@ func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, re
 		if !model.ValidOOM(e, receivedAt) {
 			return model.ErrInvalidOOM
 		}
+	}
+	if !model.ValidCredentials(b.Credentials) {
+		return model.ErrInvalidCredential
 	}
 	var displayName string
 	if err := s.rdb.QueryRow(`SELECT display_name FROM machine_registry WHERE machine_id=?`, machineID).Scan(&displayName); err != nil {
@@ -2150,6 +2234,11 @@ func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, re
 		}
 		return fmt.Errorf("store: observation machine: %w", err)
 	}
+	if fit, err := credentialProvidersFit(tx, machineID, b.Credentials); err != nil {
+		return err
+	} else if !fit {
+		return model.ErrInvalidCredential
+	}
 
 	// Read the bounded projection once instead of one query per tool/unit.
 	interval := time.Duration(s.unchangedInterval.Load())
@@ -2260,11 +2349,8 @@ ON CONFLICT(machine_id, provider) DO UPDATE SET
 		return err
 	}
 
-	// ⚠ 只在名冊還沒有 machine-id 的時候補上。已經有值就絕對不覆蓋。
-	//
-	// 這不是最佳化，這是規則。覆蓋掉舊的 hint 等於 Hub 偷偷把身分衝突「解決」了 ——
-	// 而衝突必須讓人看見；目前唯一明確的處置是退役舊身分、重新 enroll。
-	// 機器不准自己宣告自己是誰，也不能靠後續正常回報把衝突洗掉。
+	// Agents may fill an empty declaration. Only an operator decision can
+	// replace it or set aside other identities.
 	if b.Identity.MachineIDHint != "" {
 		if _, err := tx.Exec(`
 UPDATE machine_registry SET machine_id_hint = ?
@@ -2713,13 +2799,16 @@ func recordWorkloadObservationEvidenceTx(tx dbTx, machineID, verdict string, rec
 
 // latestTrustedCheckinTx 取 ingest 當下已存在、仍新鮮且時鐘可信的最新心跳。
 // Observation 的 measured_at 只有配上這個 skew 才能正規化成 Hub 時間。
+// 新鮮與否用這台的有效心跳間隔判斷，跟狀態判決同一個間隔。
 func latestTrustedCheckinTx(tx dbTx, machineID string, now time.Time) (time.Duration, bool, error) {
 	now = now.UTC().Truncate(time.Second)
-	var receivedAt sql.NullString
+	var receivedAt, settingsDigest, answeredDigest sql.NullString
 	var clockSkew sql.NullInt64
-	err := tx.QueryRow(`SELECT received_at,clock_skew_seconds FROM machine_checkins
-	 WHERE machine_id=? AND received_at<=?
-	 ORDER BY received_at DESC,rowid DESC LIMIT 1`, machineID, fmtTime(now)).Scan(&receivedAt, &clockSkew)
+	err := tx.QueryRow(`SELECT c.received_at,c.clock_skew_seconds,c.settings_digest,a.settings_digest
+	 FROM machine_checkins c
+	 LEFT JOIN machine_checkin_answer a ON a.machine_id=c.machine_id AND a.sent_at=c.sent_at
+	 WHERE c.machine_id=? AND c.received_at<=?
+	 ORDER BY c.received_at DESC,c.rowid DESC LIMIT 1`, machineID, fmtTime(now)).Scan(&receivedAt, &clockSkew, &settingsDigest, &answeredDigest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -2727,7 +2816,19 @@ func latestTrustedCheckinTx(tx dbTx, machineID string, now time.Time) (time.Dura
 		return 0, false, fmt.Errorf("store: trusted observation checkin: %w", err)
 	}
 	lastCheckin := parseTimeNull(receivedAt)
-	if lastCheckin.IsZero() || now.After(lastCheckin.Add(state.CheckinInterval).Add(state.UnreachableGrace)) {
+	if lastCheckin.IsZero() {
+		return 0, false, nil
+	}
+	intervals, err := effectiveMachineIntervals(tx, machineID, settingsDigest.String, answeredDigest.String)
+	if err != nil {
+		return 0, false, err
+	}
+	stops, err := hubStops(tx, now)
+	if err != nil {
+		return 0, false, err
+	}
+	if !state.IsReportingAt(state.Facts{EverCheckedIn: true, LastCheckinReceived: lastCheckin,
+		CheckinInterval: intervals.checkin, HubStops: stops}, now) {
 		return 0, false, nil
 	}
 	skewLimit := int64(state.ClockSkewTolerance / time.Second)
@@ -2964,18 +3065,15 @@ func (s *Store) LatestOpenClawInstalls(machineIDs []string) (map[string]*model.O
 	return out, nil
 }
 
-// latestBySubject 取某個 kind 底下每個 subject 各自最新的一列。
-// 先用 Hub received_at cutoff 排除尚未進帳的證據，再以單次 window ranking
-// 選 measured_at 最新者；同 measured_at 依 received_at、rowid 決勝。
-// credRefresh 是一家登入在一台機器上的續期史：我們從什麼時候開始看、
-// 它換了幾次檔案，以及最近一次檔案時間。票的名冊還沒建，不能把 provider
-// 相同解讀成同一張票。
+// FileMTime is the file time of the last observed renewal. The current
+// credential's file time comes directly from its latest observation.
 type credRefresh struct {
 	DisplayName string
 	Refreshes   int
 	FirstSeen   time.Time
 	FileMTime   *time.Time
 	Retired     bool
+	Usable      bool
 }
 
 type credRefreshFleet map[string]map[string]credRefresh
@@ -2994,15 +3092,10 @@ const credentialMTimeIndex = "ix_observed_credential_mtime"
 // sorts before both blobs.
 const credentialMTimeKey = `CASE WHEN json_valid(o.payload) THEN COALESCE(json_extract(o.payload, '$.file_mtime'), x'') ELSE x'00' END`
 
-// credRefreshHistorySQL visits one index entry per distinct file time.
-//
-// grp steps through the subjects of every registered machine and val through
-// the key values of every subject. seen keeps the values first received at or
-// before ?1; when ?1 is at or after the newest credential observation every
-// value qualifies and that per-value read is skipped.
-//
-// Column 8 is 1 when a payload that is not strict JSON was received at or
-// before ?1.
+// grp walks subjects. val seeks the first row of each successive file time
+// in (file time, received_at, rowid) order. If that row misses the cutoff,
+// the whole value does. Carry the first measurement once per subject for
+// WatchedFor, including observations without a file time.
 const credRefreshHistorySQL = `
 WITH RECURSIVE
 grp(machine_id, subject) AS (
@@ -3018,56 +3111,79 @@ grp(machine_id, subject) AS (
            ORDER BY o.subject LIMIT 1)
     FROM grp g WHERE g.subject IS NOT NULL
 ),
-val(machine_id, subject, mt) AS (
+val(machine_id, subject, first_seen, id) AS (
   SELECT g.machine_id, g.subject,
-         (SELECT ` + credentialMTimeKey + ` FROM observed_state o INDEXED BY ix_observed_credential_mtime
+         (SELECT o.measured_at FROM observed_state o INDEXED BY ix_observed_recent
+           WHERE o.machine_id = g.machine_id AND o.kind = 'credential' AND o.subject = g.subject
+             AND o.received_at <= ?1
+           ORDER BY o.measured_at ASC LIMIT 1),
+         (SELECT o.rowid FROM observed_state o INDEXED BY ix_observed_credential_mtime
            WHERE o.kind = 'credential' AND o.machine_id = g.machine_id AND o.subject = g.subject
-           ORDER BY ` + credentialMTimeKey + ` LIMIT 1)
+           ORDER BY ` + credentialMTimeKey + `, o.received_at, o.rowid LIMIT 1)
     FROM grp g WHERE g.subject IS NOT NULL
+     AND EXISTS (SELECT 1 FROM observed_state o INDEXED BY ix_observed_prune
+                  WHERE o.machine_id = g.machine_id AND o.kind = 'credential' AND o.subject = g.subject
+                    AND o.received_at <= ?1)
   UNION ALL
-  SELECT v.machine_id, v.subject,
-         (SELECT ` + credentialMTimeKey + ` FROM observed_state o INDEXED BY ix_observed_credential_mtime
+  SELECT v.machine_id, v.subject, v.first_seen,
+         (SELECT o.rowid FROM observed_state o INDEXED BY ix_observed_credential_mtime
            WHERE o.kind = 'credential' AND o.machine_id = v.machine_id AND o.subject = v.subject
-             AND ` + credentialMTimeKey + ` > v.mt
-           ORDER BY ` + credentialMTimeKey + ` LIMIT 1)
-    FROM val v WHERE v.mt IS NOT NULL
-),
-seen(machine_id, subject, mt) AS (
-  SELECT v.machine_id, v.subject, v.mt FROM val v
-   WHERE v.mt IS NOT NULL
-     AND (?1 >= (SELECT h.received_at FROM observed_state h INDEXED BY ix_observed_changes WHERE h.kind = 'credential' ORDER BY h.received_at DESC LIMIT 1)
-          OR (SELECT o.received_at FROM observed_state o INDEXED BY ix_observed_credential_mtime
-               WHERE o.kind = 'credential' AND o.machine_id = v.machine_id AND o.subject = v.subject
-                 AND ` + credentialMTimeKey + ` = v.mt
-               ORDER BY o.received_at LIMIT 1) <= ?1)
+             AND ` + credentialMTimeKey + ` > (SELECT ` + credentialMTimeKey + ` FROM observed_state o WHERE o.rowid = v.id)
+           ORDER BY ` + credentialMTimeKey + `, o.received_at, o.rowid LIMIT 1)
+    FROM val v WHERE v.id IS NOT NULL
 )
-SELECT s.machine_id,
-       COALESCE(NULLIF(m.display_name, ''), s.machine_id),
-       s.subject,
-       COUNT(CASE WHEN typeof(s.mt) <> 'blob' THEN 1 END),
-       (SELECT o.measured_at FROM observed_state o INDEXED BY ix_observed_recent
-         WHERE o.machine_id = s.machine_id AND o.kind = 'credential' AND o.subject = s.subject
+SELECT v.machine_id, COALESCE(NULLIF(m.display_name, ''), v.machine_id),
+       v.subject, CASE WHEN json_valid(o.payload) THEN json_extract(o.payload, '$.file_mtime') END AS mt,
+       v.first_seen, m.retired_at IS NOT NULL,
+       CASE WHEN json_valid(o.payload) THEN o.payload END
+  FROM val v JOIN machine_registry m ON m.machine_id = v.machine_id
+  JOIN observed_state o ON o.rowid = v.id
+ WHERE o.received_at <= ?1
+ ORDER BY v.machine_id, v.subject, mt`
+
+// Walk the same subjects as credRefreshHistorySQL, but use the latest receipt
+// at the cutoff even when the file time has not changed or is missing.
+const credLatestReportSQL = `
+WITH RECURSIVE
+grp(machine_id, subject) AS (
+  SELECT m.machine_id,
+         (SELECT o.subject FROM observed_state o INDEXED BY ix_observed_credential_mtime
+           WHERE o.kind = 'credential' AND o.machine_id = m.machine_id
+           ORDER BY o.subject LIMIT 1)
+    FROM machine_registry m
+  UNION ALL
+  SELECT g.machine_id,
+         (SELECT o.subject FROM observed_state o INDEXED BY ix_observed_credential_mtime
+           WHERE o.kind = 'credential' AND o.machine_id = g.machine_id AND o.subject > g.subject
+           ORDER BY o.subject LIMIT 1)
+    FROM grp g WHERE g.subject IS NOT NULL
+)
+SELECT g.machine_id, g.subject,
+       (SELECT o.payload FROM observed_state o INDEXED BY ix_observed_prune
+         WHERE o.kind = 'credential' AND o.machine_id = g.machine_id AND o.subject = g.subject
            AND o.received_at <= ?1
-         ORDER BY o.measured_at ASC LIMIT 1),
-       MAX(CASE WHEN typeof(s.mt) <> 'blob' THEN s.mt END),
-       CASE WHEN m.retired_at IS NULL THEN 0 ELSE 1 END,
-       MAX(CASE WHEN s.mt = x'00' THEN 1 ELSE 0 END)
-  FROM seen s JOIN machine_registry m ON m.machine_id = s.machine_id
- GROUP BY s.machine_id, s.subject`
+         ORDER BY o.received_at DESC, o.measured_at DESC, o.rowid DESC LIMIT 1)
+  FROM grp g WHERE g.subject IS NOT NULL`
 
 var errCredentialPayloadInvalid = errors.New("store: credential observation payload is invalid")
 
-// credRefreshHistory 一次數出全機隊每台每個 provider 的憑證檔，在
-// observed_state 裡出現過幾個不同的 file_mtime。換了 N 個值 = 自己續了
-// N-1 次。一次拿全機隊，是為了讓 Facts 組同儕證據時不會每台、每家各查一次。
-//
-// ⚠ 這是 observed_state append-only 才答得出來的問題（SPEC §4.2）。
-// credential_on_machine 那張投影表只有最後一個值，從它永遠看不出「停了」。
-//
-// ⚠ 沒有 file_mtime 的觀測（absent / 讀不到）不算 —— 它們在索引裡是空 blob，
-// 計數時略過，所以一張從頭到尾讀不到檔案的票會是 0 次、而不是 1 次。
-// 保存期 30 天（retention.go），所以 FirstSeen 最遠只到 30 天前，
-// 這也是 WatchedFor 的天花板。
+// The index supplies the file time separately. Ignore it while decoding
+// the credential so older numeric or non-RFC3339 keys still participate.
+type credentialHistoryPayload struct {
+	model.Credential
+	FileMTime json.RawMessage `json:"file_mtime"`
+}
+
+func credentialRenewed(previous, current *model.Credential) bool {
+	if current.Status != model.CredConfigured && current.Status != model.CredExpiresSoon {
+		return false
+	}
+	advanced := func(now, before *time.Time) bool {
+		return now != nil && (before == nil || now.After(*before))
+	}
+	return advanced(current.ExpiresAt, previous.ExpiresAt) || advanced(current.LastRefresh, previous.LastRefresh)
+}
+
 func (s *Store) credRefreshHistory(evaluatedAt time.Time) (credRefreshFleet, error) {
 	rows, err := s.rdb.Query(credRefreshHistorySQL, fmtTime(evaluatedAt))
 	if err != nil {
@@ -3075,43 +3191,79 @@ func (s *Store) credRefreshHistory(evaluatedAt time.Time) (credRefreshFleet, err
 	}
 	defer rows.Close()
 	out := credRefreshFleet{}
+	var previous *model.Credential
 	for rows.Next() {
 		var machineID, displayName, subject, first string
-		var distinct, retired, invalid int
-		var fileMTime sql.NullString
-		if err := rows.Scan(&machineID, &displayName, &subject, &distinct, &first, &fileMTime, &retired, &invalid); err != nil {
+		var retired bool
+		var fileMTime, payload sql.NullString
+		if err := rows.Scan(&machineID, &displayName, &subject, &fileMTime, &first, &retired, &payload); err != nil {
 			return nil, fmt.Errorf("store: scan credential refresh history: %w", err)
 		}
-		if invalid != 0 {
+		if !payload.Valid {
 			return nil, errCredentialPayloadInvalid
-		}
-		h := credRefresh{
-			DisplayName: displayName,
-			FirstSeen:   parseTime(first),
-			FileMTime:   parseTimePtr(fileMTime),
-			Retired:     retired != 0,
-		}
-		if distinct > 1 {
-			h.Refreshes = distinct - 1
 		}
 		if out[machineID] == nil {
 			out[machineID] = map[string]credRefresh{}
+		}
+		h, seen := out[machineID][subject]
+		if !seen {
+			h = credRefresh{DisplayName: displayName, FirstSeen: parseTime(first), Retired: retired}
+			previous = nil
+		}
+		if fileMTime.Valid {
+			current, ok := unmarshalInto[credentialHistoryPayload](payload.String)
+			if !ok {
+				previous = nil
+			} else {
+				if previous != nil && credentialRenewed(previous, &current.Credential) {
+					h.Refreshes++
+					h.FileMTime = parseTimePtr(fileMTime)
+				}
+				previous = &current.Credential
+			}
 		}
 		out[machineID][subject] = h
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: iterate credential refresh history: %w", err)
 	}
+	if err := s.loadCredentialUsability(out, evaluatedAt); err != nil {
+		return nil, fmt.Errorf("store: latest credential reports: %w", err)
+	}
 	return out, nil
 }
 
+func (s *Store) loadCredentialUsability(refresh credRefreshFleet, evaluatedAt time.Time) error {
+	rows, err := s.rdb.Query(credLatestReportSQL, fmtTime(evaluatedAt))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var machineID, subject string
+		var payload sql.NullString
+		if err := rows.Scan(&machineID, &subject, &payload); err != nil {
+			return err
+		}
+		h, ok := refresh[machineID][subject]
+		if !ok || !payload.Valid {
+			continue
+		}
+		c, decoded := unmarshalInto[model.Credential](payload.String)
+		h.Usable = decoded && (c.Status == model.CredConfigured || c.Status == model.CredExpiresSoon) &&
+			(c.ExpiresAt == nil || c.ExpiresAt.After(evaluatedAt))
+		refresh[machineID][subject] = h
+	}
+	return rows.Err()
+}
+
 // credPeers 只搬結構化的續期史：同 provider、不是自己、未退役，而且真的
-// 看過 file_mtime 改變。排序讓畫面與判決每次都先看到最活躍的一台。
+// 看過續期且最新回報顯示登入仍可用。排序讓畫面與判決每次都先看到最活躍的一台。
 func credPeers(refresh credRefreshFleet, machineID, provider string) []state.CredPeer {
 	var peers []state.CredPeer
 	for peerID, providers := range refresh {
 		h, ok := providers[provider]
-		if !ok || peerID == machineID || h.Retired || h.Refreshes <= 0 {
+		if !ok || peerID == machineID || h.Retired || h.Refreshes <= 0 || !h.Usable {
 			continue
 		}
 		peers = append(peers, state.CredPeer{
@@ -3204,10 +3356,6 @@ func unmarshalInto[T any](payload string) (T, bool) {
 	return v, true
 }
 
-func (s *Store) identityHintsAt(machineID, registryHint string, evaluatedAt time.Time) ([]IdentityHint, error) {
-	return identityHintsFromAt(s.rdb, machineID, registryHint, evaluatedAt)
-}
-
 // ---------------------------------------------------------------- Facts
 
 // Facts 把存下來的東西組成 internal/state 的輸入。
@@ -3233,27 +3381,36 @@ func (s *Store) facts(machineID string, now time.Time, refresh credRefreshFleet)
 
 // Overview already has the registry row; avoid looking it up again per host.
 func (s *Store) factsForMachine(m Machine, now time.Time, refresh credRefreshFleet) (state.Facts, error) {
+	identities, err := identityHintsFromAt(s.rdb, m.MachineID, m.MachineIDHint, now)
+	if err != nil {
+		return state.Facts{}, err
+	}
+	return s.factsWithIdentities(m, now, refresh, identities)
+}
+
+func (s *Store) factsWithIdentities(m Machine, now time.Time, refresh credRefreshFleet, identities identityEvidence) (state.Facts, error) {
 	machineID := m.MachineID
 	var err error
 	f := state.Facts{
-		Now:       now,
-		Artifacts: s.artifactFacts(machineID, m.DisplayName, now),
-		Retired:   m.RetiredAt != nil,
-		// CheckinInterval 目前是全機隊同一個值。schema 沒有 per-machine 的欄位，
-		// 等到真的要分機器調節奏時再加。
-		CheckinInterval: state.CheckinInterval,
-		LingerEnabled:   m.LingerEnabled,
+		Now:           now,
+		Artifacts:     s.artifactFacts(machineID, m.DisplayName, now),
+		Retired:       m.RetiredAt != nil,
+		Conflict:      identities.conflict(),
+		LingerEnabled: m.LingerEnabled,
 	}
 
 	// --- 心跳。⚠ 存活一律看 received_at。
-	var sentAt, recvAt, agentVer sql.NullString
+	var sentAt, recvAt, agentVer, settingsDigest, answeredDigest sql.NullString
 	var skew sql.NullInt64
 	var diskFree, diskTotal sql.NullInt64
 	err = s.rdb.QueryRow(`
-SELECT sent_at, received_at, clock_skew_seconds, disk_free_bytes, disk_total_bytes, agent_version
-  FROM machine_checkins WHERE machine_id = ? AND received_at <= ?
- ORDER BY received_at DESC, rowid DESC LIMIT 1`, machineID, fmtTime(now)).
-		Scan(&sentAt, &recvAt, &skew, &diskFree, &diskTotal, &agentVer)
+SELECT c.sent_at, c.received_at, c.clock_skew_seconds, c.disk_free_bytes, c.disk_total_bytes, c.agent_version,
+       c.settings_digest, a.settings_digest
+  FROM machine_checkins c
+  LEFT JOIN machine_checkin_answer a ON a.machine_id = c.machine_id AND a.sent_at = c.sent_at
+ WHERE c.machine_id = ? AND c.received_at <= ?
+ ORDER BY c.received_at DESC, c.rowid DESC LIMIT 1`, machineID, fmtTime(now)).
+		Scan(&sentAt, &recvAt, &skew, &diskFree, &diskTotal, &agentVer, &settingsDigest, &answeredDigest)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		// 從來沒報到過。⚠ 這不是錯誤，這是最重要的一種事實。
@@ -3276,6 +3433,15 @@ SELECT sent_at, received_at, clock_skew_seconds, disk_free_bytes, disk_total_byt
 		// ⚠ 只搬，不補預設值。NULL（舊版 agent 沒送）落地就是空字串，
 		// 而空字串在指標那層會讓整行不出現 —— 「不知道」要長得像不知道。
 		f.AgentVersion = agentVer.String
+	}
+	intervals, err := effectiveMachineIntervals(s.rdb, machineID, settingsDigest.String, answeredDigest.String)
+	if err != nil {
+		return state.Facts{}, err
+	}
+	f.CheckinInterval, f.ObservationInterval = intervals.checkin, intervals.observation
+	// Hub 自己停機的那幾段：期限落在裡面的心跳不算機器的錯。
+	if f.HubStops, err = hubStops(s.rdb, now); err != nil {
+		return state.Facts{}, err
 	}
 
 	// --- 機器重開機：一小時內看到幾個不同的 boot_id。
@@ -3313,8 +3479,7 @@ SELECT COUNT(DISTINCT agent_started_at), COUNT(agent_started_at) FROM machine_ch
 	f.RecentOOMKills = len(events)
 	// --- 完整觀測最後一次收到的時間。
 	var lastObs sql.NullString
-	if err := s.rdb.QueryRow(
-		`SELECT MAX(received_at) FROM observed_state WHERE machine_id = ? AND received_at <= ?`, machineID, fmtTime(now)).
+	if err := s.rdb.QueryRow(lastObservationReceivedSQL, machineID, fmtTime(now)).
 		Scan(&lastObs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return state.Facts{}, fmt.Errorf("store: last observation: %w", err)
 	}
@@ -3334,13 +3499,6 @@ SELECT COUNT(DISTINCT agent_started_at), COUNT(agent_started_at) FROM machine_ch
 			}
 		}
 	}
-
-	// --- 身分衝突。⚠ 看到一個以上的 machine-id 就是衝突，不做任何調解。
-	hints, err := s.identityHintsAt(machineID, m.MachineIDHint, now)
-	if err != nil {
-		return state.Facts{}, err
-	}
-	f.Conflict = len(hints) > 1
 
 	// --- OpenClaw：L1 存活訊號。
 	if obs, ok, err := s.latestObservationReceivedBy(machineID, KindOpenClaw, KindOpenClaw, now); err != nil {
@@ -3510,10 +3668,49 @@ INSERT INTO machine_state_history (machine_id, state, reason, entered_at)
 VALUES (?,?,?,?)
 ON CONFLICT(machine_id, entered_at) DO UPDATE SET
   state = excluded.state, reason = excluded.reason, left_at = NULL`,
-		machineID, string(st), reason, fmtTime(now)); err != nil {
+		machineID, string(st), state.HistoryReason(reason), fmtTime(now)); err != nil {
 		return fmt.Errorf("store: open span: %w", err)
 	}
 	return nil
+}
+
+type Outage struct {
+	EnteredAt   time.Time
+	LastCheckin time.Time // Last Hub receipt before entry, or zero if unknown.
+}
+
+const unreachableBetweenSQL = `
+SELECT h.machine_id, h.entered_at,
+       (SELECT MAX(c.received_at) FROM machine_checkins c
+         WHERE c.machine_id = h.machine_id AND c.received_at < h.entered_at)
+  FROM machine_state_history h
+ WHERE h.entered_at > ? AND h.entered_at <= ? AND h.state = ?
+ ORDER BY h.entered_at`
+
+// UnreachableBetween returns every entry into Unreachable in (since, now],
+// oldest first per machine. The report applies the current roster.
+func (s *Store) UnreachableBetween(since, now time.Time) (map[string][]Outage, error) {
+	rows, err := s.rdb.Query(unreachableBetweenSQL, fmtTime(since), fmtTime(now), state.Unreachable)
+	if err != nil {
+		return nil, fmt.Errorf("store: state changes: %w", err)
+	}
+	defer rows.Close()
+
+	outages := make(map[string][]Outage)
+	for rows.Next() {
+		var id, entered string
+		var lastCheckin sql.NullString
+		if err := rows.Scan(&id, &entered, &lastCheckin); err != nil {
+			return nil, fmt.Errorf("store: scan state change: %w", err)
+		}
+		outages[id] = append(outages[id], Outage{
+			EnteredAt: parseTime(entered), LastCheckin: parseTimeNull(lastCheckin),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return outages, nil
 }
 
 func (s *Store) stateHistoryAt(machineID string, limit int, evaluatedAt time.Time) ([]StateSpan, error) {
@@ -3564,6 +3761,14 @@ func (s *Store) Overview(now time.Time) (Overview, error) {
 		if m.RetiredAt != nil {
 			// 離開分母，但**不離開畫面**。理由見 Overview.Retired 的註解。
 			ov.Retired = append(ov.Retired, m)
+			receipts, err := s.receiptsAt(m.MachineID, now)
+			if err != nil {
+				return Overview{}, err
+			}
+			if ov.RetiredReceipts == nil {
+				ov.RetiredReceipts = map[string]Receipts{}
+			}
+			ov.RetiredReceipts[m.MachineID] = receipts
 			continue
 		}
 		f, err := s.factsForMachine(m, now, refresh)
@@ -3627,13 +3832,18 @@ func (s *Store) Detail(machineID string, now time.Time) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	f, err := s.facts(machineID, now, refresh)
+	identities, err := identityHintsFromAt(s.rdb, machineID, m.MachineIDHint, now)
+	if err != nil {
+		return Detail{}, err
+	}
+	f, err := s.factsWithIdentities(m, now, refresh, identities)
 	if err != nil {
 		return Detail{}, err
 	}
 	j := state.Derive(f)
 	d := Detail{
 		Machine: m, Now: now,
+		IdentityHints: identities.hints, IdentityDecision: identities.decision,
 		State: j.State, Reason: j.Reason, Findings: j.Findings, Facts: f,
 	}
 
@@ -3651,19 +3861,9 @@ func (s *Store) Detail(machineID string, now time.Time) (Detail, error) {
 		d.HistoryTruncated = true
 		d.History = d.History[:DetailHistoryLimit]
 	}
-	if d.IdentityHints, err = s.identityHintsAt(machineID, m.MachineIDHint, now); err != nil {
-		return Detail{}, err
-	}
 
-	if obs, ok, err := s.latestObservationReceivedBy(machineID, KindIdentity, KindIdentity, now); err != nil {
+	if err := s.loadDetailIdentity(&d); err != nil {
 		return Detail{}, err
-	} else if ok {
-		d.IdentityObserved = true
-		d.IdentityObservedAt = &ObservationClock{MeasuredAt: obs.MeasuredAt, ReceivedAt: obs.ReceivedAt}
-		if id, ok := unmarshalInto[model.Identity](obs.Payload); ok {
-			d.IdentityDecoded = true
-			d.Identity = &id
-		}
 	}
 	if obs, ok, err := s.latestObservationReceivedBy(machineID, KindResources, KindResources, now); err != nil {
 		return Detail{}, err
@@ -3675,23 +3875,8 @@ func (s *Store) Detail(machineID string, now time.Time) (Detail, error) {
 			d.Resources = &r
 		}
 	}
-	if obs, ok, err := s.latestObservationReceivedBy(machineID, KindBAT, KindBAT, now); err != nil {
+	if err := s.loadDetailBAT(&d); err != nil {
 		return Detail{}, err
-	} else if ok {
-		d.Connect.Observed = true
-		d.Connect.MeasuredAt = obs.MeasuredAt
-		d.Connect.ReceivedAt = obs.ReceivedAt
-		if b, ok := unmarshalInto[model.BAT](obs.Payload); ok {
-			d.Connect = connectInfo(d, &b)
-			d.Connect.Observed = true
-			d.Connect.Decoded = true
-			d.Connect.MeasuredAt = obs.MeasuredAt
-			d.Connect.ReceivedAt = obs.ReceivedAt
-		} else {
-			d.Connect.Why = "The bat-server observation could not be decoded."
-		}
-	} else {
-		d.Connect = connectInfo(d, nil)
 	}
 	if s.expects != nil {
 		d.ExpectConfigured, d.ExpectErr = s.expects.Configured, s.expects.Err
@@ -3758,23 +3943,6 @@ SELECT sent_at, received_at, agent_version, boot_id, agent_seq, uptime_seconds,
 	}
 	return out, nil
 }
-
-// ---------------------------------------------------------------- 相對昨天的變化
-
-// changeKinds 是會拿去做「跟昨天比」的觀測種類。
-//
-// ⚠ 刻意不含 resources：磁碟每一批都在動，把它算成變化會讓早報變成噪音，
-// 然後第一週人就把通知關掉了。磁碟越過門檻是判決（internal/state 的事），
-// 不是「變化」。
-//
-// ⚠⚠ 同理刻意不含 journal 與 artifact，而且**不要加進來**：
-//   - journal 的行數每一批都在動，理由跟 resources 一模一樣。
-//   - artifact 的 mtime 在健康的時候每一輪都在動 —— 一個**正常運轉**的
-//     unit 會讓它每次都算成「變化」，於是早報天天報一件好事，
-//     而真正壞掉（mtime 不動了）的那天反而**沒有變化可報**。
-//     這是這個專案最愛犯的那種反向錯誤：把「它壞了」變成畫面上的空白。
-//     產出物過期是判決（internal/state 的 workload finding），不是「變化」。
-var changeKinds = []string{KindIdentity, KindCredential, KindCLITool, KindSystemd, KindOpenClaw}
 
 // artifactFacts 把「人宣告的期望」跟「這台的最新量測」對起來。
 //
@@ -3909,248 +4077,6 @@ func (s *Store) DisplayName(machineID string) string {
 		return ""
 	}
 	return n
-}
-
-// ChangesSince 回答「相對昨天變了什麼」—— Dashboard 的預設畫面與早報的內容。
-//
-// ⚠ 這個查詢只有在 observed_state 是 append-only 的前提下才成立。
-// 任何把它改成「一台一列的快照」的最佳化都會讓這個函式永遠回傳空的，
-// 而那正是這個產品唯一的賣點。
-//
-// 比較方式：對每個 (machine, kind, subject)，取 measured_at ≤ since 的最新一列
-// 當「昨天」，取 measured_at ≤ now 的最新一列當「今天」，兩邊的摘要不一樣就是一筆變化。
-func (s *Store) ChangesSince(since, now time.Time) ([]Change, error) {
-	since, now = since.UTC(), now.UTC()
-
-	names := map[string]string{}
-	machines, err := s.ListMachines()
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range machines {
-		names[m.MachineID] = m.DisplayName
-	}
-	name := func(id string) string {
-		if n, ok := names[id]; ok && n != "" {
-			return n
-		}
-		return id
-	}
-
-	var out []Change
-
-	// --- 1. 狀態轉移。⚠ Severity 直接取 state 判過的嚴重度。
-	rows, err := s.rdb.Query(`
-SELECT h.machine_id, h.state, h.entered_at,
-       (SELECT p.state FROM machine_state_history p
-         WHERE p.machine_id = h.machine_id AND p.entered_at < h.entered_at
-         ORDER BY p.entered_at DESC LIMIT 1)
-  FROM machine_state_history h
- WHERE h.entered_at > ? AND h.entered_at <= ?
- ORDER BY h.entered_at`, fmtTime(since), fmtTime(now))
-	if err != nil {
-		return nil, fmt.Errorf("store: state changes: %w", err)
-	}
-	for rows.Next() {
-		var id, st, entered string
-		var prev sql.NullString
-		if err := rows.Scan(&id, &st, &entered, &prev); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("store: scan state change: %w", err)
-		}
-		out = append(out, Change{
-			MachineID: id, DisplayName: name(id), Kind: "state", Subject: "state",
-			From: prev.String, To: st, At: parseTime(entered),
-			Severity: state.State(st).Severity(),
-		})
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	// --- 2. 名冊本身的變動：新納管 / 退場。分母變了是早報第一等的事。
-	for _, m := range machines {
-		if m.EnrolledAt != nil && m.EnrolledAt.After(since) && !m.EnrolledAt.After(now) {
-			out = append(out, Change{
-				MachineID: m.MachineID, DisplayName: m.DisplayName, Kind: "registry",
-				Subject: "enrollment", To: "enrolled", At: *m.EnrolledAt, Severity: 1,
-			})
-		}
-		if m.RetiredAt != nil && m.RetiredAt.After(since) && !m.RetiredAt.After(now) {
-			out = append(out, Change{
-				MachineID: m.MachineID, DisplayName: m.DisplayName, Kind: "registry",
-				Subject: "enrollment", From: "enrolled", To: "retired", At: *m.RetiredAt, Severity: 1,
-			})
-		}
-	}
-
-	// --- 3. 觀測到的事實變了。
-	before, err := s.snapshotAt(since)
-	if err != nil {
-		return nil, err
-	}
-	after, err := s.snapshotAt(now)
-	if err != nil {
-		return nil, err
-	}
-	for key, cur := range after {
-		old, existed := before[key]
-		if existed && old.summary == cur.summary {
-			continue
-		}
-		if !existed && cur.summary == "" {
-			continue
-		}
-		out = append(out, Change{
-			MachineID: key.machineID, DisplayName: name(key.machineID),
-			Kind: key.kind, Subject: key.subject,
-			From: old.summary, To: cur.summary, At: cur.at,
-			// ⚠ 一律 1。store 不判斷一個事實有多嚴重 —— 那是判決。
-			// 早報的排序規則是 docs/OPEN-QUESTIONS Q8，屬於報告層。
-			Severity: 1,
-		})
-	}
-
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := out[i], out[j]
-		if a.Severity != b.Severity {
-			return a.Severity > b.Severity
-		}
-		if !a.At.Equal(b.At) {
-			return a.At.After(b.At)
-		}
-		if a.DisplayName != b.DisplayName {
-			return a.DisplayName < b.DisplayName
-		}
-		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
-		}
-		return a.Subject < b.Subject
-	})
-	return out, nil
-}
-
-type subjectKey struct{ machineID, kind, subject string }
-
-type subjectSnapshot struct {
-	summary string
-	at      time.Time
-}
-
-// snapshotAt 取「截至 cutoff 為止」每個 (machine, kind, subject) 最新的一列，
-// 壓成一句可比較的摘要。
-func (s *Store) snapshotAt(cutoff time.Time) (map[subjectKey]subjectSnapshot, error) {
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(changeKinds)), ",")
-	args := []any{fmtTime(cutoff)}
-	for _, k := range changeKinds {
-		args = append(args, k)
-	}
-	args = append(args, fmtTime(cutoff))
-
-	rows, err := s.rdb.Query(`
-SELECT o.machine_id, o.kind, o.subject, o.payload, o.measured_at
-  FROM observed_state o
- WHERE o.measured_at <= ? AND o.kind IN (`+placeholders+`)
-   AND o.measured_at = (SELECT MAX(o2.measured_at) FROM observed_state o2
-                         WHERE o2.machine_id = o.machine_id AND o2.kind = o.kind
-                           AND o2.subject = o.subject AND o2.measured_at <= ?)
- ORDER BY o.machine_id, o.kind, o.subject, o.rowid DESC`, args...)
-	if err != nil {
-		return nil, fmt.Errorf("store: snapshot: %w", err)
-	}
-	defer rows.Close()
-
-	out := map[subjectKey]subjectSnapshot{}
-	for rows.Next() {
-		var id, kind, subject, payload, measured string
-		if err := rows.Scan(&id, &kind, &subject, &payload, &measured); err != nil {
-			return nil, fmt.Errorf("store: scan snapshot: %w", err)
-		}
-		k := subjectKey{id, kind, subject}
-		if _, seen := out[k]; seen {
-			continue // 同 measured_at 平手，rowid 大的（先出現的）贏
-		}
-		out[k] = subjectSnapshot{summary: summarizeObservation(kind, payload), at: parseTime(measured)}
-	}
-	return out, rows.Err()
-}
-
-// summarizeObservation 把一筆觀測壓成一句人看得懂的話，只用來做前後比對。
-//
-// ⚠⚠ 這裡只讀事實欄位，絕對不碰 OpenClawDB.RecentSummaries。
-// 那些 summary 是給人讀的原文；在程式裡讀它們來推斷成敗是「掃 log 關鍵字」
-// 的變形，docs/PRODUCT.md 的地基二否決過。實測 status='ok' 的任務裡
-// 64% 的 summary 在描述失敗 —— 機器讀這些字只會得到錯的答案。
-//
-// 也不碰 TaskStatusCount / CronStatusCount：同樣的理由，'ok' 不代表成功。
-func summarizeObservation(kind, payload string) string {
-	switch kind {
-	case KindCredential:
-		c, ok := unmarshalInto[model.Credential](payload)
-		if !ok {
-			return ""
-		}
-		// ⚠ 五個詞原樣。不要在這裡把它們分成「好」跟「不好」兩堆。
-		out := string(c.Status)
-		if c.ExpiresAt != nil {
-			out += " expires=" + fmtTime(*c.ExpiresAt)
-		}
-		if c.ActiveAccountID != "" {
-			out += " account=" + c.ActiveAccountID
-		}
-		return out
-	case KindCLITool:
-		t, ok := unmarshalInto[model.CLITool](payload)
-		if !ok {
-			return ""
-		}
-		if !t.Present {
-			return "absent"
-		}
-		out := "version=" + t.VersionReported
-		if t.VersionPackageJSON != "" && t.VersionPackageJSON != t.VersionReported {
-			out += " package.json=" + t.VersionPackageJSON
-		}
-		if t.SourcesDisagree {
-			// ⚠ 如實回報矛盾，不要挑一個當答案。
-			out += " (version sources disagree)"
-		}
-		if t.RunningExe != "" && t.RealPath != "" && t.RunningExe != t.RealPath {
-			out += " running=" + t.RunningExe
-		}
-		return out
-	case KindSystemd:
-		u, ok := unmarshalInto[model.Unit](payload)
-		if !ok {
-			return ""
-		}
-		if !u.Present {
-			return "absent"
-		}
-		// NRestarts 進來是刻意的：ActiveState 幾乎沒有資訊量，
-		// 一個每 10 秒崩一次的服務也是 "active"，重啟次數才看得出來。
-		return fmt.Sprintf("%s/%s restarts=%d", u.ActiveState, u.SubState, u.NRestarts)
-	case KindOpenClaw:
-		oc, ok := unmarshalInto[model.OpenClaw](payload)
-		if !ok {
-			return ""
-		}
-		if !oc.Present {
-			return "absent: " + oc.Reason
-		}
-		// 三個版本座標分開講 —— CLI 舊了跟 gateway 舊了的修法不一樣。
-		return fmt.Sprintf("cli=%s gateway=%s upstream=%s",
-			oc.CLIVersion, oc.GatewayVersion, oc.UpstreamVersion)
-	case KindIdentity:
-		id, ok := unmarshalInto[model.Identity](payload)
-		if !ok {
-			return ""
-		}
-		return fmt.Sprintf("hostname=%s machine-id=%s linger=%t",
-			id.Hostname, id.MachineIDHint, id.LingerEnabled)
-	}
-	return ""
 }
 
 // ---------------------------------------------------------------- 通知

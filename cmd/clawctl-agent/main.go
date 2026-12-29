@@ -503,6 +503,23 @@ func readinessPending(receipt model.AgentReadinessResponse, machineID, agentVers
 
 // ---------------------------------------------------------------- run
 
+func startContainment(enter func() error) {
+	if err := enter(); err != nil {
+		reportFailure("agent.job_object.failed", "Windows process containment failed: %v", err)
+	}
+}
+
+func setupAgentLogging(cfg config) func() {
+	previous := log.Writer()
+	// Keep this process's newest log lines for a collect-diagnostics job.
+	log.SetOutput(io.MultiWriter(previous, agentRecentLog))
+	closeLog := setupAgentErrorLog(cfg)
+	return func() {
+		closeLog()
+		log.SetOutput(previous)
+	}
+}
+
 func runAgent() {
 	applySoftMemoryLimit()
 	cfg, err := loadConfig()
@@ -510,11 +527,10 @@ func runAgent() {
 		log.Fatalf("cannot read config (has `clawctl-agent enroll` been run?): %v", err)
 	}
 
-	closeErrorLog := setupAgentErrorLog(cfg)
+	closeErrorLog := setupAgentLogging(cfg)
 	defer closeErrorLog()
+	startContainment(containAgent)
 	hubLink.Store(newHubReach(time.Now))
-	// Keep this process's newest log lines for a collect-diagnostics job.
-	log.SetOutput(io.MultiWriter(log.Writer(), agentRecentLog))
 
 	if err := configureHTTPClient(httpClient, cfg.ProxyURL); err != nil {
 		log.Fatal(err)
@@ -522,7 +538,9 @@ func runAgent() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go runErrorUploads(ctx, cfg)
+	var errorIngest atomic.Bool
+	ingestChanged := make(chan struct{}, 1)
+	go runErrorUploads(ctx, cfg, &errorIngest, ingestChanged)
 
 	st := loadState()
 	// ⚠ boot 之後 seq 從上次接著跑，這樣 Hub 才看得出中間漏了幾顆心跳。
@@ -561,9 +579,13 @@ func runAgent() {
 	// ⚠ 只看心跳迴圈；觀測那條卡住時 unit 不該被打死 ——
 	// 它應該繼續回報「我還在，但我卡在觀測」。
 	if deadline := watchdogFromEnv(); deadline > 0 {
-		// stall：心跳迴圈多久沒轉才算真的卡死。要大於最壞情況的 check-in 週期
-		// （interval +20% 抖動），否則正常運轉會被誤判成卡死。
-		stall := 3 * applied.Load().checkin
+		// stall：心跳迴圈多久沒轉才算真的卡死，每次檢查都用現在採用中的
+		// check-in 週期重算。Hub 的設定可以在執行中改週期（例如 120 秒改成
+		// 600 秒），停在啟動時的值會把改長之後的正常等待判成卡死。
+		// 心跳迴圈先採用新設定、再算這一圈的等待（interval +20% 抖動；
+		// Hub 忙碌時最多 2 倍），所以現行週期的 3 倍一定大於當下這一圈的
+		// 等待，改長改短都成立。
+		stall := func() time.Duration { return 3 * applied.Load().checkin }
 		go feedWatchdog(ctx, watchdogFeedInterval(deadline), stall, lastTurn, notifyWatchdog)
 	}
 
@@ -612,6 +634,12 @@ func runAgent() {
 			hb.SentAt = callStart.UTC()
 			postErr := postJSON(withHubRetryInterval(ctx, applied.Load().checkin), cfg.HubURL+"/v1/checkins", cfg.AgentToken, hb, &resp)
 			if postErr == nil {
+				if errorIngest.Swap(resp.ErrorIngest) != resp.ErrorIngest {
+					select {
+					case ingestChanged <- struct{}{}:
+					default:
+					}
+				}
 				syncDiskActionOutbox(ctx, cfg.HubURL, cfg.AgentToken)
 			}
 			rtt := time.Since(callStart)
@@ -820,7 +848,8 @@ const (
 	observationNudged
 )
 
-// jitter 加 ±20% 的抖動。
+// jitter 加 ±model.CheckinJitterSpan（20%）的抖動。Hub 的失聯期限照同一個
+// 幅度放寬（state.CheckinGrace），兩邊只能從那一個函式拿數字。
 //
 // ⚠ 沒有這個，全機隊會在整分鐘同時打 Hub，而且重啟後會永遠對齊。
 // 5 台還好，但這是那種你不做、之後就永遠不會想起來要做的事。
@@ -828,7 +857,10 @@ func jitter(d time.Duration) time.Duration {
 	if d <= 0 {
 		return time.Minute
 	}
-	span := int64(d) * 2 / 10 // ±20%
+	span := int64(model.CheckinJitterSpan(d))
+	if span <= 0 {
+		return d
+	}
 	n, err := rand.Int(rand.Reader, big.NewInt(span*2))
 	if err != nil {
 		return d
@@ -1173,9 +1205,10 @@ func watchdogFeedInterval(deadline time.Duration) time.Duration {
 	return deadline / 3
 }
 
-// feedWatchdog 每 every 檢查一次心跳迴圈上次轉圈的時間；只要還在 stall 之內就餵。
-// 超過 stall 就閉嘴，讓 systemd 把這個真的卡死的 process 打掉重來。
-func feedWatchdog(ctx context.Context, every, stall time.Duration, lastTurn *atomic.Int64, ping func()) {
+// feedWatchdog 每 every 檢查一次心跳迴圈上次轉圈的時間；只要還在 stall() 之內就餵。
+// stall 每次檢查都重新取值，所以 Hub 改了 check-in 週期之後，下一次檢查就跟上。
+// 超過 stall() 就閉嘴，讓 systemd 把這個真的卡死的 process 打掉重來。
+func feedWatchdog(ctx context.Context, every time.Duration, stall func() time.Duration, lastTurn *atomic.Int64, ping func()) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -1183,7 +1216,7 @@ func feedWatchdog(ctx context.Context, every, stall time.Duration, lastTurn *ato
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if ns := lastTurn.Load(); ns > 0 && time.Since(time.Unix(0, ns)) < stall {
+			if ns := lastTurn.Load(); ns > 0 && time.Since(time.Unix(0, ns)) < stall() {
 				ping()
 			}
 		}

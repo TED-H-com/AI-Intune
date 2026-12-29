@@ -68,7 +68,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	p, ok := operatorauth.PrincipalFromContext(r.Context())
 	if !ok || !p.Has(operatorauth.View) || r.Method == "POST" && !p.Has(operatorauth.Admin) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("readiness.refusal.access"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/readiness", localized("readiness.refusal.access"))
 		return
 	}
 	id := r.PathValue("id")
@@ -77,7 +77,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "POST" {
 		if !operatorWebForm(w, r, map[string]bool{"expected_clis": true}, "scope", "machine", "path", "sudoers_path", "backup_unit", "expected_clis", "expected_user_units", "auto_remediate", "idempotency_key", "expected_revision") {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("readiness.refusal.form"))
+			s.renderRequestRefusal(w, r, http.StatusBadRequest, "/readiness", localized("readiness.refusal.form"))
 			return
 		}
 		audit := store.AuditEntry{At: time.Now().UTC()}
@@ -111,8 +111,12 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 	}
 	var items []store.HostChecklist
 	if id != "" {
-		item, err := s.store.HostChecklist(id, time.Now().UTC())
+		item, err := s.operator.HostChecklist(id, time.Now().UTC())
 		if err != nil {
+			if r.PathValue("id") == "" {
+				s.renderQueryRefusal(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
+				return
+			}
 			http.NotFound(w, r)
 			return
 		}
@@ -124,7 +128,7 @@ func (s *Server) hostReadiness(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, machineID := range ids {
-			item, err := s.store.HostChecklist(machineID, time.Now().UTC())
+			item, err := s.operator.HostChecklist(machineID, time.Now().UTC())
 			if err != nil {
 				s.fail(w, r, "Unable to load readiness", err)
 				return
@@ -195,6 +199,9 @@ func (v *readinessPage) group() {
 			key, action := item.Bucket+":"+item.Key, item.NextAction
 			if item.Status == "pass" {
 				key, action = key+":pass", ""
+			}
+			if strings.HasPrefix(item.Key, "signin:") {
+				key += ":" + action
 			}
 			g := groups[key]
 			if g == nil {

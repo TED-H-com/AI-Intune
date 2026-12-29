@@ -35,13 +35,13 @@
 
 {{if $p.Owed}}
 <h2 id="owed" class="section-anchor" tabindex="-1">{{$t.T "reports.enrollment.owed.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.enrollment.owed.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.enrollment.column.stage"}}</th><th>{{$t.T "reports.enrollment.column.declared"}}</th><th>{{$t.T "reports.enrollment.column.ticket"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
 {{range $p.Owed}}{{$stage := enrollmentStage .Stage}}
 <tr>
-  <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td>
+  <td><a href="/machines/{{.MachineID}}">{{template "attention-device" ($p.DeviceNames.Device .DisplayName .MachineID)}}</a></td>
   <td class="small">{{$t.Text $stage.Title}}<div class="sub">{{$t.Text $stage.Meaning}}</div></td>
   <td class="small mono">{{.DeclaredAt.Local.Format "2006-01-02 15:04"}}<div class="sub">{{$t.T "reports.enrollment.waited" (duration .WaitedFor)}}</div></td>
   <td class="small mono">{{if .TicketExpiresAt}}{{$t.T "reports.enrollment.ticket_expires" (.TicketExpiresAt.Local.Format "2006-01-02 15:04")}}{{else}}—{{end}}</td>
@@ -57,7 +57,7 @@
 {{end}}
 
 <h2 id="stages" class="section-anchor" tabindex="-1">{{$t.T "reports.enrollment.stages.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.enrollment.stages.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.enrollment.column.stage"}}</th><th>{{$t.T "reports.enrollment.column.devices"}}</th><th>{{$t.T "reports.column.what"}}</th><th>{{$t.T "reports.column.next"}}</th></tr></thead>
 <tbody>
@@ -75,13 +75,13 @@
 <p class="small dim">{{$t.T "reports.enrollment.stages.note"}}</p>
 
 <h2 id="register" class="section-anchor" tabindex="-1">{{$t.T "reports.enrollment.register.heading" $r.Registered}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.enrollment.register.heading" $r.Registered}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.device"}}</th><th>{{$t.T "reports.enrollment.column.stage"}}</th><th>{{$t.T "reports.enrollment.column.counted"}}</th><th>{{$t.T "reports.enrollment.column.declared"}}</th><th>{{$t.T "reports.enrollment.column.redeemed"}}</th><th>{{$t.T "reports.enrollment.column.last_checkin"}}</th></tr></thead>
 <tbody>
 {{range $r.Rows}}
 <tr>
-  <td><a href="/machines/{{.MachineID}}">{{.DisplayName}}</a></td>
+  <td><a href="/machines/{{.MachineID}}">{{template "attention-device" ($p.DeviceNames.Device .DisplayName .MachineID)}}</a></td>
   <td class="small">{{$t.Text (enrollmentStage .Stage).Title}}</td>
   <td class="small">{{if .InDenominator}}{{$t.T "reports.enrollment.counted.yes"}}{{else}}{{$t.T "reports.enrollment.counted.no"}}{{end}}</td>
   <td class="small mono">{{.DeclaredAt.Local.Format "2006-01-02 15:04"}}</td>

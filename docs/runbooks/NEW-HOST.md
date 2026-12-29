@@ -2,28 +2,88 @@
 
 ## Fastest path: join command
 
-From the non-root account that will run the agent:
+Use Debian 13, Ubuntu 22.04, 24.04 or 26.04, or Oracle Linux 9 on amd64 or arm64.
+Start with systemd as PID 1, Bash, curl, CA certificates and access to the HTTPS
+Hub. The agent runs under an existing non-root account with a writable home.
+
+Check `/machines/join` before starting. When all 20 slots are taken, the page
+hides both commands. The page and `clawctl-hub joins` show the earliest expiry
+in UTC. Approve or reject a waiting device or wait for expiry. Start the
+installer once a slot is free.
+
+From that account with sudo access, run
 
 ```sh
 curl -fsSL https://hub.example.com/join.sh | sudo bash
 ```
 
-Open the displayed Hub link (`/machines/join`), match the code, choose a name,
-and click **Approve** with a fresh administrator MFA session. No credentials
-need to be copied. The command prepares OpenSSH, optionally connects Tailscale
-with a Hub-issued pre-authorised key, verifies the agent bundle, and runs the
-agent installer as root for your non-root account. Python 3 is installed if missing.
-The initial command needs sudo access. Use `--user NAME` when invoking from a root shell
-(download the script first, then run `bash join.sh --user NAME`).
+From a root shell, replace `sample-agent` with the account name. Root needs no sudo package.
 
-Requests last 15 minutes. Rejection or expiry exits without installing the
-agent; run the command again for a new code. If the Hub restarts after approval,
-ask the administrator to approve again while the request is valid. Temporary
-credential files are private and shredded on exit. The optional bundled
-`fleet-apply/install.sh` runs when present. Check `/readiness` after joining, or
+```sh
+curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent
+```
+
+Before requesting a code, join uses apt or dnf for missing tools, including
+Python 3, OpenSSH server, util-linux (`runuser`), systemd-logind, the user D-Bus
+session, Podman and the UID/GID mapping tools. It prepares account directories,
+allocates subordinate IDs, enables linger, checks rootless Podman and starts
+the host's SSH service. These changes persist after rejection or expiry.
+If a check fails, install the named package or correct the service and retry.
+If the system bus does not answer, check `systemctl status dbus.socket systemd-logind.service`.
+See `/var/log/clawctl-join.log` for details.
+
+If the Hub does not answer the start request, the command reports
+`No join code was received.` and exits with status 1. Check that the machine
+can reach the displayed Hub URL, then run the join command again.
+
+Once the command prints a join code, keep it running.
+Open `/machines/join` with a fresh administrator MFA session. Match the code, check that the installer
+is waiting and choose a name. Check the live UTF-8 byte count. Shorten the name to 256 bytes or fewer before clicking **Approve**. The command verifies the agent bundle,
+optionally connects Tailscale with a Hub-issued key and enrolls the agent.
+
+Requests last 15 minutes, including the bundle download. While waiting for
+approval, the installer retries unanswered polls every five seconds until expiry.
+It announces the outage and recovery once each. Rejection exits with status 3, ordinary
+expiry with 4 and an unanswered final check at expiry with 5. Other poll failures exit with 1. Run the command
+again for a new code after any of these outcomes.
+
+The Hub allows approval only within 30 seconds of installer contact. Check
+the page or `clawctl-hub joins` for the last installer contact and approval state.
+After a Hub restart, reload the page in a few seconds. If the installer still
+has not asked, run the command again and approve the new code. **Reject**
+works without a display name or mode. Choose **Monitor only** or **Managed**
+for each approval. **Approve all** applies one mode to all selected devices
+and includes only requests that
+still need approval and have recent contact.
+
+If an approval expires before collection, approve again while the code is valid
+and the last installer contact is within 30 seconds. Each approval creates a new registration.
+The earlier registration stays on the roster until you retire it.
+
+Temporary credential files are private and shredded on exit. For managed joins,
+the installer runs the bundled `fleet-apply/install.sh` when present.
+If you see `Joined as <name>. The fleet applier did not start`, the agent is
+enrolled but approved changes are not applied on this machine. The command
+exits with status 1. Run `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer`,
+correct the problem, then run the join command again.
+
+A repeat for the same account and Hub requests no code. Join leaves an active
+system or legacy user service running. It restarts an inactive system service
+and verifies a fresh check-in. Without a system unit or active user service,
+retire the device in the Hub, remove the indicated configuration file, then
+run the command again. Use [Move agents](../MOVE-AGENTS.md) to change Hubs.
+
+If `/etc/systemd/system/clawctl-fleet-apply.path` exists, repeat join also checks
+the applier timer and path. It starts any inactive unit and adds
+`The fleet applier was started.` to the `Already joined` line on recovery.
+If a unit stays inactive, the command exits with status 1 and prints
+`<unit> did not start. Check: systemctl status <unit>`. Run the indicated
+command, correct the problem and retry.
+
+Check `/readiness` after joining, or
 run `clawctl-hub machine readiness --machine <id>`.
 
-The longer manual bootstrap path follows.
+## Manual bootstrap
 
 Use Ubuntu 22.04, 24.04, or 26.04, or Oracle Linux 9. Use amd64 or arm64.
 Create the VM with a non-root account named `ops`, an SSH key, and sudo access.

@@ -28,40 +28,50 @@ func changeLink(body string, expression *regexp.Regexp) string {
 
 func TestChangesPageRejectsUnknownAmbiguousAndNonCanonicalQuery(t *testing.T) {
 	s, _ := newServer(t)
-	for _, path := range []string{
-		"/reports/changes?",
-		"/reports/changes?unknown=value",
-		"/reports/changes?machine_id=one&machine_id=two",
-		"/reports/changes?subject=one&subject=two",
-		"/reports/changes?from=2026-09-08T12%3A00%3A00Z&from=2026-09-08T12%3A00%3A00Z",
-		"/reports/changes?to=2026-09-08T12%3A00%3A00Z&to=2026-09-08T12%3A00%3A00Z",
-		"/reports/changes?limit=1&limit=2",
-		"/reports/changes?cursor=one&cursor=two",
-		"/reports/changes?machine_id=%20",
-		"/reports/changes?subject=%E2%80%AE",
-		"/reports/changes?kind=",
-		"/reports/changes?kind=state&kind=state",
-		"/reports/changes?kind=not-a-kind",
-		"/reports/changes?from=yesterday",
-		"/reports/changes?from=2026-09-08T12%3A00%3A00.000Z",
-		"/reports/changes?from=2026-09-08T12%3A00%3A00.1Z",
-		"/reports/changes?from=2026-09-09T12%3A00%3A00Z&to=2026-09-08T12%3A00%3A00Z",
-		"/reports/changes?from=2026-01-01T00%3A00%3A00Z&to=2026-09-08T00%3A00%3A00Z",
-		"/reports/changes?to=2999-01-01T00%3A00%3A00Z",
-		"/reports/changes?limit=",
-		"/reports/changes?limit=0",
-		"/reports/changes?limit=101",
-		"/reports/changes?limit=01",
-		"/reports/changes?limit=%2B1",
-		"/reports/changes?limit=1.0",
-		"/reports/changes?cursor=",
-		"/reports/changes?cursor=not-a-cursor",
+	general, period, kinds := localized("history.changes.invalid_query"), localized("link.changes.period"), queryFilterText("link.change_kinds")
+	key := func(name string) localizedText { return localized("link.key_refused", name) }
+	// Each refusal names the filter that caused it, and only that one.
+	for _, c := range []struct {
+		path string
+		want localizedText
+	}{
+		{"/reports/changes?", general},
+		{"/reports/changes?unknown=value", key("unknown")},
+		{"/reports/changes?machine_id=one&machine_id=two", key("machine_id")},
+		{"/reports/changes?subject=one&subject=two", key("subject")},
+		{"/reports/changes?from=2026-09-08T12%3A00%3A00Z&from=2026-09-08T12%3A00%3A00Z", period},
+		{"/reports/changes?to=2026-09-08T12%3A00%3A00Z&to=2026-09-08T12%3A00%3A00Z", period},
+		{"/reports/changes?limit=1&limit=2", key("limit")},
+		{"/reports/changes?cursor=one&cursor=two", key("cursor")},
+		{"/reports/changes?machine_id=%20", key("machine_id")},
+		{"/reports/changes?subject=%E2%80%AE", key("subject")},
+		{"/reports/changes?kind=", kinds},
+		{"/reports/changes?kind=state&kind=state", kinds},
+		{"/reports/changes?kind=not-a-kind", kinds},
+		{"/reports/changes?from=yesterday", period},
+		{"/reports/changes?from=2026-09-08T12%3A00%3A00.000Z", period},
+		{"/reports/changes?from=2026-09-08T12%3A00%3A00.1Z", period},
+		{"/reports/changes?from=2026-09-09T12%3A00%3A00Z&to=2026-09-08T12%3A00%3A00Z", period},
+		{"/reports/changes?from=2026-01-01T00%3A00%3A00Z&to=2026-09-08T00%3A00%3A00Z", period},
+		{"/reports/changes?to=2999-01-01T00%3A00%3A00Z", general},
+		{"/reports/changes?limit=", key("limit")},
+		{"/reports/changes?limit=0", key("limit")},
+		{"/reports/changes?limit=101", key("limit")},
+		{"/reports/changes?limit=01", key("limit")},
+		{"/reports/changes?limit=%2B1", key("limit")},
+		{"/reports/changes?limit=1.0", key("limit")},
+		{"/reports/changes?cursor=", key("cursor")},
+		{"/reports/changes?cursor=not-a-cursor", key("cursor")},
+		// A valid filter next to the refused one is not blamed.
+		{"/reports/changes?kind=state&limit=0", key("limit")},
+		{"/reports/changes?kind=not-a-kind&from=2026-09-08T12%3A00%3A00Z", kinds},
+		{"/reports/changes?kind=not-a-kind&limit=0", general},
 	} {
-		t.Run(path, func(t *testing.T) {
-			response := getWithLanguage(t, s, path, nil, "zh-Hant")
-			if response.Code != http.StatusBadRequest ||
-				!strings.Contains(response.Body.String(), "變更查詢無效，請重新選擇篩選條件") {
-				t.Fatalf("GET %s = %d: %s", path, response.Code, response.Body.String())
+		t.Run(c.path, func(t *testing.T) {
+			response := getWithLanguage(t, s, c.path, nil, "zh-Hant")
+			want := mustTextOf(t, c.want, navigationLocaleTraditionalChinese)
+			if response.Code != http.StatusBadRequest || !queryPageMatches(response, "/reports/changes", want) {
+				t.Fatalf("GET %s = %d, want the console refusal %q", c.path, response.Code, want)
 			}
 		})
 	}
@@ -115,7 +125,7 @@ func TestChangesPageFiltersAndPagesTheSharedReadModel(t *testing.T) {
 		"變更前",
 		"變更後",
 		"各類變更筆數",
-		"建立上限",
+		"評估時間",
 	} {
 		if !strings.Contains(filtered, want) {
 			t.Errorf("filtered Changes page missing %q", want)
@@ -322,6 +332,7 @@ func TestChangesPageRedactsUnknownCredentialSubjectFromHTMLLinksAndErrors(t *tes
 }
 
 func TestChangesPageTypedErrorsHaveStableHTTPStatus(t *testing.T) {
+	s, _ := newServer(t)
 	for _, test := range []struct {
 		name  string
 		err   error
@@ -336,10 +347,19 @@ func TestChangesPageTypedErrorsHaveStableHTTPStatus(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
-			request := httptest.NewRequest(http.MethodGet, "/reports/changes", nil)
-			if !writeChangePageReadError(recorder, request, test.err) || recorder.Code != test.code ||
+			const target = "/reports/changes?kind=registry&kind=state&limit=5&from=2026-01-01T12%3A00%3A00Z"
+			request := httptest.NewRequest(http.MethodGet, target, nil)
+			request.Header.Set("Accept-Language", "en")
+			if !s.writeChangePageReadError(recorder, request, test.err) || recorder.Code != test.code ||
 				(recorder.Header().Get("Retry-After") != "") != test.retry {
 				t.Fatalf("status=%d headers=%v body=%s", recorder.Code, recorder.Header(), recorder.Body.String())
+			}
+			if test.retry {
+				body := html.UnescapeString(recorder.Body.String())
+				if recorder.Header().Get("Retry-After") != "1" || !strings.Contains(body, "<nav aria-label=") ||
+					!strings.Contains(body, `href="`+target+`">Try again</a>`) || !strings.Contains(body, "</html>") {
+					t.Errorf("%s needs console navigation and a retry link preserving the query", test.name)
+				}
 			}
 		})
 	}

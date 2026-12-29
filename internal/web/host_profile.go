@@ -135,7 +135,7 @@ func (s *Server) hostProfile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	p, ok := operatorauth.PrincipalFromContext(r.Context())
 	if !ok || !p.Has(operatorauth.View) || r.Method == "POST" && !p.Has(operatorauth.Admin) {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("host_profile.refusal.access"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/machines/host-profile", localized("host_profile.refusal.access"))
 		return
 	}
 	if r.Method == "POST" {
@@ -146,7 +146,7 @@ func (s *Server) hostProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		allowed = append(allowed, "idempotency_key", "expected_revision")
 		if !operatorWebForm(w, r, nil, allowed...) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("host_profile.refusal.form"))
+			s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/host-profile", localized("host_profile.save_failed"), localized("host_profile.refusal.form"))
 			return
 		}
 		values := map[string]any{}
@@ -157,14 +157,14 @@ func (s *Server) hostProfile(w http.ResponseWriter, r *http.Request) {
 			}
 			if f.Boolean {
 				if v != "true" && v != "false" {
-					localizedHTTPError(w, r, http.StatusBadRequest, localized("host_profile.refusal.choice"))
+					s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/host-profile", localized("host_profile.save_failed"), localized("host_profile.refusal.choice"))
 					return
 				}
 				values[f.Name] = v == "true"
 			} else if f.Name == "journald_max_mb" {
 				n, e := strconv.Atoi(v)
 				if e != nil {
-					localizedHTTPError(w, r, http.StatusBadRequest, localized("host_profile.refusal.journal"))
+					s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/host-profile", localized("host_profile.save_failed"), localized("host_profile.refusal.journal"))
 					return
 				}
 				values[f.Name] = n
@@ -181,7 +181,7 @@ func (s *Server) hostProfile(w http.ResponseWriter, r *http.Request) {
 			if power, ok := values["power_profile"].(string); ok && !hostProfilePowerModes[power] {
 				refusal = localized("host_profile.refusal.power")
 			}
-			localizedHTTPError(w, r, http.StatusBadRequest, refusal)
+			s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/host-profile", localized("host_profile.save_failed"), refusal)
 			return
 		}
 		audit := store.AuditEntry{At: time.Now().UTC()}

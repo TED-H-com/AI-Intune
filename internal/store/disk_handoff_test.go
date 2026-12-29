@@ -2,8 +2,10 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
+	"slices"
 	"testing"
 	"time"
 )
@@ -209,9 +211,15 @@ func TestDiskHandoffPreconditionsCanaryAndObservation(t *testing.T) {
 	if e = s.RecordCheckin(machine, c, now); e != nil {
 		t.Fatal(e)
 	}
+	const canaryStep = "The canary comparison has not finished. Give a reason to proceed without it."
+	pending, e := s.DiskOwnershipGet(machine, "user")
+	if e != nil || !slices.Contains(pending.HandoffBlockers, canaryStep) {
+		t.Fatalf("handoff blockers = %q, %v; want %q", pending.HandoffBlockers, e, canaryStep)
+	}
 	r := DiskOwnershipRequest{MachineID: machine, Scope: "user", Action: "handoff", Reason: "reviewed local canary"}
-	if _, e = s.DiskOwnershipManage(r, false, "", diskAdmin()); e == nil {
-		t.Fatal("missing canary admitted")
+	var refusal *OperatorRequestError
+	if _, e = s.DiskOwnershipManage(r, false, "", diskAdmin()); !errors.As(e, &refusal) || refusal.Detail != canaryStep {
+		t.Fatalf("missing canary admitted or refused as %v", e)
 	}
 	r.OverrideCanary = true
 	out, e := s.DiskOwnershipManage(r, false, "", diskAdmin())

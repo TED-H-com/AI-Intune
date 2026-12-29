@@ -50,8 +50,7 @@
 
 {{range $v.Groups}}
 <h2 id="{{.Anchor}}" class="section-anchor mono" tabindex="-1">{{.Tag}}</h2>
-<div class="panel table-panel">
-  <div class="table-scroll" role="region" aria-label="{{.Tag}}" tabindex="0">
+<div class="panel table-panel table-scroll" role="region" aria-label="{{$t.T "api_reference.page"}} · {{.Tag}}" tabindex="0">
     <table>
       <thead><tr><th scope="col">{{$t.T "api_reference.column.method"}}</th><th scope="col">{{$t.T "api_reference.column.path"}}</th><th scope="col">{{$t.T "api_reference.column.summary"}}</th><th scope="col">{{$t.T "api_reference.column.permission"}}</th><th scope="col">{{$t.T "api_reference.column.token"}}</th></tr></thead>
       <tbody>
@@ -64,7 +63,6 @@
       </tr>{{end}}
       </tbody>
     </table>
-  </div>
 </div>
 {{end}}
 {{template "foot" .}}{{end}}

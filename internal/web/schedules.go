@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -92,7 +93,14 @@ func (s *Server) scheduleAllowed(w http.ResponseWriter, r *http.Request, manage 
 func (s *Server) scheduleRender(w http.ResponseWriter, r *http.Request, status int, name string, v *schedulePage) {
 	w.Header().Set("Cache-Control", "no-store")
 	_, v.Manage, v.Admin = scheduleAccess(r)
-	s.renderStatus(w, r, status, name, page{TitleText: localized("schedules.heading"), Nav: "tenant-schedules", Schedules: v})
+	back := schedulesBack + "/new"
+	if v.Edit.ID != "" {
+		back = schedulesBack + "/" + url.PathEscape(v.Edit.ID)
+		if !v.RunNow && (v.Operation == "upsert" || v.Error != nil) {
+			back += "/edit"
+		}
+	}
+	s.renderStatus(w, r, status, name, page{ReturnTo: back, TitleText: localized("schedules.heading"), Nav: "tenant-schedules", Schedules: v})
 }
 func (s *Server) scheduleError(w http.ResponseWriter, r *http.Request, err error) {
 	status, result := scheduleRefusal(localized("schedules.refusal.failed"), err)
@@ -144,12 +152,16 @@ func scheduleRefusal(headline localizedText, err error) (int, *actionStatus) {
 	return status, result
 }
 func (s *Server) scheduleBad(w http.ResponseWriter, r *http.Request) {
+	s.rejectScheduleForm(w, r, schedulesBack, localized("schedules.refusal.invalid_form"), localized("schedules.refusal.again"))
+}
+
+func (s *Server) rejectScheduleForm(w http.ResponseWriter, r *http.Request, back string, headline, next localizedText) {
 	action := scheduleAuditAction(r)
 	if err := s.operator.RejectScheduleTransport(operator.ActorFromRequest(r, operator.SourceKindWeb), action); err != nil {
 		s.fail(w, r, "Audit", err)
 		return
 	}
-	s.renderRefusal(w, r, http.StatusBadRequest, "", schedulesBack, localized("schedules.refusal.invalid_form"), localized("schedules.refusal.again"))
+	s.renderRefusal(w, r, http.StatusBadRequest, "", back, headline, next)
 }
 func (s *Server) scheduleRow(v store.Schedule, names map[string]string) (scheduleRow, error) {
 	row := scheduleRow{Schedule: v}
@@ -345,6 +357,11 @@ func (s *Server) schedulePreview(w http.ResponseWriter, r *http.Request) {
 		s.scheduleBad(w, r)
 		return
 	}
+	reason, ok := s.previewReason(w, r, req.Reason, req.ID, schedulesBack, localized("schedules.refusal.failed"))
+	if !ok {
+		return
+	}
+	req.Reason = reason
 	req.ExpectedRevision = rev
 	op := r.PostForm.Get("operation")
 	if op == "" {

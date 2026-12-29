@@ -2,10 +2,12 @@ package report
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/scheduledcheck"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
@@ -177,6 +179,25 @@ func TestLongBrokenCollapsesToStillBroken(t *testing.T) {
 	}
 }
 
+// A state the Hub has not put on record yet has no start time. The summary
+// names the device and its cause, and gives it no age.
+func TestUnrecordedStartHasNoAge(t *testing.T) {
+	in := base()
+	in.Machines = []Machine{
+		{ID: "a", DisplayName: "sampleagent1", State: state.Degraded, Reason: "expected output is missing"},
+		{ID: "b", DisplayName: "sampleagent2", State: state.NeverReported},
+	}
+	got := Render(in)
+	if strings.Contains(got, "since") || strings.Contains(got, "Jan 1") {
+		t.Fatalf("a start that is not on record was given a date:\n%s", got)
+	}
+	for _, want := range []string{"sampleagent1 degraded", "sampleagent2 on the roster but never checked in"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q:\n%s", want, got)
+		}
+	}
+}
+
 // 恢復也要講。否則人不知道昨天那條到底處理完了沒有。
 func TestRecoveryIsReported(t *testing.T) {
 	in := base()
@@ -198,8 +219,8 @@ func TestCredentialExpiryOutranksGenericDegraded(t *testing.T) {
 		{DisplayName: "z-box", State: state.Degraded, Reason: "磁碟 88% 已用",
 			StateSince: now.Add(-2 * time.Hour)},
 		{DisplayName: "a-box", State: state.Degraded, Reason: "claude 的登入已過期",
-			StateSince:   now.Add(-2 * time.Hour),
-			CredExpiries: []CredExpiry{{Provider: "claude", Status: "expired", ExpiresAt: &exp}},
+			StateSince: now.Add(-2 * time.Hour),
+			Facts:      &state.Facts{Credentials: []state.CredFact{{Provider: "claude", Status: "expired", ExpiresAt: &exp}}},
 		},
 	}
 	got := Render(in)
@@ -215,8 +236,8 @@ func TestCredentialExpiryPeerTailStaysShort(t *testing.T) {
 	exp := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	machine := Machine{
 		DisplayName: "sampleagent2", State: state.Degraded, Reason: "claude 的登入已過期",
-		StateSince:   now.Add(-2 * time.Hour),
-		CredExpiries: []CredExpiry{{Provider: "claude", Status: "expired", ExpiresAt: &exp}},
+		StateSince: now.Add(-2 * time.Hour),
+		Facts:      &state.Facts{Credentials: []state.CredFact{{Provider: "claude", Status: "expired", ExpiresAt: &exp}}},
 	}
 	in := base()
 	in.Machines = []Machine{machine}
@@ -229,7 +250,7 @@ func TestCredentialExpiryPeerTailStaysShort(t *testing.T) {
 		t.Fatalf("沒有同儕卻多出跨機器尾巴：\n%s", withoutPeer)
 	}
 
-	machine.CredExpiries[0].Peers = []state.CredPeer{{DisplayName: "samplehub1", RefreshesSeen: 8}}
+	machine.Facts.Credentials[0].Peers = []state.CredPeer{{DisplayName: "samplehub1", RefreshesSeen: 8}}
 	in.Machines = []Machine{machine}
 	withPeer := Render(in)
 	if !strings.Contains(withPeer, wantOriginal+"; the same provider is renewing on samplehub1") {
@@ -262,7 +283,7 @@ func TestStableOrdering(t *testing.T) {
 	in := base()
 	for _, n := range []string{"m3", "m1", "m2"} {
 		in.Machines = append(in.Machines, Machine{
-			DisplayName: n, State: state.Degraded, Reason: "磁碟 88% 已用",
+			ID: n + "-registration", DisplayName: n, State: state.Degraded, Reason: "磁碟 88% 已用",
 			StateSince: now.Add(-time.Hour),
 		})
 	}
@@ -272,8 +293,9 @@ func TestStableOrdering(t *testing.T) {
 			t.Fatalf("同樣的輸入產生了不同的早報：\n%s\n---\n%s", first, got)
 		}
 	}
-	if strings.Index(first, "m1") > strings.Index(first, "m2") {
-		t.Errorf("同權重的行應該照名字排：\n%s", first)
+	const want = "5/5 reporting\nm1 degraded: 磁碟 88% 已用\nm2 degraded: 磁碟 88% 已用\nm3 degraded: 磁碟 88% 已用\n"
+	if first != want {
+		t.Errorf("got %q, want %q", first, want)
 	}
 }
 
@@ -371,7 +393,7 @@ func TestNeverReportedMachinesCollapseToOneLine(t *testing.T) {
 			t.Errorf("%s 的名字不見了 —— 只給數字的話人不知道要去修哪台：\n%s", n, out)
 		}
 	}
-	if strings.Contains(out, "first checked in never") {
+	if strings.Contains(out, "started reporting, now never") {
 		t.Errorf("出現了「新報到就是 從未報到」這種廢話：\n%s", out)
 	}
 }
@@ -421,7 +443,7 @@ func TestLeavingNeverReportedReadsAsFirstAppearance(t *testing.T) {
 	if strings.Contains(out, "never reported →") {
 		t.Errorf("讀起來像在說它現在沒報到：\n%s", out)
 	}
-	if !strings.Contains(out, "first checked in degraded") {
+	if !strings.Contains(out, "started reporting, now degraded: ") {
 		t.Errorf("沒有講成第一次出現：\n%s", out)
 	}
 	// 理由要留著 —— 沒有理由的狀態轉移不能行動。
@@ -571,5 +593,287 @@ func TestAStaleEventFindingIsDemotedNotRepeated(t *testing.T) {
 	// ⚠ 但它**不准消失**。收成一行 ≠ 不講。
 	if !strings.Contains(got, "sampleagent2") {
 		t.Errorf("降權不等於靜音，這台還是要出現，實際：\n%s", got)
+	}
+}
+
+func TestQuietFoldLimit(t *testing.T) {
+	in := base()
+	for i := 0; i < 7; i++ {
+		in.Machines = append(in.Machines, Machine{DisplayName: fmt.Sprintf("sample-host-%d", i), State: state.Degraded, StateSince: now, Quiet: true})
+	}
+	if v := Render(in); !strings.Contains(v, "Acknowledged or deferred: sample-host-0, sample-host-1, sample-host-2 and others (7 devices)") || strings.Contains(v, "alive;") {
+		t.Fatal(v)
+	}
+	for i := 0; i < MaxLines; i++ {
+		in.Machines = append(in.Machines, Machine{DisplayName: fmt.Sprintf("active-%d", i), State: state.Degraded, StateSince: now})
+	}
+	v := Render(in)
+	if strings.Count(v, "\n") != MaxLines+2 || !strings.Contains(v, "+1 more in hub") {
+		t.Fatal(v)
+	}
+}
+
+func TestQuietDeviceWhileConfirming(t *testing.T) {
+	disk := state.Finding{Kind: "disk", Code: "disk.space", Severity: 3, Message: "low disk"}
+	pending := state.Finding{Kind: "workload", Code: "workload.artifact", Severity: 2, Message: "missing output"}
+	m := Machine{
+		DisplayName: "sample-host-1", State: state.Degraded, PreviousState: state.Online, Changed: true,
+		Quiet: true, Decided: map[string]bool{disk.Key(): true}, Findings: []state.Finding{disk, pending},
+	}
+	other := m
+	other.DisplayName = "sample-host-2"
+	other.Findings = []state.Finding{disk, {Kind: "workload", Advisory: true, Message: "note"}}
+	in := Input{
+		Now: now, Expected: 2, Reporting: 2, ReportingKnown: true,
+		FleetCounts: map[state.State]int{state.Degraded: 2}, Machines: []Machine{m, other},
+	}
+	const want = "2/2 reporting · degraded 2 · acknowledged or deferred 2\n" +
+		"sample-host-1 online → degraded: missing output (+1 acknowledged or deferred)\n" +
+		"Acknowledged or deferred: sample-host-1, sample-host-2\n"
+	if got := Render(in); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestFindingDailyCauses(t *testing.T) {
+	decided := state.Finding{Kind: "workload", Code: "workload.artifact", Subject: "one", Severity: 4, Message: "first output"}
+	low := state.Finding{Kind: "workload", Code: "workload.artifact", Subject: "two", Severity: 2, Message: "second output"}
+	high := state.Finding{Kind: "workload", Code: "workload.artifact", Subject: "three", Severity: 3, Message: "third output"}
+	cred := state.Finding{Kind: "credential", Code: "credential.health", Subject: "sample", Severity: 3, Message: "sample sign-in expired"}
+	down := state.Finding{Kind: "reachability", Code: "reachability.unreachable", Severity: 3, Message: "missed report"}
+	const suffix = " (+1 acknowledged or deferred)"
+	check := func(m Machine, want ...string) {
+		t.Helper()
+		in := base()
+		in.Machines = []Machine{m}
+		got := collect(in)
+		var texts []string
+		for _, line := range got {
+			texts = append(texts, line.text)
+		}
+		if !slices.Equal(texts, want) {
+			t.Errorf("got %q want %q", texts, want)
+		}
+	}
+	m := Machine{ID: "1", DisplayName: "sample-host-1", State: state.Degraded, StateSince: now, Changed: true, PreviousState: state.Online, Findings: []state.Finding{decided, low, high}, Reason: decided.Message, Decided: map[string]bool{decided.Key(): true}}
+	check(m, "sample-host-1 online → degraded: third output"+suffix, "sample-host-1 — second output")
+	m.PreviousState = ""
+	check(m, "sample-host-1 started reporting, now degraded: third output"+suffix, "sample-host-1 — second output")
+	m.Changed = false
+	check(m, "sample-host-1 — second output"+suffix, "sample-host-1 — third output")
+	m.Decided = nil
+	check(m, "sample-host-1 — first output", "sample-host-1 — second output", "sample-host-1 — third output")
+	m.Findings = []state.Finding{cred, low}
+	m.Reason = cred.Message
+	m.Facts = &state.Facts{Credentials: []state.CredFact{{Provider: "sample", Status: "expired"}}}
+	m.Decided = map[string]bool{cred.Key(): true}
+	check(m, "sample-host-1 — second output"+suffix)
+	m.Decided = map[string]bool{low.Key(): true}
+	check(m, "sample-host-1 sample sign-in expired"+suffix)
+	m.Findings = []state.Finding{down}
+	m.State, m.Reason = state.Unreachable, down.Message
+	m.Decided = map[string]bool{down.Key(): true}
+	check(m, "sample-host-1 unreachable (1 acknowledged or deferred)")
+	m.Facts = nil
+	check(m, "sample-host-1 unreachable (1 acknowledged or deferred)")
+	m.Changed = true
+	check(m, "sample-host-1 started reporting, now unreachable (1 acknowledged or deferred)")
+	m.PreviousState = state.Degraded
+	check(m, "sample-host-1 degraded → unreachable (1 acknowledged or deferred)")
+	m.Quiet = true
+	check(m, "Acknowledged or deferred: sample-host-1")
+	m.Quiet, m.Changed = false, false
+	m.StateSince = now.Add(-8 * 24 * time.Hour)
+	check(m, "sample-host-1 still broken since Aug 26 (unreachable)")
+	m.StateSince = now
+	m.State = state.Degraded
+	m.Findings = []state.Finding{cred, decided, {Kind: "disk", Code: "disk.space", Severity: 2, Message: "low disk"}, {Kind: "agent", Severity: 2, Message: "later tie"}, {Advisory: true, Severity: 4, Message: "note"}}
+	m.Decided = map[string]bool{cred.Key(): true, decided.Key(): true}
+	check(m, "sample-host-1 degraded: low disk (+2 acknowledged or deferred)", "sample-host-1 — later tie")
+	m.Changed = true
+	m.PreviousState = state.Unreachable
+	m.Outages = []Outage{{EnteredAt: now}}
+	in := base()
+	in.Machines = []Machine{m, {ID: "2", DisplayName: "sample-host-2", State: state.Online, Outages: []Outage{{EnteredAt: now}}}}
+	if lines := collect(in); len(lines) != 3 || lines[1].text != "sample-host-1 degraded: low disk (+2 acknowledged or deferred)" || lines[2].text != "sample-host-1 — later tie" {
+		t.Errorf("after hub outage: %+v", lines)
+	}
+}
+
+func TestQuietHeaderSurvivesFold(t *testing.T) {
+	in := base()
+	for i := range MaxLines {
+		in.Machines = append(in.Machines, Machine{DisplayName: fmt.Sprintf("sample-host-%d", i), State: state.Degraded, Reason: "low disk"})
+	}
+	if first, _, _ := strings.Cut(Render(in), "\n"); first != "5/5 reporting" {
+		t.Errorf("zero quiet devices: %s", first)
+	}
+	in.Expected++
+	in.Machines = append(in.Machines, Machine{DisplayName: "sample-quiet", State: state.Unreachable, Quiet: true})
+	got := Render(in)
+	if !strings.HasPrefix(got, "5/6 reporting · acknowledged or deferred 1\n") || !strings.HasSuffix(got, "+1 more in hub\n") || strings.Contains(got, "sample-quiet") {
+		t.Errorf("folded summary:\n%s", got)
+	}
+}
+
+func TestOpenFindingCauses(t *testing.T) {
+	for _, tc := range []struct{ evidence, words string }{
+		{"clearing", "absent now, clears after five minutes of absence"},
+		{"not-reporting", "open, the device is not reporting"},
+		{"not-evaluated", "open, not evaluated during the identity conflict"},
+	} {
+		t.Run(tc.evidence, func(t *testing.T) {
+			f := state.Finding{Kind: "disk", Code: "disk.space", Severity: 3, Message: "low disk"}
+			m := Machine{DisplayName: "sample-host-1", State: state.Degraded, PreviousState: state.Online, Changed: true, Findings: []state.Finding{f}, Decided: map[string]bool{f.Key(): true}}
+			check := func(want string) {
+				t.Helper()
+				in := base()
+				in.Machines = []Machine{m}
+				_, got, _ := strings.Cut(Render(in), "\n")
+				if got != want+"\n" {
+					t.Errorf("got %q, want %q", got, want)
+				}
+			}
+			// The decided finding is the cause of the state; the absent item
+			// follows it and is never named as the cause.
+			const prefix = "sample-host-1 online → degraded"
+			const decided = " (1 acknowledged or deferred); "
+			const name = "Credential needs review · sample-cli"
+			m.OpenAbsent = []OpenFinding{{Name: name, Severity: 3, EvidenceState: tc.evidence}}
+			check(prefix + decided + name + " — " + tc.words)
+			m.OpenAbsent = append([]OpenFinding{{Name: "Low disk space", Severity: 2, EvidenceState: "clearing"}}, m.OpenAbsent...)
+			check(prefix + decided + name + " — " + tc.words + ", +1 more open")
+			m.Findings = append(m.Findings, state.Finding{Code: "workload.artifact", Severity: 2, Message: "missing output"})
+			check(prefix + ": missing output (+1 acknowledged or deferred)")
+			m.Findings, m.Decided = nil, nil
+			check(prefix + "; " + name + " — " + tc.words + ", +1 more open")
+		})
+	}
+}
+
+// A clearing item the Hub has timed says when it clears, in UTC as Attention
+// says it, whatever zone the report is written in.
+func TestClearingItemSaysWhenItClears(t *testing.T) {
+	f := state.Finding{Kind: "credential", Code: "credential.health", Subject: "claude", Severity: 3, Message: "claude sign-in expired"}
+	taipei := time.FixedZone("CST", 8*60*60)
+	in := base()
+	in.Now = in.Now.In(taipei)
+	in.Machines = []Machine{{
+		DisplayName: "Ora-1", State: state.Degraded, PreviousState: state.IdentityConflict, Changed: true,
+		Reason: f.Message, Findings: []state.Finding{f}, Decided: map[string]bool{f.Key(): true},
+		OpenAbsent: []OpenFinding{{Name: "Device identity conflict", Severity: 3, EvidenceState: "clearing",
+			ClearsAfter: now.Add(3 * time.Minute).In(taipei)}},
+	}}
+	_, got, _ := strings.Cut(Render(in), "\n")
+	const want = "Ora-1 identity conflict → degraded (1 acknowledged or deferred); Device identity conflict — absent now, clears after 08:03 UTC if it stays absent\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestIdentityConflictLines(t *testing.T) {
+	judge := state.Derive(state.Facts{Conflict: true})
+	const reason = "Identity conflict: this device reports more than one machine identity"
+	for _, tc := range []struct {
+		name     string
+		previous state.State
+		want     string
+	}{
+		{"steady", "", "Ora: " + reason},
+		{"transition", state.Online, "Ora online → " + reason},
+		{"first", state.NeverReported, "Ora started reporting: " + reason},
+		{"blink", state.Unreachable, "Ora: " + reason},
+		{"other state", "", "Ora degraded: " + reason},
+		{"absent", "", "Ora identity conflict; Low disk space — open, not evaluated during the identity conflict"},
+		{"decided", state.Online, "Ora online → identity conflict (1 acknowledged or deferred)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := Machine{ID: "ora", DisplayName: "Ora", State: judge.State, Reason: judge.Reason, Changed: tc.previous != "", PreviousState: tc.previous}
+			in := base()
+			switch tc.name {
+			case "blink":
+				m.Outages = []Outage{{EnteredAt: now}}
+				in.Machines = []Machine{{ID: "other", DisplayName: "Other", State: state.Online, Outages: m.Outages}}
+			case "other state":
+				m.State = state.Degraded
+			case "absent":
+				m.OpenAbsent = []OpenFinding{{Name: "Low disk space", EvidenceState: "not-evaluated"}}
+			case "decided":
+				m.Decided = map[string]bool{judge.Findings[0].Key(): true}
+			}
+			in.Machines = append(in.Machines, m)
+			got := Render(in)
+			if !strings.HasSuffix(got, "\n"+tc.want+"\n") {
+				t.Errorf("want line %q, got %q", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestDailyDeviceLabels(t *testing.T) {
+	in := Input{
+		Now: now, Expected: 3, Reporting: 2, ReportingKnown: true,
+		FleetCounts: map[state.State]int{state.Degraded: 1, state.NeverReported: 1, state.Online: 1},
+		Machines: []Machine{
+			{ID: "bbbbbbbb-2", DisplayName: "Delta", State: state.NeverReported},
+			{ID: "cccccccc-3", DisplayName: "Spare", State: state.Online, Changed: true, PreviousState: state.Unreachable},
+			{ID: "aaaaaaaa-1", DisplayName: "Delta", State: state.Degraded, Quiet: true,
+				Decided: map[string]bool{"disk": true}, Findings: []state.Finding{{Kind: "workload", Message: "missing output"}}},
+		},
+		ScheduledChecks: []scheduledcheck.Schedule{{Name: "Daily", Targets: []scheduledcheck.Result{
+			{MachineID: "cccccccc-3", DisplayName: "Spare", InWindow: true, Status: "failed", At: now},
+			{MachineID: "bbbbbbbb-2", DisplayName: "Delta", InWindow: true, Status: "not_run", At: now},
+			{MachineID: "aaaaaaaa-1", DisplayName: "Delta", InWindow: true, Status: "pending", At: now},
+		}}},
+	}
+	const want = "2/3 reporting · degraded 1 · never reported 1 · acknowledged or deferred 1\n" +
+		"Delta · bbbbbbbb on the roster but never checked in\n" +
+		"Delta · aaaaaaaa — missing output (+1 acknowledged or deferred)\n" +
+		"Spare recovered (was unreachable)\n" +
+		"Acknowledged or deferred: Delta · aaaaaaaa\n" +
+		"Scheduled checks\n" +
+		"Delta · aaaaaaaa — Daily: awaiting result (2026-09-03 08:00 UTC)\n" +
+		"Delta · bbbbbbbb — Daily: not run (2026-09-03 08:00 UTC)\n" +
+		"Spare — Daily: failed (2026-09-03 08:00 UTC)\n"
+	for range 2 {
+		if got := Render(in); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+		slices.Reverse(in.Machines)
+		slices.Reverse(in.ScheduledChecks[0].Targets)
+	}
+	in.ScheduledChecks[0].Targets = in.ScheduledChecks[0].Targets[:2]
+	in.Machines[2] = Machine{ID: "aaaaaaaa-1", DisplayName: "Delta", State: state.Online, Changed: true, PreviousState: state.Degraded, Untargeted: true}
+	got := Render(in)
+	for _, line := range []string{
+		"Delta · aaaaaaaa recovered (was degraded)",
+		"Delta · bbbbbbbb — Daily: not run (2026-09-03 08:00 UTC)",
+		"Delta · aaaaaaaa: not targeted by any enabled schedule",
+	} {
+		if !strings.Contains(got, "\n"+line+"\n") {
+			t.Errorf("missing %q in %q", line, got)
+		}
+	}
+}
+
+func TestDailyGroupedLabels(t *testing.T) {
+	in := base()
+	in.Machines = []Machine{
+		{ID: "bbbbbbbb-2", DisplayName: "Delta", State: state.Unreachable, Outages: []Outage{{EnteredAt: now.Add(-time.Minute)}}},
+		{ID: "aaaaaaaa-1", DisplayName: "Delta", State: state.Online, Outages: []Outage{{EnteredAt: now}}},
+		{ID: "cccccccc-3", DisplayName: "Spare", State: state.Online},
+	}
+	if got := Render(in); !strings.Contains(got, "Delta · aaaaaaaa, Delta · bbbbbbbb: the Hub marked them unreachable within 1 min from 07:59; Delta · aaaaaaaa came back; Delta · bbbbbbbb still unreachable") {
+		t.Error(got)
+	}
+	for _, name := range []string{"Third", "Zed"} {
+		in.Machines = append(in.Machines, Machine{ID: name, DisplayName: name})
+	}
+	for i := range in.Machines {
+		in.Machines[i].Outages = nil
+		in.Machines[i].State = state.NeverReported
+	}
+	if got := Render(in); !strings.Contains(got, "Delta · aaaaaaaa, Delta · bbbbbbbb, Spare and others (5 devices) on the roster but never checked in") {
+		t.Error(got)
 	}
 }

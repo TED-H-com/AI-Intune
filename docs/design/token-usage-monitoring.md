@@ -140,10 +140,9 @@ error class only.
 
 ### 4.4 Retention
 
-Daily aggregates 400 days; hourly quota-window rollups 30 days; session metadata
-90 days; task labels 14 days; recommendation and decision records follow
-`ops_approvals` retention. Disabling the feature on a machine stops upload and
-offers a Hub-side purge (admin, preview/apply, audited).
+The [data disclosure](../OPERATOR-GUIDE.md#see-what-the-hub-keeps-about-a-machine) reports the longest active policy period in each group. The defaults are 400 days for daily totals, accounts and upload receipts, 30 days for hourly windows and 90 days for sessions, jobs, recommendations and their approvals. While a recommendation is snoozed, its scheduled reopening time extends the period for it and its current approval. File replay checkpoints stay. The Hub stores no task labels.
+
+The proposed collector would retain task labels for 14 days. Disabling the feature on a machine would stop uploads and offer an audited admin purge with preview and apply.
 
 ## 5. Collector design
 

@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -71,8 +72,9 @@ func initializeSetupCode(st *store.Store, config *cloudBoundaryConfig, printf fu
 	}
 	hash := setupCodeHash(sha256.Sum256([]byte(normalizeSetupCode(code))))
 	config.setupCode = &hash
+	config.setupCodeSupplied = provided
 	if provided {
-		printf("first-run setup: open %s/setup; the operator-provided setup code is required (valid until the first admin is created; restart the Hub to rotate it)", config.public.BaseURL())
+		printf("first-run setup: open %s/setup; the operator-provided setup code is required until the first admin is created", config.public.BaseURL())
 	} else {
 		printf("first-run setup: open %s/setup and enter setup code %s (valid until the first admin is created; restart the Hub to rotate it)", config.public.BaseURL(), code)
 	}
@@ -125,6 +127,30 @@ func safeLoginNext(next string) string {
 	return next
 }
 
+// The two rules are stated from the limits the store enforces. A password and
+// a code count toward the same pause for one account and address; codes also
+// count for the account across addresses.
+func passwordPauseRule() string {
+	return fmt.Sprintf("After %d failed attempts in a row from one address, sign-in for that account from that address pauses for %d minutes.", store.LoginFailureLimit, store.LoginLockDuration/time.Minute)
+}
+
+func factorPauseRule() string {
+	hours := int(store.MFAAccountLockDuration / time.Hour)
+	unit := "hours"
+	if hours == 1 {
+		unit = "hour"
+	}
+	return fmt.Sprintf("After %d failed codes in a row, authenticator codes for that account are locked for %d %s.", store.MFAAccountFailureLimit, hours, unit)
+}
+
+func confirmationFailure(factor bool) string {
+	message := "Check your current password. " + passwordPauseRule()
+	if factor {
+		message = "Check your current password and code. " + passwordPauseRule() + " " + factorPauseRule()
+	}
+	return message
+}
+
 func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, authority string, resolver clientip.Resolver, cloud ...cloudBoundaryConfig) []string {
 	boundary := newOperatorBoundary(http.NewServeMux(), nil, st, nil, authority, cloud...)
 	limiter := newIPLimiter(10, 5)
@@ -174,13 +200,29 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 			return
 		}
 		next := safeLoginNext(r.URL.Query().Get("next"))
+		renderForm := func(message, username string) {
+			ui.RenderAccountForm(w, web.AccountForm{
+				Setup: setup, SetupCodeSupplied: boundary.cloud.setupCodeSupplied,
+				Next: next, Error: message, Username: username,
+			})
+		}
 		if r.Method == http.MethodGet {
-			ui.RenderAccountForm(w, setup, next, "")
+			renderForm("", "")
 			return
 		}
 		if !limiter.allow(ip) {
-			w.Header().Set("Retry-After", "6")
-			http.Error(w, "Too many attempts", 429)
+			message := limiter.retryMessage(w)
+			w.WriteHeader(http.StatusTooManyRequests)
+			if r.URL.Path == "/login/mfa" {
+				renderMFAForm(w, message)
+			} else {
+				username := ""
+				if setup {
+					r.Body = http.MaxBytesReader(w, r.Body, 4096)
+					username = r.PostFormValue("username")
+				}
+				renderForm(message, username)
+			}
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
@@ -189,6 +231,14 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 			return
 		}
 		next = safeLoginNext(r.Form.Get("next"))
+		clearPending := func() {
+			http.SetCookie(w, &http.Cookie{Name: "hub_pending_mfa", Value: "", Path: "/login", HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+		}
+		signInEnded := func() {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusUnauthorized)
+			renderForm("This sign-in has ended. Sign in again.", "")
+		}
 		var account store.HubAccount
 		var err error
 		username := strings.ToLower(strings.TrimSpace(r.PostForm.Get("username")))
@@ -209,17 +259,20 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 			if err != nil {
 				if errors.Is(err, store.ErrSessionAuth) {
 					pending.consume(c.Value, ip)
+					clearPending()
+					signInEnded()
+					return
 				}
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(401)
-				renderMFAForm(w, "Invalid code")
+				renderMFAForm(w, "That code was not accepted. Wait for the next code, or use a recovery code. "+passwordPauseRule()+" "+factorPauseRule())
 				return
 			}
 			if !pending.consume(c.Value, ip) {
 				http.Error(w, "Pending login expired", 401)
 				return
 			}
-			http.SetCookie(w, &http.Cookie{Name: "hub_pending_mfa", Value: "", Path: "/login", HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+			clearPending()
 		} else if setup {
 			if !boundary.cloud.setupCode.matches(r.PostForm.Get("setup_code")) {
 				err = store.ErrAccountAuth
@@ -236,11 +289,26 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(401)
-			message := "Invalid username or password"
+			message := "Invalid username or password. " + passwordPauseRule()
+			setupUsername := ""
 			if setup {
-				message = "Unable to create admin. Check the setup code and use a username (3–64 letters, digits, dots, underscores or hyphens) and a password of at least 12 characters and at most 256 bytes."
+				setupUsername = r.PostForm.Get("username")
+				switch {
+				case errors.Is(err, store.ErrAccountAuth):
+					if boundary.cloud.setupCodeSupplied {
+						message = "The setup code is incorrect. Enter the CLAWCTL_SETUP_CODE value this Hub was started with."
+					} else {
+						message = "The setup code is incorrect. Find the current code in the Hub log."
+					}
+				case errors.Is(err, store.ErrAccountUsername):
+					message = "Choose a username of 3–64 characters from A–Z, a–z, 0–9, dots, underscores or hyphens."
+				case errors.Is(err, store.ErrAccountPassword):
+					message = "Choose a password of at least 12 characters and at most 256 bytes."
+				default:
+					message = "Admin creation failed. Try again."
+				}
 			}
-			ui.RenderAccountForm(w, setup, next, message)
+			renderForm(message, setupUsername)
 			return
 		}
 		if !setup && r.URL.Path != "/login/mfa" {
@@ -263,9 +331,7 @@ func registerAccountRoutes(mux *http.ServeMux, st *store.Store, ui *web.Server, 
 		token, err := st.CreateSession(account, ip, r.UserAgent(), r.URL.Path == "/login/mfa")
 		if err != nil {
 			if r.URL.Path == "/login/mfa" {
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				w.WriteHeader(401)
-				renderMFAForm(w, "Invalid code")
+				signInEnded()
 				return
 			}
 			http.Error(w, "Session unavailable", 503)
@@ -309,6 +375,15 @@ type ipLimiter struct {
 func newIPLimiter(perMinute, burst int) *ipLimiter {
 	return &ipLimiter{now: time.Now, buckets: make(map[string]ipBucket), perSecond: float64(perMinute) / 60, burst: float64(burst)}
 }
+
+// An empty bucket refills one attempt in at most this many whole seconds.
+func (l *ipLimiter) retryMessage(w http.ResponseWriter) string {
+	seconds := int(math.Ceil(1 / l.perSecond))
+	w.Header().Set("Retry-After", fmt.Sprint(seconds))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	return fmt.Sprintf("Too many attempts. Try again in %d seconds.", seconds)
+}
+
 func (l *ipLimiter) allow(remote string) bool { return l.allowWithCost(remote, true) }
 
 func (l *ipLimiter) allowWithCost(remote string, consume bool) bool {

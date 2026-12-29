@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/phrase"
 )
 
@@ -27,7 +28,8 @@ const (
 	// CheckinInterval：心跳每 2 分鐘。
 	CheckinInterval = 2 * time.Minute
 
-	// UnreachableGrace：超過「下次應到 + 90s」才算失聯。
+	// UnreachableGrace：預設間隔超過「下次應到 + 90s」才算失聯。間隔更長的
+	// 機器，agent 的抖動也更大，寬限照 CheckinGrace 跟著放寬。
 	//
 	// ⚠ 心跳間隔 = 失聯門檻會製造假紅。5 分鐘心跳配 5 分鐘門檻，
 	// 任何一次網路抖動都會亮紅燈，然後第一週人就把通知關掉了。
@@ -81,7 +83,7 @@ const (
 	CrashLoopWindow  = time.Hour
 	CrashLoopBootIDs = 10
 
-	// CrashLoopRestarts：一小時內 agent process 重啟幾次算 crash-loop。
+	// CrashLoopRestarts：一小時內 agent process 重啟幾次就要檢查 systemd 的重啟計數。
 	//
 	// ⚠ 門檻壓得比 CrashLoopBootIDs 低很多，因為這兩個數字的意義天差地遠：
 	// 機器重開 3 次可能只是你在裝東西；agent process 一小時重啟 3 次，
@@ -302,8 +304,21 @@ type Facts struct {
 	// 到底有沒有落地」可以被**第三方**回答：Ansible 說 changed 不算數，
 	// 機器自己在心跳裡說它現在是哪一版才算。自證不算數那條的另一面 ——
 	// 這裡自證的是 Ansible，不是機器。
-	AgentVersion    string
-	CheckinInterval time.Duration // Hub 指派給這台的間隔
+	AgentVersion string
+
+	// CheckinInterval / ObservationInterval are the intervals the Hub holds
+	// this machine to: each is the larger of the interval the Hub assigns now
+	// and the interval in the settings its latest check-in reported running.
+	// Zero falls back to the product defaults (CheckinInterval and
+	// ObservationStale).
+	CheckinInterval     time.Duration
+	ObservationInterval time.Duration
+
+	// HubStops are the Hub's own recorded stops, oldest first. A machine
+	// cannot check in or send an observation while the Hub is down, so
+	// CheckinDeadline and ObservationDeadline restart a deadline that had not
+	// run out when a stop began from the moment the Hub listened again.
+	HubStops []HubStop
 
 	ClockSkew time.Duration
 
@@ -415,8 +430,8 @@ type CredFact struct {
 	// Lifetime：expires_at − file_mtime，這種票的**名目壽命**。
 	//   實測：claude 8 小時、grok 6 小時、codex 10 天、gemini 1 小時。
 	//   0 代表算不出來（沒有 mtime 或沒有到期時間）。
-	// RefreshesSeen：我們看著它的這段期間，檔案的 mtime 換了幾次 ——
-	//   也就是它**自己續了幾次**。0 不代表壞了，可能只是我們才剛開始看。
+	// RefreshesSeen：觀測期間，新檔案顯示到期或更新時間往後推的續期次數。
+	//   0 不代表壞了，可能只是我們才剛開始看。
 	// WatchedFor：我們看了它多久（第一筆觀測到現在）。RefreshesSeen 一定要
 	//   跟它一起讀：「3 天續了 8 次」跟「1 小時續了 0 次」講的是完全不同的事。
 	FileMTime     *time.Time
@@ -433,7 +448,7 @@ type CredFact struct {
 type CredPeer struct {
 	DisplayName   string
 	RefreshesSeen int
-	FileMTime     *time.Time
+	FileMTime     *time.Time // File time of the latest observed renewal.
 }
 
 // CredGraceCap：一張過期的票，最多給它多久「等它自己續回來」。
@@ -516,7 +531,11 @@ type Judgement struct {
 	Findings []Finding
 }
 
+func (f Finding) Key() string { return f.Kind + "|" + f.Code + "|" + f.Subject }
+
 type Finding struct {
+	Code     string
+	Subject  string
 	Kind     string // reachability | disk | workload | credential | agent | clock | config
 	Severity int    // 1=info 2=warn 3=crit 4=agent crash-loop
 	Message  string
@@ -538,100 +557,92 @@ func WorkloadFindings(f Facts) []Finding {
 
 func evaluateWorkload(f Facts) workloadEvaluation {
 	var out workloadEvaluation
-	add := func(kind string, sev int, advisory bool, message string) {
-		out.findings = append(out.findings, Finding{
-			Kind: kind, Severity: sev, Advisory: advisory, Message: message,
-		})
+	add := func(kind, code, subject string, sev int, advisory bool, message string) Finding {
+		finding := Finding{Kind: kind, Code: code, Subject: subject, Severity: sev, Advisory: advisory, Message: message}
+		out.findings = append(out.findings, finding)
+		return finding
 	}
-	promote := func(sev int, msg string) {
-		out.degradations = append(out.degradations, Finding{
-			Kind: "workload", Severity: sev, Message: msg,
-		})
+	promote := func(finding Finding) {
+		out.degradations = append(out.degradations, finding)
 	}
 
 	// L1 沉默失敗。
 	switch {
 	case !f.OpenClawObserved:
-		add("workload", 1, true, say(phrase.P(sayOpenClawUnobserved)))
+		add("workload", "workload.openclaw-unobserved", "", 1, true, say(phrase.P(sayOpenClawUnobserved)))
 	case !f.OpenClawPresent:
-		add("workload", 1, true, say(phrase.P(sayOpenClawAbsent)))
+		add("workload", "workload.openclaw-absent", "", 1, true, say(phrase.P(sayOpenClawAbsent)))
 	case !f.OpenClawRunning && (f.OpenClawProcessScan == "unavailable" || f.OpenClawProcessScan == "restricted"):
 		// agent 自己說這一輪的 process 掃描沒有跑到底。那是「我不知道」，不是「它不在」。
-		add("workload", 2, false, say(phrase.P(sayOpenClawScanOff, f.OpenClawRunReason)))
+		add("workload", "workload.openclaw", "", 2, false, say(phrase.P(sayOpenClawScanOff, f.OpenClawRunReason)))
 	case !f.OpenClawRunning && f.OpenClawProcessScan != "" && f.OpenClawProcessScan != "complete":
 		// 送來一個這裡讀不出來的掃描狀態。那是「我不知道」，不是「它不在」。
-		add("workload", 2, false, say(phrase.P(sayOpenClawScanUnknown)))
+		add("workload", "workload.openclaw", "", 2, false, say(phrase.P(sayOpenClawScanUnknown)))
 	case !f.OpenClawRunning && f.OpenClawProcessScan == "" && strings.Contains(f.OpenClawRunReason, "/proc"):
 		// ⚠ 只給還沒送 process_scan 的舊 agent payload。
 		// 掃關鍵字是這一刀要拆掉的東西；機隊升級完就刪掉這一格。
 		// 留著是因為刪掉會讓全機隊在升級完成之前失去唯一的 workload 警報。
-		add("workload", 2, false, say(phrase.P(sayOpenClawScanOff, f.OpenClawRunReason)))
+		add("workload", "workload.openclaw", "", 2, false, say(phrase.P(sayOpenClawScanOff, f.OpenClawRunReason)))
 	case !f.OpenClawRunning:
 		// 節點剛剛才回報過，機器活著；死掉的是它上面的 workload。
 		m := say(phrase.P(sayOpenClawStopped))
-		add("workload", 3, false, m)
-		promote(3, m)
+		promote(add("workload", "workload.openclaw", "", 3, false, m))
 	case !f.HasTaskSignal && f.OpenClawDBReason != "":
 		// agent 找得到狀態資料庫卻讀不到內容。那是「我不知道」，不是「它從來沒跑完過」。
 		// ⚠ 仍然 promote：不知道不可以變成沒問題，這台機器維持 Degraded。
 		m := say(phrase.P(sayOpenClawDatabase, f.OpenClawDBReason))
-		add("workload", 3, false, m)
-		promote(3, m)
+		promote(add("workload", "workload.task-signal", "", 3, false, m))
 	case !f.HasTaskSignal:
 		m := say(phrase.P(sayOpenClawNoTasks))
-		add("workload", 3, false, m)
-		promote(3, m)
+		promote(add("workload", "workload.task-signal", "", 3, false, m))
 	default:
 		idle := f.Now.Sub(f.LastTaskEnded)
 		if idle > SilentFailure {
 			m := say(phrase.P(sayOpenClawStalled, idle))
-			add("workload", 3, false, m)
-			promote(3, m)
+			promote(add("workload", "workload.task-signal", "", 3, false, m))
 		} else if idle < 0 {
 			// 這裡比較的是 agent 與 Hub 兩把鐘；humanDur 只負責時間長度，
 			// 方向必須由呼叫端決定。
-			add("workload", 1, true, say(phrase.P(sayTaskAhead, idle)))
+			add("workload", "workload.task-ahead", "", 1, true, say(phrase.P(sayTaskAhead, idle)))
 		} else {
-			add("workload", 1, true, say(phrase.P(sayTaskAgo, idle)))
+			add("workload", "workload.task-recent", "", 1, true, say(phrase.P(sayTaskAgo, idle)))
 		}
 	}
 
 	// 人宣告的產出物：獨立驗證器的新鮮度與結構化事件。
 	for _, a := range f.Artifacts {
+		subject := a.Unit + "\x1f" + a.Artifact
 		label := a.Unit
 		if label == "" {
 			label = a.Artifact
 		}
 		switch {
 		case !a.Checked:
-			add("workload", 1, true, say(phrase.P(sayArtifactUnmeasured, label, a.Artifact)))
+			add("workload", "workload.artifact-unmeasured", subject, 1, true, say(phrase.P(sayArtifactUnmeasured, label, a.Artifact)))
 		case a.Err != "":
 			m := say(phrase.P(sayArtifactUnreadable, label, a.Artifact, a.Err))
-			add("workload", 2, false, m)
-			promote(2, m)
+			promote(add("workload", "workload.artifact", subject, 2, false, m))
 		case !a.Exists:
 			m := say(phrase.P(sayArtifactMissing, label, a.Artifact, a.Why))
-			add("workload", 3, false, m)
-			promote(3, m)
+			promote(add("workload", "workload.artifact", subject, 3, false, m))
 		case a.ModTime == nil:
-			add("workload", 2, false, say(phrase.P(sayArtifactNoTime, label, a.Artifact)))
+			add("workload", "workload.artifact", subject, 2, false, say(phrase.P(sayArtifactNoTime, label, a.Artifact)))
 		default:
 			// 用 Hub 的時鐘算年齡，不用機器自己的。
 			age := f.Now.Sub(*a.ModTime)
 			if age > a.MaxAge {
 				m := say(phrase.P(sayArtifactStale, label, a.Artifact, age, a.MaxAge, a.Why))
-				add("workload", 3, false, m)
-				promote(3, m)
+				promote(add("workload", "workload.artifact", subject, 3, false, m))
 			} else if age < 0 {
 				// a.ModTime 是那台機器上的檔案 mtime，f.Now 是 Hub；
 				// humanDur 只講長度，方向必須在這裡決定。
-				add("workload", 1, true, say(phrase.P(sayArtifactAhead, label, a.Artifact, age)))
+				add("workload", "workload.artifact-ahead", subject, 1, true, say(phrase.P(sayArtifactAhead, label, a.Artifact, age)))
 			} else {
-				add("workload", 1, true, say(phrase.P(sayArtifactFresh, label, a.Artifact, age)))
+				add("workload", "workload.artifact-fresh", subject, 1, true, say(phrase.P(sayArtifactFresh, label, a.Artifact, age)))
 			}
 		}
 		if a.Events != nil {
-			judgeEvents(label, a, add, promote)
+			judgeEvents(label, subject, a, add, promote)
 		}
 	}
 	return out
@@ -644,15 +655,15 @@ func evaluateWorkload(f Facts) workloadEvaluation {
 // 是幾天前的舊資料，講它沒有意義。
 func Derive(f Facts) Judgement {
 	var found []Finding
-	add := func(kind string, sev int, advisory bool, message string) {
+	add := func(kind, code, subject string, sev int, advisory bool, message string) {
 		found = append(found, Finding{
-			Kind: kind, Severity: sev, Advisory: advisory, Message: message,
+			Kind: kind, Code: code, Subject: subject, Severity: sev, Advisory: advisory, Message: message,
 		})
 	}
 
 	// --- 0. 退場與衝突：這兩個蓋過一切
 	if f.Conflict {
-		add("agent", 3, false, say(phrase.P(sayIdentityShared)))
+		add("agent", "identity.conflict", "", 3, false, say(phrase.P(sayIdentityShared)))
 		return Judgement{State: IdentityConflict,
 			Reason:   say(phrase.P(sayIdentityConflict)),
 			Findings: found}
@@ -660,94 +671,103 @@ func Derive(f Facts) Judgement {
 
 	// --- 1. 從來沒報到過 = NeverReported。名冊是分母。
 	if !f.EverCheckedIn {
-		add("reachability", 3, false, say(phrase.P(sayNeverCheckedIn)))
+		add("reachability", "reachability.never-reported", "", 3, false, say(phrase.P(sayNeverCheckedIn)))
 		return Judgement{State: NeverReported,
 			Reason:   say(phrase.P(sayNeverReported)),
 			Findings: found}
 	}
 
-	// --- 2. 失聯：下次應到 + 90s
+	// --- 2. 失聯：下次應到 + CheckinGrace（預設間隔是 90s）
 	silence := f.Now.Sub(f.LastCheckinReceived)
 
-	if f.Now.After(CheckinDeadline(f)) {
-		parts := []phrase.Part{phrase.P(sayUnreachable, silence, f.LastCheckinReceived.Format("15:04"))}
+	if deadline := CheckinDeadline(f); f.Now.After(deadline) {
+		const clock = "15:04 MST"
+		parts := []phrase.Part{phrase.P(sayUnreachableSince, f.LastCheckinReceived.UTC().Format(clock), deadline.UTC().Format(clock))}
 		// ⚠ 沒開 linger 的機器會在使用者登出時假離線。必須分開講，
 		// 否則人會跑去查一台其實好好的機器。
 		if f.LingerEnabled != nil && !*f.LingerEnabled {
 			parts = append(parts, phrase.P(sayUnreachableLinger))
-			add("config", 2, true, say(phrase.P(sayLingerOff)))
+			add("config", "config.linger-off", "", 2, true, say(phrase.P(sayLingerOff)))
 		}
 		reason := say(parts...)
-		add("reachability", 3, false, reason)
+		add("reachability", "reachability.unreachable", "", 3, false, reason)
 		return Judgement{State: Unreachable, Reason: reason, Findings: found}
 	}
 
-	// --- 3. 以下都是「在線但有問題」。收集所有降級理由，最嚴重的當主因。
+	// --- 3. 以下都是「在線但有問題」。收集所有降級理由，最嚴重的當主因；
+	// 同樣嚴重時取最先 promote 的那一條。promote 的順序就是 found 的順序
+	// （機器層級的檢查在 workload 與憑證之前），所以主因永遠是 Findings 裡
+	// 第一條最嚴重的降級，儀表板、裝置清單與早報才會講同一件事。
 	degraded := false
 	var primary string
 	worst := 0
 	promote := func(sev int, msg string) {
 		degraded = true
-		if sev >= worst {
+		if sev > worst {
 			worst, primary = sev, msg
 		}
 	}
 
-	// 3a. Agent process 一直在崩。
+	// 3a. Agent process 反覆重啟。只有 systemd 確實重啟過才判定為 crash-loop。
 	//
 	// ⚠ 這一條的嚴重度要壓過「觀測過期」（3b）。一台每 90 秒重啟一次的機器
 	// 當然觀測過期 —— 但「觀測過期」會叫人去看觀測，而真正該看的是 systemd。
 	if f.AgentRestarts1h >= CrashLoopRestarts {
 		switch {
+		case f.AgentUnitSeen && f.AgentNRestarts > 0:
+			restarts := phrase.P(sayAgentSystemdRestart, f.AgentNRestarts)
+			if f.AgentNRestarts == 1 {
+				restarts = phrase.P(sayAgentSystemdOnce)
+			}
+			m := say(phrase.P(sayAgentCrashLoop, f.AgentRestarts1h), restarts)
+			add("agent", "agent.restart-loop", "", 4, false, m)
+			promote(4, m)
 		case f.AgentUnitSeen && f.AgentNRestarts == 0:
 			// ⚠ 重啟很多次，但 systemd 一次都沒有「替它重新拉起來」——
 			// 那是有人在按 restart，不是它自己在死。
 			// 把部署講成 crash-loop，第二次部署之後就沒有人會再看這條告警了。
-			add("agent", 1, true, say(phrase.P(sayAgentRestartsManual, f.AgentRestarts1h)))
+			add("agent", "agent.restart-loop", "", 1, true, say(phrase.P(sayAgentRestartsManual, f.AgentRestarts1h)))
 		default:
-			parts := []phrase.Part{phrase.P(sayAgentCrashLoop, f.AgentRestarts1h)}
-			if f.AgentUnitSeen {
-				parts = append(parts, phrase.P(sayAgentSystemdRestart, f.AgentNRestarts))
-			}
-			m := say(parts...)
-			add("agent", 4, false, m)
-			promote(4, m)
+			m := say(phrase.P(sayAgentRestartsUnknown, f.AgentRestarts1h))
+			add("agent", "agent.restart-loop", "", 3, false, m)
+			promote(3, m)
 		}
 	}
 
 	// 3a'. 機器本身一直在重開（跟上面那條是兩件事）。
 	if f.BootIDChanges1h >= CrashLoopBootIDs {
 		m := say(phrase.P(sayMachineReboots, f.BootIDChanges1h))
-		add("machine", 3, false, m)
+		add("machine", "machine.reboot-loop", "", 3, false, m)
 		promote(3, m)
 	}
 
 	// 3b. 觀測過期：心跳在但完整觀測沒進來
 	if isObservationStale(f) {
 		m := say(phrase.P(sayObservationStale, f.Now.Sub(f.LastObservation)))
-		add("agent", 2, false, m)
+		add("agent", "agent.observation-stale", "", 2, false, m)
 		promote(2, m)
 	} else if !f.HasObservation {
 		m := say(phrase.P(sayObservationMissing))
-		add("agent", 2, false, m)
+		add("agent", "agent.observation-stale", "", 2, false, m)
 		promote(2, m)
 	}
 
 	// 3c. 磁碟
 	if f.DiskTotalBytes > 0 {
-		usedPct := 100 - int(f.DiskFreeBytes*100/f.DiskTotalBytes)
+		freePct := int(f.DiskFreeBytes * 100 / f.DiskTotalBytes)
+		usedPct := 100 - freePct // Includes reserved blocks. Only the free share is measured.
 		switch {
 		case f.DiskFreeBytes < DiskLowBytes:
-			m := say(phrase.P(sayDiskLow, humanBytes(f.DiskFreeBytes), usedPct))
-			add("disk", 3, false, m)
+			m := say(phrase.P(sayDiskFreeLow, humanBytes(f.DiskFreeBytes)))
+			add("disk", "disk.space", "", 3, false, m)
 			promote(3, m)
 		case usedPct >= DiskCritPct:
-			m := say(phrase.P(sayDiskCritical, usedPct, humanBytes(f.DiskFreeBytes)))
-			add("disk", 3, false, m)
+			m := say(phrase.P(sayDiskFreeCritical, freePct, humanBytes(f.DiskFreeBytes)))
+			add("disk", "disk.space", "", 3, false, m)
 			promote(3, m)
 		case usedPct >= DiskWarnPct:
-			m := say(phrase.P(sayDiskWarning, usedPct))
-			add("disk", 2, false, m)
+			m := say(phrase.P(sayDiskFreeWarning, freePct))
+			add("disk", "disk.space", "", 2, false, m)
 			promote(2, m)
 		}
 	}
@@ -776,7 +796,7 @@ func Derive(f Facts) Judgement {
 			if overdue < 0 {
 				// c.Status 是 agent 用自己的鐘判的，*c.ExpiresAt 來自憑證檔案，f.Now 是 Hub。
 				// humanDur 只講長度，方向必須在這裡決定。
-				add("credential", 2, true, say(phrase.P(sayCredentialExpiryAhead, c.Provider, overdue)))
+				add("credential", "credential.expiry-ahead", c.Provider, 2, true, say(phrase.P(sayCredentialExpiryAhead, c.Provider, overdue)))
 				continue
 			}
 			if inGrace {
@@ -785,9 +805,13 @@ func Derive(f Facts) Judgement {
 				// 否則一個黃燈跟一個「沒事」在畫面上長得一樣。
 				parts := []phrase.Part{phrase.P(sayCredentialGrace, c.Provider, overdue, c.Lifetime, grace-overdue)}
 				if c.WatchedFor > 0 {
-					parts = append(parts, phrase.P(sayCredentialGraceWatched, c.WatchedFor, c.RefreshesSeen))
+					if c.RefreshesSeen == 1 {
+						parts = append(parts, phrase.P(sayCredentialGraceOnce, c.WatchedFor))
+					} else {
+						parts = append(parts, phrase.P(sayCredentialGraceWatched, c.WatchedFor, c.RefreshesSeen))
+					}
 				}
-				add("credential", 2, true, say(parts...))
+				add("credential", "credential.grace", c.Provider, 2, true, say(parts...))
 				continue
 			}
 			parts := []phrase.Part{phrase.P(sayCredentialExpired, c.Provider)}
@@ -797,14 +821,22 @@ func Derive(f Facts) Judgement {
 			hasOwnHistory := false
 			switch {
 			case c.Lifetime > 0 && c.RefreshesSeen > 0:
-				parts = append(parts, phrase.P(sayCredentialStopped, c.WatchedFor, c.RefreshesSeen))
+				if c.RefreshesSeen == 1 {
+					parts = append(parts, phrase.P(sayCredentialStoppedOnce, c.WatchedFor))
+				} else {
+					parts = append(parts, phrase.P(sayCredentialStopped, c.WatchedFor, c.RefreshesSeen))
+				}
 				hasOwnHistory = true
 			case c.Lifetime > 0 && c.WatchedFor > 0:
 				parts = append(parts, phrase.P(sayCredentialNeverRenewed, c.WatchedFor))
 				hasOwnHistory = true
 			}
 			if peer, activePeers, ok := MostActiveCredPeer(c.Peers); ok {
-				parts = append(parts, phrase.P(sayCredentialPeer, peer.DisplayName, peer.RefreshesSeen))
+				if peer.RefreshesSeen == 1 {
+					parts = append(parts, phrase.P(sayCredentialPeerOnce, peer.DisplayName))
+				} else {
+					parts = append(parts, phrase.P(sayCredentialPeer, peer.DisplayName, peer.RefreshesSeen))
+				}
 				if peer.FileMTime != nil {
 					if since := f.Now.Sub(*peer.FileMTime); since < 0 {
 						parts = append(parts, phrase.P(sayCredentialPeerAhead, since))
@@ -812,7 +844,9 @@ func Derive(f Facts) Judgement {
 						parts = append(parts, phrase.P(sayCredentialPeerRecent, since))
 					}
 				}
-				if activePeers > 1 {
+				if activePeers == 2 {
+					parts = append(parts, phrase.P(sayCredentialPeerOther))
+				} else if activePeers > 2 {
 					parts = append(parts, phrase.P(sayCredentialPeerOthers, activePeers-1))
 				}
 				parts = append(parts, phrase.P(sayCredentialPeerTail, c.Provider))
@@ -820,21 +854,21 @@ func Derive(f Facts) Judgement {
 				parts = append(parts, phrase.P(sayCredentialSignInAgain))
 			}
 			m := say(parts...)
-			add("credential", 3, false, m)
+			add("credential", "credential.health", c.Provider, 3, false, m)
 			promote(3, m)
 		case "expires_soon":
 			m := say(phrase.P(sayCredentialExpiresSoon, c.Provider))
 			if c.ExpiresAt != nil {
 				m = say(phrase.P(sayCredentialExpiresIn, c.Provider, c.ExpiresAt.Sub(f.Now)))
 			}
-			add("credential", 2, false, m)
+			add("credential", "credential.health", c.Provider, 2, false, m)
 			promote(2, m)
 		case "failed":
 			m := say(phrase.P(sayCredentialFailed, c.Provider))
-			if c.Source == "agy" || c.Source == "claude-automation" {
-				m = say(phrase.P(sayCredentialInvalid, c.Provider, c.Note))
+			if model.InvalidSavedSignin(model.CredStatus(c.Status), c.Source) {
+				m = say(phrase.P(sayCredentialSavedSigninInvalid, c.Provider, c.Note))
 			}
-			add("credential", 3, false, m)
+			add("credential", "credential.health", c.Provider, 3, false, m)
 			promote(3, m)
 		case "unknown":
 			// ⚠ unknown 不升級成 Degraded，但它一定要看得見。
@@ -845,12 +879,12 @@ func Derive(f Facts) Judgement {
 				if c.Note != "" {
 					m = say(phrase.P(sayCredentialUnparseable, c.Provider, c.Note))
 				}
-				add("credential", 3, false, m)
+				add("credential", "credential.health", c.Provider, 3, false, m)
 				promote(3, m)
 			case c.Note == "":
-				add("credential", 2, true, say(phrase.P(sayCredentialNoExpiry, c.Provider)))
+				add("credential", "credential.no-expiry", c.Provider, 2, true, say(phrase.P(sayCredentialNoExpiry, c.Provider)))
 			default:
-				add("credential", 2, true, say(phrase.P(sayCredentialUnknown, c.Provider, c.Note)))
+				add("credential", "credential.unknown", c.Provider, 2, true, say(phrase.P(sayCredentialUnknown, c.Provider, c.Note)))
 			}
 		case "absent", "configured":
 			// configured includes refreshable OAuth credentials whose access token
@@ -859,20 +893,20 @@ func Derive(f Facts) Judgement {
 			// ⚠ Advisory 分的是有沒有影響主狀態，不是是不是已知限制。
 			// 這兩格不 promote，所以必須是 advisory；它們跟 unknown 靠句子與下一步
 			// 分開（「把這台的 agent 升到跟 Hub 同版」vs「讀不到過期時間」），不靠這個 bit。
-			add("credential", 2, true, say(phrase.P(sayCredentialUnreported, c.Provider)))
+			add("credential", "credential.unreported", c.Provider, 2, true, say(phrase.P(sayCredentialUnreported, c.Provider)))
 		default:
-			add("credential", 2, true, say(phrase.P(sayCredentialUnrecognized, c.Provider, c.Status)))
+			add("credential", "credential.unrecognized", c.Provider, 2, true, say(phrase.P(sayCredentialUnrecognized, c.Provider, c.Status)))
 		}
 	}
 
 	// 3f. 時鐘
 	if f.ClockSkew > ClockSkewTolerance || f.ClockSkew < -ClockSkewTolerance {
-		add("clock", 2, true, say(phrase.P(sayClockSkew, abs(f.ClockSkew))))
+		add("clock", "clock.skew", "", 2, true, say(phrase.P(sayClockSkew, abs(f.ClockSkew))))
 	}
 
 	if f.RecentOOMKills > 0 {
 		m := say(phrase.P(sayOOMKills))
-		add("memory", 2, false, m)
+		add("memory", "memory.oom", "", 2, false, m)
 		promote(2, m)
 	}
 	if degraded {
@@ -890,15 +924,85 @@ func Derive(f Facts) Judgement {
 	return Judgement{State: Online, Reason: say(parts...), Findings: found}
 }
 
+// HubStop is one stop of the Hub itself: the last moment a run was alive and
+// the moment the next run started listening.
+type HubStop struct {
+	DownFrom       time.Time
+	ListeningSince time.Time
+}
+
+// CheckinGrace is how long past a machine's check-in interval the Hub waits
+// before it calls the machine unreachable. The agent waits its interval plus
+// or minus model.CheckinJitterSpan, so the grace is UnreachableGrace plus how
+// much further that jitter reaches than on the default interval: every
+// interval keeps the default interval's margin over the latest jittered
+// check-in.
+func CheckinGrace(interval time.Duration) time.Duration {
+	return UnreachableGrace + max(0, model.CheckinJitterSpan(interval)-model.CheckinJitterSpan(CheckinInterval))
+}
+
+func checkinIntervalOf(f Facts) time.Duration {
+	if f.CheckinInterval > 0 {
+		return f.CheckinInterval
+	}
+	return CheckinInterval
+}
+
 // CheckinDeadline is the authoritative liveness boundary shared by state
-// derivation and operator-facing rollups. A check-in is still current exactly
-// at this instant; it becomes unreachable only strictly after the deadline.
+// derivation and operator-facing rollups: the last receipt plus the interval
+// and CheckinGrace. A check-in is still current exactly at this instant; it
+// becomes unreachable only strictly after the deadline.
+//
+// A deadline that had not run out when the Hub went down restarts from the
+// moment the Hub listened again, because the machine had no Hub to check in
+// with. Stops apply oldest first, so a deadline carried past one stop is
+// carried past the next stop that began before it ran out. A deadline that
+// ran out before a stop began stays where it was.
 func CheckinDeadline(f Facts) time.Time {
-	interval := f.CheckinInterval
+	interval := checkinIntervalOf(f)
+	wait := interval + CheckinGrace(interval)
+	return carryPastHubStops(f.LastCheckinReceived.Add(wait), wait, f.HubStops)
+}
+
+// carryPastHubStops restarts deadline d, which allows wait after a machine's
+// last receipt, from the moment the Hub listened again after each stop that
+// began before d ran out, oldest stop first.
+func carryPastHubStops(d time.Time, wait time.Duration, stops []HubStop) time.Time {
+	for _, stop := range stops {
+		if stop.DownFrom.IsZero() || !stop.DownFrom.Before(stop.ListeningSince) || !d.After(stop.DownFrom) {
+			continue
+		}
+		if restarted := stop.ListeningSince.Add(wait); restarted.After(d) {
+			d = restarted
+		}
+	}
+	return d
+}
+
+// ObservationDeadline is the last moment a machine's latest full observation
+// is still current: two of its measurement intervals after the Hub received
+// it, never less than ObservationStale. A machine cannot send an observation
+// while the Hub is down, so the deadline is carried past the Hub's own stops
+// as CheckinDeadline is.
+func ObservationDeadline(f Facts) time.Time {
+	limit := max(ObservationStale, 2*f.ObservationInterval)
+	return carryPastHubStops(f.LastObservation.Add(limit), limit, f.HubStops)
+}
+
+// CheckinDueBy is the latest moment a machine that keeps its interval checks
+// in again: the latest jittered check-in, before the margin CheckinGrace
+// leaves for network delays.
+func CheckinDueBy(f Facts) time.Time {
+	return CheckinDueByDeadline(CheckinDeadline(f), checkinIntervalOf(f))
+}
+
+// CheckinDueByDeadline gives CheckinDueBy from a deadline already computed
+// for a machine on interval; zero means the default interval.
+func CheckinDueByDeadline(deadline time.Time, interval time.Duration) time.Time {
 	if interval <= 0 {
 		interval = CheckinInterval
 	}
-	return f.LastCheckinReceived.Add(interval).Add(UnreachableGrace)
+	return deadline.Add(model.CheckinJitterSpan(interval) - CheckinGrace(interval))
 }
 
 // IsReportingAt says whether the Hub has a current heartbeat from this
@@ -925,7 +1029,7 @@ func abs(d time.Duration) time.Duration {
 // 而 clawctl 整台引擎本來建立在**變化偵測**上，一個穩定地失敗的東西
 // 在變化偵測裡是靜止的（實測 sampleagent2 八天每小時 48/48/49/49/48/48/49，完全平的）。
 // 所以這一段刻意不看「比上次多了幾次」，只看「現在有沒有」。
-func judgeEvents(label string, a ArtifactFact, add func(string, int, bool, string), promote func(int, string)) {
+func judgeEvents(label, subject string, a ArtifactFact, add func(string, string, string, int, bool, string) Finding, promote func(Finding)) {
 	e := a.Events
 	switch {
 	case !a.Checked || !e.Measured:
@@ -936,8 +1040,7 @@ func judgeEvents(label string, a ArtifactFact, add func(string, int, bool, strin
 		// 但它一定要改變狀態 —— 一條讀不到的規則等於沒有在監控，
 		// 而那絕不能長得跟「監控過了，沒事」一樣。
 		m := say(phrase.P(sayEventsUnreadable, label, a.Artifact, e.Err))
-		add("workload", 2, false, m)
-		promote(2, m)
+		promote(add("workload", "workload.events", subject, 2, false, m))
 		return
 	}
 
@@ -959,8 +1062,7 @@ func judgeEvents(label string, a ArtifactFact, add func(string, int, bool, strin
 			parts = append(parts, p)
 		}
 		m := say(phrase.P(sayEventsReported, label, e.Window, strings.Join(parts, ", "), a.Why))
-		add("workload", 3, false, m)
-		promote(3, m)
+		promote(add("workload", "workload.events", subject, 3, false, m))
 	} else {
 		// ⚠ 措辭：「沒有回報」不是「沒有問題」。我們知道的只是那支驗證程式
 		// 在這個窗口裡沒有寫出這幾個名字 —— 它有沒有真的檢查過，
@@ -969,7 +1071,7 @@ func judgeEvents(label string, a ArtifactFact, add func(string, int, bool, strin
 		for _, d := range e.Declared {
 			names = append(names, d.Type)
 		}
-		add("workload", 1, true, say(phrase.P(sayEventsQuiet, label, e.Window, strings.Join(names, ", "))))
+		add("workload", "workload.events-quiet", subject, 1, true, say(phrase.P(sayEventsQuiet, label, e.Window, strings.Join(names, ", "))))
 	}
 
 	// ⚠⚠ 沒宣告過的事件名一定要看得見。一種新長出來的失敗事件，
@@ -984,11 +1086,15 @@ func judgeEvents(label string, a ArtifactFact, add func(string, int, bool, strin
 		if e.UndeclaredTotal > len(e.Undeclared) {
 			message = append(message, phrase.P(sayEventsUndeclaredMore, e.UndeclaredTotal-len(e.Undeclared)))
 		}
-		add("workload", 1, true, say(message...))
+		add("workload", "workload.events-undeclared", subject, 1, true, say(message...))
 	}
 	if e.Malformed > 0 {
 		// ⚠ 安靜跳過壞掉的行，會讓一個格式壞掉的事件流長得像一個很安靜的事件流。
-		add("workload", 2, true, say(phrase.P(sayEventsMalformed, label, e.Malformed)))
+		malformed := phrase.P(sayEventsMalformed, label, e.Malformed)
+		if e.Malformed == 1 {
+			malformed = phrase.P(sayEventsMalformedOne, label)
+		}
+		add("workload", "workload.events-malformed", subject, 2, true, say(malformed))
 	}
 }
 
@@ -1002,7 +1108,7 @@ func humanBytes(b int64) string {
 		div *= u
 		exp++
 	}
-	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGTPE"[exp])
+	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
 // isObservationStale：這台機器的完整觀測是不是已經久到該講話了。
@@ -1014,5 +1120,5 @@ func humanBytes(b int64) string {
 // ⚠ 用嚴格大於。等於門檻不算過期 —— 一個「剛好卡在門檻上」的觀測，
 // 兩種解讀都說得通，而在說得通的兩種之間，這個專案一律選不吵人的那種。
 func isObservationStale(f Facts) bool {
-	return f.HasObservation && f.Now.Sub(f.LastObservation) > ObservationStale
+	return f.HasObservation && f.Now.After(ObservationDeadline(f))
 }

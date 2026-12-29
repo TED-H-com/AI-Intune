@@ -25,8 +25,8 @@ const (
 	MachineReadSchemaVersion     = 2
 	MachineListReadSchemaVersion = MachineReadSchemaVersion
 	// MachineDetailReadSchemaVersion advances independently from the fleet list:
-	// v7 adds validated, bounded LAN IPv4 identity evidence.
-	MachineDetailReadSchemaVersion = 7
+	// v8 distinguishes active identities and records the latest operator choice.
+	MachineDetailReadSchemaVersion = 8
 	MachineDetailIdentityHintLimit = 100
 	MachineDetailFindingLimit      = 100
 	MachineDetailExpectationLimit  = 50
@@ -156,6 +156,7 @@ const (
 	machineDetailKernel           machineDetailTextField = "identity.kernel"
 	machineDetailArch             machineDetailTextField = "identity.arch"
 	machineDetailUnixUser         machineDetailTextField = "identity.unix_user"
+	machineDetailIdentityActor    machineDetailTextField = "identity.actor"
 	machineDetailMachineIDHint    machineDetailTextField = "identity.machine_id_hint"
 	machineDetailTailscaleIP      machineDetailTextField = "identity.tailscale_ip"
 	machineDetailJudgementReason  machineDetailTextField = "judgement.reason"
@@ -178,6 +179,7 @@ var machineDetailTextPolicies = map[machineDetailTextField]evidenceTextPolicy{
 	machineDetailKernel:           {maxBytes: 256, policy: boundedTextStrict},
 	machineDetailArch:             {maxBytes: 64, policy: boundedTextStrict},
 	machineDetailUnixUser:         {maxBytes: 256, policy: boundedTextStrict},
+	machineDetailIdentityActor:    {maxBytes: 256, policy: boundedTextStrict},
 	machineDetailMachineIDHint:    {maxBytes: 256, policy: boundedTextStrict},
 	machineDetailTailscaleIP:      {maxBytes: 64, policy: boundedTextStrict},
 	machineDetailJudgementReason:  {maxBytes: MachineDetailMaxTextBytes, policy: boundedTextBlock},
@@ -238,6 +240,7 @@ type MachineMonitor struct {
 	EverCheckedIn             bool          `json:"ever_checked_in"`
 	LastCheckinReceivedAt     *time.Time    `json:"last_checkin_received_at"`
 	CheckinIntervalSeconds    int64         `json:"checkin_interval_seconds"`
+	UnreachableAt             *time.Time    `json:"unreachable_at,omitempty"`
 	ClockSkewSeconds          *int64        `json:"clock_skew_seconds"`
 	AgentVersion              *EvidenceText `json:"agent_version"`
 	DistinctAgentStarts1h     *int          `json:"distinct_agent_starts_1h"`
@@ -311,14 +314,24 @@ type MachineIdentity struct {
 	LingerMeasured bool           `json:"linger_measured"`
 }
 
+type MachineIdentityDecision struct {
+	KeptHint  EvidenceText `json:"kept_hint"`
+	Actor     EvidenceText `json:"actor"`
+	ActorName EvidenceText `json:"-"`
+	DecidedAt time.Time    `json:"decided_at"`
+}
+
 type MachineIdentityHintPage struct {
-	Total     int                   `json:"total"`
-	Invalid   int                   `json:"invalid"`
-	Truncated bool                  `json:"truncated"`
-	Items     []MachineIdentityHint `json:"items"`
+	ActiveCount int                      `json:"active_count"`
+	Decision    *MachineIdentityDecision `json:"decision"`
+	Total       int                      `json:"total"`
+	Invalid     int                      `json:"invalid"`
+	Truncated   bool                     `json:"truncated"`
+	Items       []MachineIdentityHint    `json:"items"`
 }
 
 type MachineIdentityHint struct {
+	Active           bool         `json:"active"`
 	Hint             EvidenceText `json:"hint"`
 	FirstSeenAt      *time.Time   `json:"first_seen_at"`
 	LastSeenAt       *time.Time   `json:"last_seen_at"`
@@ -461,10 +474,11 @@ type MachineDetailResult struct {
 // path-redact, or secret-scan Message; known dedicated secret fields are kept
 // out of the DTO structurally.
 type MachineFinding struct {
-	Kind     string       `json:"kind"`
-	Severity int          `json:"severity"`
-	Advisory bool         `json:"advisory"`
-	Message  EvidenceText `json:"message"`
+	FindingKey string       `json:"-"`
+	Kind       string       `json:"kind"`
+	Severity   int          `json:"severity"`
+	Advisory   bool         `json:"advisory"`
+	Message    EvidenceText `json:"message"`
 }
 
 func (s *Service) ListMachines(asOf time.Time) (MachineListResult, error) {
@@ -610,7 +624,10 @@ func (s *Service) MachineDetail(machineID string, asOf time.Time) (MachineDetail
 		detail: &detail,
 	}
 	if detail.Machine.RetiredAt != nil {
-		result.Item = machineSummary(detail.Machine, nil, nil, nil, nil, nil)
+		result.Item = machineSummary(detail.Machine, nil, nil, nil,
+			knownMachineTime(detail.Facts.LastCheckinReceived, detail.Facts.EverCheckedIn),
+			knownMachineTime(detail.Facts.LastObservation, detail.Facts.HasObservation),
+		)
 		projectMachineDetailSections(&result, detail)
 		return result, nil
 	}
@@ -624,6 +641,20 @@ func (s *Service) MachineDetail(machineID string, asOf time.Time) (MachineDetail
 	)
 	projectMachineDetailSections(&result, detail)
 	return result, nil
+}
+
+// severityOrderedFindings lists a device's findings the way the dashboard and
+// Attention list them: the most severe first and, at one severity, a finding
+// that affects the device's state before a note; otherwise in check order.
+func severityOrderedFindings(findings []state.Finding) []state.Finding {
+	ordered := append([]state.Finding(nil), findings...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		if ordered[i].Severity != ordered[j].Severity {
+			return ordered[i].Severity > ordered[j].Severity
+		}
+		return !ordered[i].Advisory && ordered[j].Advisory
+	})
+	return ordered
 }
 
 func projectMachineDetailSections(result *MachineDetailResult, detail store.Detail) {
@@ -678,7 +709,7 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 			Items: make([]MachineFinding, 0, min(len(detail.Findings), MachineDetailFindingLimit)),
 		},
 	}
-	for _, finding := range detail.Findings {
+	for _, finding := range severityOrderedFindings(detail.Findings) {
 		if !validMachineFindingKind(finding.Kind) || finding.Severity < 1 || finding.Severity > 4 || finding.Message == "" {
 			result.Judgement.Findings.Invalid++
 			continue
@@ -687,7 +718,7 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 			continue
 		}
 		result.Judgement.Findings.Items = append(result.Judgement.Findings.Items, MachineFinding{
-			Kind: finding.Kind, Severity: finding.Severity, Advisory: finding.Advisory,
+			FindingKey: finding.Key(), Kind: finding.Kind, Severity: finding.Severity, Advisory: finding.Advisory,
 			Message: projectMachineDetailText(machineDetailFindingMessage, finding.Message),
 		})
 	}
@@ -700,6 +731,7 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 	monitor.EverCheckedIn = detail.Facts.EverCheckedIn
 	if detail.Facts.EverCheckedIn {
 		monitor.LastCheckinReceivedAt = timePointer(detail.Facts.LastCheckinReceived)
+		monitor.UnreachableAt = timePointer(state.CheckinDeadline(detail.Facts))
 		skew := int64(detail.Facts.ClockSkew / time.Second)
 		monitor.ClockSkewSeconds = &skew
 	}
@@ -784,7 +816,18 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 	result.IdentityHints = MachineIdentityHintPage{
 		Total: len(detail.IdentityHints), Items: make([]MachineIdentityHint, 0, min(len(detail.IdentityHints), MachineDetailIdentityHintLimit)),
 	}
+	if d := detail.IdentityDecision; d != nil {
+		result.IdentityHints.Decision = &MachineIdentityDecision{
+			KeptHint:  projectMachineDetailText(machineDetailMachineIDHint, d.KeptHint),
+			Actor:     projectMachineDetailText(machineDetailIdentityActor, d.Actor),
+			ActorName: projectMachineDetailText(machineDetailIdentityActor, d.ActorName),
+			DecidedAt: d.DecidedAt,
+		}
+	}
 	for _, hint := range detail.IdentityHints {
+		if hint.Active {
+			result.IdentityHints.ActiveCount++
+		}
 		observations := hint.Count
 		if hint.FromRegistry {
 			observations--
@@ -800,6 +843,7 @@ func projectMachineDetailSections(result *MachineDetailResult, detail store.Deta
 			continue
 		}
 		item := MachineIdentityHint{
+			Active:           hint.Active,
 			Hint:             projectMachineDetailText(machineDetailMachineIDHint, hint.Hint),
 			ObservationCount: observations, RegistryDeclared: hint.FromRegistry,
 		}
@@ -1138,7 +1182,10 @@ func machineSummariesFrom(overview store.Overview, evaluatedAt time.Time) []Mach
 		))
 	}
 	for _, machine := range overview.Retired {
-		all = append(all, machineSummary(machine, nil, nil, nil, nil, nil))
+		receipts := overview.RetiredReceipts[machine.MachineID]
+		all = append(all, machineSummary(machine, nil, nil, nil,
+			knownMachineTime(receipts.LastCheckin, true), knownMachineTime(receipts.LastObservation, true),
+		))
 	}
 	return all
 }
@@ -1146,10 +1193,9 @@ func machineSummariesFrom(overview store.Overview, evaluatedAt time.Time) []Mach
 // Roster reads the registry and nothing else: every machine, retired ones
 // included, in the order of the machine list. Each summary is the projection
 // machineSummariesFrom gives the same registry row, without what was observed:
-// State, Reporting and the last-seen times are nil, as they are for a retired
-// machine. A reader that asks which machines there are and what they are
-// called uses this. The fleet overview answers how each machine is doing, at
-// a dozen statements a machine.
+// State, Reporting and the last-seen times are nil. A reader that asks which
+// machines there are and what they are called uses this. The fleet overview
+// answers how each machine is doing, at a dozen statements a machine.
 func (s *Service) Roster() ([]MachineSummary, error) {
 	machines, err := s.store.ListMachines()
 	if err != nil {

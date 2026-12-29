@@ -236,7 +236,7 @@ func (s *Store) DiskSetupApprove(machine string, req DiskSetupApproval) (DiskSet
 	requestDigest := digestOf(string(body))
 	operation := "disk_setup:" + diskSetupWriteVersion + ":approve:" + machine
 	audit := req.Audit
-	audit.Action, audit.Subject, audit.MachineID = "disk_setup_approve", req.Device, machine
+	audit.Action, audit.Subject, audit.MachineID = AuditDiskSetupApprove, req.Device, machine
 	audit.IdempotencyKey, audit.RequestDigest = req.IdempotencyKey, requestDigest
 
 	tx, err := s.beginWrite(context.Background(), "disk_setup_approve")
@@ -310,7 +310,7 @@ func (s *Store) DiskSetupCancel(machine string, req DiskSetupCancellation) (Disk
 	requestDigest := digestOf(string(body))
 	operation := "disk_setup:" + diskSetupWriteVersion + ":cancel:" + machine + ":" + req.JobID
 	audit := req.Audit
-	audit.Action, audit.Subject, audit.MachineID = "disk_setup_cancel", req.JobID, machine
+	audit.Action, audit.Subject, audit.MachineID = AuditDiskSetupCancel, req.JobID, machine
 	audit.IdempotencyKey, audit.RequestDigest = req.IdempotencyKey, requestDigest
 
 	tx, err := s.beginWrite(context.Background(), "disk_setup_cancel")
@@ -492,7 +492,7 @@ func (s *Store) recordPreparedDiskSetupResults(tx dbTx, machine string, results 
 		if n == 0 {
 			continue
 		}
-		if e = s.recordAudit(tx, AuditEntry{At: now, Action: "disk_setup_result", MachineID: machine, Subject: r.ID, OK: true}); e != nil {
+		if e = s.recordAudit(tx, AuditEntry{At: now, Action: AuditDiskSetupResult, MachineID: machine, Subject: r.ID, OK: true}); e != nil {
 			return e
 		}
 	}

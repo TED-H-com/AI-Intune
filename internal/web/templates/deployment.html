@@ -54,7 +54,7 @@
   <p>{{.Locale.T "deployment.independent.summary" $d.Independent.OpenedTargets $d.Independent.PassedTargets $d.Independent.LiveProducers}}</p>
   <p class="small dim">{{range $d.Independent.Verdicts}}<span class="{{independentVerdictClass .Verdict}}">{{.Verdict}}</span> {{$.Locale.T "deployment.independent.verdict_targets" .Targets}}{{end}}</p>
 </div>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{.Locale.T "deployment.targets.heading"}}" tabindex="0">
 <table>
 <caption class="sr-only">{{.Locale.T "deployment.targets.caption"}}</caption>
 <thead><tr><th scope="col">{{.Locale.T "deployment.device"}}</th><th scope="col">{{.Locale.T "deployment.batch"}}</th><th scope="col">{{.Locale.T "deployment.job"}}</th><th scope="col">{{.Locale.T "deployment.state"}}</th><th scope="col">{{.Locale.T "deployment.targets.ended_at"}}</th><th scope="col">{{.Locale.T "deployment.cross_domain"}}</th></tr></thead>
@@ -156,13 +156,14 @@
       <p class="small">{{$.Locale.T "deployment.previous.active"}}<a class="mono" href="/deployments/{{.ActiveDeploymentID}}">{{short .ActiveDeploymentID 8}}</a>{{$.Locale.T "deployment.previous.active_after" .Version}}</p>
       {{else if .ArtifactAvailable}}
       <form class="action-form" method="post" action="/deployments/preview">
+        <input type="hidden" name="from_deployment" value="{{$v.DeploymentID}}">
         <input type="hidden" name="channel" value="{{$v.Channel}}">
         <input type="hidden" name="version" value="{{.Version}}">
         <input type="hidden" name="artifact_sha256" value="{{.ArtifactSHA256}}">
         <input type="hidden" name="batch_size" value="1">
         <input type="hidden" name="execution_timeout_seconds" value="600">
         <input type="hidden" name="irreversible" value="false">
-        <label><span class="field-label">{{$.Locale.T "deployment.reason_for_change"}}</span><input type="text" name="reason" maxlength="500" autocomplete="off"></label>
+        <label><span class="field-label">{{$.Locale.T "deployment.reason_for_change"}}</span><input type="text" name="reason" data-reason-scope="{{$v.Channel}}:{{.Version}}" maxlength="500" autocomplete="off"></label>
         <button type="submit">{{$.Locale.T "deployment.previous.preview" .Version}}</button>
       </form>
       {{else}}

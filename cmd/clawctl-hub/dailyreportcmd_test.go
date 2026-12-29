@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -105,6 +106,36 @@ func TestDailyReportCLIExplicitDBUsesTheStoppedServiceFence(t *testing.T) {
 	if stopped.Load() != 1 || !strings.Contains(out.String(), "/1 reporting") ||
 		!strings.Contains(out.String(), "http://100.64.200.2:8787/") {
 		t.Fatalf("stopped=%d output=%q", stopped.Load(), out.String())
+	}
+}
+
+// The daily report read from a stopped Hub's database gives the first restore
+// drill step the Hub's own report gives: a backup while the backups directory
+// next to the database has none, then the drill on Maintenance.
+func TestDailyReportCLIExplicitDBGivesTheHubsRestoreDrillStep(t *testing.T) {
+	dbPath, _ := directDBFixture(t)
+	publishMachineReadTestPolicy(t, dbPath)
+	deps := productionMachineCommandDeps()
+	deps.verifyHubStopped = func(context.Context, string) error { return nil }
+	stoppedReport := func() string {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		if err := runDailyReportCommandWithDeps(t.Context(), []string{"--db", dbPath}, &out, &errOut, deps); err != nil {
+			t.Fatalf("direct report: %v; stderr=%s", err, errOut.String())
+		}
+		return out.String()
+	}
+	const (
+		backupFirst = "no restore drill on record; put a clawctl-*.sqlite backup in the backups directory next to the Hub database, then run the drill on Maintenance\n"
+		runDrill    = "no restore drill on record; run the drill on Maintenance\n"
+	)
+	if got := stoppedReport(); !strings.Contains(got, backupFirst) {
+		t.Fatalf("without a backup the stopped report gives:\n%s", got)
+	}
+	makeBackup(t, filepath.Join(filepath.Dir(dbPath), "backups"), "clawctl-20260911T120000Z-before-direct-report.sqlite",
+		time.Now().UTC(), 1)
+	if got := stoppedReport(); !strings.Contains(got, runDrill) || strings.Contains(got, backupFirst) {
+		t.Fatalf("with a backup the stopped report gives:\n%s", got)
 	}
 }
 

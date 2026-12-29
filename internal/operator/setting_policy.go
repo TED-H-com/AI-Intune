@@ -141,6 +141,11 @@ type SettingAssignmentRequest struct {
 type SettingAssignmentResult = store.OperatorSettingAssignmentResult
 
 func (s *Service) PreviewSettingAssignment(req SettingAssignmentPreviewRequest) (SettingAssignmentPreviewResult, error) {
+	if req.Scope == settingpolicy.ScopeMachine {
+		if err := s.assignmentMachine(req.ScopeID, "Reactivate it before assigning settings to it."); err != nil {
+			return SettingAssignmentPreviewResult{}, err
+		}
+	}
 	revs, err := s.store.SettingPolicyRevisions(req.PolicyID)
 	if err != nil {
 		if errors.Is(err, store.ErrSettingPolicyNotFound) {

@@ -46,7 +46,7 @@ func parseOperatorAuditListRequest(r *http.Request) (operator.AuditListRequest, 
 		return operator.AuditListRequest{}, errors.New("audit query encoding is invalid")
 	}
 	allowed := map[string]bool{
-		"machine_id": true, "action": true, "outcome": true, "principal": true,
+		"audit_id": true, "machine_id": true, "action": true, "outcome": true, "principal": true,
 		"capability": true, "source_kind": true, "correlation": true,
 		"from": true, "to": true, "denials": true, "limit": true, "cursor": true,
 	}
@@ -56,6 +56,14 @@ func parseOperatorAuditListRequest(r *http.Request) (operator.AuditListRequest, 
 		}
 	}
 	request := operator.AuditListRequest{}
+	if value, err := oneOperatorAuditQueryValue(values, "audit_id", 19); err != nil {
+		return request, err
+	} else if value != "" {
+		request.AuditID, err = operator.ParseAuditID(value)
+		if err != nil {
+			return request, err
+		}
+	}
 	for _, field := range []struct {
 		name   string
 		max    int

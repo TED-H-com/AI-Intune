@@ -10,6 +10,8 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
+const LoopStreamRetentionHours = 24
+
 var ErrLoopActivity = errors.New("invalid loop activity")
 
 type LoopPolicy struct {
@@ -162,7 +164,7 @@ func (s *Store) recordLoopActivityTx(tx dbTx, machine string, items []model.Call
 	if _, err := tx.Exec(`DELETE FROM loop_samples WHERE received_at<=?`, cutoff); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM loop_streams WHERE last_seen_at<?`, fmtTime(now.Add(-24*time.Hour))); err != nil {
+	if _, err := tx.Exec(`DELETE FROM loop_streams WHERE last_seen_at<?`, fmtTime(now.Add(-LoopStreamRetentionHours*time.Hour))); err != nil {
 		return err
 	}
 	for _, a := range items {

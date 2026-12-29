@@ -45,7 +45,7 @@ func TestAccountLayoutPreservesEscapingAndFormState(t *testing.T) {
 	s, _ := newServer(t)
 	for _, setup := range []bool{false, true} {
 		rec := httptest.NewRecorder()
-		s.RenderAccountForm(rec, setup, `/machines?name=<script>`, `<script>alert("error")</script>`)
+		s.RenderAccountForm(rec, AccountForm{Setup: setup, Next: `/machines?name=<script>`, Error: `<script>alert("error")</script>`})
 		body := rec.Body.String()
 		for _, want := range []string{`name="viewport"`, `id="main-content"`, `class="account-content"`, `role="alert"`, `name="next" value="/machines?name=&lt;script&gt;"`, `&lt;script&gt;alert`, `</main></body></html>`} {
 			if !strings.Contains(body, want) {
@@ -128,7 +128,7 @@ func diskActionFixtures() []diskActionFixture {
 		{ID: "deep-report", Name: "deep-disk-weekly", ScriptID: "disk-deep-report-v1", Cron: "17 5 * * 0", Revision: 1, Enabled: true},
 	}
 	machine := func(status store.DiskOpsStatus, policies []store.OpsPolicy) page {
-		return page{Title: "Disk", DiskMachine: &diskMachinePage{Status: status, Policies: policies, Schedules: schedules}}
+		return page{Title: "Disk", DiskMachine: &diskMachinePage{CleanupAvailable: status.WritesEnabled, Status: status, Policies: policies, Schedules: schedules}}
 	}
 	review := func(status store.DiskOpsStatus, readOnly bool) page {
 		return page{Title: "Review disk operation", DiskMachine: &diskMachinePage{Status: status, ReadOnly: readOnly, Review: localized("disk.op.cleanup"), Request: `{"script_id":"disk-safe-clean-v2"}`, Digest: "sha256:" + strings.Repeat("a", 64), Key: "fixture-key", Operation: "script"}}
@@ -147,18 +147,18 @@ func diskActionFixtures() []diskActionFixture {
 		preview := store.DiskPolicyResult{Policy: store.OpsPolicy{ID: "disk-default", Revision: 2}, ExpectedRevision: 1, ExpiresAt: deadline, PreviewDigest: "sha256:" + strings.Repeat("d", 64)}
 		return page{Title: "Review disk policy", Nav: "tenant-disk-policies", DiskPolicyReview: &diskPolicyReviewPage{Preview: preview, Body: "{}", Reason: "retain older temporary files", IdempotencyKey: "fixture-key", WritesEnabled: writes}}
 	}
-	const writesNextStep = "Restart the Hub with --disk-ops-v2-writes to allow disk writes, then preview again."
+	const writesNextStep = "<p>Disk changes are off on this Hub.</p>"
 	return []diskActionFixture{
 		{"disk-no-policy", "disk_machine.html", page{Title: "Disk", DiskMachine: &diskMachinePage{Status: writesOn}}, []string{"No disk policy yet."}, []string{`name="policy_id"`, "Create a disk policy first"}},
-		{"disk-writes-disabled", "disk_machine.html", machine(writesOff, policies), []string{"Disk writes are disabled.", `value="preview"`, `name="schedule_id" value="safe-compare"`, `name="schedule_id" value="deep-report"`}, []string{`value="cleanup"`, `name="schedule_id" value="safe-clean"`}},
+		{"disk-writes-disabled", "disk_machine.html", machine(writesOff, policies), []string{writesNextStep, `value="preview"`, `name="schedule_id" value="safe-compare"`, `name="schedule_id" value="deep-report"`}, []string{`value="cleanup"`, `name="schedule_id" value="safe-clean"`, "--disk-ops-v2-writes"}},
 		{"disk-writes-enabled", "disk_machine.html", machine(writesOn, policies), []string{`value="cleanup"`, `name="schedule_id" value="safe-clean"`, `name="schedule_id" value="safe-compare"`, `name="schedule_id" value="deep-report"`}, nil},
-		{"disk-review-writes-disabled", "disk_machine.html", review(writesOff, false), []string{writesNextStep}, []string{"Apply reviewed operation", "Disk writes are disabled."}},
+		{"disk-review-writes-disabled", "disk_machine.html", review(writesOff, false), []string{writesNextStep}, []string{"Apply reviewed operation", "Disk writes are disabled.", "--disk-ops-v2-writes"}},
 		{"disk-review-read-only", "disk_machine.html", review(writesOff, true), []string{"Apply reviewed operation"}, []string{writesNextStep}},
-		{"disk-action-writes-disabled", "disk_action.html", action(false), []string{writesNextStep}, []string{`action="/disk-actions/apply"`}},
+		{"disk-action-writes-disabled", "disk_action.html", action(false), []string{writesNextStep}, []string{`action="/disk-actions/apply"`, "--disk-ops-v2-writes"}},
 		{"disk-action", "disk_action.html", action(true), []string{`action="/disk-actions/apply"`}, []string{writesNextStep}},
-		{"disk-approval-review-writes-disabled", "disk_approval_review.html", approval(false), []string{writesNextStep}, []string{`action="/tenant/approvals/apply"`}},
+		{"disk-approval-review-writes-disabled", "disk_approval_review.html", approval(false), []string{writesNextStep}, []string{`action="/tenant/approvals/apply"`, "--disk-ops-v2-writes"}},
 		{"disk-approval-review", "disk_approval_review.html", approval(true), []string{`action="/tenant/approvals/apply"`}, []string{writesNextStep}},
-		{"disk-policy-review-writes-disabled", "disk_policy_review.html", policy(false), []string{writesNextStep}, []string{`action="/tenant/disk-policies/apply"`}},
+		{"disk-policy-review-writes-disabled", "disk_policy_review.html", policy(false), []string{writesNextStep}, []string{`action="/tenant/disk-policies/apply"`, "--disk-ops-v2-writes"}},
 		{"disk-policy-review", "disk_policy_review.html", policy(true), []string{`action="/tenant/disk-policies/apply"`}, []string{writesNextStep}},
 	}
 }

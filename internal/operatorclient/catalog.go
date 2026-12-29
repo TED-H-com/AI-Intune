@@ -337,7 +337,7 @@ func (c *Client) AssignMachineProfile(ctx context.Context, idempotencyKey string
 		return operator.MachineProfileAssignmentResult{}, err
 	}
 	if err := validateProfileAssignmentIdentity(request.MachineID, request.ProfileID, request.ProfileRevision); err != nil ||
-		!validArtifactFetchText(request.ConfirmDisplayName, 200, false) || !validSHA256Digest(request.PreviewDigest) ||
+		request.ConfirmDisplayName == "" || !validSHA256Digest(request.PreviewDigest) ||
 		!validArtifactFetchText(request.Reason, 500, false) {
 		return operator.MachineProfileAssignmentResult{}, errors.New("operator client: machine profile assignment request is invalid")
 	}
@@ -604,7 +604,7 @@ func validateProfileAssignmentPreview(result operator.MachineProfileAssignmentPr
 	request operator.MachineProfileAssignmentPreviewRequest,
 ) error {
 	if result.MachineID != request.MachineID || result.ProfileID != request.ProfileID || result.ProfileRevision != request.ProfileRevision ||
-		!validArtifactFetchText(result.DisplayName, 200, false) || result.LifecycleRevision < 0 ||
+		validateStoredMachineName(result.DisplayName) != nil || result.LifecycleRevision < 0 ||
 		!validSHA256Digest(result.ProfileDigest) || !validSHA256Digest(result.PreviewDigest) ||
 		!validProfileAssignmentTarget(result.Target) ||
 		result.PreviewedAt.IsZero() || result.PreviewedAt.Location() != time.UTC || result.Packages == nil ||

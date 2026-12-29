@@ -33,6 +33,7 @@ type TailnetSource interface {
 }
 
 type Service struct {
+	errorIngestEnabled    bool
 	joinOnce              sync.Once
 	join                  *joinState
 	store                 *store.Store

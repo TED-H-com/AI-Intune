@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 )
 
 func scriptFixture(t *testing.T) (*Store, ScriptRunRequest, AuditEntry, time.Time) {
@@ -138,6 +140,25 @@ func TestScriptScopeTracksCatalogMode(t *testing.T) {
 		err := scriptScope(scriptcatalog.Entry{Mode: tc.mode}, AuditEntry{AuthCapability: tc.scope})
 		if (err == nil) != tc.allowed {
 			t.Fatalf("mode=%s scope=%s err=%v", tc.mode, tc.scope, err)
+		}
+	}
+}
+
+// The disk preview is submitted from an admin page, and a sign-in carries its
+// capability under the full name.
+func TestDiskPreviewScope(t *testing.T) {
+	entry := scriptcatalog.Entry{ID: "disk-safe-preview-v2", Mode: "read"}
+	for _, capability := range []string{"admin", "local/cap/clawctl-admin", "example.com/cap/clawctl-admin", "operate", "example.com/cap/clawctl-operate"} {
+		if err := scriptScope(entry, AuditEntry{AuthCapability: capability, AuthMethod: operatorauth.AuthMethodLocalAccountSession}); err != nil {
+			t.Errorf("%s: %v", capability, err)
+		}
+	}
+	for _, actor := range []AuditEntry{
+		{AuthCapability: "", AuthMethod: operatorauth.AuthMethodLocalAccountSession},
+		{AuthCapability: "example.com/cap/clawctl-admin", AuthMethod: operatorauth.AuthMethodServiceToken},
+	} {
+		if err := scriptScope(entry, actor); err == nil {
+			t.Errorf("%s %q accepted", actor.AuthMethod, actor.AuthCapability)
 		}
 	}
 }

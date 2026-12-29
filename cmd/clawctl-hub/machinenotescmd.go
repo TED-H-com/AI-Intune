@@ -18,11 +18,11 @@ func runMachineNotesSubcommand(ctx context.Context, argv []string, out, errOut i
 	fs := flag.NewFlagSet("machine notes", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	fs.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: clawctl-hub machine notes --machine <id> --set <notes> [--preview | --reason REASON --confirm-name CURRENT] [--json] [--hub-url URL]")
+		fmt.Fprintln(errOut, "Usage: clawctl-hub machine notes --machine <name|id> --set <notes> [--preview | --reason REASON --confirm-name CURRENT] [--json] [--hub-url URL]")
 		fmt.Fprintln(errOut, "  Update manual notes in Hub roster; --set '' clears notes, machine settings and agent remain unchanged.")
 		fs.PrintDefaults()
 	}
-	machine := fs.String("machine", "", "machine_id")
+	machine := fs.String("machine", "", machineTargetHelp)
 	set := fs.String("set", "", "new notes; empty string clears")
 	previewOnly := fs.Bool("preview", false, "preview impact only without applying")
 	reason := fs.String("reason", "", "reason for updating notes")
@@ -55,13 +55,17 @@ func runMachineNotesSubcommand(ctx context.Context, argv []string, out, errOut i
 	if err != nil {
 		return fmt.Errorf("machine notes: %w", err)
 	}
-	preview := operatorclient.MachineNotesPreviewResponse{}
+	var id string
+	var preview operatorclient.MachineNotesPreviewResponse
 	if *previewOnly || *previewDigest == "" {
-		preview, err = client.PreviewMachineNotes(ctx, *machine,
-			operatorclient.MachineNotesPreviewRequest{Notes: *set})
+		id, preview, err = readMachineTarget(ctx, client, *machine, func(ctx context.Context, id string) (operatorclient.MachineNotesPreviewResponse, error) {
+			return client.PreviewMachineNotes(ctx, id, operatorclient.MachineNotesPreviewRequest{Notes: *set})
+		})
 		if err != nil {
 			return fmt.Errorf("failed to create roster notes preview: %w", err)
 		}
+	} else if id, err = machineReplayID(ctx, client, *machine); err != nil {
+		return err
 	}
 	if *previewOnly {
 		if *flags.json {
@@ -86,7 +90,7 @@ func runMachineNotesSubcommand(ctx context.Context, argv []string, out, errOut i
 			return fmt.Errorf("failed to create roster notes request key: %w", err)
 		}
 	}
-	result, err := client.PutMachineNotes(ctx, *machine, requestKey, operatorclient.MachineNotesRequest{
+	result, err := client.PutMachineNotes(ctx, id, requestKey, operatorclient.MachineNotesRequest{
 		Notes: *set, ConfirmDisplayName: *confirm, PreviewDigest: digest, Reason: *reason,
 	})
 	if err != nil {

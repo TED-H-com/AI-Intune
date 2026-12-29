@@ -22,7 +22,7 @@ func TestSimultaneousUnreachablesAreReportedAsOneHubEvent(t *testing.T) {
 	in := Input{
 		Now: now, Since: now.Add(-24 * time.Hour), Expected: 4,
 		Machines: []Machine{
-			// ⚠ StateSince 跟 UnreachableAt 刻意**不相等**。
+			// ⚠ StateSince 跟 Outages 裡的失聯時刻 刻意**不相等**。
 			//
 			// 第一版的 fixture 讓它們相等（因為程式讀的是 StateSince），
 			// 於是九支測試全綠、實機一次都沒觸發過。真實資料裡這兩個數字
@@ -30,13 +30,13 @@ func TestSimultaneousUnreachablesAreReportedAsOneHubEvent(t *testing.T) {
 			// 它驗證的是我對世界的假設，不是世界。
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "grok 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Degraded, Reason: "claude 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour+time.Minute),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour-30*time.Second)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-30*time.Second)}}},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Degraded, Reason: "claude 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour+90*time.Second),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour)}}},
 			{ID: "d", DisplayName: "sampleagent3", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -69,7 +69,7 @@ func TestASingleUnreachableIsStillTheMachinesProblem(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "grok 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Online, StateSince: at(now, -20*time.Hour)},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Online, StateSince: at(now, -20*time.Hour)},
 			{ID: "d", DisplayName: "sampleagent3", State: state.Online, StateSince: at(now, -20*time.Hour)},
@@ -100,13 +100,13 @@ func TestMachinesStillDarkAreNotDescribedAsRecovered(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -20*time.Minute),
-				UnreachableAt: []time.Time{at(now, -20*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -20*time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -19*time.Minute),
-				UnreachableAt: []time.Time{at(now, -19*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -19*time.Minute)}}},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -19*time.Minute),
-				UnreachableAt: []time.Time{at(now, -19*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -19*time.Minute)}}},
 			{ID: "d", DisplayName: "sampleagent3", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -132,13 +132,13 @@ func TestPartialRecoveryNamesWhoIsStillDark(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Online,
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -20*time.Minute),
-				UnreachableAt: []time.Time{at(now, -25*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -25*time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -24*time.Minute),
-				UnreachableAt: []time.Time{at(now, -24*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -24*time.Minute)}}},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Online,
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -19*time.Minute),
-				UnreachableAt: []time.Time{at(now, -24*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -24*time.Minute)}}},
 			{ID: "d", DisplayName: "sampleagent3", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -151,23 +151,344 @@ func TestPartialRecoveryNamesWhoIsStillDark(t *testing.T) {
 	}
 }
 
-// One space on each side of the number. This is not cosmetic: "within 3 min "
-// and "within2 min" both shipped once, each from the same mis-joined string.
-// A span of exactly one minute is "within 1 min", not "within 2 min".
+func TestBlinkAfterHubRestart(t *testing.T) {
+	at := func(minute, second int) time.Time {
+		return time.Date(2026, 9, 4, 11, minute, second, 0, time.UTC)
+	}
+	entered := at(39, 25)
+	device := func(name string, checkin time.Time, current state.State) Machine {
+		return Machine{ID: name, DisplayName: name, State: current,
+			Outages: []Outage{{EnteredAt: entered, LastCheckin: checkin}}}
+	}
+	in := Input{
+		Now: at(45, 0), Since: at(0, 0), Expected: 4,
+		Machines: []Machine{
+			device("Ubox", at(34, 2), state.Unreachable),
+			device("Ora", at(34, 20), state.Degraded),
+			device("Équipe-…", at(34, 34), state.Unreachable),
+			device("Deba", at(35, 12), state.Unreachable),
+		},
+		HubEvents: []HubEvent{
+			{At: at(36, 11), Kind: "stopping", Detail: "received stop signal"},
+			{At: at(39, 24), Kind: "started", Detail: "v0.9 started; gap=3m"},
+		},
+	}
+	const want = "Deba, Ora, Ubox, Équipe-… last checked in between 11:34 and 11:35; the Hub marked them unreachable at 11:39; Ora came back; Deba, Ubox, Équipe-… still unreachable — the Hub itself was not listening: 11:39 v0.9 started; gap=3m"
+	got := firstReportLine(Render(in))
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if strings.Contains(got, "same second") || strings.Contains(got, "went quiet") {
+		t.Errorf("reported detection as simultaneous loss of contact: %q", got)
+	}
+}
+
+// A device that came back after the Hub stopped listening and later went
+// quiet by itself is not still down from the Hub's stop: the blink says it
+// came back, and its own outage, or its own recovery, has its own line.
+func TestALaterOutageIsNotBlamedOnAnEarlierBlink(t *testing.T) {
+	at := func(hour, minute, second int) time.Time {
+		return time.Date(2026, 12, 27, hour, minute, second, 0, time.UTC)
+	}
+	blink := at(14, 53, 39)
+	in := Input{
+		Now: at(15, 26, 0), Since: at(0, 0, 0), Expected: 4,
+		Machines: []Machine{
+			{ID: "a", DisplayName: "Ash", State: state.Online,
+				Changed: true, PreviousState: state.Unreachable, StateSince: at(14, 54, 0),
+				Outages: []Outage{{EnteredAt: blink, LastCheckin: at(14, 47, 40)}}},
+			{ID: "l", DisplayName: "Lime", State: state.Unreachable,
+				Reason:  "No check-in since 15:21 UTC; unreachable since 15:25 UTC",
+				Changed: true, PreviousState: state.Online, StateSince: at(15, 25, 2),
+				Outages: []Outage{
+					{EnteredAt: at(15, 25, 2), LastCheckin: at(15, 21, 32)},
+					{EnteredAt: blink, LastCheckin: at(14, 48, 0)},
+				}},
+			{ID: "o", DisplayName: "Oak", State: state.Online,
+				Changed: true, PreviousState: state.Unreachable, StateSince: at(15, 10, 0),
+				Outages: []Outage{
+					{EnteredAt: blink, LastCheckin: at(14, 48, 10)},
+					{EnteredAt: at(15, 5, 0), LastCheckin: at(15, 1, 0)},
+				}},
+			{ID: "r", DisplayName: "Reed", State: state.Unreachable,
+				Changed: true, PreviousState: state.Online, StateSince: blink,
+				Outages: []Outage{{EnteredAt: blink, LastCheckin: at(14, 48, 5)}}},
+		},
+		HubEvents: []HubEvent{
+			{At: at(14, 48, 29), Kind: "stopping", Detail: "received stop signal"},
+			{At: at(14, 53, 38), Kind: "started", Detail: "v0.2.0 started; gap=5m"},
+		},
+	}
+	got := Render(in)
+	const want = "Ash, Lime, Oak, Reed last checked in between 14:47 and 14:48; the Hub marked them unreachable at 14:53; Ash, Lime, Oak came back; Reed still unreachable — the Hub itself was not listening: 14:53 v0.2.0 started; gap=5m"
+	if first := firstReportLine(got); first != want {
+		t.Errorf("got %q, want %q", first, want)
+	}
+	for _, line := range []string{
+		"\nLime online → unreachable: No check-in since 15:21 UTC; unreachable since 15:25 UTC\n",
+		"\nOak recovered (was unreachable)\n",
+	} {
+		if !strings.Contains(got, line) {
+			t.Errorf("missing %q in\n%s", strings.TrimSpace(line), got)
+		}
+	}
+}
+
+// A blink takes every entry into unreachable in its window. A device the
+// Hub marked again in that window together with another device of the blink
+// is still down from the blink, not back.
+func TestABlinkTakesEveryEntryInItsWindow(t *testing.T) {
+	at := func(minute, second int) time.Time {
+		return time.Date(2026, 12, 27, 14, minute, second, 0, time.UTC)
+	}
+	down := func(name string, outages ...Outage) Machine {
+		return Machine{ID: name, DisplayName: name, State: state.Unreachable,
+			Changed: true, PreviousState: state.Online, StateSince: outages[len(outages)-1].EnteredAt, Outages: outages}
+	}
+	for _, tc := range []struct {
+		name     string
+		machines []Machine
+	}{
+		{"marked again with the others", []Machine{
+			down("Ash", Outage{EnteredAt: at(49, 0), LastCheckin: at(45, 30)}, Outage{EnteredAt: at(53, 39), LastCheckin: at(49, 20)}),
+			down("Lime", Outage{EnteredAt: at(53, 39), LastCheckin: at(48, 0)}),
+			down("Reed", Outage{EnteredAt: at(53, 39), LastCheckin: at(48, 10)}),
+			{ID: "Oak", DisplayName: "Oak", State: state.Online, StateSince: at(0, 0)},
+		}},
+		{"every device marked twice", []Machine{
+			down("Ash", Outage{EnteredAt: at(49, 0), LastCheckin: at(45, 30)}, Outage{EnteredAt: at(53, 39), LastCheckin: at(49, 20)}),
+			down("Lime", Outage{EnteredAt: at(49, 0), LastCheckin: at(45, 40)}, Outage{EnteredAt: at(53, 39), LastCheckin: at(49, 25)}),
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := Input{
+				Now: at(59, 0).Add(27 * time.Minute), Since: at(0, 0), Expected: len(tc.machines), Machines: tc.machines,
+				HubEvents: []HubEvent{
+					{At: at(49, 50), Kind: "stopping", Detail: "received stop signal"},
+					{At: at(53, 38), Kind: "started", Detail: "v0.2.0 started; gap=4m"},
+				},
+			}
+			got := firstReportLine(Render(in))
+			if !strings.Contains(got, "; all still unreachable — the Hub itself was not listening") || strings.Contains(got, "came back") {
+				t.Errorf("devices the blink took are reported as back: %q", got)
+			}
+		})
+	}
+}
+
+func marked(entered, lastCheckin time.Time) Outage {
+	return Outage{EnteredAt: entered, LastCheckin: lastCheckin}
+}
+
+func wentQuiet(name string, outages ...Outage) Machine {
+	return Machine{ID: name, DisplayName: name, State: state.Unreachable, Reason: "No check-in",
+		Changed: true, PreviousState: state.Online, StateSince: outages[len(outages)-1].EnteredAt, Outages: outages}
+}
+
+func cameBack(name string, since time.Time, outages ...Outage) Machine {
+	return Machine{ID: name, DisplayName: name, State: state.Online,
+		Changed: true, PreviousState: state.Unreachable, StateSince: since, Outages: outages}
+}
+
+// A device that checked in after every other device of the blink was marked
+// and then went quiet alone inside the blink's five minutes is down on its
+// own: the blink says it came back and its own line gives the outage.
+func TestALoneEntryLaterInTheWindowIsTheDevicesOwn(t *testing.T) {
+	at := func(hour, minute, second int) time.Time {
+		return time.Date(2026, 12, 27, hour, minute, second, 0, time.UTC)
+	}
+	oak := Machine{ID: "Oak", DisplayName: "Oak", State: state.Online, StateSince: at(0, 0, 0)}
+	for _, tc := range []struct {
+		name          string
+		machines      []Machine
+		first         string
+		lines, forbid []string
+	}{
+		{"back with the others, then marked alone", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0)), marked(at(14, 58, 0), at(14, 54, 0))),
+			cameBack("Lime", at(14, 54, 0), marked(at(14, 53, 39), at(14, 48, 5))),
+			cameBack("Reed", at(14, 54, 0), marked(at(14, 53, 39), at(14, 48, 10))),
+			oak,
+		}, "; all came back — ", []string{"\nAsh online → unreachable: No check-in\n"}, nil},
+		{"marked alone at the window's edge", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0)), marked(at(14, 58, 39), at(14, 54, 0))),
+			wentQuiet("Lime", marked(at(14, 53, 39), at(14, 48, 5))),
+			wentQuiet("Reed", marked(at(14, 53, 39), at(14, 48, 10))),
+			oak,
+		}, "; Ash came back; Lime, Reed still unreachable — ", []string{"\nAsh online → unreachable: No check-in\n"}, nil},
+		{"checked in the second the others were marked", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0)), marked(at(14, 57, 45), at(14, 53, 45))),
+			wentQuiet("Lime", marked(at(14, 53, 45), at(14, 48, 5))),
+			wentQuiet("Reed", marked(at(14, 53, 45), at(14, 48, 10))),
+			oak,
+		}, "; Ash came back; Lime, Reed still unreachable — ", []string{"\nAsh online → unreachable: No check-in\n"}, nil},
+		{"a device outside the blink marked after it", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0)), marked(at(14, 58, 0), at(14, 54, 0))),
+			cameBack("Lime", at(14, 54, 0), marked(at(14, 53, 39), at(14, 48, 5))),
+			cameBack("Reed", at(14, 54, 0), marked(at(14, 53, 39), at(14, 48, 10))),
+			wentQuiet("Pine", marked(at(15, 1, 0), at(14, 57, 0))),
+			oak,
+		}, "; all came back — ", []string{"\nAsh online → unreachable: No check-in\n", "\nPine online → unreachable: No check-in\n"}, nil},
+		{"a device of the blink marked again later", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0)), marked(at(14, 58, 0), at(14, 54, 0))),
+			wentQuiet("Lime", marked(at(14, 53, 39), at(14, 48, 5)), marked(at(15, 3, 1), at(14, 59, 0))),
+			cameBack("Reed", at(14, 54, 0), marked(at(14, 53, 39), at(14, 48, 10))),
+			oak,
+		}, "; all came back — ", []string{"\nAsh online → unreachable: No check-in\n", "\nLime online → unreachable: No check-in\n"}, nil},
+		{"first marked late in the window", []Machine{
+			wentQuiet("Ash", marked(at(14, 53, 39), at(14, 48, 0))),
+			wentQuiet("Lime", marked(at(14, 53, 39), at(14, 48, 5))),
+			wentQuiet("Reed", marked(at(14, 57, 0), at(14, 54, 0))),
+			oak,
+		}, " the Hub marked them unreachable ", nil, []string{"came back"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Render(Input{Now: at(15, 26, 0), Since: at(0, 0, 0), Expected: len(tc.machines), Machines: tc.machines,
+				HubEvents: []HubEvent{
+					{At: at(14, 49, 50), Kind: "stopping", Detail: "received stop signal"},
+					{At: at(14, 53, 38), Kind: "started", Detail: "v0.2.0 started; gap=4m"},
+				}})
+			if first := firstReportLine(got); !strings.Contains(first, tc.first) || strings.Contains(first, "Ash still unreachable") {
+				t.Errorf("first line %q, want %q", first, tc.first)
+			}
+			for _, line := range tc.lines {
+				if !strings.Contains(got, line) {
+					t.Errorf("missing %q in\n%s", strings.TrimSpace(line), got)
+				}
+			}
+			for _, text := range tc.forbid {
+				if strings.Contains(got, text) {
+					t.Errorf("unexpected %q in\n%s", text, got)
+				}
+			}
+		})
+	}
+}
+
+// Entries at a window's edge and blinks close together: each device is
+// counted against the blink that explains its current outage.
+func TestBlinksCloseTogetherCountEachDeviceOnce(t *testing.T) {
+	at := func(minute, second int) time.Time {
+		return time.Date(2026, 12, 27, 14, minute, second, 0, time.UTC)
+	}
+	for _, tc := range []struct {
+		name          string
+		machines      []Machine
+		events        []HubEvent
+		lines, forbid []string
+	}{
+		{"a simultaneous mark split by the window's edge", []Machine{
+			wentQuiet("Ash", marked(at(49, 0), at(45, 30)), marked(at(53, 59), at(49, 20))),
+			wentQuiet("Lime", marked(at(49, 0), at(45, 40)), marked(at(54, 5), at(49, 25))),
+			wentQuiet("Reed", marked(at(54, 5), at(49, 30))),
+		}, []HubEvent{
+			{At: at(48, 59), Kind: "started", Detail: "v0.2.0 started; gap=3m"},
+			{At: at(53, 58), Kind: "started", Detail: "v0.2.0 started; gap=4m"},
+		}, []string{"; Lime came back; Ash still unreachable — ", "; all still unreachable — "},
+			[]string{"Ash came back", "Reed came back"}},
+		{"two blinks five and a half minutes apart", []Machine{
+			wentQuiet("Ash", marked(at(49, 0), at(45, 30)), marked(at(54, 30), at(49, 20))),
+			wentQuiet("Lime", marked(at(49, 0), at(45, 40)), marked(at(54, 30), at(49, 25))),
+		}, nil, []string{"marked them unreachable at 14:49; all came back", "marked them unreachable at 14:54; all still unreachable"}, nil},
+		{"marked twice, then back", []Machine{
+			cameBack("Ash", at(55, 0), marked(at(49, 0), at(45, 30)), marked(at(53, 39), at(49, 20))),
+			cameBack("Lime", at(55, 5), marked(at(49, 0), at(45, 40)), marked(at(53, 39), at(49, 25))),
+		}, []HubEvent{
+			{At: at(49, 50), Kind: "stopping", Detail: "received stop signal"},
+			{At: at(53, 38), Kind: "started", Detail: "v0.2.0 started; gap=4m"},
+		}, []string{"; all came back — "}, []string{"recovered", "still unreachable"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Render(Input{Now: at(59, 0).Add(27 * time.Minute), Since: at(0, 0), Expected: len(tc.machines),
+				Machines: tc.machines, HubEvents: tc.events})
+			for _, line := range tc.lines {
+				if !strings.Contains(got, line) {
+					t.Errorf("missing %q in\n%s", line, got)
+				}
+			}
+			for _, text := range tc.forbid {
+				if strings.Contains(got, text) {
+					t.Errorf("unexpected %q in\n%s", text, got)
+				}
+			}
+		})
+	}
+}
+
+func firstReportLine(report string) string {
+	_, body, _ := strings.Cut(report, "\n")
+	line, _, _ := strings.Cut(body, "\n")
+	return line
+}
+
+func TestBlinkWhileHubRunning(t *testing.T) {
+	at := func(minute, second int) time.Time {
+		return time.Date(2026, 9, 4, 0, minute, second, 0, time.UTC)
+	}
+	in := Input{
+		Now: at(55, 0), Since: at(0, 0), Expected: 2,
+		Machines: []Machine{
+			{ID: "u", DisplayName: "Ubox", State: state.Online,
+				Outages: []Outage{{EnteredAt: at(47, 0), LastCheckin: at(44, 2)}}},
+			{ID: "o", DisplayName: "Ora", State: state.Degraded,
+				Outages: []Outage{{EnteredAt: at(48, 30), LastCheckin: at(44, 58)}}},
+		},
+	}
+	const want = "Ora, Ubox last checked in at 00:44; the Hub marked them unreachable within 2 min from 00:47; all came back — devices going quiet together usually means the Hub itself was not listening, but the Hub recorded no restart or stall of its own in that time; the cause is not explained yet, so check the Hub's network first, then these devices"
+	if got := firstReportLine(Render(in)); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestBlinkMissingCheckins(t *testing.T) {
+	entered := time.Date(2026, 9, 4, 11, 39, 0, 0, time.UTC)
+	last := entered.Add(-4 * time.Minute)
+	for _, tc := range []struct {
+		name      string
+		ora, ubox time.Time
+		want      string
+	}{
+		{"one missing", last, last, "Deba, Ora, Ubox last checked in at 11:35; no earlier check-in on record for Deba;"},
+		{"two missing", last, time.Time{}, "Deba, Ora, Ubox last checked in at 11:35; no earlier check-in on record for Deba, Ubox;"},
+		{"none known", time.Time{}, time.Time{}, "Deba, Ora, Ubox:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := Input{
+				Now: entered.Add(time.Hour), Since: entered.Add(-time.Hour), Expected: 3,
+				Machines: []Machine{
+					{ID: "u", DisplayName: "Ubox", State: state.Unreachable,
+						Outages: []Outage{{EnteredAt: entered, LastCheckin: tc.ubox}}},
+					{ID: "o", DisplayName: "Ora", State: state.Unreachable,
+						Outages: []Outage{{EnteredAt: entered.Add(10 * time.Second), LastCheckin: tc.ora}}},
+					{ID: "d", DisplayName: "Deba", State: state.Unreachable,
+						Outages: []Outage{{EnteredAt: entered.Add(30 * time.Second)}}},
+				},
+				HubEvents: []HubEvent{{At: entered, Kind: "started", Detail: "Hub restarted"}},
+			}
+			want := tc.want + " the Hub marked them unreachable within 30 sec from 11:39; all still unreachable — the Hub itself was not listening: 11:39 Hub restarted"
+			if got := firstReportLine(Render(in)); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestTheTimeSpanReadsWithOneSpace(t *testing.T) {
 	for _, c := range []struct{ d, want string }{
-		{"0s", "within the same second"},
-		{"45s", "within 45 sec"},
-		{"60s", "within 1 min"}, // ⚠ 剛好一分鐘不是「2 分鐘內」
-		{"90s", "within 2 min"},
-		{"120s", "within 2 min"}, // 無條件 +1 會在這裡講成 3 分鐘
+		{"0s", "at 11:39"},
+		{"999ms", "at 11:39"},
+		{"1s", "within 1 sec from 11:39"},
+		{"45s", "within 45 sec from 11:39"},
+		{"60s", "within 1 min from 11:39"},
+		{"90s", "within 2 min from 11:39"},
+		{"120s", "within 2 min from 11:39"},
 	} {
 		d, err := time.ParseDuration(c.d)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := withinPhrase(d); got != c.want {
-			t.Errorf("withinPhrase(%s) = %q，要 %q", c.d, got, c.want)
+		if got := detectionPhrase(d, "11:39"); got != c.want {
+			t.Errorf("detectionPhrase(%s) = %q, want %q", c.d, got, c.want)
 		}
 	}
 }
@@ -180,10 +501,10 @@ func TestUnreachablesFarApartAreNotOneEvent(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "grok 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -9*time.Hour),
-				UnreachableAt: []time.Time{at(now, -9*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -9*time.Hour-time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Degraded, Reason: "claude 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -2*time.Hour),
-				UnreachableAt: []time.Time{at(now, -2*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -2*time.Hour-time.Minute)}}},
 			{ID: "c", DisplayName: "sampleagent4", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -201,7 +522,7 @@ func TestTwoOutOfManyIsNotEnoughToBlameTheHub(t *testing.T) {
 			ID: string(rune('a' + i)), DisplayName: "bad" + string(rune('1'+i)),
 			State: state.Degraded, Reason: "x", Changed: true,
 			PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour),
-			UnreachableAt: []time.Time{at(now, -4*time.Hour-time.Minute)},
+			Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-time.Minute)}},
 		})
 	}
 	for i := 2; i < 12; i++ {
@@ -229,7 +550,7 @@ func TestFourOutOfTenIsNotAFleetWideEvent(t *testing.T) {
 			ID: string(rune('a' + i)), DisplayName: "dark" + string(rune('1'+i)),
 			State: state.Unreachable, Reason: "沒回應", Changed: true,
 			PreviousState: state.Online, StateSince: at(now, -20*time.Minute),
-			UnreachableAt: []time.Time{at(now, -20*time.Minute)},
+			Outages: []Outage{{EnteredAt: at(now, -20*time.Minute)}},
 		})
 	}
 	for i := 4; i < 10; i++ {
@@ -252,10 +573,10 @@ func TestRetiredMachinesAreNotInTheDenominator(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -20*time.Minute),
-				UnreachableAt: []time.Time{at(now, -20*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -20*time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Unreachable, Reason: "沒回應",
 				Changed: true, PreviousState: state.Online, StateSince: at(now, -19*time.Minute),
-				UnreachableAt: []time.Time{at(now, -19*time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -19*time.Minute)}}},
 			{ID: "c", DisplayName: "gone1", State: state.NeverReported, StateSince: at(now, -90*24*time.Hour)},
 			{ID: "d", DisplayName: "gone2", State: state.NeverReported, StateSince: at(now, -90*24*time.Hour)},
 			{ID: "e", DisplayName: "gone3", State: state.NeverReported, StateSince: at(now, -90*24*time.Hour)},
@@ -283,7 +604,7 @@ func TestOneOutOfTwoIsStillTheMachinesProblem(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "grok 過期",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -4*time.Hour),
-				UnreachableAt: []time.Time{at(now, -4*time.Hour-time.Minute)}},
+				Outages: []Outage{{EnteredAt: at(now, -4*time.Hour-time.Minute)}}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},
 	}
@@ -320,16 +641,16 @@ func TestTheRealNinthOfSeptemberFleetData(t *testing.T) {
 		Machines: []Machine{
 			{ID: "1", DisplayName: "samplehub1", State: state.Online, StateSince: p("2026-09-04T14:56:52Z"),
 				Changed: true, PreviousState: state.Degraded,
-				UnreachableAt: []time.Time{p("2026-09-04T00:46:45Z"), p("2026-09-04T08:15:45Z")}},
+				Outages: []Outage{{EnteredAt: p("2026-09-04T00:46:45Z")}, {EnteredAt: p("2026-09-04T08:15:45Z")}}},
 			{ID: "2", DisplayName: "sampleagent1", State: state.NeverReported, StateSince: p("2026-09-03T06:04:44Z")},
 			{ID: "3", DisplayName: "sampleagent3", State: state.Degraded, Reason: "claude 登入已過期",
 				StateSince: p("2026-09-03T06:05:44Z")},
 			{ID: "4", DisplayName: "sampleagent4", State: state.Degraded, Reason: "claude 的登入在 14 天前就過期了",
 				StateSince: p("2026-09-04T00:46:45Z"), Changed: true, PreviousState: state.Unreachable,
-				UnreachableAt: []time.Time{p("2026-09-04T00:46:15Z")}},
+				Outages: []Outage{{EnteredAt: p("2026-09-04T00:46:15Z")}}},
 			{ID: "5", DisplayName: "sampleagent2", State: state.Degraded, Reason: "grok 的登入在 3 天前就過期了",
 				StateSince: p("2026-09-04T08:17:15Z"), Changed: true, PreviousState: state.Unreachable,
-				UnreachableAt: []time.Time{p("2026-09-04T00:46:15Z"), p("2026-09-04T08:16:45Z")}},
+				Outages: []Outage{{EnteredAt: p("2026-09-04T00:46:15Z")}, {EnteredAt: p("2026-09-04T08:16:45Z")}}},
 		},
 	}
 	got := Render(in)
@@ -353,7 +674,7 @@ func TestTheRealNinthOfSeptemberFleetData(t *testing.T) {
 		t.Errorf("同秒失聯沒有按名字排出穩定順序\n%s", got)
 	}
 	// 每一行都要有時刻 —— 沒有的話兩行長得一樣，讀的人會以為早報在重複。
-	for _, want := range []string{"(from 00:46", "(from 08:15"} {
+	for _, want := range []string{"within 30 sec from 00:46", "within 1 min from 08:15"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("少了 %q 那一次\n%s", want, got)
 		}
@@ -385,9 +706,9 @@ func TestOneMachineFlappingTwiceIsNotTwoMachines(t *testing.T) {
 		Machines: []Machine{
 			{ID: "a", DisplayName: "samplehub1", State: state.Degraded, Reason: "網路很爛",
 				Changed: true, PreviousState: state.Unreachable, StateSince: at(now, -10*time.Minute),
-				UnreachableAt: []time.Time{
-					at(now, -14*time.Minute),
-					at(now, -12*time.Minute), // 兩分鐘後又抖一次
+				Outages: []Outage{
+					{EnteredAt: at(now, -14*time.Minute)},
+					{EnteredAt: at(now, -12*time.Minute)}, // 兩分鐘後又抖一次
 				}},
 			{ID: "b", DisplayName: "sampleagent2", State: state.Online, StateSince: at(now, -20*time.Hour)},
 		},

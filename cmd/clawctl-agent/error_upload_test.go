@@ -283,7 +283,7 @@ func TestErrorUploadPathsAndDisabled(t *testing.T) {
 		t.Fatalf("paths=%v", paths)
 	}
 	t.Setenv("AI_INTUNE_ERROR_UPLOAD", "off")
-	runErrorUploads(context.Background(), config{})
+	runErrorUploads(context.Background(), config{}, nil, nil)
 }
 
 type errorUploadTransport func(*http.Request) (*http.Response, error)
@@ -578,4 +578,52 @@ func TestErrorUploadCancellationRetainsUnacknowledgedCursor(t *testing.T) {
 	if len(restarted.state.Cursors) != 0 {
 		t.Fatal("restart skipped canceled batch")
 	}
+}
+
+func TestErrorUploadIngestAnnouncement(t *testing.T) {
+	now := time.Now().UTC()
+	status, calls := http.StatusNoContent, 0
+	u, path := uploadFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(status)
+	})
+	pending := uploadRecord(0, "pending")
+	writeUpload(t, path, pending)
+	u.state.RetryAt = now.Add(time.Hour)
+	if err := u.save(); err != nil {
+		t.Fatal(err)
+	}
+	reload := func() *errorUploader {
+		t.Helper()
+		saved, err := newErrorUploader(u.cfg, u.stateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved.now = func() time.Time { return now }
+		return saved
+	}
+	u = reload()
+	tick := func(on, scheduled bool, wantCalls int, retry time.Time) {
+		t.Helper()
+		now = now.Add(time.Minute)
+		err := u.tick(t.Context(), on, scheduled)
+		if (err != nil) != (status == http.StatusNotFound) {
+			t.Fatalf("tick error = %v", err)
+		}
+		if saved := reload().state.RetryAt; calls != wantCalls || !saved.Equal(retry) || !u.state.RetryAt.Equal(retry) {
+			t.Fatalf("posts = %d, saved retry = %v, want %d and %v", calls, saved, wantCalls, retry)
+		}
+	}
+	tick(false, true, 0, u.state.RetryAt)
+	tick(true, false, 1, time.Time{})
+	writeUpload(t, path, append(pending, uploadRecord(1, "later")...))
+	status = http.StatusNotFound
+	retry := now.Add(time.Minute + time.Hour)
+	tick(true, true, 2, retry)
+	status = http.StatusNoContent
+	tick(true, true, 2, retry)
+	tick(true, true, 2, retry)
+	tick(false, false, 2, retry)
+	tick(true, false, 3, time.Time{})
+	tick(true, true, 3, time.Time{})
 }

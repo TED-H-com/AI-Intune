@@ -83,6 +83,11 @@ def writer():
 
 thread = threading.Thread(target=writer)
 thread.start()
+# The writer's first commit creates the WAL. On a busy disk that takes longer
+# than any fixed pause, so wait for it before starting Litestream.
+ready = time.monotonic() + 60
+while not commits and time.monotonic() < ready:
+    time.sleep(0.01)
 time.sleep(0.5)
 log = open(work / "litestream.log", "wb")
 started = time.monotonic()

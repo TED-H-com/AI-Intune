@@ -6,32 +6,43 @@ import (
 	"time"
 )
 
-// U-01 has no policy-to-machine assignment yet. With multiple current usage
-// policies, use the longest configured horizon in each class. Without a current
-// policy, use the defaults. Labels are deferred to U-08 and have no table to prune yet.
-func usagePruneJobs(tx interface {
+// UsageRetentionPolicy returns the day counts used for pruning. With multiple
+// current policies each period takes its longest value independently.
+func (s *Store) UsageRetentionPolicy() (UsagePolicy, error) {
+	return usageRetentionPolicy(s.rdb)
+}
+
+type usagePolicyReader interface {
 	Query(string, ...any) (*sql.Rows, error)
-}) ([]pruneJob, error) {
-	p := DefaultUsagePolicy()
-	rows, err := tx.Query(`SELECT body FROM ops_policies WHERE kind='usage' AND superseded_at IS NULL`)
+}
+
+func usagePruneJobs(tx usagePolicyReader) ([]pruneJob, error) {
+	p, err := usageRetentionPolicy(tx)
 	if err != nil {
 		return nil, err
 	}
+	return usageJobsForPolicy(p), nil
+}
+
+func usageRetentionPolicy(tx usagePolicyReader) (UsagePolicy, error) {
+	p := DefaultUsagePolicy()
+	rows, err := tx.Query(`SELECT body FROM ops_policies WHERE kind='usage' AND superseded_at IS NULL`)
+	if err != nil {
+		return UsagePolicy{}, err
+	}
+	defer rows.Close()
 	first := true
 	for rows.Next() {
 		var raw string
 		if err = rows.Scan(&raw); err != nil {
-			rows.Close()
-			return nil, err
+			return UsagePolicy{}, err
 		}
 		var next UsagePolicy
 		if err = json.Unmarshal([]byte(raw), &next); err != nil {
-			rows.Close()
-			return nil, err
+			return UsagePolicy{}, err
 		}
 		if err = next.validate(); err != nil {
-			rows.Close()
-			return nil, err
+			return UsagePolicy{}, err
 		}
 		if first {
 			p = next
@@ -42,12 +53,7 @@ func usagePruneJobs(tx interface {
 			p.SessionRetentionDays = max(p.SessionRetentionDays, next.SessionRetentionDays)
 		}
 	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return nil, err
-	}
-	return usageJobsForPolicy(p), nil
+	return p, rows.Err()
 }
 
 func usageJobsForPolicy(p UsagePolicy) []pruneJob {
@@ -66,12 +72,12 @@ func usageJobsForPolicy(p UsagePolicy) []pruneJob {
 	out = append(out, pruneJob{table: "ops_approvals", cutCol: "created_at", protectExpr: "operation='usage-recommendation-v1'", class: RetentionClass("usage"), usageHorizon: time.Duration(p.SessionRetentionDays) * 24 * time.Hour})
 	return out
 }
-func allPruneJobs(tx interface {
-	Query(string, ...any) (*sql.Rows, error)
-}) ([]pruneJob, error) {
+
+func allPruneJobs(tx usagePolicyReader) ([]pruneJob, error) {
 	usage, err := usagePruneJobs(tx)
 	return append(append([]pruneJob(nil), pruneJobs...), usage...), err
 }
+
 func (j pruneJob) horizon(p RetentionPolicy) time.Duration {
 	if j.usageHorizon != 0 {
 		return j.usageHorizon

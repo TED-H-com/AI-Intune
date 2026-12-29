@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -54,6 +55,28 @@ type settingAssignmentReviewPage struct {
 	Reason         string
 	IdempotencyKey string
 	ScopeLabel     localizedText
+	// DeviceName names the device a machine-scope assignment targets.
+	DeviceName string
+}
+
+// assignmentMachineID resolves the device an assignment form names: its
+// machine ID, or the exact name of one active registration. Any other value
+// is refused with the next step.
+func (s *Server) assignmentMachineID(w http.ResponseWriter, r *http.Request, target, back string) (string, string, bool) {
+	failed := localized("flows.assignment.preview_failed")
+	matches, err := s.store.MachineTarget(target)
+	shown := safeWebDerivedText(target, nil)
+	switch {
+	case err != nil:
+		s.renderOperatorRefusal(w, r, err, "assignment target", shown, back, failed)
+	case len(matches) == 1:
+		return matches[0].MachineID, safeWebDerivedText(matches[0].DisplayName, nil), true
+	case len(matches) == 0:
+		s.renderRefusal(w, r, http.StatusNotFound, shown, back, failed, localized("flows.assignment.target_missing", shown))
+	default:
+		s.renderRefusal(w, r, http.StatusBadRequest, shown, back, failed, localized("flows.assignment.target_shared", shown, len(matches)))
+	}
+	return "", "", false
 }
 
 var configurationVerdictTextIDs = map[settingpolicy.Verdict]string{
@@ -165,8 +188,8 @@ func (s *Server) previewSettingPolicy(w http.ResponseWriter, r *http.Request) {
 		s.renderRefusal(w, r, http.StatusBadRequest, policyID, configurationBack, localized("flows.configuration.policy_preview_failed"), localized("flows.configuration.refusal.intervals"))
 		return
 	}
-	reason := r.FormValue("reason")
-	if !validWebBoundedText(reason, 500) {
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, policyID, configurationBack, localized("flows.configuration.policy_preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
@@ -186,6 +209,7 @@ func (s *Server) previewSettingPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "configuration_policy_review.html", page{
+		ReturnTo:  configurationBack,
 		TitleText: localized("configuration.policy_review.title"), Nav: "machines-configuration",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		SettingPolicyReview: &settingPolicyReviewPage{
@@ -232,13 +256,20 @@ func (s *Server) previewSettingAssignment(w http.ResponseWriter, r *http.Request
 		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, configurationBack, localized("flows.assignment.preview_failed"), localized("action.refusal.incomplete"))
 		return
 	}
-	reason := r.FormValue("reason")
-	if !validWebBoundedText(reason, 500) {
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, scopeID, configurationBack, localized("flows.assignment.preview_failed"), localized("flows.refusal.reason_bounded"))
 		return
 	}
+	scope, deviceName := settingpolicy.Scope(r.FormValue("scope")), ""
+	if scope == settingpolicy.ScopeMachine {
+		var ok bool
+		if scopeID, deviceName, ok = s.assignmentMachineID(w, r, scopeID, configurationBack); !ok {
+			return
+		}
+	}
 	preview, err := s.operator.PreviewSettingAssignment(operator.SettingAssignmentPreviewRequest{
-		Scope: settingpolicy.Scope(r.FormValue("scope")), ScopeID: scopeID,
+		Scope: scope, ScopeID: scopeID,
 		PolicyID: strings.TrimSpace(r.FormValue("policy_id")), Revision: revision,
 	})
 	if err != nil {
@@ -251,11 +282,12 @@ func (s *Server) previewSettingAssignment(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.render(w, r, "configuration_assignment_review.html", page{
+		ReturnTo:  configurationBack,
 		TitleText: localized("configuration.assignment_review.title"), Nav: "machines-configuration",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		SettingAssignmentReview: &settingAssignmentReviewPage{
 			Preview: preview, Reason: reason, IdempotencyKey: key,
-			ScopeLabel: configurationScopeText(preview.Scope),
+			ScopeLabel: configurationScopeText(preview.Scope), DeviceName: deviceName,
 		},
 	})
 }

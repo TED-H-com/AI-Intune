@@ -201,6 +201,10 @@ restore-drill used to have one more web fallback audit
 for "the operator succeeded but returned no operation ID". A Store fresh or replay success returns only after a valid
 operation has been written and read back, so that branch could not be reached. It was removed outright instead of being moved into a new compatibility path.
 
+### Agent check-in response
+
+A successful `POST /v1/checkins` response includes `"error_ingest":true` when the Hub accepts error uploads and omits the field when collection is off. The Agent uses the latest successful response. The first announcement after startup or after a response without the flag clears a pending one-hour HTTP 404 delay and triggers an immediate retry. A later 404 starts a new delay. Repeated announcements leave it in place. See [error uploads](ERROR_API.md#upload).
+
 ## 4. The closed loop of one app update
 
 ```text
@@ -242,13 +246,13 @@ In this round, the Machines read slice follows this structure and provides `GET 
 and does not hairpin to its own HTTP endpoint. The CLI `machines` normal mode goes over HTTP by default with deterministic discovery.
 Only an explicit `--db` enters stopped-service break-glass. The JSON is built from an explicit allowlist DTO
 and never serializes the Store model directly. The fleet list still does not output a free-form judgement reason or the version the agent reports about itself.
-Detail v7 uses an explicit disclosure to publish the Hub judgement, bounded finding messages, expectation display definitions, artifact/event evidence, agent version, host identity, resources, check-ins, and state history.
+Detail v8 uses an explicit disclosure to publish the Hub judgement, bounded finding messages, expectation display definitions, artifact/event evidence, agent version, host identity, resources, check-ins, and state history.
 A direct read must first prove that the workload policy the shell loaded matches the identity the Hub last published. List v2 supports
 exact machine/display, state/lifecycle/reporting/channel filters, a 1..100 limit, and an opaque cursor.
 The cursor is bound to the filters and to the registry creation ceiling of the first page. Later pages exclude newly created machines, but the health,
 channel, retire/unretire, and membership of existing machines stay live. Health evidence on each page is capped at the Hub receive time of that response's
 `evaluated_at`. It is not a snapshot across queries or tables. A cursor must be discarded after a restore, a `VACUUM`, or
-stopped maintenance. The list has reached parity. Detail v7's judgement, expectations/artifact/events, monitor, identity/resources,
+stopped maintenance. The list has reached parity. Detail v8's judgement, expectations/artifact/events, monitor, identity/resources,
 bounded 24-hour check-ins, bounded state history, and non-expiring identity hints are all typed, and so are MachineEvidence v6's
 OpenClaw/CLI, credentials, occupancy, systemd metadata, and run-summary/journal. Detail v3 fixed
 received_at as the liveness clock. It keeps sent_at/measured_at but does not trust them as liveness coordinates. Host identity and the Tailscale IP
@@ -296,7 +300,16 @@ Credential rows are also produced by the observer agent under the machine bearer
 method. `configured` means only that the expiry time in the local file has not passed. It is not session validity. The DTO keeps the bounded note/error,
 the file/refresh/expiry clocks, the Hub observation clocks, and an append-only refresh history. For the active account it returns only
 `active_account_selected`/count, never an identifier. Tokens, hashes, and other secret-bearing fields do not exist in the Store/API DTO.
-A peer with the same provider only proves that another device once renewed automatically. It does not prove that the two devices hold the same ticket, and each row lists at most six peers.
+`refreshes_seen` counts new file times whose first observation is `configured` or `expires_soon` and shows a newly available or later expiry or refresh time compared with the preceding file.
+The device's `file_mtime` describes its current file. Each peer's `file_mtime` describes its most recent qualifying renewal.
+Only active peers with at least one renewal for the same provider and a usable sign-in appear.
+The latest report received by the evaluation time must be readable and show `configured` or `expires_soon`. Any reported `expires_at` must be later than the evaluation time.
+Each row lists at most six peers. A shared provider does not establish that the devices hold the same ticket.
+
+The console and CLI use the credential source to distinguish an invalid saved sign-in from a failed provider request.
+Machine evidence and changes carry `failure_source` on failed credentials from `claude-automation` or `agy`.
+This field explains the status.
+It does not create a change event or enter `changed_fields`. No other source value is disclosed.
 
 Occupancy rows aggregate only rounds that really finished, from the Hub's append-only `ticket_occupancy_observation`. They do not read processes or credential files.
 The OpenClaw task log is the producer, the observer agent is the relay, and the Hub is the aggregator. provider/source keep the upstream text as it is, without normalizing,
@@ -311,6 +324,22 @@ but whose payload cannot be decoded are counted separately as `undecodable`. (4)
 `status_is_outcome=false` and `terminal_outcome_recorded=false`. The existence of the OpenClaw observation and of the DB section
 is tracked separately with `observed`/`db_observed`, and every list returns a truthful pre-limit total/truncated.
 
+For an active registration in identity conflict, an administrator previews with
+`POST /v1/operator/machines/{id}/identity-preview` and applies with `PUT /v1/operator/machines/{id}/identity`.
+Device actions and `machine identity` use the same service. A review without a choice proposes the most recently seen hint. Accepting always names the hint to keep.
+Without a conflict, preview and acceptance return HTTP 409 `IDENTITY_NO_CONFLICT`. The CLI names the device or repeats the supplied target and reports that nothing changed.
+The digest binds the device, display name, declaration, choice, all hints and the last report time and count
+of every other hint. Reports from the chosen identity leave the review valid.
+The exact display name, reason, digest and idempotency key authorize one decision, registry update,
+`identity-accept` audit entry and receipt in one transaction. Hint history stays intact.
+The device receipt shows the current account username or, if absent, the stored principal.
+Audit and timeline show the operator, accepted hint (scrubbed to 256 bytes on read) and reason.
+The audit record retains the stable principal. Its success detail lists every identity in the order shown at acceptance, with first and last report times in UTC, report counts and the kept choice. Equal times appear once. An identity known only from registration has zero reports and no report time.
+The timeline and its CSV export include this detail on the acceptance row, even when no health transition was recorded. Replaying a decision returns the original receipt without adding another entry.
+The latest decision by write order keeps its chosen hint active alongside the registry declaration
+and any identities reported since that decision. A second active identity restores the conflict
+before workload recovery is evaluated, even when its receipt time predates the decision.
+
 Devices > Lifecycle uses the same structure. `GET /v1/operator/machines/{id}/lifecycle`,
 `POST /v1/operator/machines/{id}/lifecycle-preview`, and
 `PUT /v1/operator/machines/{id}/lifecycle` share `operator.Service` and the one canonical Store
@@ -322,8 +351,14 @@ credential and a pending ticket are kept, and whether verification and redemptio
 The preview binds these impacts, the exact revision, and the number of non-terminal jobs. It also returns
 `open_agent_session_count`, which only means the number of terminal sessions open on this device at preview time. That number never enters the
 impact, the preview digest, the apply response, or the immutable receipt, so a device being retired cannot make the
-preview stale by opening and closing sessions. active→retired is refused with the `nonterminal_jobs` blocker when any non-terminal job exists,
-because the agent loses authentication as soon as the device is retired.
+preview stale by opening and closing sessions. A retire preview also returns `attention_items_closed`, the device's open
+Attention items at preview time, and `attention_items_quiet`, those of them acknowledged or deferred; neither enters the digest or receipt.
+Retirement closes every open item and ends its decisions in the same transaction, and a restore reopens none: a finding still present opens a
+new item after five minutes. A retire preview also returns `queued_jobs_withdrawn`: the device actions queued for the device
+(sync device data, collect diagnostics, the diagnostic job) that it has not claimed. Retirement ends them as `rejected` in the
+same transaction, and the count does not enter the digest or receipt. active→retired is refused with the `nonterminal_jobs`
+blocker when any other non-terminal job exists, because the agent loses authentication as soon as the device is retired. A
+preview that counted a queued device action becomes stale when the device claims it.
 
 Retire blocks machine bearer authentication and redemption of an unexpired pending enrollment ticket, and it ends the
 terminal sessions that are still open at apply time. The number shown in the preview does not promise that exactly that many sessions end at apply time. Retire keeps the
@@ -335,7 +370,8 @@ receipt, and the original structured audit in one transaction. A no-op leaves on
 and creates no event. Both successful and refused replays use the original verdict and do not reinterpret later state. This
 contract has Store/service/API/strict-client/Web/CLI contract tests, and `c91695b` passed live acceptance (the real-device record is a private working note and is not in this public repository).
 
-Renaming in Devices is a mutation of the **Hub registry display name**, not of the remote hostname.
+Renaming in Devices changes the **Hub registry display name** and leaves the remote hostname unchanged.
+New names for tickets, join approvals and renames must fit in 1–256 UTF-8 bytes. The console shows the byte count while editing. Confirmations still require the full current name.
 `POST /v1/operator/machines/{id}/display-name-preview` and
 `PUT /v1/operator/machines/{id}/display-name` lock the target by its immutable machine ID. The preview digest
 also binds the current name, the new name, and the fixed impact, and the apply requires the operator to type the current name exactly. If the current name changed before the apply,
@@ -391,7 +427,8 @@ The live ledger already has independent verification from agent-03's `fleet_peer
 Executor provenance is still the original machine bearer, and neither part replaces the other.
 The noop diagnostic is already a canonical operator operation. The Diagnostics web page, two operator JSON mutations,
 and the `job create --kind noop` HTTP CLI share `operator.Service.CreateDiagnosticNoop`. The preview binds the machine
-lifecycle, active-job occupancy, the OpenClaw revision, and the fixed `{"kind":"noop"}` spec. The apply uses a typed
+name and lifecycle, `jobs_enabled`, active-job occupancy, the timeout, and the fixed `{"kind":"noop"}` spec. It shows the OpenClaw
+revision without binding it, because every OpenClaw deployment and every noop in the fleet moves it. The apply uses a typed
 display name, a reason, the preview digest, and an idempotency key to create the desired state, job, receipt, and audit atomically.
 The per-machine bearer boundary of the agent claim/lease/event/verification/complete/reject callbacks is unchanged.
 
@@ -489,13 +526,18 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-441 operations (35 non-operator + 406 operator; 191 operator JSON + 215 HTML/BFF/CSV/download), and the exact auth tally is
-`view=154`/`operate=54`/`admin=198`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+461 operations (35 non-operator + 426 operator; 202 operator JSON + 224 HTML/BFF/CSV/download), and the exact auth tally is
+`view=162`/`operate=54`/`admin=210`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
 Path=/ cookie. The return location must be a single same-site request URI of bounded length with no control or format characters.
-This `view` route opens no Store, leaves no audit, and creates no third language fallback. It is the only
+GET and HEAD pages retain the current path and query. Switching languages during review returns to the form by GET.
+Action results and refusals use the local back link’s path and query. A POST response without a valid return page uses `/`.
+An Attention preview or refusal returns to the queue with the valid device filter, or to the fleet queue if the filter was refused.
+A malformed form or unsupported language returns HTTP 400 in the current language with console navigation.
+The back link uses the single validated return location or `/` if none is available. The preference stays unchanged.
+This `view` route writes no fleet data or audit record and creates no third language fallback. It is the only
 unsafe `view` route that the startup check allows, and a cross-site POST is still refused before the handler. Without a cookie, the language comes from `Accept-Language`.
 `en` selects English, `zh-Hant`/`zh-TW`/`zh-HK`/`zh-MO` select Traditional Chinese, and `zh-CN` and other languages are skipped.
 When none of them match, the language is English. Responses carry `Content-Language` and `Vary: Cookie, Accept-Language`. Both languages cover the
@@ -518,6 +560,14 @@ is the number of matches before denial sampling. By default only the latest 50 `
 `denials=all` shows them all. This is a live keyset, not a snapshot. Unsafe denials also have a bounded ring of the latest 1000 rows,
 so after a restore, a VACUUM, or a ring deletion, an old cursor cannot be treated as a durable generation token.
 
+A positive decimal `audit_id` (CLI `--audit-id`) selects one entry within the other filters. Each entry carries the current `machine_name`, or `null` when unavailable. Links from individual timeline actions end in `#audit-<id>`. The matching row appears above the filters with **Actions (select any)** collapsed. **View surrounding entries** keeps the device and period.
+
+When operator actions are incomplete, the timeline links to `/audit` with `machine_id`, inclusive whole-second UTC RFC 3339 `from` and `to`, and `denials=all`. The link covers every action and allows paging. The timeline CSV appends one `incomplete` row per affected source at the window end, with the source label, English guidance and empty detail. Only the operator actions notice includes an evidence path, the same Audit link. Event totals exclude these rows.
+
+For `service-token-list`, an empty subject means **All service tokens**. The store and client require `empty_subject` only for other actions with an empty subject. The console translates the issue codes in `issues` into the selected language.
+
+The console uses the same action and source labels in the audit log and device timeline. Finding decisions use the Attention title and the recorded subject. Expand **Identifiers** for the original target. Stored detail stays in its original language.
+
 The `action` filter and the `unknown_action` mark on a row both come from the canonical action directory in `store`.
 **When you add a new audit action, change the write side and this directory together.** Missing the read side causes no compile error,
 but every row that action writes is marked as evidence the product does not recognize, and no filter can find it
@@ -532,8 +582,9 @@ the window, the evaluation instant, and every append-source/retention ceiling. I
 fails closed with `410`. The Store pushes the exact filters down first, and after filtering, the traversal's `total`/`matched_total` must be
 equal. Kind counts also count only that set. Each read checks at most 250,000 observation window rows, 250,000 malformed timestamps per selected
 source, 10,000 endpoint keys, 10,000 transitions, 32 MiB of candidate
-metadata, and 32 MiB of endpoint payload. Over a limit it returns `422`, when both read slots are full it returns `429`, and after a 10-second
-timeout it returns `503`. The typed safe DTO never serializes the Store payload directly and never outputs hostname/account/path/PID/argv or
+metadata, and 32 MiB of endpoint payload. An oversized read returns `422`. When both read slots are in use, the request waits up to two seconds for a slot.
+Cancellation ends the wait. If both slots remain occupied, the API returns `429 CHANGE_READ_BUSY`. The 10-second read deadline includes the wait.
+A timeout returns `503 CHANGE_READ_TIMEOUT`. Both responses include `Retry-After: 1`. The console keeps its navigation and links **Try again** to the same request URI. The typed safe DTO never serializes the Store payload directly and never outputs hostname/account/path/PID/argv or
 free-form note/error/reason. Non-public credential/CLI/systemd subjects are always masked the same way and cannot be queried.
 The systemd `present` field has three states. `true` means the unit was measured as existing. `false` always comes with `measured=true`
 and means that systemctl answered explicitly that there is no such unit. `null` comes with `measured=false` and means that this round got no answer
@@ -550,6 +601,7 @@ append-only transition event ledger that a trigger maintains. An upgrade backfil
 Ticket usage read is shared by `/reports/tickets`, `/reports/tickets.csv`, `GET /v1/operator/tickets`, and
 `clawctl-hub tickets` through `operator.Service.ListTicketsContext`. The query is a transaction snapshot over a fixed
 `[from,to]` of the Hub's `received_at`, 7 days by default and 30 days at most, and it can drill down exactly with a SHA-256 opaque provider reference.
+The console keeps the requested 1–30 days selected when applying filters and exporting CSV.
 Before it materializes rows, the Store fixes limits of 250,000 candidate rows and 32 MiB of evidence bytes. The operator DTO then fixes
 100 providers, 50 machines per provider, 50 agents, 5 error variants, and 256-byte identity and 2048-byte
 error text. All text uses the shared scrub/truncation metadata. Finished rounds and successful verification are kept apart, and when the check-in rate is below 80%,
@@ -558,27 +610,30 @@ scheduling eligibility is false. The web console, JSON, terminal, and spreadshee
 Data disclosure is shared by `/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`,
 `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and
 `clawctl-hub machine data` through one catalog. It answers "what does this Hub hold about this device".
-Eighteen categories of data cover 63 tables that store `machine_id`. Each category says what it keeps, who produced it (device-reported, Hub-judged, or
-operator-entered), whether it contains free text, how long it is kept, and what remains after the device is retired.
+20 data categories cover 71 tables with device data. In 10 categories, some or all rows expire by age.
+The catalogue lists source, contents, free text, retention, effect of retirement and a page for each category.
+It covers both databases, including dependent and shared data. Each table counts once. Usage approvals and disk approvals count only in their own category.
 
-⚠ The catalog copies no mapping table of its own. SQLite's `machine_id` column answers which tables hold device data. `pruneJobs` and the verified FK cascade answer
-which tables are cleared by age and which retention period applies. "How long it is kept" reads the retention period currently in force
-on this Hub. `machine_job_capabilities` has no Hub time of its own. It is bound to an exact check-in and is cleared with its parent row,
-so it must not be described as kept forever. A disclosure that keeps its own copy drifts, and the drift looks like the product promising a
-retention period it will not keep. All tables in one category must get the same treatment. A category where half the tables are cleared and half are kept can give only one retention sentence, and that
-sentence is false for one half. So such a category refuses to produce a result instead of picking a side.
+- The **Error records** category includes device warnings and errors after Hub redaction, one row per fingerprint and device timestamp. The Hub stores up to 240 records per device in a rolling hour. It counts excess records and occurrences in one row per device and UTC hour. Records expire after 30 days from receipt and totals after 30 days from the start of the receipt hour, including the newest row.
+- **Disk cleanup** keeps completed reports and pressure records for 30 days from creation and incomplete uploads for 24 hours. Each device and scope keeps up to 10 timer entries for 14 days, always retaining the latest. Cleared alerts expire 90 days after clearing. Canary results cover 90 UTC calendar days including today. A new notification reservation clears budget entries older than 48 hours. Growth samples expire 25 hours after receipt. Approvals, manifests, quarantine and restore records, expiry jobs, summaries, assignments, ownership, the last timer receipt, open alerts and latest mount rates have no age limit.
+- **No-progress loop evidence** uses the current sampling window. When any device reports activity, the Hub clears samples at least one window old and stream baselines idle for more than 24 hours. Progress and resolution clear the corresponding samples. Episode history has no age limit.
+- **AI usage** shows the longest current policy period for each group. With no published policy, daily totals, accounts and upload receipts last 400 days from the day, last sighting or receipt. Hourly windows last 30 days from the hour. Sessions, jobs, recommendations and approvals last 90 days from the last update, day or creation. While a recommendation is snoozed, its period and its current approval’s period run from the scheduled reopening time if later. Reopening clears that time. File replay checkpoints stay. The Hub stores no task labels.
+- The **Assignments** category includes device readiness settings, the fleet readiness profile and the setup profile shared by Linux hosts.
 
-The per-device view counts rows, the oldest, and the newest for each category, always on the Hub's own clock. Rows with no Hub time still count toward the row count,
-but they do not enter the oldest/newest and are not placed at any time. The production database really has such rows. Categories that are cleared by age also give
-the clearing boundary computed from the current retention period, and say that the newest row of each group is always kept. The disclosure only reads and never writes. Retiring a device deletes no
-rows. The only thing it changes is that no new row arrives.
+The per-device view counts all rows. Only rows with a Hub time contribute to the oldest and newest times.
+Six categories have a single cutoff. Check-ins, observations, ticket usage and silent failures protect the newest row in each group.
+Health history expires after resolution or the end of a decision. The four categories with multiple periods list their individual rules.
+Disclosure is read-only. Retirement deletes no rows and leaves retention in effect.
 
 The enrollment report is shared by `/reports/enrollment`, `/reports/enrollment.csv`, `GET /v1/operator/enrollment-report`,
 and `clawctl-hub report enrollment` through `operator.Service.EnrollmentReport`. It answers one question: did the devices we agreed
 to manage show up? Opening a ticket means someone explicitly said "I plan to manage this device", and from that moment the row is in the denominator.
 Every row in the registry falls into exactly one stage: managed, took the credential and never came back, waiting for it to arrive, ticket expired unused, no usable ticket, or
-retired. Each stage carries one sentence for "what this is" and one for "what to do next", and the web console, JSON, terminal, and CSV
-say the same sentences.
+retired. The console, JSON, terminal and CSV give the same meaning and next steps for each stage.
+
+The dashboard, device list and device header show "Waiting to enroll" only for a usable ticket.
+For "Ticket expired unused" or "No usable ticket", retire the registration. A new ticket creates a new registration.
+Restoring management lets the device reuse a valid credential or unexpired ticket it still has.
 
 ⚠ This report decides no fact on its own. "Has it checked in" reads the last check-in in the `machineSummariesFrom`
 projection that the fleet list uses. "Has the ticket expired" reads the same SQL predicate that the device page uses,
@@ -620,7 +675,10 @@ devices there are is a fact the fleet changes at any moment, and putting it in t
 Staleness is blocked by the `expected_revision` precondition, which is compared exactly on submit. The limit itself does not block a preview. Only
 the actual ticket creation is blocked. That count happens in the same writer transaction as the ticket creation, because creating a ticket adds a registry row.
 
-At the limit, creating a ticket returns `409 ENROLLMENT_LIMIT_REACHED`, not 400. It is a fact about the fleet right now, not a malformed
+`clawctl-hub enroll-token --preview` shows the current and projected device totals, token lifetime and estimated UTC expiry.
+The printed command carries the reviewed digest and a fresh request key. At the limit, the preview shows the count and limit and asks the operator to retire unused devices or raise the limit before previewing again. It offers no creation command.
+
+At the limit, creating a ticket returns `409 ENROLLMENT_LIMIT_REACHED`. It is a fact about the fleet right now, not a malformed
 request. The same body succeeds after one device is retired or the limit is raised, and a 400 would tell the caller to change a body that is not
 wrong. A stale preview returns `412 ENROLLMENT_LIMIT_PREVIEW_STALE`. Every limit change and every enrollment that the limit blocks
 leaves an audit record, including those blocked before anything is written to the store.
@@ -629,6 +687,17 @@ The software inventory is shared by `/reports/software`, `/reports/software.csv`
 `clawctl-hub report software`, and the **Tool versions** card on the overview, through
 `operator.Service.SoftwareReport`. It answers "what is installed across the fleet, which version each device has, and which devices lack it".
 It reads only the `cli_tool` observations that the Hub already receives and adds no field that asks the agent to say "I did it" on its own.
+The inventory headline on the Web, in the CLI and in JSON counts tools by distinct versions. Only tools with one measured version count as consistent.
+Tools without a version include installed tools whose version could not be read. If all tools lack versions, the headline says “none with a reported version”.
+Otherwise it gives the count with multiple versions, or the count with one version if there is no drift, followed by the count without versions when that count is positive.
+The overview says “No tool versions reported yet.” when its table has no version values.
+“Tool versions match.” requires at least one version and no tool with multiple versions.
+When a tool has more than one version, the overview names it and the devices behind the newest version in the fleet,
+one line per tool for up to three tools, then “+N more” and a link to the software inventory.
+A cell that is behind shows its version, “behind”, and the newest version.
+Each device the overview names links to the CLI tools on its device page. The software inventory's table of tools
+with version differences names the devices behind in its next step, each linked the same way, and the device page's
+CLI tools row shows “behind” and the newest version next to its version. All three read the same set of devices behind.
 
 ⚠⚠ The biggest danger in this report is not miscounting but saying too much. This Hub has no upstream version source. It does not know
 the latest version of claude or what openclaw released today. So the only thing it can say is "the newest in this fleet is
@@ -850,6 +919,8 @@ The daily report preview is served by `GET /v1/operator/daily-report` and `clawc
 If discovery fails, the command fails, and it does not fall back to the local DB. So the preview reads the expectations the service process has loaded,
 the pinned public URL, and the restore drill stamp, not a similar world rebuilt by another shell process.
 
+When active devices share a display name, the daily report adds the first eight characters of each machine ID to the name, as in `Delta · a1b2c3d4`. This applies across all sections, even when only one of those devices appears in a section. When the reason already states the identity conflict, the device line gives it once, as in `Ora: Identity conflict: this device reports more than one machine identity`.
+
 ⚠⚠ This GET only produces "the body that would be generated now". It does not call `deliver` and does not write a notification receipt. One read
 cannot use up today's daily report that has not been sent yet. The window is given by `since_seconds`: the default is 24 hours, the minimum is 1 second, and the maximum is 30 days.
 The response also carries the Hub's whole-second `evaluated_at`, `since`, and `window_seconds`. The official client must recompute all three
@@ -1042,8 +1113,10 @@ policy, preview digest, revision, 30-minute `expires_at`, and warnings.
 are 201/200. Authorization precedes replay. Revision replacement, revocation of
 pending/approved ledger entries and rejection of queued consumed jobs, receipt
 and audit commit atomically. Audit stores
-digests, never policy paths. `--disk-ops-v2-writes` (`disk_ops_v2_writes`) defaults
-off and gates policy apply and approval writes; preview remains available.
+digests, never policy paths. Disk changes default to off. Handoff, policy apply,
+approval writes and cleanup admission return HTTP 412 (`DISK_WRITES_DISABLED`,
+detail `Disk changes are off on this Hub.`) when off; `--disk-ops-v2-writes`
+turns them on. Policy and approval previews and ownership rollback remain available.
 
 MCP tools: `disk_policy_list`, `disk_policy_get`, `disk_policy_upsert_preview`,
 `disk_policy_upsert_apply`; they share the operator service and strict HTTP client.
@@ -1291,12 +1364,26 @@ commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
 Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The public
+non-root agent account, then match its code at `/machines/join`. The page shows both
+Linux commands while a slot is free. When all 20 slots are taken, the page
+replaces the commands with the earliest expiry time in UTC. Both the page and
+`clawctl-hub joins` tell you to approve or reject a waiting device or wait
+for expiry. An approved request holds its slot until collection or expiry.
+Tap a command to select all of it. As root, use
+`curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
+with the existing non-root account in place of `sample-agent`. The public
 `GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
 and `--user` are explicit alternatives. Viewers can read waiting requests;
 `POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve all uses the displayed suggested names. Names capitalise the
-first letter of each dash-separated word, preserving the rest (`host-b` → `Host-B`).
+window. An incomplete form or a missing decision or device returns HTTP 400
+with console navigation and a link back to the waiting devices.
+Choose **Monitor only** or **Managed** for Approve and Approve all.
+A missing or invalid mode returns HTTP 400 before any device is approved.
+Reject works without a mode.
+Approve and Approve all require a request that still needs approval
+and installer contact within 30 seconds. Reject also works without a display
+name or recent contact. Approve all uses the suggested names, which capitalise the
+first letter of each dash-separated word and preserve the rest (`host-b` → `Host-B`).
 Each decision form carries a one-time `idempotency_key` and the
 `preview_digest` of the request the administrator reviewed, which
 `GET /v1/operator/joins` also returns. A repeated submit replays the decision
@@ -1306,10 +1393,20 @@ rejected, is refused with `REVISION_CONFLICT`; one that is no longer waiting is
 refused with `JOIN_NOT_WAITING`. Both change nothing and are audited. Approve
 all is drawn only when two or more devices can still be approved; if it stops
 at a refused device, the devices before it stay approved and the page names
-them.
+them. After a reject, the console returns to `/machines/join?rejected=<code>`,
+which names the rejected code and its host.
+
 `GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. `clawctl-hub joins` prints the same list in the page's
-columns, or with `--json` the same document. There is no MCP join write tool.
+never credentials. The console and `clawctl-hub joins` show the last installer
+contact and approval state, including approvals awaiting collection.
+Add `--json` for the API document. There is no MCP join
+write tool. Each row includes `installer_waiting`, true for 30 seconds after
+the installer starts the request, downloads the bundle or polls. The Hub omits
+`last_contact_at` until the first contact since startup. Neither field affects
+the preview or decision digest. If contact lapses, approval returns HTTP 409
+`JOIN_INSTALLER_NOT_WAITING`. The Hub audits and saves the refusal for that key
+without creating a ticket or registration. Reload the page. If contact has
+not resumed, rerun the join command and approve the new code.
 
 Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
 `GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
@@ -1317,6 +1414,20 @@ requests per client IP per minute, and fails closed at 20 waiting/approved
 requests globally. IPs use the existing trusted-proxy resolver. Join codes and
 256-bit device secrets expire after 15 minutes; poll delivers approval once,
 atomically marking the request redeemed. All join responses use no-store.
+Start returns `expires_in`, the remaining whole seconds (900 for a new request).
+Both installers count from receipt of that response, including download time.
+They retry unanswered polls, HTTP 429 and 5xx every five seconds until expiry.
+A 410 with `approval_expired` keeps the installer polling for a new approval.
+
+If the Linux installer cannot reach the Hub on start, it reports
+`No join code was received.` and exits with status 1. Check the connection
+to the displayed Hub URL, then run the join command again.
+
+HTTP 429 on start creates no code. The per-address limit returns
+`{"error":"Too Many Requests"}` with `Retry-After: 60`. A full queue returns
+`{"error":"JOIN_QUEUE_FULL"}` with `Retry-After` set to the seconds until the
+earliest queued expiry (1–900). An administrator can approve or reject waiting
+requests at `/machines/join`.
 The script downloads the bundle while pending, then checks its SHA-256 from
 the approved payload before extraction. Bundle access requires the matching
 pending/approved, unexpired device secret, OS and architecture; redemption ends
@@ -1324,6 +1435,11 @@ that authority. Secrets stay out of URLs, argv, logs and operator reads.
 Windows bundle keys are `windows-amd64` and `windows-arm64`; `linux-amd64`
 and `linux-arm64` select Linux, as do the legacy `amd64` and `arm64` keys.
 Approval selects the digest by OS and architecture; cross-OS downloads fail.
+
+If the fleet applier fails to start after Linux enrollment, the command exits
+with status 1. Check `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer`
+and run the command again. A [repeat join](AUTOPILOT.md#join-a-linux-machine-over-https)
+starts stopped applier units without requesting a new code.
 
 Enrollment tickets use the canonical operator service, are single-use and
 last 600 seconds. Optional Hub-issued Tailscale keys for Linux joins are single-use,
@@ -1336,9 +1452,11 @@ always uses the official API. The CLI reads its key using `--auth-key=file:...`.
 
 SQLite stores only device-secret hashes and request metadata. Minted credentials
 are held in process memory for at most ten minutes and deleted on redemption.
-Restart or delivery expiry shows “Approval expired”; a human can approve again
-while the request is still valid. An already minted enrollment ticket expires
-naturally and cannot be reconstructed. Join decisions and their secret-free
+After a restart or delivery expiry, approve again only while the code is valid
+and the installer has contacted the Hub within the last 30 seconds.
+Each approval creates a new ticket and registration.
+An unused ticket expires, but its registration stays on the roster until retired.
+Join decisions and their secret-free
 `join_approve` / `join_reject` audit rows commit together. Rows older than seven
 days past expiry are pruned lazily on start/list, without changing ledger retention.
 

@@ -116,8 +116,8 @@ func TestReportPagesKeepTheirTraditionalChineseWording(t *testing.T) {
 	}
 	for page, wants := range map[string][]string{
 		"reports":          {"每一份報告算的是什麼、看得回去多遠、能不能把列帶走。", "匯出檔的欄位、時間寫法與試算表防護在每一份報告之間是同一套。"},
-		"enrollment-empty": {"分母裡的每一台都報到過。", "名冊全部 0 列"},
-		"enrollment":       {"離開分母只有一條路：退役。", "已退役 1 台，不算分母"},
+		"enrollment-empty": {"分母裡的每一台都報到過。", "名冊中的裝置共 0 台"},
+		"enrollment":       {"註冊票過期或撤銷後，即使裝置從未報到，仍會計入裝置總數。將裝置退役後才會從總數中扣除。", "已退役 1 台，不算分母"},
 		"install-empty":    {"這份報告比的是 Hub 指派過什麼與 Hub 看到什麼；機器上的東西可以從指派以外的路徑裝上去。", "名冊上沒有機器，沒有東西可以對。"},
 		"install":          {"「A → B」讀作「指派的是 A、看到的是 B」，不是「從 A 升到 B」。其中 2 格看到的版號量的是沒在跑的那一份。"},
 		"software-empty":   {"「最新」指的是這個機隊裡看到的最新版，不是上游發布的最新版。", "名冊上沒有機器，沒有東西可以清查。"},
@@ -211,7 +211,7 @@ func TestReportStandInsCoverEveryOperatorState(t *testing.T) {
 		assertOperatorSentence(t, "profile package "+string(state)+" next step when misattributed",
 			profilePackageNextStep(misattributed), misattributed.NextStep)
 	}
-	for _, kind := range operator.ReportKinds() {
+	for _, kind := range operator.ReportKinds(true) {
 		if _, ok := reportKindTextIDs[kind]; !ok {
 			t.Errorf("report %s has no catalog title", kind)
 		}
@@ -331,8 +331,11 @@ func TestSoftwareAndProfileHeadlinesFollowTheOperatorClauseByClause(t *testing.T
 	for _, report := range []operator.SoftwareReport{
 		{},
 		{Machines: 1},
-		{Machines: 3, Reporting: 3, Tools: make([]operator.SoftwareTool, 1)},
-		{Machines: 3, Reporting: 2, Drifted: 1, Misattributed: 2, Tools: make([]operator.SoftwareTool, 4)},
+		{Machines: 3, Reporting: 3, Tools: []operator.SoftwareTool{{Spread: 1}}},
+		{Machines: 3, Reporting: 2, Drifted: 1, Misattributed: 2, Tools: []operator.SoftwareTool{{Spread: 2}, {Spread: 1}}},
+		{Machines: 3, Reporting: 2, Tools: []operator.SoftwareTool{{Spread: 0}}},
+		{Machines: 3, Reporting: 2, Tools: []operator.SoftwareTool{{Spread: 1}, {Spread: 0}}},
+		{Machines: 3, Reporting: 2, Drifted: 1, Misattributed: 1, Tools: []operator.SoftwareTool{{Spread: 2}, {Spread: 0}}},
 	} {
 		report.Headline = operator.SoftwareReportHeadline(report)
 		assertOperatorSentence(t, "software headline "+report.Headline, softwareReportHeadline(report), report.Headline)
@@ -384,5 +387,20 @@ func TestSoftwareAndProfileHeadlinesFollowTheOperatorClauseByClause(t *testing.T
 	} {
 		report.Headline = operator.ProfileReportHeadline(report)
 		assertOperatorSentence(t, "profile headline "+report.Headline, profileReportHeadline(report), report.Headline)
+	}
+}
+
+func TestNewHubReportHorizons(t *testing.T) {
+	s, _ := newServer(t)
+	for lang, wants := range map[string][]string{
+		"en":      {"Covers up to the last 30 days.", "Reads each device's newest row. Retention always keeps that row."},
+		"zh-Hant": {"最多涵蓋最近 30 天。", "讀的是每一台最新的那一筆；保留期永遠留著那一筆。"},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/reports", lang))
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s reports missing %q", lang, want)
+			}
+		}
 	}
 }

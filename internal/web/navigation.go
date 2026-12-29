@@ -40,7 +40,7 @@ var navPlaces = map[string]navPlace{
 
 	"machines":               {workloadDevices, "nav.all_devices"},
 	"machines-enrollment":    {workloadDevices, "nav.enroll_devices"},
-	"machines-join":          {workloadDevices, "nav.waiting_to_join"},
+	"machines-join":          {workloadDevices, "nav.join_device"},
 	"machines-configuration": {workloadDevices, "nav.configuration"},
 	"machines-compliance":    {workloadDevices, "nav.compliance"},
 	"readiness":              {workloadDevices, "nav.readiness"},
@@ -67,6 +67,7 @@ var navPlaces = map[string]navPlace{
 	"enrollment-report": {workloadReports, "nav.enrollment"},
 	"software-report":   {workloadReports, "nav.software_inventory"},
 	"install-report":    {workloadReports, "nav.installation_status"},
+	"error-report":      {workloadReports, "nav.errors"},
 	"update-report":     {workloadReports, "nav.update_status"},
 	"profile-report":    {workloadReports, "nav.published_assigned"},
 	"audit":             {workloadReports, "nav.audit_log"},
@@ -88,7 +89,8 @@ var navPlaces = map[string]navPlace{
 	"tenant-network":        {workloadTenant, "nav.network_requirements"},
 
 	"machines-diagnostics": {workloadSupport, "nav.device_diagnostics"},
-	"loops":                {workloadSupport, "nav.attention"},
+	"attention":            {workloadSupport, "nav.attention"},
+	"loops":                {workloadSupport, "nav.loops"},
 }
 
 // navigationGroup is the workload the primary rail selects for a page, so a
@@ -135,7 +137,7 @@ var workloadRails = map[workload]workloadRail{
 	workloadDevices: {"nav.rail.devices", "shell.nav.devices", []subNavigationItem{
 		{Label: "nav.all_devices", Href: "/machines"},
 		{Label: "nav.enroll_devices", Href: "/machines/enrollment"},
-		{Label: "nav.waiting_to_join", Href: "/machines/join"},
+		{Label: "nav.join_device", Href: "/machines/join"},
 		{Label: "nav.configuration", Href: "/machines/configuration"},
 		{Label: "nav.compliance", Href: "/machines/compliance"},
 		{Label: "nav.readiness", Href: "/readiness"},
@@ -164,6 +166,7 @@ var workloadRails = map[workload]workloadRail{
 		{Label: "nav.software_inventory", Href: "/reports/software"},
 		{Label: "nav.installation_status", Href: "/reports/install"},
 		{Label: "nav.update_status", Href: "/reports/updates"},
+		{Label: "nav.errors", Href: "/reports/errors"},
 		{Label: "nav.published_assigned", Href: "/reports/profile"},
 		{Label: "nav.audit_log", Href: "/audit"},
 		{Label: "nav.daily_report", Href: dailyReportPath},
@@ -188,7 +191,8 @@ var workloadRails = map[workload]workloadRail{
 	}},
 	workloadSupport: {"nav.rail.support", "shell.nav.support", []subNavigationItem{
 		{Label: "nav.device_diagnostics", Href: "/machines/diagnostics"},
-		{Label: "nav.attention", Href: "/attention/loops"},
+		{Label: "nav.attention", Href: "/attention"},
+		{Label: "nav.loops", Href: "/attention/loops"},
 	}},
 }
 
@@ -273,6 +277,9 @@ func subNavigationFor(data page) subNavigation {
 	}
 	items := nav.Items[:0]
 	for _, item := range nav.Items {
+		if item.Label == "nav.errors" && !data.ShowErrors {
+			continue
+		}
 		if item.AdminOnly && !data.Access.CanAdmin {
 			continue
 		}
@@ -305,6 +312,8 @@ func deviceRail(data page) subNavigation {
 		id, current = data.DiskAction.Manifest.MachineID, "nav.disk"
 	case data.EnrollTokenRevocationPreview != nil:
 		id, current = data.EnrollTokenRevocationPreview.MachineID, "nav.actions"
+	case data.IdentityPreview != nil:
+		id, current = data.IdentityPreview.MachineID, "nav.actions"
 	case data.LifecyclePreview != nil:
 		id, current = data.LifecyclePreview.MachineID, "nav.actions"
 	case data.MachineRenamePreview != nil:
@@ -333,13 +342,7 @@ func deviceRail(data page) subNavigation {
 		{Label: "nav.apps_and_credentials", Href: base + "#apps-and-credentials"},
 		{Label: "nav.jobs", Href: base + "#jobs"},
 	}
-	// The actions section exists only when this operator has an action to
-	// take, so the rail leads there only then, or when the page is itself an
-	// action's review. The operator package answers that, so every page about
-	// one device gives the same rail.
-	if current == "nav.actions" || (data.ExecutionPolicy == nil || !data.ExecutionPolicy.MonitorOnly) && operator.MachineActionsReachable(operator.MachineActionGrant{
-		Operate: data.Access.CanOperate, Admin: data.Access.CanAdmin,
-	}) {
+	if current == "nav.actions" || operator.MachineActionsReachable(data.Access.machineActionGrant()) {
 		items = append(items, subNavigationItem{Label: "nav.actions", Href: base + "#actions"})
 	}
 	items = append(items,

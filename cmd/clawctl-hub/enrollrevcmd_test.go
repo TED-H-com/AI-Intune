@@ -47,6 +47,41 @@ WHERE used_by=? AND used_at IS NULL`, machineID).Scan(&rows); err != nil {
 	return rows
 }
 
+func expireEnrollmentTicket(t *testing.T, st *store.Store, id string) time.Time {
+	t.Helper()
+	created := st.Now().UTC().Add(-5 * time.Minute)
+	expires := created.Add(time.Minute)
+	if _, err := st.DB().Exec("UPDATE enrollment_tokens SET created_at=?,expires_at=? WHERE used_by=?",
+		created.Format(time.RFC3339), expires.Format(time.RFC3339), id); err != nil {
+		t.Fatal(err)
+	}
+	return expires
+}
+
+func TestEnrollTokenRevokeCLIHTTPExpiredTicket(t *testing.T) {
+	f := observedOperatorFixture(t)
+	id := newPendingEnrollmentForRevokeCLI(t, f.store, "expired-ticket")
+	expires := expireEnrollmentTicket(t, f.store, id)
+	base, deps := machineActionsCLIServer(t, f, true, true)
+	var actions bytes.Buffer
+	if err := runMachineCommandWithDeps(t.Context(), []string{"actions", "--hub-url", base, "--machine", id}, &actions, io.Discard, deps); err != nil {
+		t.Fatal(err)
+	}
+	want := "The enrollment ticket expired at " + expires.Format("2006-01-02 15:04") + " and can no longer be used."
+	if !strings.Contains(actions.String(), want) || !strings.Contains(machineActionsTableRow(t, actions.String(), "Revoke enrollment ticket"), "blocked") {
+		t.Error("expected a blocked action with the ticket expiry time")
+	}
+
+	var receipt, preview bytes.Buffer
+	if err := runEnrollTokenCommandWithDeps(t.Context(), []string{"revoke", "--hub-url", base, id}, &receipt, &preview, deps); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(preview.String(), "(expired=true)") || !strings.Contains(receipt.String(), "was_expired=true") ||
+		pendingEnrollmentRows(t, f.store, id) != 0 {
+		t.Error("expected an expired ticket preview and successful revocation")
+	}
+}
+
 func TestEnrollTokenRevokeCLIHTTPAutoPreviewFreshThenReplayAndConflict(t *testing.T) {
 	f := observedOperatorFixture(t)
 	machineID := newPendingEnrollmentForRevokeCLI(t, f.store, "pending-http-revoke")

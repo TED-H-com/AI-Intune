@@ -101,10 +101,8 @@ func TestDiskActionHTMLFreshReauthenticationBeforeLookup(t *testing.T) {
 	}
 }
 
-func TestReportHumanRejectConfirmationAndReplay(t *testing.T) {
-	s, st := newServer(t)
-	policy := createDiskWebPolicy(t, s, st)
-	machine := onlineMachine(t, st, "example-device")
+func diskReportForActions(t *testing.T, st *store.Store, machine string, policy store.OpsPolicy) string {
+	t.Helper()
 	desired, revision, err := st.CreateDesiredState("machine", machine, "script_v1", "disk-deep-report-v1", "{}", "fixture")
 	if err != nil {
 		t.Fatal(err)
@@ -119,10 +117,18 @@ func TestReportHumanRejectConfirmationAndReplay(t *testing.T) {
 	if _, err = st.DB().Exec(`INSERT INTO disk_reports(id,job_id,machine_id,created_at,completed_at,digest,item_count,metadata) VALUES ('report-actions',?,?,?,?,?,1,?)`, job, machine, now, now, digest, string(meta)); err != nil {
 		t.Fatal(err)
 	}
-	item, _ := json.Marshal(diskreport.Item{ID: "candidate-1", Category: "app-update-backups", AllocatedBytes: 4096, LogicalBytes: 4096})
+	item, _ := json.Marshal(diskreport.Item{ID: "candidate-1", Category: "app-update-backups", AllocatedBytes: 4096, LogicalBytes: 4096, Identity: diskreport.Identity{Dev: 1, Inode: 2, Type: 0100000, Size: 4096, MtimeNS: 1, CtimeNS: 1}})
 	if _, err = st.DB().Exec(`INSERT INTO disk_report_items VALUES ('report-actions',0,'candidate-1',?,?)`, "/home/example/file<script>.bak", string(item)); err != nil {
 		t.Fatal(err)
 	}
+	return digest
+}
+
+func TestReportHumanRejectConfirmationAndReplay(t *testing.T) {
+	s, st := newServer(t)
+	policy := createDiskWebPolicy(t, s, st)
+	machine := onlineMachine(t, st, "example-device")
+	digest := diskReportForActions(t, st, machine, policy)
 	principal := diskWebPrincipal(true, false, "")
 	w := diskWebRequest(t, s, "POST", "/disk-reports/report-actions/actions", url.Values{"report_digest": {digest}, "single_item": {"reject:candidate-1"}, "reason": {"Keep reviewed rollback backup"}}, principal, false)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "Confirm reject") || strings.Contains(w.Body.String(), "<script>") {
@@ -130,7 +136,7 @@ func TestReportHumanRejectConfirmationAndReplay(t *testing.T) {
 	}
 	form := diskWebHidden(t, w.Body.String(), "request", "manifest_id", "idempotency_key")
 	var decision store.OpsApprovalDecisionRequest
-	if err = json.Unmarshal([]byte(form.Get("request")), &decision); err != nil {
+	if err := json.Unmarshal([]byte(form.Get("request")), &decision); err != nil {
 		t.Fatal(err)
 	}
 	form.Set("confirm_action", "delete")

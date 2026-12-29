@@ -22,6 +22,7 @@ REENROLL=0
 BACKUP_CONFIG=""
 REENROLL_PHASE=0
 NO_CONTAINER_RUNTIME=0
+PREPARE_JOIN=0
 NO_PROXY_DROPIN=0
 OLD_SYSTEM_ACTIVE=0
 OLD_SYSTEM_ENABLED=0
@@ -84,23 +85,23 @@ rollback_reenroll() {
   set +e
   local failed=0
   if [[ -e "$SYSTEM_UNIT_FILE" ]]; then
-    sudo systemctl stop clawctl-agent.service || failed=1
+    as_root systemctl stop clawctl-agent.service || failed=1
   fi
   if [[ "$OLD_SYSTEM_UNIT" == 1 ]]; then
-    sudo install -m 0644 "$BACKUP_UNIT" "$SYSTEM_UNIT_FILE" || failed=1
+    as_root install -m 0644 "$BACKUP_UNIT" "$SYSTEM_UNIT_FILE" || failed=1
   else
     if [[ -e "$SYSTEM_UNIT_FILE" ]]; then
-      sudo systemctl disable clawctl-agent.service || failed=1
+      as_root systemctl disable clawctl-agent.service || failed=1
     fi
     # Proxy settings belong to the host; retain service.d even without a unit.
-    sudo rm -f -- "$SYSTEM_UNIT_FILE" || failed=1
+    as_root rm -f -- "$SYSTEM_UNIT_FILE" || failed=1
   fi
   if [[ -n "$BACKUP_BINARY" ]]; then
-    sudo install -m 0755 -o root -g root "$BACKUP_BINARY" "$BIN_FILE.new" &&
-      sudo mv -f "$BIN_FILE.new" "$BIN_FILE" || failed=1
+    as_root install -m 0755 -o root -g root "$BACKUP_BINARY" "$BIN_FILE.new" &&
+      as_root mv -f "$BIN_FILE.new" "$BIN_FILE" || failed=1
     restore_binary_label || failed=1
   fi
-  sudo systemctl daemon-reload || failed=1
+  as_root systemctl daemon-reload || failed=1
   if [[ -f "$STAGING_CONFIG" ]]; then
     mv -f "$STAGING_CONFIG" "$CONFIG_DIR/agent.json.failed-reenroll-$REENROLL_STAMP" || failed=1
     chmod 0600 "$CONFIG_DIR/agent.json.failed-reenroll-$REENROLL_STAMP" || failed=1
@@ -112,16 +113,16 @@ rollback_reenroll() {
     mv -f "$CONFIG_FILE.rollback" "$CONFIG_FILE" || failed=1
   if [[ "$OLD_SYSTEM_UNIT" == 1 ]]; then
     if [[ "$OLD_SYSTEM_ENABLED" == 1 ]]; then
-      sudo systemctl enable clawctl-agent.service || failed=1
+      as_root systemctl enable clawctl-agent.service || failed=1
     else
-      sudo systemctl disable clawctl-agent.service || failed=1
+      as_root systemctl disable clawctl-agent.service || failed=1
     fi
   fi
   if [[ "$OLD_LEGACY_ENABLED" == 1 ]]; then
     as_agent systemctl --user enable clawctl-agent.service || failed=1
   fi
   if [[ "$OLD_SYSTEM_ACTIVE" == 1 ]]; then
-    sudo systemctl start clawctl-agent.service &&
+    as_root systemctl start clawctl-agent.service &&
       systemctl is-active --quiet clawctl-agent.service || failed=1
   fi
   if [[ "$OLD_LEGACY_ACTIVE" == 1 ]]; then
@@ -175,15 +176,15 @@ rollback_reenroll() {
 restore_binary_label() {
   if command -v restorecon >/dev/null &&
      { { command -v selinuxenabled >/dev/null && selinuxenabled; } || [[ -e /sys/fs/selinux/enforce ]]; }; then
-    sudo restorecon -F "$BIN_FILE" || return $?
+    as_root restorecon -F "$BIN_FILE" || return $?
   fi
   return 0
 }
 
 install_agent_unit() {
-  sudo install -d -m 0755 "$SYSTEM_UNIT_DIR"
-  sudo install -m 0644 "$RENDERED_AGENT_UNIT" "$SYSTEM_UNIT_FILE.new"
-  sudo mv -f "$SYSTEM_UNIT_FILE.new" "$SYSTEM_UNIT_FILE"
+  as_root install -d -m 0755 "$SYSTEM_UNIT_DIR"
+  as_root install -m 0644 "$RENDERED_AGENT_UNIT" "$SYSTEM_UNIT_FILE.new"
+  as_root mv -f "$SYSTEM_UNIT_FILE.new" "$SYSTEM_UNIT_FILE"
 }
 
 # Treat /etc/environment as data. Never execute shell syntax or expand values.
@@ -248,9 +249,9 @@ install_proxy_dropin() {
       printf 'Environment="%s=%s"\n' "$key" "$value"
     done
   } >"$proxy_file"
-  sudo install -d -m 0755 "$dropin_dir"
-  sudo install -m "$mode" -o root -g root "$proxy_file" "$dropin_dir/10-proxy.conf.new"
-  sudo mv -f "$dropin_dir/10-proxy.conf.new" "$dropin_dir/10-proxy.conf"
+  as_root install -d -m 0755 "$dropin_dir"
+  as_root install -m "$mode" -o root -g root "$proxy_file" "$dropin_dir/10-proxy.conf.new"
+  as_root mv -f "$dropin_dir/10-proxy.conf.new" "$dropin_dir/10-proxy.conf"
   echo "Installed system unit proxy drop-in: $dropin_dir/10-proxy.conf"
 }
 
@@ -362,6 +363,7 @@ accept_agent_hub_url() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --prepare-join) PREPARE_JOIN=1; shift ;;
     --user) [[ $# -ge 2 ]] || fail "--user requires a value"; TARGET_AGENT_USER="$2"; shift 2 ;;
     --hub) [[ $# -ge 2 ]] || fail "--hub requires a value"; HUB="$2"; HUB_EXPLICIT=1; shift 2 ;;
     --token) [[ $# -ge 2 ]] || fail "--token requires a value"; TOKEN="$2"; TOKEN_EXPLICIT=1; shift 2 ;;
@@ -394,9 +396,18 @@ if [[ "${CLAWCTL_INSTALL_AGENT_CHECK_HUB:-}" == "1" ]]; then
 fi
 # Root bootstrap keeps privilege in this process; account operations explicitly
 # drop privilege. No password, sudo policy or shared timestamp is needed.
+as_root() {
+  if [[ -n "$TARGET_AGENT_USER" ]]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
 as_agent() {
   if [[ -n "$TARGET_AGENT_USER" ]]; then
-    command sudo -H -u "$AGENT_USER" env XDG_RUNTIME_DIR="/run/user/$AGENT_UID" "$@"
+    runuser -u "$AGENT_USER" -- env -u CLAWCTL_CONFIG -u XDG_CONFIG_HOME \
+      HOME="$AGENT_HOME" XDG_RUNTIME_DIR="/run/user/$AGENT_UID" \
+      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$AGENT_UID/bus" "$@"
   else
     "$@"
   fi
@@ -405,17 +416,18 @@ if [[ -n "$TARGET_AGENT_USER" ]]; then
   [[ $EUID == 0 && "$TARGET_AGENT_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*\$?$ ]] || fail "--user requires root and a valid account"
   [[ "$REENROLL" == 0 ]] || fail "Run reenrollment as the agent account"
   AGENT_USER="$TARGET_AGENT_USER"
-  AGENT_UID="$(id -u "$AGENT_USER")"
+  AGENT_UID="$(id -u -- "$AGENT_USER" 2>/dev/null)" || fail "Account $AGENT_USER does not exist on this host. Create it, or run the command again with --user and an existing account."
   [[ "$AGENT_UID" =~ ^[1-9][0-9]*$ ]] || fail "Choose a non-root agent account"
   AGENT_HOME="$(getent passwd "$AGENT_USER" | cut -d: -f6)"
-  # Privileged installer operations stay root, including the existing sudo calls.
-  sudo() { if [[ ${1:-} == -n ]]; then shift; fi; "$@"; }
+  command -v runuser >/dev/null || fail "Install util-linux and run the installer again."
 else
   [[ $EUID -ne 0 ]] || fail "Run as the agent account or use --user NAME as root"
   AGENT_USER="$(id -un)"
   AGENT_UID=$EUID
   AGENT_HOME=$HOME
 fi
+[[ "$AGENT_HOME" =~ ^/[a-zA-Z0-9._/-]+$ && "$AGENT_HOME" != *"/../"* && "$AGENT_HOME" != */.. ]] ||
+  fail "Agent home contains characters that cannot be safely rendered into systemd: $AGENT_HOME"
 UNAME_S="$(uname -s)"
 if [[ "$UNAME_S" != Linux ]]; then
   [[ "$UNAME_S" != Darwin ]] || fail "This installer is for Linux. On macOS run ops/install-agent-macos.sh --hub $HUB"
@@ -428,7 +440,9 @@ if [[ "$UNAME_S" != Linux ]]; then
 fi
 command -v systemctl >/dev/null || fail "systemd is required"
 command -v loginctl >/dev/null || fail "systemd-logind is required"
-command -v sudo >/dev/null || fail "sudo is required"
+if [[ -z "$TARGET_AGENT_USER" ]]; then
+  command -v sudo >/dev/null || fail "Install sudo and run the installer again."
+fi
 [[ -z "$TOKEN" || -z "$TOKEN_FILE" ]] || fail "Use only one of --token or --token-file"
 
 case "$(uname -m)" in
@@ -437,21 +451,25 @@ case "$(uname -m)" in
   *) fail "Unsupported architecture: $(uname -m)" ;;
 esac
 
-if [[ -z "$BIN_SRC" ]]; then
-  for candidate in \
-    "$SCRIPT_DIR/clawctl-agent" \
-    "$SCRIPT_DIR/../build/clawctl-agent-linux-$AGENT_ARCH" \
-    "$SCRIPT_DIR/../build/clawctl-agent"; do
-    if [[ -f "$candidate" ]]; then
-      BIN_SRC="$candidate"
-      break
-    fi
-  done
+if [[ "$PREPARE_JOIN" == 0 ]]; then
+  if [[ -z "$BIN_SRC" ]]; then
+    for candidate in \
+      "$SCRIPT_DIR/clawctl-agent" \
+      "$SCRIPT_DIR/../build/clawctl-agent-linux-$AGENT_ARCH" \
+      "$SCRIPT_DIR/../build/clawctl-agent"; do
+      if [[ -f "$candidate" ]]; then
+        BIN_SRC="$candidate"
+        break
+      fi
+    done
+  fi
+  [[ -n "$BIN_SRC" && -f "$BIN_SRC" && ! -L "$BIN_SRC" ]] || fail "clawctl-agent binary not found; use --binary FILE"
+  [[ -f "$SCRIPT_DIR/clawctl-agent.service" && ! -L "$SCRIPT_DIR/clawctl-agent.service" ]] || fail "clawctl-agent.service not found"
+  [[ -f "$SCRIPT_DIR/clawctl-hermes.service" && ! -L "$SCRIPT_DIR/clawctl-hermes.service" ]] || fail "clawctl-hermes.service not found"
+  [[ -f "$SCRIPT_DIR/openclaw-gateway.service" && ! -L "$SCRIPT_DIR/openclaw-gateway.service" ]] || fail "openclaw-gateway.service not found"
+else
+  [[ -n "$TARGET_AGENT_USER" && "$HUB" == https://* ]] || fail "Run join as root with --user NAME and an HTTPS Hub."
 fi
-[[ -n "$BIN_SRC" && -f "$BIN_SRC" && ! -L "$BIN_SRC" ]] || fail "clawctl-agent binary not found; use --binary FILE"
-[[ -f "$SCRIPT_DIR/clawctl-agent.service" && ! -L "$SCRIPT_DIR/clawctl-agent.service" ]] || fail "clawctl-agent.service not found"
-[[ -f "$SCRIPT_DIR/clawctl-hermes.service" && ! -L "$SCRIPT_DIR/clawctl-hermes.service" ]] || fail "clawctl-hermes.service not found"
-[[ -f "$SCRIPT_DIR/openclaw-gateway.service" && ! -L "$SCRIPT_DIR/openclaw-gateway.service" ]] || fail "openclaw-gateway.service not found"
 
 private_secret_file() {
   local path=$1 mode
@@ -471,18 +489,24 @@ new_secret_file() {
 
 # systemd 252 cannot bind a ReadWritePaths entry reached through a symlinked home
 # ancestor (226/NAMESPACE "Permission denied" under unit-root), but the resolved
-# path works. Rewrite each existing entry to its canonical path.
+# path works. Rewrite each existing entry to its canonical path. A leading "-"
+# lets the unit start without that path, so it stays on the rewritten entry.
 resolve_unit_rw_paths() {
-  local unit=$1 line path resolved out=""
+  local unit=$1 line path optional resolved out=""
   line="$(grep '^ReadWritePaths=' "$unit")" || return 0
   [[ "$(grep -c '^ReadWritePaths=' "$unit")" == 1 ]] || { echo "Agent unit must have one ReadWritePaths line" >&2; return 1; }
   for path in ${line#ReadWritePaths=}; do
+    optional=""
+    if [[ "$path" == -* ]]; then
+      optional="-"
+      path=${path#-}
+    fi
     resolved=$path
     if [[ -e "$path" ]]; then
       resolved="$(readlink -f -- "$path")" || return 1
       [[ "$resolved" =~ ^/[a-zA-Z0-9._/-]+$ ]] || { echo "Unsafe resolved ReadWritePaths entry: $path -> $resolved" >&2; return 1; }
     fi
-    out+="${out:+ }$resolved"
+    out+="${out:+ }$optional$resolved"
   done
   sed -i "s|^ReadWritePaths=.*|ReadWritePaths=$out|" "$unit"
 }
@@ -493,8 +517,6 @@ render_agent_unit() {
   agent_uid="$AGENT_UID"
   [[ "$agent_user" =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*\$?$ ]] || fail "Unsupported agent user name: $agent_user"
   [[ "$agent_uid" =~ ^[1-9][0-9]*$ ]] || fail "Agent must use a non-root numeric UID"
-  [[ "$AGENT_HOME" =~ ^/[a-zA-Z0-9._/-]+$ && "$AGENT_HOME" != *"/../"* && "$AGENT_HOME" != */.. ]] ||
-    fail "Agent home contains characters that cannot be safely rendered into systemd: $AGENT_HOME"
   escaped_home=${AGENT_HOME//\\/\\\\}
   escaped_home=${escaped_home//&/\\&}
   sed -e "s|@@CLAWCTL_AGENT_USER@@|$agent_user|g" \
@@ -542,16 +564,16 @@ install_download_client() {
   if command -v curl >/dev/null; then
     return
   elif command -v apt-get >/dev/null; then
-    sudo env DEBIAN_FRONTEND=noninteractive apt-get update
-    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get update
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates
   elif command -v dnf >/dev/null; then
-    sudo dnf install -y curl ca-certificates
+    as_root dnf install -y curl ca-certificates
   elif command -v yum >/dev/null; then
-    sudo yum install -y curl ca-certificates
+    as_root yum install -y curl ca-certificates
   elif command -v zypper >/dev/null; then
-    sudo zypper --non-interactive install curl ca-certificates
+    as_root zypper --non-interactive install curl ca-certificates
   elif command -v pacman >/dev/null; then
-    sudo pacman -Sy --noconfirm curl ca-certificates
+    as_root pacman -Sy --noconfirm curl ca-certificates
   else
     fail "Install curl and run this installer again"
   fi
@@ -560,16 +582,16 @@ install_download_client() {
 install_container_runtime() {
   if [[ ! -x /usr/bin/podman ]] || ! command -v newuidmap >/dev/null || ! command -v newgidmap >/dev/null; then
     if command -v apt-get >/dev/null; then
-      sudo env DEBIAN_FRONTEND=noninteractive apt-get update
-      sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y podman uidmap slirp4netns fuse-overlayfs
+      as_root env DEBIAN_FRONTEND=noninteractive apt-get update
+      as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y podman uidmap slirp4netns fuse-overlayfs
     elif command -v dnf >/dev/null; then
-      sudo dnf install -y podman shadow-utils slirp4netns fuse-overlayfs
+      as_root dnf install -y podman shadow-utils slirp4netns fuse-overlayfs
     elif command -v yum >/dev/null; then
-      sudo yum install -y podman shadow-utils slirp4netns fuse-overlayfs
+      as_root yum install -y podman shadow-utils slirp4netns fuse-overlayfs
     elif command -v zypper >/dev/null; then
-      sudo zypper --non-interactive install podman shadow
+      as_root zypper --non-interactive install podman shadow
     elif command -v pacman >/dev/null; then
-      sudo pacman -Sy --noconfirm podman shadow slirp4netns fuse-overlayfs
+      as_root pacman -Sy --noconfirm podman shadow slirp4netns fuse-overlayfs
     else
       fail "A supported package manager is required"
     fi
@@ -580,7 +602,8 @@ install_container_runtime() {
 }
 
 ensure_subordinate_ids() {
-  sudo env TARGET_USER="$AGENT_USER" bash -c '
+  # shellcheck disable=SC2016 # The privileged child expands these variables.
+  as_root env TARGET_USER="$AGENT_USER" bash -c '
     set -Eeuo pipefail
     exec 9>/run/lock/clawctl-subids.lock
     flock 9
@@ -620,11 +643,89 @@ ensure_subordinate_ids() {
 }
 
 tailscale_connected() {
-  sudo tailscale ip -4 2>/dev/null | awk 'NF { found=1 } END { exit !found }'
+  as_root tailscale ip -4 2>/dev/null | awk 'NF { found=1 } END { exit !found }'
 }
 
 STEP="privilege check"
-sudo -n true 2>/dev/null || sudo -v
+if [[ -z "$TARGET_AGENT_USER" ]]; then as_root -n true 2>/dev/null || as_root -v; fi
+
+CONFIG_HOME="$AGENT_HOME/.config"
+CONFIG_DIR="$CONFIG_HOME/clawctl"
+UNIT_PARENT="$CONFIG_HOME/systemd"
+UNIT_DIR="$UNIT_PARENT/user"
+SYSTEM_UNIT_DIR="${CLAWCTL_SYSTEM_UNIT_DIR:-/etc/systemd/system}"
+CONFIG_FILE="$CONFIG_DIR/agent.json"
+LEGACY_UNIT_FILE="$UNIT_DIR/clawctl-agent.service"
+SYSTEM_UNIT_FILE="$SYSTEM_UNIT_DIR/clawctl-agent.service"
+# Ops test hook, like CLAWCTL_SYSTEM_UNIT_DIR; not an operator option.
+SYSTEM_BIN_DIR="${CLAWCTL_SYSTEM_BIN_DIR:-/usr/local/bin}"
+[[ "$SYSTEM_BIN_DIR" =~ ^/[a-zA-Z0-9._/-]+$ && "$SYSTEM_BIN_DIR" != *"/../"* && "$SYSTEM_BIN_DIR" != */.. ]] || fail "Unsafe system binary directory"
+BIN_FILE="$SYSTEM_BIN_DIR/clawctl-agent"
+
+if [[ "$PREPARE_JOIN" == 1 ]]; then
+  if [[ ! -d "$AGENT_HOME" ]] || ! as_agent test -w "$AGENT_HOME"; then
+    fail "Choose an account with a writable home directory."
+  fi
+  if [[ -e "$CONFIG_FILE" || -L "$CONFIG_FILE" ]]; then
+    [[ -f "$CONFIG_FILE" && ! -L "$CONFIG_FILE" && $(stat -c '%u:%a' "$CONFIG_FILE") == "$AGENT_UID:600" ]] ||
+      fail "Check agent.json ownership and set its mode to 0600."
+    # Read account files only as their owner. The only config value printed is
+    # a machine ID of the Hub's shape; never echo any other.
+    ENROLLED_MACHINE_ID="$(as_agent python3 -I - "$CONFIG_FILE" "$HUB" <<'PY'
+import json, re, sys
+try:
+    with open(sys.argv[1]) as f:
+        config = json.load(f)
+    if not all(isinstance(config.get(k), str) and config[k] for k in ("machine_id", "agent_token", "hub_url")):
+        raise ValueError
+except (AttributeError, ValueError, OSError):
+    sys.exit("Restore the agent configuration before joining.")
+if config["hub_url"].rstrip("/") != sys.argv[2]:
+    sys.exit("Already enrolled to a different Hub. Run install-agent.sh --reenroll as the agent account.")
+if re.fullmatch(r"[A-Za-z0-9-]{1,64}", config["machine_id"]):
+    print(config["machine_id"])
+PY
+)" || exit 1
+    ENROLLED_DEVICE="the device"
+    if [[ -n "$ENROLLED_MACHINE_ID" ]]; then ENROLLED_DEVICE="device $ENROLLED_MACHINE_ID"; fi
+    if ! systemctl is-active --quiet clawctl-agent.service &&
+       ! as_agent systemctl --user is-active --quiet clawctl-agent.service; then
+      [[ -f "$SYSTEM_UNIT_FILE" && ! -L "$SYSTEM_UNIT_FILE" ]] ||
+        fail "Already enrolled to $HUB without an agent service. Retire $ENROLLED_DEVICE in that Hub, remove $CONFIG_FILE, and run the join command again."
+      as_root systemctl reset-failed clawctl-agent.service 2>/dev/null || true
+      if ! as_root systemctl enable clawctl-agent.service ||
+         ! SERVICE_STARTED_AT="$(date -u '+%Y-%m-%dT%H:%M:%SZ')" ||
+         ! as_root systemctl restart clawctl-agent.service ||
+         ! systemctl is-active --quiet clawctl-agent.service ||
+         ! as_agent "$BIN_FILE" verify --hub "$HUB" --since "$SERVICE_STARTED_AT" --timeout 2m; then
+        fail "The agent service did not reach the Hub. Check: systemctl status clawctl-agent.service"
+      fi
+      : >"$SCRIPT_DIR/agent-started"
+    fi
+    if [[ -f "$SYSTEM_UNIT_DIR/clawctl-fleet-apply.path" ]]; then
+      failed_unit=''
+      for unit in clawctl-fleet-apply.timer clawctl-fleet-apply.path; do
+        if systemctl is-active --quiet "$unit"; then continue; fi
+        as_root systemctl reset-failed "$unit" 2>/dev/null || true
+        as_root systemctl start "$unit" || true
+        if systemctl is-active --quiet "$unit"; then
+          : >"$SCRIPT_DIR/applier-started"
+        else
+          failed_unit=$unit
+        fi
+      done
+      if [[ -n $failed_unit ]]; then
+        fail "$failed_unit did not start. Check: systemctl status $failed_unit"
+      fi
+    fi
+    : >"$SCRIPT_DIR/already-joined"
+    exit 0
+  fi
+  if systemctl is-active --quiet clawctl-agent.service; then
+    fail "An agent is running. Use its account with --user NAME."
+  fi
+  [[ ! -L "$LEGACY_UNIT_FILE" && ( ! -e "$LEGACY_UNIT_FILE" || -f "$LEGACY_UNIT_FILE" ) ]] || fail "Check the legacy agent unit path."
+fi
 
 STEP="container runtime"
 if [[ "$NO_CONTAINER_RUNTIME" == 0 ]]; then
@@ -649,9 +750,9 @@ else
     SECRET_FILES+=("$TAILSCALE_INSTALLER")
     curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
       https://tailscale.com/install.sh --output "$TAILSCALE_INSTALLER"
-    sudo sh "$TAILSCALE_INSTALLER"
+    as_root sh "$TAILSCALE_INSTALLER"
   fi
-  sudo systemctl enable --now tailscaled.service
+  as_root systemctl enable --now tailscaled.service
 
   STEP="Tailscale connect"
   if ! tailscale_connected; then
@@ -666,19 +767,14 @@ else
     else
       fail "Tailscale is not connected; use --tailscale-auth-key-file FILE"
     fi
-    sudo tailscale up --auth-key="file:$TAILSCALE_KEY_FILE"
+    as_root tailscale up --auth-key="file:$TAILSCALE_KEY_FILE"
   fi
-  TAILSCALE_IP="$(sudo tailscale ip -4 | awk 'NF { print; exit }')"
+  TAILSCALE_IP="$(as_root tailscale ip -4 | awk 'NF { print; exit }')"
   [[ -n "$TAILSCALE_IP" ]] || fail "Tailscale did not assign an IPv4 address"
   echo "Tailscale connected: $TAILSCALE_IP"
 fi
 
 BIN_DIR="$AGENT_HOME/.local/bin"
-CONFIG_HOME="$AGENT_HOME/.config"
-CONFIG_DIR="$CONFIG_HOME/clawctl"
-UNIT_PARENT="$CONFIG_HOME/systemd"
-UNIT_DIR="$UNIT_PARENT/user"
-SYSTEM_UNIT_DIR="${CLAWCTL_SYSTEM_UNIT_DIR:-/etc/systemd/system}"
 LOCAL_HOME="$AGENT_HOME/.local"
 SHARE_DIR="$LOCAL_HOME/share"
 RUNTIME_DIR="$SHARE_DIR/clawctl"
@@ -691,15 +787,8 @@ HERMES_DATA_DIR="$HERMES_DIR/data"
 OPENCLAW_DIR="$RUNTIME_DIR/openclaw"
 OPENCLAW_DROPIN_DIR="$UNIT_DIR/openclaw-gateway.service.d"
 OPENCLAW_STATE_DIR="$AGENT_HOME/.openclaw"
-CONFIG_FILE="$CONFIG_DIR/agent.json"
-LEGACY_UNIT_FILE="$UNIT_DIR/clawctl-agent.service"
-SYSTEM_UNIT_FILE="$SYSTEM_UNIT_DIR/clawctl-agent.service"
 HERMES_UNIT_FILE="$UNIT_DIR/clawctl-hermes.service"
 OPENCLAW_UNIT_FILE="$UNIT_DIR/openclaw-gateway.service"
-# Ops test hook, like CLAWCTL_SYSTEM_UNIT_DIR; not an operator option.
-SYSTEM_BIN_DIR="${CLAWCTL_SYSTEM_BIN_DIR:-/usr/local/bin}"
-[[ "$SYSTEM_BIN_DIR" =~ ^/[a-zA-Z0-9._/-]+$ && "$SYSTEM_BIN_DIR" != *"/../"* && "$SYSTEM_BIN_DIR" != */.. ]] || fail "Unsafe system binary directory"
-BIN_FILE="$SYSTEM_BIN_DIR/clawctl-agent"
 
 [[ ! -L "$OPENCLAW_UNIT_FILE" ]] || fail "OpenClaw unit path is a symlink: $OPENCLAW_UNIT_FILE"
 [[ ! -e "$OPENCLAW_UNIT_FILE" || -f "$OPENCLAW_UNIT_FILE" ]] || fail "OpenClaw unit path is not a regular file: $OPENCLAW_UNIT_FILE"
@@ -723,15 +812,36 @@ ensure_owned_directory "$OPENCLAW_DIR" 0700
 ensure_owned_directory "$OPENCLAW_DROPIN_DIR" 0700
 ensure_owned_directory "$OPENCLAW_STATE_DIR" 0700
 
+# Agent 是 system service，但它管理的 Hermes、OpenClaw 與 BAT 仍是 user
+# services。先開 linger 並拉起 user manager，agent 才能透過上面的 bus
+# 環境變數在登出後繼續管理它們。
+STEP="user manager persistence"
+as_root busctl --system status >/dev/null 2>&1 ||
+  fail "The system bus is not answering. Check: systemctl status dbus.socket systemd-logind.service"
+as_root loginctl enable-linger "$AGENT_USER" || fail "Check systemd-logind and enable linger for $AGENT_USER."
+[[ "$(loginctl show-user "$AGENT_USER" --property=Linger --value)" == "yes" ]] || fail "linger is not enabled for $AGENT_USER"
+as_root systemctl start "user@$AGENT_UID.service" || fail "Start the systemd user manager for $AGENT_USER."
+export XDG_RUNTIME_DIR="/run/user/$AGENT_UID"
+
+STEP="container runtime readiness"
+if [[ "$NO_CONTAINER_RUNTIME" == 0 ]]; then
+  PODMAN_ROOTLESS="$(as_agent systemd-run --user --wait --pipe --quiet --collect --service-type=exec \
+    --unit=clawctl-podman-readiness -- /usr/bin/podman info --format '{{.Host.Security.Rootless}}')" ||
+    fail "Check rootless podman with podman info as $AGENT_USER."
+  [[ "$PODMAN_ROOTLESS" == "true" ]] || fail "Check rootless podman with podman info as $AGENT_USER."
+fi
+
+if [[ "$PREPARE_JOIN" == 1 ]]; then exit 0; fi
+
 STEP="agent install"
 if [[ "$REENROLL" == 1 && -f "$CONFIG_FILE" && -f "$BIN_FILE" ]]; then
   BACKUP_BINARY="$(mktemp)"
   SECRET_FILES+=("$BACKUP_BINARY")
   cp "$BIN_FILE" "$BACKUP_BINARY"
 fi
-sudo install -d -m 0755 "$SYSTEM_BIN_DIR"
-sudo install -m 0755 -o root -g root "$BIN_SRC" "$BIN_FILE.new"
-sudo mv -f "$BIN_FILE.new" "$BIN_FILE"
+as_root install -d -m 0755 "$SYSTEM_BIN_DIR"
+as_root install -m 0755 -o root -g root "$BIN_SRC" "$BIN_FILE.new"
+as_root mv -f "$BIN_FILE.new" "$BIN_FILE"
 restore_binary_label
 AGENT_VERSION="$("$BIN_FILE" version)"
 [[ -n "$AGENT_VERSION" ]] || fail "clawctl-agent version is empty"
@@ -749,22 +859,6 @@ if [[ ! -e "$OPENCLAW_UNIT_FILE" && ! -L "$OPENCLAW_UNIT_FILE" ]] ||
   as_agent mv -f "$OPENCLAW_UNIT_FILE.new" "$OPENCLAW_UNIT_FILE"
 fi
 echo "Agent installed: $AGENT_VERSION"
-
-# Agent 是 system service，但它管理的 Hermes、OpenClaw 與 BAT 仍是 user
-# services。先開 linger 並拉起 user manager，agent 才能透過上面的 bus
-# 環境變數在登出後繼續管理它們。
-STEP="user manager persistence"
-sudo loginctl enable-linger "$AGENT_USER"
-[[ "$(loginctl show-user "$AGENT_USER" --property=Linger --value)" == "yes" ]] || fail "linger is not enabled for $AGENT_USER"
-sudo systemctl start "user@$AGENT_UID.service"
-export XDG_RUNTIME_DIR="/run/user/$AGENT_UID"
-
-STEP="container runtime readiness"
-if [[ "$NO_CONTAINER_RUNTIME" == 0 ]]; then
-  PODMAN_ROOTLESS="$(as_agent systemd-run --user --wait --pipe --quiet --collect --service-type=exec \
-  --unit=clawctl-podman-readiness -- /usr/bin/podman info --format '{{.Host.Security.Rootless}}')"
-  [[ "$PODMAN_ROOTLESS" == "true" ]] || fail "rootless podman is not ready"
-fi
 
 STEP="agent enrollment"
 CURRENT_HUB=""
@@ -806,8 +900,8 @@ elif [[ ! -f "$CONFIG_FILE" || "$REENROLL" == "1" ]]; then
     if ! CLAWCTL_CONFIG="$STAGING_CONFIG" as_agent "$BIN_FILE" enroll --hub "$HUB" --token-file "$TOKEN_FILE"; then
       rm -f -- "$STAGING_CONFIG"
       if [[ -n "$BACKUP_BINARY" ]]; then
-        sudo install -m 0755 -o root -g root "$BACKUP_BINARY" "$BIN_FILE.new"
-        sudo mv -f "$BIN_FILE.new" "$BIN_FILE"
+        as_root install -m 0755 -o root -g root "$BACKUP_BINARY" "$BIN_FILE.new"
+        as_root mv -f "$BIN_FILE.new" "$BIN_FILE"
         restore_binary_label
       fi
       fail "Enrollment failed: old agent and configuration left untouched"
@@ -838,7 +932,7 @@ elif [[ ! -f "$CONFIG_FILE" || "$REENROLL" == "1" ]]; then
       as_agent systemctl --user is-enabled --quiet clawctl-agent.service && OLD_LEGACY_ENABLED=1
     fi
     REENROLL_PHASE=1
-    if [[ "$OLD_SYSTEM_UNIT" == 1 ]]; then sudo systemctl stop clawctl-agent.service; fi
+    if [[ "$OLD_SYSTEM_UNIT" == 1 ]]; then as_root systemctl stop clawctl-agent.service; fi
     if [[ -f "$LEGACY_UNIT_FILE" ]]; then as_agent systemctl --user stop clawctl-agent.service; fi
     mv -f "$STAGING_CONFIG" "$CONFIG_FILE"
   elif ! as_agent "$BIN_FILE" enroll --hub "$HUB" --token-file "$TOKEN_FILE"; then
@@ -856,13 +950,13 @@ fi
 STEP="agent service"
 install_agent_unit
 install_proxy_dropin
-sudo systemctl daemon-reload
+as_root systemctl daemon-reload
 [[ "$(systemctl show clawctl-agent.service --property=LoadState --value)" == "loaded" ]] || fail "clawctl-agent system unit did not load"
 [[ "$(systemctl show clawctl-agent.service --property=FragmentPath --value)" == "$SYSTEM_UNIT_FILE" ]] || fail "clawctl-agent system unit path mismatch before migration"
 [[ "$(systemctl show clawctl-agent.service --property=User --value)" == "$AGENT_USER" ]] || fail "clawctl-agent systemd User contract mismatch before migration"
 [[ "$(systemctl show clawctl-agent.service --property=ProtectSystem --value)" == "strict" ]] || fail "clawctl-agent ProtectSystem sandbox is not loaded before migration"
 [[ "$(systemctl show clawctl-agent.service --property=ProtectHome --value)" == "read-only" ]] || fail "clawctl-agent ProtectHome sandbox is not loaded before migration"
-sudo systemctl enable clawctl-agent.service
+as_root systemctl enable clawctl-agent.service
 if [[ "$REENROLL_PHASE" == 0 ]]; then
   if [[ -e "$LEGACY_UNIT_FILE" || -L "$LEGACY_UNIT_FILE" ]]; then
     [[ -f "$LEGACY_UNIT_FILE" && ! -L "$LEGACY_UNIT_FILE" ]] || fail "Legacy agent unit path is not safe: $LEGACY_UNIT_FILE"
@@ -871,9 +965,9 @@ if [[ "$REENROLL_PHASE" == 0 ]]; then
     as_agent systemctl --user daemon-reload
   fi
 fi
-sudo systemctl reset-failed clawctl-agent.service 2>/dev/null || true
+as_root systemctl reset-failed clawctl-agent.service 2>/dev/null || true
 SERVICE_STARTED_AT="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-sudo systemctl restart clawctl-agent.service
+as_root systemctl restart clawctl-agent.service
 systemctl is-active --quiet clawctl-agent.service
 
 STEP="Hub readiness"

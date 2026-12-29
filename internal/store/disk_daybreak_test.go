@@ -130,10 +130,10 @@ func TestDiskTimerRateAndBoundedRetention(t *testing.T) {
 	for i := 1; i < 25; i++ {
 		send(now.Add(time.Duration(i) * time.Minute))
 	}
-	if e := s.rdb.QueryRow(`SELECT COUNT(*) FROM disk_timer_observations WHERE machine_id=?`, machine).Scan(&n); e != nil || n != diskTimerHistoryLimit {
+	if e := s.rdb.QueryRow(`SELECT COUNT(*) FROM disk_timer_observations WHERE machine_id=?`, machine).Scan(&n); e != nil || n != DiskTimerHistoryLimit {
 		t.Fatal("history not bounded", n, e)
 	}
-	if e := s.ReconcileDiskOwnership(now.Add(15 * 24 * time.Hour)); e != nil {
+	if e := s.ReconcileDiskOwnership(now.Add((DiskTimerHistoryDays + 1) * 24 * time.Hour)); e != nil {
 		t.Fatal(e)
 	}
 	if e := s.rdb.QueryRow(`SELECT COUNT(*) FROM disk_timer_observations WHERE machine_id=?`, machine).Scan(&n); e != nil || n != 1 {

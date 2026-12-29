@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/restoredrill"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func drillStampPath(dbPath string) string {
@@ -17,6 +18,17 @@ func drillStampPath(dbPath string) string {
 }
 
 func readDrillStamp(path string) (time.Time, bool) { return restoredrill.ReadStamp(path) }
+
+// hubRestoreDrillRunner is the restore drill of the Hub that serves dbPath: the
+// backups directory next to the database and the drill stamp. The daily report
+// read from a stopped Hub's database uses the same one.
+func hubRestoreDrillRunner(dbPath string, st *store.Store) restoredrill.Runner {
+	return restoredrill.Runner{
+		BackupsDir: filepath.Join(filepath.Dir(dbPath), "backups"),
+		StampPath:  drillStampPath(dbPath),
+		Live:       st,
+	}
+}
 
 func humanBytes(n int64) string {
 	switch {

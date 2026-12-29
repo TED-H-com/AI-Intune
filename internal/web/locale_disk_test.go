@@ -29,7 +29,7 @@ func diskLocalePages() map[string]page {
 			"Prepare a disabled Hub apply schedule with the current policy and script.",
 			"Enable disk writes in Hub configuration before handoff.",
 			"A fresh known local timer observation is required.",
-			"Canary comparison incomplete; explicit override with reason is available.",
+			store.DiskCanaryIncomplete,
 		},
 		Observation: &model.DiskTimerObservation{Scope: "user", Known: true, Installed: true, Enabled: true, Active: true,
 			ObservedAt: now, ReceivedAt: now, ReceiptSequence: 1, SummaryAgeSeconds: &age,
@@ -49,8 +49,8 @@ func diskLocalePages() map[string]page {
 	status := store.DiskOpsStatus{
 		MachineID: "disk-fixture", Thresholds: store.DefaultDiskPolicy().Thresholds, IgnoredMounts: 2,
 		Mounts: []store.DiskMountUsage{
-			{Mount: "/", TotalBytes: 1073741824, AvailableBytes: 104857600, Percent: 95, MeasuredAt: "2026-10-01T12:00:00Z"},
-			{Mount: "/data", TotalBytes: 1073741824, AvailableBytes: 214748364, Percent: 88},
+			{Mount: "/", TotalBytes: 1073741824, AvailableBytes: 53687091, Percent: 95, MeasuredAt: "2026-10-01T12:00:00Z"},
+			{Mount: "/data", TotalBytes: 1073741824, AvailableBytes: 128849019, Percent: 88},
 			{Mount: "/srv", TotalBytes: 1073741824, AvailableBytes: 966367641, Percent: 10},
 		},
 		Growth: []store.DiskGrowth{
@@ -84,7 +84,7 @@ func diskLocalePages() map[string]page {
 	writes.WritesEnabled = true
 	return map[string]page{
 		"disk": {DiskMachine: &diskMachinePage{Status: status, Canary: canary, Policies: policies, Schedules: schedules, History: history, Reports: reports}},
-		"disk-writes": {DiskMachine: &diskMachinePage{Status: writes, Policies: policies, Schedules: schedules,
+		"disk-writes": {DiskMachine: &diskMachinePage{CleanupAvailable: true, Status: writes, Policies: policies, Schedules: schedules,
 			Reports: []store.DiskReportSummary{{ID: "report-complete", CreatedAt: "2026-10-01T12:00:00Z", ItemCount: 1}}}},
 		"disk-monitor-only": {DiskMachine: &diskMachinePage{MonitorOnly: true, Status: status, Policies: policies, Schedules: schedules}},
 		"disk-rollback":     {DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: "disk-fixture", OwnershipRecords: []store.DiskOwnership{rollback}}}},
@@ -92,7 +92,7 @@ func diskLocalePages() map[string]page {
 			Request: `{"script_id":"disk-safe-clean-v2"}`, Digest: "sha256:fixture", Key: "fixture-key", Operation: "script"}},
 		"disk-review-apply": {DiskMachine: &diskMachinePage{Status: writes, Review: localized("disk.op.schedule"),
 			Request: `{"name":"safe-disk-user"}`, Digest: "sha256:fixture", Key: "fixture-key", Operation: "upsert"}},
-		"disk-handoff": {DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: "disk-fixture"},
+		"disk-handoff": {DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: "disk-fixture", WritesEnabled: true},
 			OwnershipReview: &store.DiskOwnershipResult{Ownership: root}, Operation: "handoff", Request: `{"scope":"root"}`, Digest: "sha256:fixture", Key: "fixture-key"}},
 		"disk-rollback-review": {DiskMachine: &diskMachinePage{Status: store.DiskOpsStatus{MachineID: "disk-fixture"},
 			OwnershipReview: &store.DiskOwnershipResult{Ownership: user}, Operation: "rollback", Request: `{"scope":"user"}`, Digest: "sha256:fixture", Key: "fixture-key"}},
@@ -107,33 +107,34 @@ func diskLocalePages() map[string]page {
 // category names are data.
 func TestDiskMachinePageRendersInTheRequestLanguage(t *testing.T) {
 	s, _ := newServer(t)
+	measured := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
 	expected := map[string][]localizedText{
 		"disk": {
-			localized("disk.heading", "disk-fixture"), localized("disk.ownership.state.local_owned"),
+			localized("disk.heading", "Sample-Host-1"), localized("disk.summary.usage"), localized("disk.ownership.state.local_owned"),
 			localized("disk.ownership.state.handoff_pending"), localized("disk.ownership.blocker.schedule"),
-			localized("disk.ownership.blocker.root_helper"), localized("disk.ownership.handoff_pending"),
+			localized("disk.ownership.blocker.root_helper"), localized("disk.ownership.blocker.canary"), localized("disk.ownership.handoff_pending"),
 			localized("disk.ownership.enable_command"), localized("disk.canary.incomplete", 3, 7),
 			localized("disk.canary.agrees"), localized("disk.canary.differs"), localized("disk.timer.summary_age", 3600),
 			localized("disk.timer.weekly"), localized("disk.timer.unknown"),
 			localized("disk.alert.mount_critical", "/"), localized("disk.alert.dual_owner", localized("disk.scope.root")),
 			localized("disk.alert.growth_to_full", "/data", 12.0, 30, 30.0, 4, 2.0), localized("disk.alerts.mount_missing"),
 			localized("disk.alerts.cleared"), localized("disk.alerts.open"), localized("disk.alerts.ignored", 2),
-			localized("disk.writes_disabled.heading"), localized("disk.actions.outcomes", 2, 1, 3),
+			localized("disk.writes_off"), localized("disk.actions.outcomes", 2, 1, 3),
 			localized("disk.growth.rate_to_full", "/data", 12.0, 30, 30.0, 4, 2.0),
 			localized("disk.growth.rate_no_full", "/srv", 1.0, 30, 30.0, 4), localized("disk.growth.rate_unknown", "/var"),
 			localized("disk.mounts.thresholds", 85, 93), localized("disk.level.critical"), localized("disk.level.warning"),
-			localized("disk.level.healthy"), localized("disk.mounts.measured", "2026-10-01T12:00:00Z"),
+			localized("disk.level.healthy"), localized("disk.mounts.measured", measured),
 			localized("disk.categories.status.ok"), localized("disk.categories.status.skipped"),
 			localized("disk.categories.status.error"), localized("disk.categories.status.busy"),
-			localized("disk.deep.report_link", "2026-10-01T12:00:00Z", 3), localized("disk.deep.partial"),
+			localized("disk.deep.report_link", measured, 3), localized("disk.deep.partial"),
 			localized("disk.deep.budget"), localized("schedules.paused.monitor_only"), localized("disk.schedule.disabled"),
 			localized("disk.schedule.enabled"), localized("disk.history.manual"), localized("jobs.state.succeeded"),
-			localized("jobs.state.failed"), localized("disk.ownership.review_handoff"),
+			localized("jobs.state.failed"), localized("disk.ownership.review_rollback"),
 		},
-		"disk-writes":          {localized("disk.op.cleanup"), localized("disk.deep.complete"), localized("disk.schedule.run_now")},
+		"disk-writes":          {localized("disk.summary.cleanup"), localized("disk.ownership.review_handoff"), localized("disk.op.cleanup"), localized("disk.deep.complete"), localized("disk.schedule.run_now")},
 		"disk-monitor-only":    {localized("machine.profile.monitor_only"), localized("disk.monitor_only")},
 		"disk-rollback":        {localized("disk.ownership.rollback_pending"), localized("disk.ownership.state.rollback_pending"), localized("disk.timer.observation_unknown")},
-		"disk-review":          {localized("disk.op.cleanup"), localized("disk.review.summary"), localized("disk.writes_disabled.restart")},
+		"disk-review":          {localized("disk.op.cleanup"), localized("disk.review.summary"), localized("disk.writes_off")},
 		"disk-review-apply":    {localized("disk.op.schedule"), localized("disk.review.apply"), localized("reauth.tailscale")},
 		"disk-handoff":         {localized("disk.ownership.confirm_handoff"), localized("disk.ownership.type_id", "disk-fixture"), localized("disk.ownership.confirm")},
 		"disk-rollback-review": {localized("disk.ownership.confirm_rollback"), localized("disk.ownership.rollback_note")},
@@ -147,7 +148,8 @@ func TestDiskMachinePageRendersInTheRequestLanguage(t *testing.T) {
 			req := httptest.NewRequest("GET", "/machines/disk-fixture/disk", nil)
 			req.Header.Set("Accept-Language", string(locale))
 			rec := httptest.NewRecorder()
-			data.Title, data.TitleText = "Disk", localized("disk.heading", "disk-fixture")
+			data.Title, data.TitleText = "Disk", localized("disk.heading", "Sample-Host-1")
+			data.DiskMachine.DisplayName = "Sample-Host-1"
 			s.render(rec, operatorauth.WithPrincipal(req, diskWebPrincipal(true, false, "")), "disk_machine.html", data)
 			body := rec.Body.String()
 			if !strings.Contains(body, "</html>") {

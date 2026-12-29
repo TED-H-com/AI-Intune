@@ -11,8 +11,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/signin"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/google/uuid"
 )
 
@@ -32,7 +34,14 @@ type SigninSession struct {
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Reason    string    `json:"reason"`
+	// ExitStatus is the status the CLI exited with when that exit failed
+	// the sign-in; nil when the agent reported none.
+	ExitStatus *int `json:"exit_status,omitempty"`
 }
+
+// SigninExitFailedReason is the reason a session records when the CLI's exit
+// failed the sign-in.
+const SigninExitFailedReason = "The CLI could not complete sign-in"
 
 // ErrSigninVersionUnread refuses a Hub-started sign-in for a CLI whose
 // version the probe could not read on that machine (SPEC 6.2: an unknown
@@ -84,7 +93,7 @@ func (s *Store) SetSigninTransport(send func(string, model.SigninCommand) error)
 	s.signins.send = send
 }
 func (s *Store) SigninSessions() ([]SigninSession, error) {
-	rows, e := s.rdb.Query(`SELECT id,machine_id,cli,slot,state,created_at,expires_at,reason FROM signin_sessions WHERE state IN ('pending','started','waiting_for_code','submitted') OR created_at>=? ORDER BY created_at DESC`, fmtTime(s.now().Add(-15*time.Minute)))
+	rows, e := s.rdb.Query(`SELECT id,machine_id,cli,slot,state,created_at,expires_at,reason,exit_status FROM signin_sessions WHERE state IN ('pending','started','waiting_for_code','submitted') OR created_at>=? ORDER BY created_at DESC`, fmtTime(s.now().Add(-15*time.Minute)))
 	if e != nil {
 		return nil, e
 	}
@@ -93,15 +102,59 @@ func (s *Store) SigninSessions() ([]SigninSession, error) {
 	for rows.Next() {
 		var v SigninSession
 		var created, expiry string
-		if e = rows.Scan(&v.ID, &v.MachineID, &v.CLI, &v.Slot, &v.State, &created, &expiry, &v.Reason); e != nil {
+		var exit sql.NullInt64
+		if e = rows.Scan(&v.ID, &v.MachineID, &v.CLI, &v.Slot, &v.State, &created, &expiry, &v.Reason, &exit); e != nil {
 			return nil, e
 		}
 		v.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 		v.ExpiresAt, _ = time.Parse(time.RFC3339Nano, expiry)
+		if exit.Valid {
+			status := int(exit.Int64)
+			v.ExitStatus = &status
+		}
 		out = append(out, v)
 	}
 	return out, rows.Err()
 }
+
+// CheckinSchedule is when a machine last checked in and when it checks in
+// next, by the intervals and Hub stops its verdict uses.
+type CheckinSchedule struct {
+	Last time.Time
+	// DueBy is the latest moment the machine checks in again if it keeps its
+	// interval (state.CheckinDueBy).
+	DueBy time.Time
+	// Deadline is the moment after which it is unreachable
+	// (state.CheckinDeadline).
+	Deadline time.Time
+}
+
+// NextCheckin reads machine's check-in schedule at now. ok is false when it
+// never checked in.
+func (s *Store) NextCheckin(machine string, now time.Time) (CheckinSchedule, bool, error) {
+	now = now.UTC()
+	tx, err := s.rdb.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return CheckinSchedule{}, false, err
+	}
+	defer tx.Rollback()
+	last, reported, answered, ok, err := latestCheckinSettings(tx, machine, now)
+	if err != nil || !ok {
+		return CheckinSchedule{}, false, err
+	}
+	intervals, err := effectiveMachineIntervals(tx, machine, reported, answered)
+	if err != nil {
+		return CheckinSchedule{}, false, err
+	}
+	stops, err := hubStops(tx, now)
+	if err != nil {
+		return CheckinSchedule{}, false, err
+	}
+	f := state.Facts{EverCheckedIn: true, LastCheckinReceived: last,
+		CheckinInterval: intervals.checkin, HubStops: stops}
+	return CheckinSchedule{Last: last, DueBy: state.CheckinDueBy(f), Deadline: state.CheckinDeadline(f)}, true, nil
+}
+
 func (s *Store) StartSignin(ctx context.Context, machine, cli string, slot int, a AuditEntry) (SigninSession, error) {
 	v := SigninSession{ID: uuid.NewString(), MachineID: machine, CLI: cli, Slot: slot, State: "pending", CreatedAt: s.now()}
 	v.ExpiresAt = v.CreatedAt.Add(15 * time.Minute)
@@ -362,7 +415,7 @@ func (s *Store) UpdateSignin(machine string, u model.SigninUpdate) error {
 		return errors.New("sign-in has ended")
 	}
 	// Ignore arbitrary agent reasons. Closed vocabulary prevents secret-bearing diagnostics.
-	reasons := map[string]string{"success": "Sign-in completed", "exit_failed": "The CLI could not complete sign-in", "timeout": "Sign-in timed out", "cancelled": "Sign-in cancelled", "delivery_failed": "Agent connection interrupted", "limit": "Four sign-ins are already running", "start_failed": "The CLI could not be started", "browser_required": "Finish in a browser on that machine is required", "logged_out": "You are not logged into Antigravity", "not_configured": "The CLI exited but no saved sign-in was found"}
+	reasons := map[string]string{"success": "Sign-in completed", "exit_failed": SigninExitFailedReason, "timeout": "Sign-in timed out", "cancelled": "Sign-in cancelled", "delivery_failed": "Agent connection interrupted", "limit": "Four sign-ins are already running", "start_failed": "The CLI could not be started", "browser_required": "Finish in a browser on that machine is required", "logged_out": "You are not logged into Antigravity", "not_configured": "The CLI exited but no saved sign-in was found"}
 	reason := reasons[u.Reason]
 	if u.State != "waiting_for_code" && u.State != "started" && u.State != "done" && u.State != "failed" {
 		return errors.New("invalid sign-in result")
@@ -373,7 +426,14 @@ func (s *Store) UpdateSignin(machine string, u model.SigninUpdate) error {
 	if (state == "waiting_for_code" && u.State == "started") || (state == "submitted" && (u.State == "waiting_for_code" || u.State == "started")) {
 		return nil
 	}
-	if _, e = tx.Exec(`UPDATE signin_sessions SET state=?,reason=? WHERE id=?`, u.State, reason, u.ID); e != nil {
+	// Only a CLI exit that failed the sign-in carries a status, 1 to 255.
+	var exit sql.NullInt64
+	if u.State == "failed" && u.Reason == "exit_failed" && u.ExitStatus != nil && *u.ExitStatus >= 1 && *u.ExitStatus <= 255 {
+		exit = sql.NullInt64{Int64: int64(*u.ExitStatus), Valid: true}
+	} else {
+		u.ExitStatus = nil
+	}
+	if _, e = tx.Exec(`UPDATE signin_sessions SET state=?,reason=?,exit_status=? WHERE id=?`, u.State, reason, exit, u.ID); e != nil {
 		return e
 	}
 	if u.State == "done" || u.State == "failed" {
@@ -412,9 +472,11 @@ type SigninHost struct {
 	// VersionUnread is true when the latest probe found this CLI on the
 	// machine but could not read its version; the Hub then starts no sign-in.
 	VersionUnread bool `json:"version_unread,omitempty"`
+	// NeedsSignin is true when someone needs to sign in to this account on
+	// this machine (see signinNeeded).
+	NeedsSignin bool `json:"needs_signin,omitempty"`
 	// AuthHealth.NotInstalled is also set when the latest probe did not find
-	// this CLI on the machine and its account is not signed in. A sign-in
-	// needs the CLI, so the row asks for none and is not counted in Needs.
+	// this CLI on the machine and its account is not signed in.
 	model.AuthHealth
 }
 type SigninGroup struct {
@@ -422,69 +484,79 @@ type SigninGroup struct {
 	Account string       `json:"account,omitempty"`
 	Slot    int          `json:"slot,omitempty"`
 	Hosts   []SigninHost `json:"hosts"`
-	Needs   int          `json:"needs"`
+	// Needs counts the machines in Hosts that need a sign-in.
+	Needs int `json:"needs"`
+
+	// SavedSigninIssue groups absent CLIs whose saved sign-in needs attention on the device.
+	SavedSigninIssue model.CredStatus `json:"saved_signin_issue,omitempty"`
 }
 
+// signinTextMaxBytes bounds the sign-in text a device reported for display.
+const signinTextMaxBytes = 256
+
 func (s *Store) Signins() ([]SigninGroup, error) {
-	// The latest probe of each CLI says whether the machine has it and whether
-	// its version could be read.
-	unread, absent := map[string]bool{}, map[string]bool{}
-	toolRows, e := s.rdb.Query(`SELECT machine_id,subject,COALESCE(json_extract(payload,'$.support'),''),COALESCE(json_extract(payload,'$.present'),0) FROM observed_latest WHERE kind=? AND json_valid(payload)`, KindCLITool)
-	if e != nil {
-		return nil, e
-	}
-	for toolRows.Next() {
-		var machine, tool, support string
-		var present bool
-		if e = toolRows.Scan(&machine, &tool, &support, &present); e != nil {
-			toolRows.Close()
-			return nil, e
-		}
-		key := machine + "\x00" + tool
-		unread[key] = support == string(model.SupportUnsupported)
-		absent[key] = !present
-	}
-	e = toolRows.Err()
-	toolRows.Close()
-	if e != nil {
-		return nil, e
-	}
-	rows, e := s.rdb.Query(`SELECT o.machine_id,m.display_name,m.execution_policy<>'managed',o.payload FROM observed_latest o JOIN machine_registry m ON m.machine_id=o.machine_id WHERE o.kind='auth_health' AND m.retired_at IS NULL ORDER BY m.display_name`)
+	now := s.Now()
+	// The agy executable and its primary credential have different subjects.
+	rows, e := s.rdb.Query(`
+SELECT o.machine_id, m.display_name, m.execution_policy<>'managed', o.payload,
+       COALESCE(json_extract(t.payload,'$.support'),''), COALESCE(json_extract(t.payload,'$.present'),0),
+       t.subject IS NOT NULL, COALESCE(c.payload,'')
+  FROM observed_latest o JOIN machine_registry m ON m.machine_id=o.machine_id
+  LEFT JOIN observed_latest t ON t.machine_id=o.machine_id AND t.kind=?
+       AND t.subject=json_extract(o.payload,'$.cli') AND json_valid(t.payload)
+  LEFT JOIN observed_latest c ON c.machine_id=o.machine_id AND c.kind=?
+       AND c.subject=CASE json_extract(o.payload,'$.cli') WHEN 'agy' THEN 'gemini' ELSE json_extract(o.payload,'$.cli') END
+       AND json_extract(o.payload,'$.slot')=1
+ WHERE o.kind='auth_health' AND m.retired_at IS NULL AND json_valid(o.payload)
+ ORDER BY m.display_name`, KindCLITool, KindCredential)
 	if e != nil {
 		return nil, e
 	}
 	defer rows.Close()
-	groups := map[string]*SigninGroup{}
+	type groupKey struct {
+		cli, account string
+		slot         int
+		issue        model.CredStatus
+	}
+	groups := map[groupKey]*SigninGroup{}
 	for rows.Next() {
 		var h SigninHost
-		var payload string
-		if e = rows.Scan(&h.MachineID, &h.DisplayName, &h.MonitorOnly, &payload); e != nil {
+		var payload, support, credential string
+		var present, observed bool
+		if e = rows.Scan(&h.MachineID, &h.DisplayName, &h.MonitorOnly, &payload, &support, &present, &observed, &credential); e != nil {
 			return nil, e
 		}
 		if json.Unmarshal([]byte(payload), &h.AuthHealth) != nil {
 			continue
 		}
-		if tool := signinProbeTool(h.CLI); tool != "" {
-			h.VersionUnread = unread[h.MachineID+"\x00"+tool]
-			h.NotInstalled = h.NotInstalled || h.Status != "ok" && absent[h.MachineID+"\x00"+tool]
-		}
-		h.NotInstalled = h.NotInstalled && h.Status != "ok"
-		key := h.CLI + "/" + strings.ToLower(h.Account)
+		// The device wrote these; pages and the daily report show them as text.
+		h.CLI, _, _ = boundedtext.Scrub(h.CLI, signinTextMaxBytes)
+		h.Account, _, _ = boundedtext.Scrub(h.Account, signinTextMaxBytes)
+		h.Reason, _, _ = boundedtext.Scrub(h.Reason, signinTextMaxBytes)
+		key := groupKey{cli: h.CLI, account: strings.ToLower(h.Account)}
 		if h.Account == "" {
-			key += "/" + strconv.Itoa(h.Slot)
+			key.slot = h.Slot
 		}
+		issue, renews := signinCredential(credential, now, present)
+		if signinProbeTool(h.CLI) != "" && observed {
+			h.VersionUnread = support == string(model.SupportUnsupported)
+			if !present {
+				h.NotInstalled = true
+				key.issue = issue
+			}
+		}
+		h.NotInstalled = h.NotInstalled && (h.Status != "ok" || key.issue != "")
+		h.NeedsSignin = signinNeeded(h.AuthHealth, issue, renews)
 		g := groups[key]
 		if g == nil {
-			g = &SigninGroup{CLI: h.CLI, Account: h.Account, Slot: h.Slot}
+			g = &SigninGroup{CLI: h.CLI, Account: h.Account, Slot: h.Slot, SavedSigninIssue: key.issue}
 			groups[key] = g
 		}
 		g.Hosts = append(g.Hosts, h)
-		if !h.NotInstalled && (h.Status == "logged_out" || h.Status == "failing" || h.Status == "expiring") {
-			g.Needs++
-		}
 	}
 	out := []SigninGroup{}
 	for _, g := range groups {
+		g.Needs = len(NeedingSignin(*g))
 		out = append(out, *g)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -494,7 +566,10 @@ func (s *Store) Signins() ([]SigninGroup, error) {
 		if out[i].Account != out[j].Account {
 			return out[i].Account < out[j].Account
 		}
-		return out[i].Slot < out[j].Slot
+		if out[i].Slot != out[j].Slot {
+			return out[i].Slot < out[j].Slot
+		}
+		return out[i].SavedSigninIssue < out[j].SavedSigninIssue
 	})
 	return out, rows.Err()
 }

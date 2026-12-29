@@ -283,6 +283,8 @@ func TestCheckinWindowReadPlans(t *testing.T) {
 		args           []any
 		prefixes, want []string
 	}{
+		{"before outage", unreachableBetweenSQL, []any{"2026-11-14T00:00:00Z", "2026-11-15T00:00:00Z", "Unreachable"}, []string{"SEARCH c ", "SCAN c "}, []string{
+			"SEARCH c USING COVERING INDEX ix_checkin_recent (machine_id=? AND received_at<?)"}},
 		{"dead signal", fmt.Sprintf(deadSignalCheckinsSQL, "observation_age_seconds"), []any{"2026-11-14T00:00:00Z"}, []string{"SEARCH t ", "SCAN t "}, []string{
 			"SCAN t USING COVERING INDEX ix_checkin_recent",
 			"SEARCH t USING COVERING INDEX ix_checkin_recent (machine_id>?)",

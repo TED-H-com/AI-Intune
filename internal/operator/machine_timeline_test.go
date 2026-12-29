@@ -2,6 +2,9 @@ package operator
 
 import (
 	"encoding/json"
+	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -157,7 +160,11 @@ func TestATruncatedSourceThatCannotReachTheWindowStartSaysSo(t *testing.T) {
 	if machineTimelineSourceComplete(true, time.Time{}, from) {
 		t.Error("截斷了又說不出最舊一列是什麼時候，不能算完整")
 	}
-	if got := MachineTimelineIncompleteNextStep(MachineTimelineSourceJob); !strings.Contains(got, "every job") {
+	jobs := MachineTimelineSourceRead{Source: MachineTimelineSourceJob, Count: 125}
+	if got := jobs.IncompleteNextStep(1); got != "Showing 125 events from the newest jobs of this period." {
+		t.Errorf("one-day job notice = %q", got)
+	}
+	if got := jobs.IncompleteNextStep(7); !strings.Contains(got, "every job") {
 		t.Errorf("下一步沒說是哪一個來源讀不完：%q", got)
 	}
 }
@@ -178,10 +185,22 @@ func TestTheTimelineSaysWhenStateHistoryDidNotReadTheWholeWindow(t *testing.T) {
 
 	result := timelineOf(t, service, machineID, now, 0)
 	read := sourceRead(t, result, MachineTimelineSourceState)
-	wantNextStep := MachineTimelineIncompleteNextStep(MachineTimelineSourceState)
+	wantNextStep := "Choose a shorter period to read every state change."
 	if read.Complete || read.NextStep != wantNextStep || result.Complete {
 		t.Fatalf("狀態來源讀到 Count=%d、Complete=%t、NextStep=%q；整份 Complete=%t",
 			read.Count, read.Complete, read.NextStep, result.Complete)
+	}
+
+	day := timelineOf(t, service, machineID, now, 1)
+	stateRead := sourceRead(t, day, MachineTimelineSourceState)
+	if stateRead.Count != store.DetailHistoryLimit || stateRead.Complete {
+		t.Fatalf("unexpected state history: %+v", stateRead)
+	}
+	want := []string{ReportCSVTime(day.Window.To), "Health state", "incomplete",
+		"Showing the newest " + strconv.Itoa(stateRead.Count) + " state changes of this period.", "", ""}
+	rows := MachineTimelineCSV(day).Rows
+	if len(rows) != day.Total+1 || !slices.Equal(rows[day.Total], want) {
+		t.Fatalf("expected one state notice %v, got final row %v", want, rows[len(rows)-1])
 	}
 }
 
@@ -294,12 +313,16 @@ func TestAnOperatorActionLinksToExactlyTheRowsBehindIt(t *testing.T) {
 		t.Fatal("開了一張診斷工作單卻沒有留下操作員動作")
 	}
 	for _, entry := range actions {
+		link, err := url.Parse(entry.Href)
+		if err != nil || link.Query().Get("audit_id") != strconv.FormatInt(entry.Action.AuditID, 10) || link.Query().Get("machine_id") != machineID {
+			t.Errorf("wrong audit link %q", entry.Href)
+		}
 		if !strings.Contains(entry.Href, "action="+entry.Summary) {
 			t.Errorf("動作 %q 的連結沒有篩到那個動作：%q", entry.Summary, entry.Href)
 		}
 	}
-	unknown := machineTimelineActionHref(machineID, "not-an-action")
-	if strings.Contains(unknown, "action=") {
+	unknown := machineTimelineActionHref(machineID, AuditEvent{Action: "not-an-action", AuditID: 17}, result.Window)
+	if strings.Contains(unknown, "action=") || !strings.Contains(unknown, "audit_id=17&") {
 		t.Errorf("認不得的動作被拿去當篩選條件：%q", unknown)
 	}
 }
@@ -523,8 +546,7 @@ func TestTheTimelineSaysTheSameOutcomeTheJobPageSays(t *testing.T) {
 	}
 }
 
-// 匯出檔裡的列數就是畫面上的列數。一份少了幾列的匯出打開之後看起來跟完整的一模
-// 一樣，而它會被當成完整的引用。
+// A complete export contains only the events on screen.
 func TestTheTimelineExportCarriesEveryRowTheScreenShows(t *testing.T) {
 	service, st, machineID, now := machineActionsFixture(t, "timeline-export", enabledCheckin())
 	if err := st.RecordStateTransition(machineID, state.Online, "第一次報到", now.Add(-time.Hour)); err != nil {
@@ -533,6 +555,14 @@ func TestTheTimelineExportCarriesEveryRowTheScreenShows(t *testing.T) {
 	startDiagnosticJob(t, service, machineID)
 	result := timelineOf(t, service, machineID, now, 0)
 	doc := MachineTimelineCSV(result)
+	if !result.Complete {
+		t.Fatal("expected a complete timeline")
+	}
+	for _, row := range doc.Rows {
+		if row[2] == "incomplete" {
+			t.Fatalf("unexpected incomplete source: %v", row)
+		}
+	}
 	if len(doc.Rows) != result.Total {
 		t.Fatalf("畫面 %d 列，匯出 %d 列", result.Total, len(doc.Rows))
 	}
@@ -587,7 +617,7 @@ var pinnedTimelineSourceIncompleteNextSteps = map[MachineTimelineSource]string{
 	MachineTimelineSourceRegistry: "Choose a shorter period to read every registry row.",
 	MachineTimelineSourceState:    "Choose a shorter period to read every state change.",
 	MachineTimelineSourceJob:      "Choose a shorter period to read every job.",
-	MachineTimelineSourceAction:   "Choose a shorter period to read every operator action.",
+	MachineTimelineSourceAction:   "Read every operator action for this period in Audit",
 }
 
 func TestTheTimelineSourceVocabularySaysTheseExactWords(t *testing.T) {
@@ -611,7 +641,7 @@ func TestTheTimelineSourceVocabularySaysTheseExactWords(t *testing.T) {
 
 	t.Run("讀不完的下一步", func(t *testing.T) {
 		for source, want := range pinnedTimelineSourceIncompleteNextSteps {
-			got := MachineTimelineIncompleteNextStep(source)
+			got := MachineTimelineSourceRead{Source: source}.IncompleteNextStep(7)
 			if got != want {
 				t.Errorf("來源 %q 讀不完的下一步實際是 %q，期望是 %q", source, got, want)
 			}
@@ -691,5 +721,74 @@ func TestTheTimelineActionDetailSaysTheseExactWords(t *testing.T) {
 				t.Errorf("操作員動作詳情實際是 %q，期望是 %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestSameSecondAuditLinksInTimelineExports(t *testing.T) {
+	service, st, id, now := machineActionsFixture(t, "sample-host-1", enabledCheckin())
+	for _, provider := range []string{"sample-a", "sample-b"} {
+		if err := st.RecordAudit(store.AuditEntry{MachineID: id, At: now, Action: store.AuditFindingReopen, Subject: "credential.health / " + provider, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result := timelineOf(t, service, id, now.Add(time.Second), 3)
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var exported MachineTimelineResult
+	if err := json.Unmarshal(data, &exported); err != nil {
+		t.Fatal(err)
+	}
+	csv := parseExport(t, mustReportCSV(t, MachineTimelineCSV(result)))
+	ids := map[string]bool{}
+	for i, entry := range result.Entries {
+		if entry.Action == nil || entry.Action.Action != string(store.AuditFindingReopen) {
+			continue
+		}
+		href := exported.Entries[i].Href
+		link, err := url.Parse(href)
+		if err != nil || csv[i+1][5] != href {
+			t.Fatal("timeline evidence links disagree")
+		}
+		key := link.Query().Get("audit_id")
+		if key != strconv.FormatInt(entry.Action.AuditID, 10) || ids[key] || link.Fragment != "audit-"+key {
+			t.Errorf("wrong or repeated export audit link %q", href)
+		}
+		ids[key] = true
+	}
+	if len(ids) != 2 {
+		t.Errorf("got %d distinct audit IDs, want 2", len(ids))
+	}
+}
+
+func TestTimelineIncompleteActionExport(t *testing.T) {
+	service, st, id, now := machineActionsFixture(t, "timeline-actions", enabledCheckin())
+	// Multiple actions can share the inclusive lower bound and spill onto another page.
+	from := now.Add(-24 * time.Hour)
+	for i := range 2 * machineTimelineSourceLimit {
+		if err := st.RecordAudit(store.AuditEntry{
+			MachineID: id, At: from, Action: store.AuditFindingReopen,
+			Subject: "credential.health / sample-" + strconv.Itoa(i), OK: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, days := range []int{1, 7} {
+		result := timelineOf(t, service, id, now, days)
+		read := sourceRead(t, result, MachineTimelineSourceAction)
+		if result.Complete || read.Complete || read.Count != machineTimelineSourceLimit {
+			t.Fatalf("%d days: unexpected actions %+v", days, read)
+		}
+		wantURL := "/audit?" + url.Values{
+			"machine_id": {id}, "denials": {"all"},
+			"from": {result.Window.From.Format(time.RFC3339)}, "to": {result.Window.To.Format(time.RFC3339)},
+		}.Encode()
+		want := []string{ReportCSVTime(result.Window.To), "Operator actions", "incomplete",
+			"Read every operator action for this period in Audit", "", wantURL}
+		rows := parseExport(t, mustReportCSV(t, MachineTimelineCSV(result)))
+		if len(rows) != result.Total+2 || !slices.Equal(rows[len(rows)-1], want) {
+			t.Fatalf("%d days: expected a single notice %v, got final row %v", days, want, rows[len(rows)-1])
+		}
 	}
 }

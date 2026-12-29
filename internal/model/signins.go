@@ -34,4 +34,8 @@ type SigninUpdate struct {
 	DeviceCode string       `json:"device_code,omitempty"`
 	Reason     string       `json:"reason,omitempty"`
 	Health     []AuthHealth `json:"health,omitempty"`
+	// ExitStatus is the non-zero status the CLI exited with when that exit
+	// failed the sign-in (reason exit_failed), 1 to 255. Absent means no
+	// status explains the failure.
+	ExitStatus *int `json:"exit_status,omitempty"`
 }

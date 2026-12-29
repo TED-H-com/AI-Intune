@@ -29,8 +29,9 @@ AI agent 常常安靜地失敗。Process 還活著，但登入已經過期、run
 
 ## 核心能力
 
-- **機隊名冊。** 每台已註冊機器的具名名冊，含 check-in 歷史、作業系統資訊、版本、儲存空間、process 與 CLI 登入狀態。軟體清查報告列出哪些工具裝在哪裡、版本為何，以及哪些機器從未回報。內建 Prometheus 指標、每日摘要，以及 Telegram、Discord 或 webhook 通知。重大磁碟警示每六小時會再送一次，直到管理員確認，或空間恢復為止。
-- **註冊。** 一次性 enrollment ticket、每台機器專屬的 Linux 或 macOS 安裝包、Windows join code、全機隊註冊上限，以及會撤銷機器憑證的退役。
+- **機隊名冊。** 每台已註冊機器的具名名冊，含 check-in 歷史、作業系統資訊、版本、儲存空間、process 與 CLI 登入狀態。軟體清查報告列出哪些工具裝在哪裡、版本為何，以及哪些機器從未回報。內建 Prometheus 指標、每日摘要，以及 Telegram、Discord 或 webhook 通知。重大磁碟警示每六小時會再送一次，直到管理員確認，或空間恢復為止。開啟錯誤收集後，**報表 → 錯誤記錄** 會列出 Agent 上傳的錯誤：最常發生的錯誤、受影響的機器，以及每一筆記錄。
+- **待處理事項。** 一份清單列出健康問題已持續五分鐘的機器，例如停止回報、磁碟空間快用完或身分衝突，每一項都附上證據。Operator 要求同步裝置資料後，回來查看新的證據。管理員可以附上理由，把一項問題確認收到最長七天，或延後處理最長 30 天。這兩種決定都只暫停提醒，健康判定與機隊計數不變；到期時恢復提醒，問題變嚴重時會提前恢復。儀表板顯示需要處理的項目數，每日摘要把所有未解決問題都已有決定的機器合併成一行。
+- **註冊。** 一次性 enrollment ticket、每台機器專屬的 Linux 或 macOS 安裝包、Windows join code、全機隊註冊上限，以及會撤銷機器憑證的退役。機器重灌或換機後，由管理員接受新的身分；Hub 保留完整的身分歷史，之後若有另一個身分回報，會再次標示衝突。
 - **組態與合規性。** 可指派給機器或 channel 的版本化設定原則。只有 Agent 回報的設定 digest 與 Hub 算出的完全相同，才算已套用。合規規則只使用 Hub 自己量到的事實；機器持續不合規超過寬限期時，可以停止派發新工作。
 - **應用程式目錄與部署。** 以 SHA-256 與大小驗證的內容定址 artifact、不可變的套件 manifest 與 machine profile（含依賴解析），以及會 stage、啟用、驗證與 rollback 的租約式工作單。部署依 Canary 與 Stable 兩個更新環分批推進：operator 可以暫停單一部署或整個更新環，管理員可以設定 Stable 要在 Canary 之後等多久，也可以附上理由讓某個版本略過這段等待，更新報告則列出每台機器目前的進度。一個 **Default AI CLIs** 動作會為每個作業系統發布釘版 profile：各平台都有 Claude Code、Codex、Grok 與 Antigravity，Linux 另含 BAT Server。
 - **移除應用程式。** 從單一機器或一個 channel 移除 AI-Intune 安裝的應用程式。檢閱頁面會列出哪些會移除、哪些會保留（例如 OpenClaw 自己放在 `~/.openclaw` 的設定與資料）；沒有改動任何東西的工作單顯示為已拒絕，而不是完成。
@@ -47,7 +48,7 @@ AI agent 常常安靜地失敗。Process 還活著，但登入已經過期、run
 
 一份釘版檔記錄探針最近一次核對過的 Claude Code、Codex 與 Grok 版本。Dependabot 每週檢查一次，有新版本就開一個 pull request；CI 在裡面安裝這個版本（只執行釘版檔指名的安裝腳本），並確認探針與安裝檢查都讀得到它的版本。見 [Fleet AI CLIs](docs/FLEET-AI-CLIS.md#new-upstream-releases)（英文）。
 
-Agent 支援這三種作業系統。Linux 是正式上線的路徑。每個 pull request 的 CI 都會在 GitHub 的 macOS 與 Windows runner 上註冊 Agent，並透過 Hub 讀回它們的 check-in。在 macOS 上，CI 還會用專屬安裝包安裝，並確認它的 LaunchAgent 有 check-in。在 Windows 上，CI 還會用 `install-agent-windows.ps1` 安裝，並確認工作排程器在任何登入工作階段之外執行 Agent、Agent 停止後會再啟動它。接著 Hub 在這兩種 runner 上派發真正的套件工作單：Agent 移除一個 AI CLI 與 Node runtime，並在 Hub 裝好的 Node runtime 上，用 runner 真正的 npm 安裝、升級、回復與移除一個替身 OpenClaw；它的 gateway 在 Mac 上由 launchd 執行，在 Windows 上由工作排程器執行。這兩種 Agent 都還沒有在使用者自己的機器上執行超過一次 CI 工作的時間。Adapter 細節見 [App Catalog 說明](docs/APP-CATALOG.md)，各工作流程的現況見 [功能清單](docs/FEATURE-INVENTORY.md)。
+Agent 支援這三種作業系統。Linux 是正式上線的路徑。每個 pull request 的 CI 都會在 GitHub 的 macOS 與 Windows runner 上註冊 Agent，並透過 Hub 讀回它們的 check-in。在 macOS 上，CI 還會用專屬安裝包安裝，並確認它的 LaunchAgent 有 check-in。在 Windows 上，CI 還會用 `install-agent-windows.ps1` 安裝，確認工作排程器在任何登入工作階段之外執行 Agent、Agent 停止後會再啟動它，並在 Agent 執行期間觀察已登入的桌面：桌面上不會出現視窗，升級也會關掉舊版安裝留下的主控台視窗。接著 Hub 在這兩種 runner 上派發真正的套件工作單：Agent 移除一個 AI CLI 與 Node runtime，並在 Hub 裝好的 Node runtime 上，用 runner 真正的 npm 安裝、升級、回復與移除一個替身 OpenClaw；它的 gateway 在 Mac 上由 launchd 執行，在 Windows 上由工作排程器執行。Adapter 細節見 [App Catalog 說明](docs/APP-CATALOG.md)，各工作流程的現況見 [功能清單](docs/FEATURE-INVENTORY.md)。
 
 ## 快速開始
 
@@ -67,9 +68,9 @@ docker compose -p clawctl-autopilot --env-file ops/docker/autopilot.env -f ops/d
 
 把 `hub.example.com` 換成你的 DNS 名稱。接著：
 
-1. 開啟 `https://hub.example.com/setup`，輸入 Hub log 裡的 setup code。
+1. 開啟 `https://hub.example.com/setup`，輸入啟動 Hub 時設定的 `CLAWCTL_SETUP_CODE`。若未設定，請從最近一次啟動的 Hub 日誌取得自動產生的設定碼。
 2. 建立管理員帳號，把 TOTP secret 加進驗證器 app，並保存 recovery codes。
-3. 在儀表板選 **註冊裝置**，登記一台機器，並從 ticket 頁面下載它專屬的 Linux 或 macOS 安裝包。
+3. 開啟 **裝置 > 註冊裝置**，登記一台機器，並從 ticket 頁面下載它專屬的 Linux 或 macOS 安裝包。
 4. 在那台機器上，以之後要執行 Agent 的非 root 帳號解開安裝包，執行 `./install-agent.sh`（Mac 上執行 `./install-agent-macos.sh`）。
 5. 開啟該機器頁面，確認有新的 check-in。
 6. 要安裝預設的 AI CLI，先在 **應用程式 > 套件擷取** 擷取每個套件，再到 **應用程式 > 設定檔** 選 **檢閱 Default AI CLIs**，最後在 **應用程式 > 指派** 把符合該機器作業系統的設定檔指派給它。每個套件的精確版本去哪裡找，見 [Default AI CLIs profile](docs/APP-CATALOG.md#default-ai-clis-profile)（英文）。

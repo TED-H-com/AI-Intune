@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/TED-H-com/AI-Intune/internal/scheduledcheck"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 func TestScheduledChecksSection(t *testing.T) {
@@ -42,10 +43,26 @@ func TestScheduledChecksSection(t *testing.T) {
 func TestScheduledChecksOutsideWindowAndUntargeted(t *testing.T) {
 	in := base()
 	in.ScheduledChecks = []scheduledcheck.Schedule{{Name: "weekly-check", Targets: []scheduledcheck.Result{{Status: "failed", Reason: "old failure", At: now}}}}
-	in.UntargetedMachines = []string{"New worker"}
+	in.Machines = []Machine{{DisplayName: "New worker", State: state.Online, Untargeted: true}, {DisplayName: "Alpha worker", State: state.Online, Untargeted: true}}
 	got := Render(in)
-	if !strings.Contains(got, "weekly-check: no runs due in this report window") || !strings.Contains(got, "New worker: not targeted by any enabled schedule") || strings.Contains(got, "old failure") {
+	if !strings.Contains(got, "weekly-check: no runs due in this report window") || !strings.Contains(got, "Alpha worker: not targeted by any enabled schedule\nNew worker: not targeted by any enabled schedule\n") || strings.Contains(got, "old failure") {
 		t.Fatal(got)
+	}
+}
+
+func TestScheduledChecksPreserveFullDeviceNames(t *testing.T) {
+	in := base()
+	// A 252-byte prefix followed by four bytes identifying the device.
+	prefix := strings.Repeat("節點", 42)
+	in.ScheduledChecks = []scheduledcheck.Schedule{{Name: "daily", Targets: []scheduledcheck.Result{
+		{DisplayName: prefix + "-001", Status: "failed", At: now, InWindow: true},
+	}}}
+	in.Machines = []Machine{{DisplayName: prefix + "-002", State: state.Online, Untargeted: true}}
+	want := "Scheduled checks\n" +
+		prefix + "-001 — daily: failed (2026-09-03 08:00 UTC)\n" +
+		prefix + "-002: not targeted by any enabled schedule\n"
+	if got := scheduledChecksSection(in, nil); got != want {
+		t.Errorf("scheduled checks = %q, want %q", got, want)
 	}
 }
 

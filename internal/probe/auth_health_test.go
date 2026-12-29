@@ -73,7 +73,7 @@ func TestHealthExpiryAndUnknown(t *testing.T) {
 		status model.CredStatus
 		expiry time.Duration
 		want   string
-	}{{model.CredConfigured, time.Hour, "expiring"}, {model.CredConfigured, 48 * time.Hour, "ok"}, {model.CredExpired, -time.Hour, "logged_out"}, {model.CredUnknown, 0, "unknown"}, {model.CredFailed, 0, "unknown"}} {
+	}{{model.CredConfigured, time.Hour, "expiring"}, {model.CredConfigured, 48 * time.Hour, "ok"}, {model.CredExpired, -time.Hour, "logged_out"}, {model.CredUnknown, 0, "unknown"}, {model.CredFailed, 0, "failing"}} {
 		exp := now.Add(tc.expiry)
 		h := healthFromCredential("codex", 1, model.Credential{Status: tc.status, ExpiresAt: &exp}, now)
 		if h.Status != tc.want {
@@ -83,8 +83,15 @@ func TestHealthExpiryAndUnknown(t *testing.T) {
 }
 
 func TestHealthDistinguishesObservedProviderFailure(t *testing.T) {
+	for _, source := range []string{"claude-automation", "agy"} {
+		c := model.Credential{Status: model.CredFailed, Source: source, VerificationMethod: model.VerifyFileParse}
+		h := healthFromCredential("sample", 1, c, time.Now())
+		if h.Status != "unknown" || h.Reason != "Saved sign-in invalid" {
+			t.Errorf("%s health = %q, %q", source, h.Status, h.Reason)
+		}
+	}
 	h := healthFromCredential("agy", 1, model.Credential{Status: model.CredFailed, VerificationMethod: model.VerifyLiveRequest, LastError: "secret raw response"}, time.Now())
-	if h.Status != "failing" || strings.Contains(h.Reason, "secret") {
+	if h.Status != "failing" || h.Reason != "Last request failed" {
 		t.Fatal(h)
 	}
 }

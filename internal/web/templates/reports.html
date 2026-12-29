@@ -22,7 +22,7 @@
 </section>
 
 <h2 id="reports" class="section-anchor" tabindex="-1">{{$t.T "reports.list.heading"}}</h2>
-<div class="panel table-panel">
+<div class="panel table-panel" role="region" aria-label="{{$t.T "reports.list.heading"}}" tabindex="0">
 <table>
 <thead><tr><th>{{$t.T "reports.column.report"}}</th><th>{{$t.T "reports.column.question"}}</th><th>{{$t.T "reports.column.range"}}</th><th>{{$t.T "reports.column.horizon"}}</th><th>{{$t.T "reports.export_label"}}</th></tr></thead>
 <tbody>
@@ -40,6 +40,6 @@
 </div>
 
 <p class="small dim">{{$t.T "reports.footnote"}}</p>
-<p class="small">{{$t.T "reports.daily.note"}} <a href="/reports/daily">{{$t.T "reports.daily.link"}}</a></p>
+<p class="small">{{if $p.HasNotifier}}{{$t.T "reports.daily.note"}}{{else}}{{$t.T "reports.daily.off"}}{{end}} <a href="/reports/daily">{{$t.T "reports.daily.link"}}</a></p>
 
 {{template "foot" .}}{{end}}

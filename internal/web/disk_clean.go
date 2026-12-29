@@ -149,8 +149,6 @@ func revisionMode(board store.DiskCleanBoard, scopeType, scopeID string, revisio
 	return diskCleanMode{}
 }
 
-func diskCleanTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
-
 type diskCleanRevisionRow struct {
 	store.DiskCleanRevisionView
 	Scope     localizedText
@@ -242,7 +240,7 @@ func newDiskCleanRolloutRow(view store.DiskCleanRolloutView, names diskCleanName
 	row := diskCleanRolloutRow{
 		DiskCleanRolloutView: view, Scope: names.scope(view.ScopeType, view.ScopeID),
 		Canary: names.name(view.CanaryMachineID), StateText: text, StateClass: class,
-		Updated: diskCleanTime(view.UpdatedAt),
+		Updated: consoleTime(view.UpdatedAt),
 	}
 	if view.OpenedBatch == 1 {
 		row.Waiting = view.Targets - 1
@@ -304,7 +302,7 @@ func (s *Server) diskClean(w http.ResponseWriter, r *http.Request) {
 	for _, revision := range board.Revisions {
 		row := diskCleanRevisionRow{
 			DiskCleanRevisionView: revision, Scope: names.scope(revision.ScopeType, revision.ScopeID),
-			ScopeKey: revision.ScopeType + ":" + revision.ScopeID, Published: diskCleanTime(revision.PublishedAt),
+			ScopeKey: revision.ScopeType + ":" + revision.ScopeID, Published: consoleTime(revision.PublishedAt),
 			Mode: newDiskCleanMode(revision.Profile),
 		}
 		for _, target := range revision.Targets {
@@ -381,6 +379,7 @@ func (s *Server) previewDiskCleanProfile(w http.ResponseWriter, r *http.Request)
 	}
 	_, names, _ := s.diskCleanBoardRead()
 	s.render(w, r, "disk_clean_profile_review.html", page{
+		ReturnTo:  diskCleanBack,
 		TitleText: localized("diskclean.publish_review.heading"), Nav: "tenant-disk-clean",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		DiskCleanProfileReview: &diskCleanProfileReview{
@@ -485,6 +484,7 @@ func (s *Server) previewDiskCleanDryRun(w http.ResponseWriter, r *http.Request) 
 		review.Blockers = append(review.Blockers, diskCleanBlockerRow{Machine: names.name(blocker.MachineID), Text: diskCleanCodeText(blocker.Code)})
 	}
 	s.render(w, r, "disk_clean_dry_run_review.html", page{
+		ReturnTo:  diskCleanBack,
 		TitleText: localized("diskclean.dry_run_review.heading"), Nav: "tenant-disk-clean",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), DiskCleanDryRunReview: review,
 	})
@@ -552,6 +552,7 @@ func (s *Server) previewDiskCleanCanary(w http.ResponseWriter, r *http.Request) 
 		review.Blockers = append(review.Blockers, diskCleanBlockerRow{Machine: names.name(blocker.MachineID), Text: diskCleanCodeText(blocker.Code)})
 	}
 	s.render(w, r, "disk_clean_canary_review.html", page{
+		ReturnTo:  diskCleanBack,
 		TitleText: localized("diskclean.canary_review.heading"), Nav: "tenant-disk-clean",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), DiskCleanCanaryReview: review,
 	})
@@ -640,6 +641,7 @@ func (s *Server) previewDiskCleanControl(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	s.render(w, r, "disk_clean_rollout_review.html", page{
+		ReturnTo:  diskCleanBack,
 		TitleText: title, Nav: "tenant-disk-clean", Now: time.Now().Local().Format("2006-01-02 15:04"),
 		DiskCleanRolloutReview: review,
 	})

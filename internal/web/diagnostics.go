@@ -5,9 +5,9 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -24,17 +24,16 @@ type diagnosticPageRow struct {
 }
 
 type diagnosticPreviewView struct {
-	MachineID       string
-	DisplayName     string
-	Reason          string
-	PreviewDigest   string
-	IdempotencyKey  string
-	Timeout         int
-	CurrentRevision int64
-	PlannedRevision int64
-	ActiveJobCount  int64
-	JobsEnabled     localizedText
-	Blockers        []localizedText
+	MachineID      string
+	DisplayName    string
+	Reason         string
+	PreviewDigest  string
+	IdempotencyKey string
+	Timeout        int
+	ActiveJobCount int64
+	JobsEnabled    localizedText
+	Blockers       []localizedText
+	Waits          []localizedText
 }
 
 func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
@@ -68,9 +67,9 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 func (s *Server) previewDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
-	reason := strings.TrimSpace(r.FormValue("reason"))
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
 	headline := localized("jobs.diagnostics.preview_failed")
-	if reason == "" {
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, id, diagnosticsBack, headline,
 			localized("action.refusal.reason"))
 		return
@@ -98,15 +97,20 @@ func (s *Server) previewDiagnosticNoop(w http.ResponseWriter, r *http.Request) {
 	view := &diagnosticPreviewView{
 		MachineID: preview.MachineID, DisplayName: preview.DisplayName,
 		Reason: reason, PreviewDigest: preview.PreviewDigest, IdempotencyKey: key,
-		Timeout:         preview.ExecutionTimeoutSeconds,
-		CurrentRevision: int64(preview.CurrentResourceRevision), PlannedRevision: int64(preview.PlannedRevision),
+		Timeout:        preview.ExecutionTimeoutSeconds,
 		ActiveJobCount: preview.ActiveJobCount,
 		JobsEnabled:    diagnosticExecutionLabel(preview.JobsEnabled),
 	}
 	for _, blocker := range preview.Blockers {
 		view.Blockers = append(view.Blockers, diagnosticBlockerLabel(blocker, preview.ActiveJobCount))
 	}
+	view.Waits = jobWaitTexts(preview.JobWait)
+	back := machineActionsURL(id)
+	if r.PostForm.Get("source") == "diagnostics" {
+		back = diagnosticsBack
+	}
 	s.render(w, r, "diagnostic_noop_preview.html", page{
+		ReturnTo:  back,
 		TitleText: localized("jobs.diagnostics.confirm.heading", preview.DisplayName), Nav: "machines-diagnostics",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), DiagnosticPreview: view,
 	})

@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -212,9 +213,6 @@ func TestJobAndDiagnosticPagesRenderInTheRequestLanguage(t *testing.T) {
 	}
 }
 
-// TestJobErrorBodiesFollowTheRequestLanguage covers the plain-text answers
-// the job and terminal pages give when there is no page to render: the
-// status stays, and the body is the catalog sentence in the request language.
 func TestJobErrorBodiesFollowTheRequestLanguage(t *testing.T) {
 	s, st := newServer(t)
 	machineID := enroll(t, st, "locale-terminal-errors", time.Now().UTC())
@@ -227,7 +225,7 @@ func TestJobErrorBodiesFollowTheRequestLanguage(t *testing.T) {
 		{"job ID with a leading space", "/jobs/%20job", http.StatusBadRequest, localized("jobs.detail.invalid_id")},
 		{"unknown filter", "/jobs?bogus=1", http.StatusBadRequest, localized("jobs.query.unsupported", "bogus")},
 		{"limit out of range", "/jobs?limit=0", http.StatusBadRequest, localized("jobs.query.limit_range", operator.MaxJobReadLimit)},
-		{"unknown state", "/jobs?state=asleep", http.StatusBadRequest, localized("jobs.query.state", "asleep")},
+		{"unknown state", "/jobs?state=asleep", http.StatusBadRequest, queryFilterText("jobs.query.state", "asleep")},
 		{"resource ID without a kind", "/jobs?resource_id=noop", http.StatusBadRequest, localized("jobs.query.resource_id")},
 		{"bad cursor", "/jobs?cursor=not-a-cursor", http.StatusBadRequest, localized("jobs.query.cursor")},
 		{"terminal on an unknown device", "/machines/missing/terminals/session-x", http.StatusNotFound, localized("action.refusal.machine_not_found")},
@@ -241,8 +239,8 @@ func TestJobErrorBodiesFollowTheRequestLanguage(t *testing.T) {
 				req := verifiedWebRequest(httptest.NewRequest(http.MethodGet, test.path, nil), "example.com/cap/clawctl-operate")
 				req.Header.Set("Accept-Language", lang)
 				mux.ServeHTTP(rec, req)
-				want := mustTextOf(t, test.id, navigationLocale(lang)) + "\n"
-				if rec.Code != test.status || rec.Body.String() != want {
+				want := mustTextOf(t, test.id, navigationLocale(lang))
+				if rec.Code != test.status || !refusalMatches(rec, test.path, want) {
 					t.Fatalf("status=%d body=%q, want %d %q", rec.Code, rec.Body.String(), test.status, want)
 				}
 				if got := rec.Result().Header.Get("Content-Language"); got != lang {
@@ -358,5 +356,57 @@ func TestTerminalOpenRefusalFollowsTheRequestLanguage(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("English refusal is missing %q:\n%s", want, body)
 		}
+	}
+}
+
+func TestJobReceiptAndVerifierScope(t *testing.T) {
+	names, err := operatorauth.NamesForPrefix("example.com/cap/clawctl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, kind, resource, spec string
+		verify                     bool
+	}{
+		{"sync", model.DeviceSyncResourceKind, model.DeviceSyncResourceID, model.DeviceSyncSpecJSON, false},
+		{"version", "sample", "version", `{"kind":"sample","version":"2026.6.10"}`, true},
+		{"artifact", "sample", "bundle", `{"kind":"sample","artifact":{"sha256":"` + strings.Repeat("b", 64) + `"}}`, true},
+		{"long", "sample", "bundle", `{"note":"` + strings.Repeat("x", operator.JobEvidenceMaxFieldBytes) + `","version":"1.2.3"}`, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, st := newServer(t)
+			id := onlineMachine(t, st, "sample-host-1")
+			peer := onlineMachine(t, st, "sample-host-2")
+			if _, _, err := st.RegisterVerifier(store.VerifierKindFleetPeerAgent, "sample-verifier", peer, ""); err != nil {
+				t.Fatal(err)
+			}
+			desired, revision, err := st.CreateDesiredState("machine", id, tt.kind, tt.resource, tt.spec, "sample job")
+			if err != nil {
+				t.Fatal(err)
+			}
+			digest := model.SpecDigest([]byte(tt.spec))
+			if tt.name == "artifact" {
+				digest = "sha256:" + strings.Repeat("b", 64)
+			}
+			job, err := st.CreateJob(id, desired, revision, store.NewJob{ArtifactDigest: digest, ExecutionTimeout: 60})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, lang := range []string{"en", "zh-Hant"} {
+				label := func(id string) string { return mustTextOf(t, localized(id), navigationLocale(lang)) }
+				body := html.UnescapeString(renderWithCapabilitiesInLanguage(t, s, "/jobs/"+job, names, lang))
+				before, receipt, ok := strings.Cut(body, `id="desired-state"`)
+				receipt, _, end := strings.Cut(receipt, `id="job-events"`)
+				if !ok || !end || !strings.Contains(before, label("jobs.detail.pickup")) || strings.Count(body, digest) != 1 || !strings.Contains(receipt, digest) ||
+					tt.name != "long" && (strings.Count(body, tt.spec) != 1 || !strings.Contains(receipt, tt.spec)) {
+					t.Errorf("%s expected state then one receipt, digest count %d", lang, strings.Count(body, digest))
+				}
+				for _, want := range []string{label("jobs.independent.heading"), label("jobs.assignments.heading"), label("jobs.assignments.empty"), "verifier-assignment-preview", ">absent<"} {
+					if strings.Contains(body, want) != tt.verify {
+						t.Errorf("%s %q visibility should be %v", lang, want, tt.verify)
+					}
+				}
+			}
+		})
 	}
 }

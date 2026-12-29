@@ -146,7 +146,7 @@ func TestMachineFlowPlainErrorsFollowTheRequestLanguage(t *testing.T) {
 		rec := getWithLanguage(t, s, "/machines/lifecycle?cursor=bad", nil, test.acceptLanguage)
 		want := mustText(t, navigationLocale(test.tag), "flows.registry_cleanup.query_invalid")
 		if rec.Code != http.StatusBadRequest || rec.Header().Get("Content-Language") != test.tag ||
-			strings.TrimSpace(rec.Body.String()) != want {
+			!refusalMatches(rec, "/machines/lifecycle?cursor=bad", want) {
 			t.Errorf("%s: status=%d Content-Language=%q body=%q, want %q", test.tag, rec.Code,
 				rec.Header().Get("Content-Language"), rec.Body.String(), want)
 		}

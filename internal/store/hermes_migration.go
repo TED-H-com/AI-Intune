@@ -50,7 +50,7 @@ func migrateHermesServiceRoutes(db *sql.DB) error {
 		if _, err = tx.Exec(`UPDATE service_tokens SET allowlist=? WHERE id=?`, string(raw), id); err != nil {
 			return err
 		}
-		if err = auditStore.recordAuditTx(tx, AuditEntry{Action: "service-token-hermes-preset-migrate", Subject: id, AuthSubject: "system:migration", AuthMethod: "migration", SourceAddr: "local", OK: true, Detail: "Expanded Hermes preset with routine read routes"}); err != nil {
+		if err = auditStore.recordAuditTx(tx, AuditEntry{Action: AuditServiceTokenHermesPresetMigrate, Subject: id, AuthSubject: "system:migration", AuthMethod: "migration", SourceAddr: "local", OK: true, Detail: "Expanded Hermes preset with routine read routes"}); err != nil {
 			return err
 		}
 	}

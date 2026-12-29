@@ -23,6 +23,12 @@ func (s *Service) DecideDiskOpsApproval(binding store.OpsApproval, approve bool,
 }
 
 func (s *Service) DiskOpsWritesEnabled() bool { return s.store.DiskOpsWritesEnabled() }
+
+// DiskOpsV2Advertised reports whether the machine's latest check-in
+// advertises disk_ops_v2, which every disk script requires of its target.
+func (s *Service) DiskOpsV2Advertised(machineID string) (bool, error) {
+	return s.store.DiskOpsV2Advertised(machineID)
+}
 func (s *Service) DiskPolicyRevision(id string, revision int64) (store.OpsPolicy, error) {
 	return s.store.DiskPolicyRevision(id, revision)
 }
@@ -35,12 +41,9 @@ func (s *Service) DiskOpsApprovalDecision(req store.OpsApprovalDecisionRequest, 
 func (s *Service) ReauthenticateDiskAdmin(actor Actor, password, code string, requireMFA bool) error {
 	return s.store.ReauthenticateDiskAdmin(auditFromActor(actor), password, code, requireMFA)
 }
-func (s *Service) RecordDiskOpsTransportRejection(actor Actor, subject string, policy bool) error {
+func (s *Service) RecordDiskOpsTransportRejection(actor Actor, subject string, action store.AuditAction) error {
 	a := auditFromActor(actor)
-	a.Action = store.AuditOpsApproval
-	if policy {
-		a.Action = store.AuditDiskPolicyApply
-	}
+	a.Action = action
 	a.Subject = subject
 	a.OK = false
 	a.Detail = store.OperatorTransportRejectionPrefix + "disk operation form or reauthentication rejected"

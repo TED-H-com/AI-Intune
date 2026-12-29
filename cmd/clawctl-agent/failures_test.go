@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -185,11 +186,125 @@ func TestErrorLogThatCannotBeOpenedLeavesLoggingAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("AI_INTUNE_ERROR_LOG", filepath.Join(blocker, "errors.jsonl"))
-	previous := log.Writer()
-	closeLog := setupAgentErrorLog(config{})
+	var logged bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logged)
+	closeLog := setupAgentErrorLog(config{ErrorLog: filepath.Join(t.TempDir(), "other.jsonl")})
 	defer closeLog()
-	if log.Writer() != previous || failures.Load() != nil {
+	if log.Writer() != &logged || failures.Load() != nil {
 		t.Fatal("a failed open changed the logger or left an error log installed")
+	}
+	openErr := os.MkdirAll(blocker, 0700)
+	want := "Error log unavailable: " + openErr.Error() + ". This Agent's errors are not uploaded. Set AI_INTUNE_ERROR_LOG to a writable path."
+	if lines := logLines(&logged); len(lines) != 1 || !strings.HasSuffix(lines[0], want) {
+		t.Fatalf("startup lines = %q", lines)
+	}
+}
+
+func TestAgentErrorLogStartupDiagnostics(t *testing.T) {
+	for _, source := range []string{"config", "home"} {
+		t.Run(source, func(t *testing.T) {
+			t.Setenv("AI_INTUNE_ERROR_LOG", "")
+			var cfg config
+			var cause error
+			if source == "config" {
+				cfg.ErrorLog = t.TempDir()
+				_, cause = errlog.NewWriter(cfg.ErrorLog)
+			} else {
+				if runtime.GOOS == "windows" {
+					return // ProgramData does not depend on the home directory.
+				}
+				t.Setenv("HOME", "")
+				_, cause = os.UserHomeDir()
+				if paths := errorUploadPaths(config{BATErrorLogs: []string{"bat.jsonl"}}); len(paths) != 1 || paths[0] != "bat.jsonl" {
+					t.Errorf("unresolved home upload paths = %v", paths)
+				}
+			}
+			var logged bytes.Buffer
+			defer log.SetOutput(log.Writer())
+			log.SetOutput(&logged)
+			old := agentRecentLog
+			defer func() { agentRecentLog = old }()
+			agentRecentLog = newRecentLog(model.DiagnosticsMaxLogLines)
+			closeLog := setupAgentLogging(cfg)
+			defer closeLog()
+			want := "Error log unavailable: " + cause.Error() + ". This Agent's errors are not uploaded. Set error_log in agent.json to a writable path."
+			lines := logLines(&logged)
+			if len(lines) != 1 || !strings.HasSuffix(lines[0], want) {
+				t.Errorf("startup lines = %q", lines)
+			}
+			report := &jobReport{}
+			exec := diagnosticsTestExecutor(t, nil)
+			if _, err := exec.Run(withJobReport(t.Context(), report), diagnosticsTestJob()); err != nil {
+				t.Fatal(err)
+			}
+			_, payload, _ := report.event()
+			bundle, err := model.DecodeDiagnosticsBundle(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := bundle.RecentLog.Lines; len(got) != 1 || !strings.HasSuffix(got[0], want) {
+				t.Fatalf("diagnostics lines = %q", got)
+			}
+		})
+	}
+}
+
+func TestAgentErrorLogInstallPaths(t *testing.T) {
+	for _, platform := range []string{"linux", "darwin", "windows"} {
+		t.Run(platform, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("AI_INTUNE_ERROR_LOG", "")
+			t.Setenv("AI_INTUNE_BAT_ERROR_LOGS", "")
+			t.Setenv("ProgramData", home)
+			path, err := agentErrorLogPath(config{}, platform)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch platform {
+			case "linux":
+				writable := false
+				for line := range strings.SplitSeq(string(unitDirectives(t, "../../ops/clawctl-agent.service")), "\n") {
+					if dirs, ok := strings.CutPrefix(line, "ReadWritePaths="); ok {
+						for _, dir := range strings.Fields(dirs) {
+							// A leading "-" only marks a path the unit may start without.
+							root := strings.ReplaceAll(strings.TrimPrefix(dir, "-"), "@@CLAWCTL_AGENT_HOME@@", home)
+							if rel, err := filepath.Rel(root, path); err == nil && filepath.IsLocal(rel) {
+								writable = true
+							}
+						}
+					}
+				}
+				if !writable || path != filepath.Join(home, ".local/share/clawctl/logs/errors.jsonl") {
+					t.Fatalf("expected default under unit ReadWritePaths, got %s", path)
+				}
+			case "darwin":
+				raw, err := os.ReadFile("../../ops/install-agent-macos.sh")
+				if err != nil {
+					t.Fatal(err)
+				}
+				dir := strings.Replace(filepath.ToSlash(filepath.Dir(path)), filepath.ToSlash(home), "$HOME", 1)
+				if filepath.Base(path) != "errors.jsonl" || !strings.Contains(string(raw), `LOG_DIR="`+dir+`"`) || !strings.Contains(string(raw), `ensure_directory "$LOG_DIR" 0700`) {
+					t.Fatalf("macOS installer does not create the directory for %s", path)
+				}
+			case "windows":
+				if path != filepath.Join(home, "AI-Intune/logs/errors.jsonl") {
+					t.Fatalf("Windows default = %s", path)
+				}
+			}
+			if platform == runtime.GOOS {
+				if paths := errorUploadPaths(config{}); len(paths) != 1 || paths[0] != path {
+					t.Fatalf("upload paths = %v", paths)
+				}
+				closeLog := setupAgentErrorLog(config{})
+				defer closeLog()
+				if _, err := os.Stat(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
 	}
 }
 
@@ -201,6 +316,19 @@ var (
 		Err: &net.DNSError{Err: "no such host", Name: "hub.example", IsNotFound: true}}
 	errHubEOF = &url.Error{Op: "Post", URL: "https://hub.example/v1/checkins", Err: io.ErrUnexpectedEOF}
 )
+
+func checkUnansweredRecords(t *testing.T, stored []errlog.Record, calls int) {
+	t.Helper()
+	if len(stored) != 2 || stored[0].Count != 1 || stored[1].Count != calls-1 ||
+		stored[0].Fingerprint != stored[1].Fingerprint {
+		t.Fatalf("want the first unanswered call and %d repeats, got %+v", calls-1, stored)
+	}
+	for _, r := range stored {
+		if r.Code != "agent.hub.unreachable" || r.Level != "warn" || r.Msg != "the Hub did not answer" {
+			t.Fatalf("record = %+v", r)
+		}
+	}
+}
 
 // An hour without the Hub, as the check-in loop and the job loop meet it:
 // every call fails, each a different way. It is one condition. The log says
@@ -248,13 +376,10 @@ func TestAHubThatDoesNotAnswerIsOneConditionForEveryCall(t *testing.T) {
 	}
 
 	stored := records()
-	if len(stored) != 1 {
-		t.Fatalf("the error log holds %d records, want one: %+v", len(stored), stored)
-	}
-	r := stored[0]
-	if r.Code != "agent.hub.unreachable" || r.Level != "warn" || r.Msg != "the Hub did not answer" || r.Count != 124 ||
-		r.Context["call"] != "POST /v1/checkins" || r.Context["reason"] != "timeout" {
-		t.Fatalf("record = %+v", r)
+	checkUnansweredRecords(t, stored, 124)
+	if stored[0].Context["call"] != "POST /v1/checkins" || stored[0].Context["reason"] != "timeout" ||
+		stored[1].Context["call"] != "GET /v1/jobs/next" || stored[1].Context["reason"] != "connection" {
+		t.Fatalf("records = %+v", stored)
 	}
 }
 
@@ -385,10 +510,7 @@ func TestRetryProgressStopsOnceTheHubIsKnownNotToAnswer(t *testing.T) {
 	if !strings.HasPrefix(got[3], "the Hub did not answer (POST /v1/checkins: ") {
 		t.Errorf("log line 4 = %s", got[3])
 	}
-	stored := records()
-	if len(stored) != 1 || stored[0].Code != "agent.hub.unreachable" || stored[0].Count != 5 {
-		t.Fatalf("records = %+v", stored)
-	}
+	checkUnansweredRecords(t, records(), 5)
 }
 
 // Each case runs the Agent's own code up to one failure and reads the record
@@ -531,8 +653,8 @@ func TestEachFailureIsRecordedUnderTheCodeOfWhatFailed(t *testing.T) {
 	}
 }
 
-// The job loop meeting a Hub that does not answer: the condition is recorded
-// once, and the poll adds neither a line nor a record of its own.
+// When the Hub does not answer, the job loop counts each unanswered call
+// under the same fingerprint. The poll adds no separate failure.
 func TestAJobPollTheHubDoesNotAnswerIsNotAFailureOfItsOwn(t *testing.T) {
 	logged, records := captureFailures(t)
 	useHubLink(t, time.Now)
@@ -569,8 +691,10 @@ func TestAJobPollTheHubDoesNotAnswerIsNotAFailureOfItsOwn(t *testing.T) {
 		t.Fatalf("log:\n%s", text)
 	}
 	stored := records()
-	if len(stored) != 1 || stored[0].Code != "agent.hub.unreachable" || stored[0].Count != 3 ||
-		stored[0].Context["call"] != "GET /v1/jobs/next" || stored[0].Context["reason"] != "connection" {
-		t.Fatalf("records = %+v", stored)
+	checkUnansweredRecords(t, stored, 3)
+	for _, r := range stored {
+		if r.Context["call"] != "GET /v1/jobs/next" || r.Context["reason"] != "connection" {
+			t.Fatalf("record = %+v", r)
+		}
 	}
 }

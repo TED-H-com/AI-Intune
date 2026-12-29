@@ -23,6 +23,8 @@ func retentionClientPreview(now time.Time) operator.RetentionPrunePreview {
 			{Table: "ticket_occupancy_observation", Older: now.Add(-400 * 24 * time.Hour)},
 			{Table: "canary_silent_failures", Kept: 2, Older: now.Add(-30 * 24 * time.Hour)},
 			{Table: "notifications", Older: now.Add(-30 * 24 * time.Hour)},
+			{Table: "finding_items", Older: now.Add(-90 * 24 * time.Hour)},
+			{Table: "finding_decisions", Older: now.Add(-90 * 24 * time.Hour)},
 		},
 		TotalDeleted: 8, KeptNewest: 3, Confirmation: "DELETE 8 ROWS",
 	}
@@ -363,11 +365,13 @@ func TestRetentionUsageCountsContractWithoutSockets(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, mutate := range []func([]store.PruneCount){
-		func(rows []store.PruneCount) { rows[5].Table = "usage_window" },
-		func(rows []store.PruneCount) { rows[6].Older = now },
-		func(rows []store.PruneCount) { rows[7].Older = now.Add(-25 * time.Hour) },
-		func(rows []store.PruneCount) { rows[8].Deleted++ },
-		func(rows []store.PruneCount) { rows[9].Kept = -1 },
+		func(rows []store.PruneCount) { rows[5].Older = now.Add(-89 * 24 * time.Hour) },
+		func(rows []store.PruneCount) { rows[6].Older = now.Add(-91 * 24 * time.Hour) },
+		func(rows []store.PruneCount) { rows[7].Table = "usage_window" },
+		func(rows []store.PruneCount) { rows[8].Older = now },
+		func(rows []store.PruneCount) { rows[9].Older = now.Add(-25 * time.Hour) },
+		func(rows []store.PruneCount) { rows[10].Deleted++ },
+		func(rows []store.PruneCount) { rows[11].Kept = -1 },
 	} {
 		rows := append([]store.PruneCount(nil), preview.Counts...)
 		mutate(rows)
@@ -375,7 +379,7 @@ func TestRetentionUsageCountsContractWithoutSockets(t *testing.T) {
 			t.Fatal("accepted inconsistent usage counts", rows)
 		}
 	}
-	if err := validateRetentionCounts(preview.Counts[:5], now, preview.Policy, preview.TotalDeleted, preview.KeptNewest); err == nil {
+	if err := validateRetentionCounts(preview.Counts[:7], now, preview.Policy, preview.TotalDeleted, preview.KeptNewest); err == nil {
 		t.Fatal("accepted missing usage counts")
 	}
 }

@@ -4,37 +4,36 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // deviceSyncPreviewView is the confirm page for "Sync device data".
 type deviceSyncPreviewView struct {
-	MachineID       string
-	DisplayName     string
-	Reason          string
-	PreviewDigest   string
-	IdempotencyKey  string
-	Timeout         int
-	CurrentRevision int64
-	PlannedRevision int64
-	ActiveJobCount  int64
-	LatestCheckin   string
-	Capability      localizedText
-	JobsEnabled     localizedText
-	Blockers        []localizedText
+	MachineID      string
+	DisplayName    string
+	Reason         string
+	PreviewDigest  string
+	IdempotencyKey string
+	Timeout        int
+	ActiveJobCount int64
+	LatestCheckin  string
+	Capability     localizedText
+	JobsEnabled    localizedText
+	Blockers       []localizedText
+	Waits          []localizedText
 }
 
 func (s *Server) previewDeviceSync(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.PathValue("id")
 	back := "/machines/" + id
-	reason := strings.TrimSpace(r.FormValue("reason"))
+	reason, reasonErr := boundedtext.Reason(r.FormValue("reason"))
 	headline := localized("machine.device_sync.preview_failed")
-	if reason == "" {
+	if reasonErr != nil {
 		s.renderRefusal(w, r, http.StatusBadRequest, id, back, headline, localized("action.refusal.reason"))
 		return
 	}
@@ -61,8 +60,7 @@ func (s *Server) previewDeviceSync(w http.ResponseWriter, r *http.Request) {
 	view := &deviceSyncPreviewView{
 		MachineID: preview.MachineID, DisplayName: preview.DisplayName,
 		Reason: reason, PreviewDigest: preview.PreviewDigest, IdempotencyKey: key,
-		Timeout:         preview.ExecutionTimeoutSeconds,
-		CurrentRevision: int64(preview.CurrentResourceRevision), PlannedRevision: int64(preview.PlannedRevision),
+		Timeout:        preview.ExecutionTimeoutSeconds,
 		ActiveJobCount: preview.ActiveJobCount,
 		Capability:     deviceSyncCapabilityLabel(preview.DeviceSyncV1, preview.LatestCheckinSentAt != nil),
 		JobsEnabled:    diagnosticExecutionLabel(preview.JobsEnabled),
@@ -73,7 +71,9 @@ func (s *Server) previewDeviceSync(w http.ResponseWriter, r *http.Request) {
 	for _, blocker := range preview.Blockers {
 		view.Blockers = append(view.Blockers, deviceSyncBlockerLabel(blocker, preview))
 	}
+	view.Waits = jobWaitTexts(preview.JobWait)
 	s.render(w, r, "device_sync_preview.html", page{
+		ReturnTo:  machineActionsURL(id),
 		TitleText: localized("machine.device_sync.confirm.heading", preview.DisplayName), Nav: "machines",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), DeviceSyncPreview: view,
 	})
@@ -99,6 +99,23 @@ func deviceSyncBlockerLabel(blocker store.OperatorDeviceSyncBlocker, preview sto
 	default:
 		return localized("action.refusal.other", string(blocker))
 	}
+}
+
+// jobWaitTexts says what a new job on the device waits for before it starts.
+func jobWaitTexts(wait store.JobWait) []localizedText {
+	var out []localizedText
+	if wait.NotReportingSince != nil {
+		out = append(out, localized("jobs.wait.not_reporting", wait.NotReportingSince.Local().Format("2006-01-02 15:04")))
+	}
+	if hold := wait.ComplianceHold; hold != nil {
+		out = append(out, localized("jobs.wait.compliance", hold.PolicyID))
+		for _, result := range hold.Unmet {
+			out = append(out, localized("jobs.wait.compliance_unmet", complianceFindingText(operator.ComplianceRuleResult{
+				Finding: result.Finding, Rule: result.Rule, Observed: result.Observed, ReportedVersion: result.ReportedVersion,
+			})))
+		}
+	}
+	return out
 }
 
 // deviceSyncCapabilityLabel reads the latest check-in's sync flag. An agent

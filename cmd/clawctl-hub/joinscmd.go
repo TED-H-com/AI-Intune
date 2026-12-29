@@ -19,8 +19,9 @@ import (
 const joinsUsage = `Usage: clawctl-hub joins [--json] [--hub-url URL]
   Lists the devices waiting to join this Hub, the same way as the console's
   Waiting to join page: each device's join code, host name, the name it will
-  get, its system, user and address, where its request stands and when it
-  expires. Match the code shown on the new device before you approve it.
+  get, its system, user and address, the request expiry, the last
+  installer contact and the approval state.
+  Match the code shown on the new device before you approve it.
   Approving or rejecting a device needs an admin on that page.
 `
 
@@ -74,53 +75,106 @@ func writeJoins(out io.Writer, rows []store.JoinRequest, now time.Time) error {
 		_, err := fmt.Fprintln(out, "HTTP operator API. No devices are waiting to join.")
 		return err
 	}
-	if _, err := fmt.Fprintf(out, "HTTP operator API. %s.\n", joinsCountText(len(rows))); err != nil {
+	if _, err := fmt.Fprintf(out, "HTTP operator API. %s\n", joinsHeadline(rows)); err != nil {
 		return err
 	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "CODE\tHOST\tNAME IF APPROVED\tSYSTEM\tUSER\tSOURCE\tSTATE\tEXPIRES")
+	fmt.Fprintln(tw, "CODE\tHOST\tNAME IF APPROVED\tSYSTEM\tUSER\tSOURCE\tEXPIRES\tLAST CONTACT\tSTATE")
 	for _, j := range rows {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+		contact := "-"
+		if j.LastContactAt != nil {
+			contact = j.LastContactAt.UTC().Format(time.RFC3339)
+		}
+		// An approved request shows the name it was approved with.
+		name := operator.JoinDisplayName(j.Hostname)
+		if j.ApprovedName != "" {
+			name = j.ApprovedName
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			terminalSafe(j.Code),
 			terminalSafe(j.Hostname),
-			terminalSafe(operator.JoinDisplayName(j.Hostname)),
+			terminalSafe(name),
 			terminalSafe(j.OS+"/"+j.Arch),
 			terminalSafe(j.User),
 			terminalSafe(j.ClientIP),
-			joinStateText(j.State),
 			joinExpiresText(j.ExpiresAt, now),
+			contact, joinStateText(j),
 		)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
+	if expiry, full := store.JoinQueueFullUntil(rows); full {
+		if _, err := fmt.Fprintf(out, "\nAll %d join slots are taken. Approve or reject a waiting device below, or wait until %s UTC, when the oldest request expires.\n", store.JoinQueueCapacity, expiry.Format("15:04")); err != nil {
+			return err
+		}
+	}
 	_, err := fmt.Fprintln(out, "\nMatch the code shown on each new device before you approve it. An admin approves or rejects devices on the console's Waiting to join page, and can change the name there first.")
 	return err
 }
 
-func joinsCountText(n int) string {
-	if n == 1 {
-		return "1 device is waiting to join"
+// joinsHeadline counts the requests waiting for approval, as the console
+// does. Every listed request stays in the table under it.
+func joinsHeadline(rows []store.JoinRequest) string {
+	n := 0
+	for _, j := range rows {
+		if j.WaitingForApproval() {
+			n++
+		}
 	}
-	return fmt.Sprintf("%d devices are waiting to join", n)
+	switch n {
+	case 0:
+		return "No device is waiting for approval."
+	case 1:
+		return "1 device is waiting to join."
+	}
+	return fmt.Sprintf("%d devices are waiting to join.", n)
 }
 
-// joinStateText says where a request stands, in the console's words.
-func joinStateText(state string) string {
-	switch state {
+// joinStateText says where a request stands, in the console's words. An
+// approval the installer has not collected created a registration that stays
+// on the roster, and the row says so as the console does.
+func joinStateText(j store.JoinRequest) string {
+	var state string
+	switch j.State {
 	case "pending":
-		return "Waiting for approval"
+		if j.LastContactAt == nil {
+			return "The installer has not asked since the Hub started. Run clawctl-hub joins again in a few seconds. If it still has not asked, run the join command on the device again and approve the new code."
+		}
+		if !j.InstallerWaiting {
+			return "The installer stopped asking at " + j.LastContactAt.UTC().Format(time.RFC3339) + ". Run the join command on the device again and approve the new code."
+		}
+		return "Waiting for approval."
 	case "approved":
-		return "Approved; waiting for the device to download its installer"
+		state = "Approved. The installer has not collected the approval."
 	case "approval_expired":
-		return "Approval expired; approve it again"
+		if j.InstallerWaiting && j.LastContactAt != nil {
+			return "Approval expired. Approve again to create a new registration. " + joinFirstRegistrationText
+		}
+		state = "Approval expired."
 	default:
-		return terminalSafe(state)
+		return terminalSafe(j.State)
 	}
+	switch {
+	case j.LastContactAt == nil:
+		state += " The installer has not asked since the Hub started."
+	case !j.InstallerWaiting:
+		state += " Run the join command on the device again and approve the new code."
+	default:
+		// Approved while the installer waits: it collects the approval next.
+		return state
+	}
+	if j.State == "approved" {
+		return state + " The registration this approval created stays on the roster until you retire it."
+	}
+	return state + " " + joinFirstRegistrationText
 }
 
-// joinExpiresText counts minutes the way the console does, rounding up so a
-// request with seconds left still reads "in 1 min".
+const joinFirstRegistrationText = "The registration the first approval created stays on the roster until you retire it."
+
+// joinExpiresText states the time left the way the console does: whole
+// minutes, never rounded up, and "in under a minute" in the last minute, so
+// the operator knows whether there is time to compare the code and approve.
 func joinExpiresText(expires, now time.Time) string {
 	if expires.IsZero() {
 		return "-"
@@ -129,5 +183,8 @@ func joinExpiresText(expires, now time.Time) string {
 	if left <= 0 {
 		return "expired"
 	}
-	return fmt.Sprintf("in %d min", int(left.Minutes())+1)
+	if left < time.Minute {
+		return "in under a minute"
+	}
+	return fmt.Sprintf("in %d min", int(left/time.Minute))
 }

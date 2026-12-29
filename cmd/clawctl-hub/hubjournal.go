@@ -18,7 +18,7 @@ import (
 // 另一次到今天都沒有解釋，因為當時沒有這份日誌。
 
 // reconcileEvery 是對帳迴圈的節奏。⚠ 失聯判定的顆粒度也是它。
-const reconcileEvery = 30 * time.Second
+const reconcileEvery = store.ReconcileInterval
 
 // clockJumpTolerance：牆上時鐘比單調時鐘多走超過這麼多，就記一筆。
 // 主機睡著、程序被 SIGSTOP、或 NTP 把時鐘調了一大步，都長這樣。
@@ -68,17 +68,36 @@ func (h *hub) journal(kind, detail string, at time.Time) {
 
 // journalStart 記「我起來了」，並且說出上一次活著是多久前 ——
 // 那個差就是這次不在的長度，早報的「同時失聯」要拿它來對。
+//
+// It also records when this run started listening and when the previous run
+// was last alive, so check-ins missed only while the Hub was down do not make
+// machines unreachable. Without a readable earlier run there is no such window.
 func (h *hub) journalStart(now time.Time) {
 	detail := fmt.Sprintf("%s started; ", version)
 	last, ok, err := h.store.LastHubAlive()
+	var downFrom time.Time
 	switch {
 	case err != nil:
 		detail += "could not read when the Hub last ran: " + err.Error()
 	case !ok:
 		detail += "first start, no earlier run on record"
 	default:
+		downFrom = last
 		detail += fmt.Sprintf("down for %s; last running %s",
 			state.HumanDur(now.Sub(last)), last.Local().Format("01-02 15:04:05"))
 	}
 	h.journal(store.HubStarted, detail, now)
+	if err := h.store.RecordHubStart(now, downFrom); err != nil {
+		log.Printf("failed to record when the Hub started listening: %v", err)
+	}
+}
+
+// journalStop records a requested stop and stamps the Hub as running at that
+// moment, so the next start measures the stop and not the time since the last
+// reconcile round.
+func (h *hub) journalStop(now time.Time) {
+	h.journal(store.HubStopping, "received stop signal", now)
+	if err := h.store.TouchHubAlive(now); err != nil {
+		log.Printf("failed to touch hub alive timestamp: %v", err)
+	}
 }

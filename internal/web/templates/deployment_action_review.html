@@ -19,27 +19,33 @@
   {{if $p.Eligibility.Eligible}}<p><b>{{$.Locale.T "deployment.action.effect"}}</b>{{$.Locale.Text .ActionView.Reason}}</p>
   {{else}}<p class="caveat"><b>{{$.Locale.T "deployment.action.blocked"}}</b>{{$.Locale.Text .ActionView.Reason}}</p>{{end}}
   {{with $p.Promotion}}<p><b>{{$.Locale.T "deployment.promotion.label"}}</b>{{if .Allowed}}{{$.Locale.T "deployment.promotion.allowed"}}{{else}}{{$.Locale.T "deployment.promotion.blocked" (deploymentBlockers .Blockers)}}{{end}}{{$.Locale.T "deployment.promotion.independent" .IndependentPassedTargets (len .IndependentTargets)}}</p>
-  {{if .IndependentTargets}}<table><thead><tr><th>{{$.Locale.T "deployment.promotion.canary_device"}}</th><th>{{$.Locale.T "deployment.job"}}</th><th>{{$.Locale.T "deployment.promotion.evidence"}}</th><th>{{$.Locale.T "deployment.promotion.next_step"}}</th></tr></thead><tbody>
+  {{if .IndependentTargets}}<div class="table-scroll" role="region" aria-label="{{$.Locale.T "deployment.action.snapshot"}}" tabindex="0"><table><thead><tr><th>{{$.Locale.T "deployment.promotion.canary_device"}}</th><th>{{$.Locale.T "deployment.job"}}</th><th>{{$.Locale.T "deployment.promotion.evidence"}}</th><th>{{$.Locale.T "deployment.promotion.next_step"}}</th></tr></thead><tbody>
   {{range .IndependentTargets}}<tr><td>{{.DisplayName}}</td>{{if .JobID}}<td><a class="mono" href="/jobs/{{.JobID}}">{{.JobID}}</a></td>{{else}}<td>—</td>{{end}}<td>{{.State}}</td><td>{{$.Locale.T (promotionNextStepID .NextStep)}}</td></tr>{{end}}
-  </tbody></table>{{end}}{{end}}
+  </tbody></table></div>{{end}}{{end}}
 </div>
 
 <div class="panel">
   <h2>{{$.Locale.T "deployment.action.targets"}}</h2>
   {{if eq $p.Action "retry"}}
   <p>{{$.Locale.T "deployment.action.retry.scope"}}</p>
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "deployment.action.targets"}}" tabindex="0">
   <table><thead><tr><th>{{$.Locale.T "deployment.device"}}</th><th>{{$.Locale.T "deployment.action.retry.original_job"}}</th><th>{{$.Locale.T "deployment.action.retry.terminal"}}</th></tr></thead><tbody>
   {{range $p.TerminalFailureTargets}}<tr><td>{{.DisplayName}}<br><span class="mono small">{{.MachineID}}</span></td><td><a class="mono" href="/jobs/{{.JobID}}">{{.JobID}}</a></td><td>{{$.Locale.T (terminalOutcomeID .JobState)}}{{$.Locale.T "deployment.open"}}<span class="mono">{{.JobState}}</span>{{$.Locale.T "deployment.close"}}</td></tr>{{end}}
   </tbody></table>
+  </div>
   <h3>{{$.Locale.T "deployment.action.retry.plan"}}</h3>
   <p class="small">{{$.Locale.T "deployment.action.retry.plan_summary"}}</p>
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "deployment.action.retry.plan"}}" tabindex="0">
   <table><thead><tr><th>{{$.Locale.T "deployment.device"}}</th><th>{{$.Locale.T "deployment.action.retry.new_batch"}}</th><th>{{$.Locale.T "deployment.action.retry.result"}}</th></tr></thead><tbody>
   {{range $p.Targets}}<tr><td>{{.DisplayName}}<br><span class="mono small">{{.MachineID}}</span></td><td>{{if .BatchNo}}{{.BatchNo}}{{else}}—{{end}}</td><td>{{with .ExcludedReason}}{{$.Locale.T "deployment.action.retry.excluded"}}{{.}}{{else}}{{$.Locale.T "deployment.action.retry.included"}}{{end}}</td></tr>{{else}}<tr><td colspan="3">{{$.Locale.T "deployment.action.retry.empty"}}</td></tr>{{end}}
   </tbody></table>
+  </div>
   {{else}}
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "deployment.action.targets"}}" tabindex="0">
   <table><thead><tr><th>{{$.Locale.T "deployment.device"}}</th><th>{{$.Locale.T "deployment.batch"}}</th><th>{{$.Locale.T "deployment.excluded.heading"}}</th></tr></thead><tbody>
   {{range $p.Targets}}<tr><td>{{.DisplayName}}<br><span class="mono small">{{.MachineID}}</span></td><td>{{.BatchNo}}</td><td>{{with .ExcludedReason}}{{.}}{{else}}—{{end}}</td></tr>{{else}}<tr><td colspan="3">{{$.Locale.T "deployment.action.no_targets"}}</td></tr>{{end}}
   </tbody></table>
+  </div>
   {{end}}
 </div>
 

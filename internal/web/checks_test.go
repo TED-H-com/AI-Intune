@@ -229,6 +229,10 @@ func TestChecksScheduledResults(t *testing.T) {
 				}
 			}
 			for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+				queue := getInLanguage(t, server, "/attention", string(locale))
+				if strings.Contains(queue, mustText(t, locale, "attention.checks")+" (1)") != (tc.badge == "checks.result.failed") {
+					t.Errorf("failed check count %s", locale)
+				}
 				body := getInLanguage(t, server, "/checks", string(locale))
 				name := mustText(t, locale, "checks.name.schedule", mustText(t, locale, "checks.name.fleet_health"), "fleet-daily-health")
 				for _, want := range []string{name, ">" + mustText(t, locale, tc.badge) + "</span>"} {
@@ -351,5 +355,144 @@ func recordReadReport(t *testing.T, st *store.Store, machine, script, raw string
 	}
 	if _, err = st.DB().Exec(`INSERT INTO verification_results(verification_id,job_id,machine_id,rule_id,command,stdout_excerpt,passed,verified_at) VALUES (?,?,?,?,'',?,1,?)`, "proof-"+script, job, machine, scriptcatalog.Kind, raw, now.Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestChecksPreviewTargetAndReasons(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "Sample machine")
+	enabled := true
+	now := time.Now().UTC()
+	if err := st.RecordCheckin(id, model.Checkin{SchemaVersion: model.SchemaVersion, SentAt: now, JobsEnabled: &enabled, ScriptV1: true}, now); err != nil {
+		t.Fatal(err)
+	}
+	digests := make(map[string]string)
+	for _, tc := range []struct {
+		lang, label string
+		reasons     []string
+	}{
+		{"en", "Target device: ", []string{"OCI costs, saved disabled", "OCI costs, saved disabled", "Network, saved disabled", "Network, saved disabled", "BAT updates, saved disabled"}},
+		{"zh-Hant", "目標裝置：", []string{"雲端費用，以停用狀態儲存", "雲端費用，以停用狀態儲存", "網路，以停用狀態儲存", "網路，以停用狀態儲存", "BAT 版本更新，以停用狀態儲存"}},
+	} {
+		w := settingsWriteRequest(t, s, "POST", "/checks/schedules/preview", url.Values{"target": {id}}, scheduleWebPrincipal(), tc.lang)
+		body := w.Body.String()
+		parts := strings.Split(body, `<section class="panel">`)
+		if w.Code != 200 || len(parts) != 6 || !strings.Contains(parts[0], tc.label+"Sample machine · "+id[:8]) || strings.Contains(body, "Phase 0") {
+			t.Fatalf("%s: HTTP %d, expected target before five previews", tc.lang, w.Code)
+		}
+		for i, part := range parts[1:] {
+			form := diskWebHidden(t, part, "request", "preview_digest")
+			var req store.ScheduleRequest
+			if err := json.Unmarshal([]byte(form.Get("request")), &req); err != nil {
+				t.Fatal(err)
+			}
+			digest := form.Get("preview_digest")
+			if digest == "" || digest == digests[req.Name] {
+				t.Errorf("%s: expected a distinct digest for the localized reason", req.Name)
+			}
+			digests[req.Name] = digest
+			if req.Reason != tc.reasons[i] || !strings.Contains(part, tc.reasons[i]) {
+				t.Errorf("%s preview %d: reason %q, want %q", tc.lang, i, req.Reason, tc.reasons[i])
+			}
+		}
+	}
+}
+
+func TestChecksPreviewUnavailableTarget(t *testing.T) {
+	for _, tc := range []struct{ lang, headline, next, back string }{
+		{"en", "This device can't run checks.", "Choose a device on Checks.", "Back to checks"},
+		{"zh-Hant", "這台裝置無法執行檢查。", "請到「檢查」選擇裝置。", "返回檢查"},
+	} {
+		for _, kind := range []string{"unknown", "retired", "monitor"} {
+			t.Run(kind+"/"+tc.lang, func(t *testing.T) {
+				s, st := newServer(t)
+				id := "unknown-device"
+				switch kind {
+				case "retired":
+					id = enroll(t, st, "Retired", st.Now())
+					if err := st.RetireMachine(id, st.Now()); err != nil {
+						t.Fatal(err)
+					}
+				case "monitor":
+					id = enroll(t, st, "Monitor", st.Now())
+					if _, err := st.DB().Exec("UPDATE machine_registry SET execution_policy='monitor_only' WHERE machine_id=?", id); err != nil {
+						t.Fatal(err)
+					}
+				}
+				w := scheduleRequestInLanguage(t, s, "POST", "/checks/schedules/preview", url.Values{"target": {id}}, scheduleWebPrincipal(), tc.lang)
+				body := html.UnescapeString(w.Body.String())
+				if w.Code != 400 || !strings.Contains(body, "<h1>"+tc.headline+"</h1>") || !strings.Contains(body, tc.next) ||
+					!strings.Contains(body, `<a href="/checks">← `+tc.back+`</a>`) {
+					t.Errorf("HTTP %d, want 400 with a device refusal and a link back to Checks", w.Code)
+				}
+				if schedules, err := st.ScheduleList(); err != nil || len(schedules) != 0 {
+					t.Errorf("saved %d schedules, want none (error %v)", len(schedules), err)
+				}
+				audit, err := st.ListAuditReads(store.AuditReadFilter{Actions: []store.AuditAction{store.AuditScheduleUpsertPreview}, Limit: 10})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(audit.Items) != 1 || audit.Failed != 1 || audit.Items[0].SourceKind != operator.SourceKindWeb || audit.Items[0].Detail != "invalid schedule form" {
+					t.Errorf("want one rejected web form before any previews, got %d entries, %d failed", len(audit.Items), audit.Failed)
+				}
+			})
+		}
+	}
+}
+
+func TestChecksTargetSelection(t *testing.T) {
+	s, st := newServer(t)
+	id := enroll(t, st, "Twin", st.Now())
+	other := enroll(t, st, "Twin", st.Now())
+	const notice = "The device in this link can't run checks. Choose a device."
+	for _, tc := range []struct{ name, query, lang, message, prompt string }{
+		{"unknown", "?target=unknown", "en", notice, "Choose a device"},
+		{"unknown-zh", "?target=unknown", "zh-Hant", "此連結中的裝置無法執行檢查。請選擇裝置。", "選擇裝置"},
+		{"valid", "?target=" + id, "en", "", ""},
+		{"default", "", "en", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := scheduleRequestInLanguage(t, s, "GET", "/checks"+tc.query, nil, scheduleWebPrincipal(), tc.lang)
+			body := html.UnescapeString(w.Body.String())
+			before, form, ok := strings.Cut(body, `action="/checks/schedules/preview"`)
+			_, options, required := strings.Cut(form, `<select name="target" required>`)
+			options, _, closed := strings.Cut(options, "</select>")
+			if w.Code != 200 || !ok || !required || !closed {
+				t.Fatalf("HTTP %d, missing required Checks selector", w.Code)
+			}
+			for _, device := range []string{id, other} {
+				if !strings.Contains(options, `<option value="`+device+`"`) || !strings.Contains(options, "Twin · "+device[:8]) {
+					t.Error("missing device option or short ID")
+				}
+			}
+			if tc.message != "" {
+				if !strings.Contains(before, tc.message) {
+					t.Error("missing notice above the preview form")
+				}
+				if !strings.HasPrefix(strings.TrimSpace(options), `<option value="" selected>`+tc.prompt+`</option>`) || strings.Count(options, "selected") != 1 {
+					t.Error("only the first, empty option should be selected")
+				}
+				return
+			}
+			if strings.Contains(body, notice) || strings.Contains(options, `value=""`) {
+				t.Error("unexpected notice or empty option")
+			}
+			if tc.query == "" {
+				if strings.Contains(options, "selected") {
+					t.Error("plain Checks should keep the browser's first-device default")
+				}
+			} else if !strings.Contains(options, `<option value="`+id+`" selected>`) || strings.Count(options, "selected") != 1 {
+				t.Error("only the linked device should be selected")
+			}
+		})
+	}
+}
+
+func TestChecksLinkWithoutAvailableDevices(t *testing.T) {
+	s, _ := newServer(t)
+	w := scheduleRequestInLanguage(t, s, "GET", "/checks?target=unknown", nil, scheduleWebPrincipal(), "en")
+	body := html.UnescapeString(w.Body.String())
+	if w.Code != 200 || !strings.Contains(body, "The device in this link can't run checks. No other devices are available.") || strings.Contains(body, `action="/checks/schedules/preview"`) {
+		t.Error("want an unavailable device notice without a setup form")
 	}
 }

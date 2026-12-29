@@ -77,6 +77,7 @@ func (s *Server) previewUpdateRingAction(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	s.render(w, r, "update_ring_pause_review.html", page{
+		ReturnTo:  updateRingBack(ring),
 		TitleText: updateRingActionTexts[action].page, Nav: "updates-ring",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		UpdateRingPause: &updateRingPauseView{
@@ -124,6 +125,7 @@ func (s *Server) applyUpdateRingAction(w http.ResponseWriter, r *http.Request, a
 		headline = updateRingActionTexts[action].replayed
 	}
 	s.render(w, r, "update_ring_pause_done.html", page{
+		ReturnTo:  updateRingBack(ring),
 		TitleText: headline, Nav: "updates-ring",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		UpdateRingPause: &updateRingPauseView{

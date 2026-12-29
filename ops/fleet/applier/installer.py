@@ -24,10 +24,11 @@ args.dry_run = False
 if (os.geteuid() != 0 and not args.root_prefix) or (args.root_prefix and not args.root_prefix.startswith('/')):
     p.error('run as root; root-prefix must be absolute')
 a = module.Applier(args)
-units = ('clawctl-fleet-apply.service', 'clawctl-fleet-apply.timer', 'clawctl-fleet-apply.path')
+triggers = ('clawctl-fleet-apply.timer', 'clawctl-fleet-apply.path')
+units = ('clawctl-fleet-apply.service', *triggers)
 if args.uninstall:
     if not args.root_prefix:
-        subprocess.run(['systemctl', 'disable', '--now', 'clawctl-fleet-apply.timer', 'clawctl-fleet-apply.path'], check=True)
+        subprocess.run(['systemctl', 'disable', '--now', *triggers], check=True)
         subprocess.run(['systemctl', 'stop', 'clawctl-fleet-apply.service'], check=True)
     for unit in units:
         path = a.path('/etc/systemd/system/' + unit)
@@ -78,5 +79,9 @@ state.chmod(0o755)
 a.execution_allowed(home, uid)
 if not args.root_prefix:
     subprocess.run(['systemctl', 'daemon-reload'], check=True)
-    subprocess.run(['systemctl', 'enable', '--now', 'clawctl-fleet-apply.timer', 'clawctl-fleet-apply.path'], check=True)
+    if subprocess.run(['systemctl', 'enable', '--now', *triggers], stderr=subprocess.DEVNULL).returncode:
+        for unit in triggers:
+            if subprocess.run(['systemctl', 'is-active', '--quiet', unit], stderr=subprocess.DEVNULL).returncode:
+                print(f'{unit} did not start. Check: systemctl status {unit}', file=sys.stderr)
+        raise SystemExit(1)
 print('Installed fleet host setup applier')

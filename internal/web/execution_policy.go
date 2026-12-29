@@ -55,6 +55,13 @@ func (s *Server) executionPolicyChange(w http.ResponseWriter, r *http.Request) {
 	req := store.ExecutionPolicyRequest{MachineID: r.PathValue("id"), Mode: r.PostForm.Get("mode"), Reason: r.PostForm.Get("reason"), ExpectedRevision: revision, PreviewDigest: r.PostForm.Get("preview_digest"), IdempotencyKey: r.PostForm.Get("idempotency_key")}
 	out, err := s.operator.ManageExecutionPolicy(req, operator.ActorFromRequest(r, operator.SourceKindWeb), apply)
 	if err != nil {
+		// The policy check records refused attempts before returning BAD_REQUEST.
+		status, _, _ := operator.HTTPError(err)
+		if !apply && status == http.StatusBadRequest {
+			if _, ok := s.previewReason(w, r, req.Reason, subject, back, failed); !ok {
+				return
+			}
+		}
 		s.renderOperatorRefusal(w, r, err, "execution policy", subject, back, failed)
 		return
 	}
@@ -68,5 +75,5 @@ func (s *Server) executionPolicyChange(w http.ResponseWriter, r *http.Request) {
 		s.renderRefusal(w, r, http.StatusInternalServerError, subject, back, failed, localized("flows.refusal.request_key"))
 		return
 	}
-	s.render(w, r, "execution_policy.html", page{Title: "Review machine profile", TitleText: localized("flows.policy.page"), Nav: "machines-detail", ExecutionPolicy: &executionPolicyPage{MachineID: out.MachineID, Mode: out.Mode, Revision: out.Revision, Reason: req.Reason, Digest: out.PreviewDigest, Key: key, Review: true, MonitorOnly: out.Mode == "monitor_only"}})
+	s.render(w, r, "execution_policy.html", page{ReturnTo: back, Title: "Review machine profile", TitleText: localized("flows.policy.page"), Nav: "machines-detail", ExecutionPolicy: &executionPolicyPage{MachineID: out.MachineID, Mode: out.Mode, Revision: out.Revision, Reason: req.Reason, Digest: out.PreviewDigest, Key: key, Review: true, MonitorOnly: out.Mode == "monitor_only"}})
 }

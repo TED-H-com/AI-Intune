@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
@@ -14,7 +16,8 @@ import (
 )
 
 type reportIndexView struct {
-	Index operator.ReportIndex
+	Index       operator.ReportIndex
+	HasNotifier bool
 }
 
 type machineTimelineView struct {
@@ -26,14 +29,12 @@ type machineTimelineView struct {
 	Entries       []timelineEntryView
 }
 
-// timelineSourceView is one source read in the page's language. Every
-// sentence the operator wrote shows as written on a Traditional Chinese page,
-// so that page says what the export says; English pages show the catalog.
 type timelineSourceView struct {
 	Label, Evidence displayText
 	Count           int
 	Complete        bool
 	NextStep        displayText
+	NextHref        string
 }
 
 // timelineEntryView is one row in the page's language. Detail is nil when
@@ -54,7 +55,7 @@ type timelineWindowOption struct {
 func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("gaps.link_invalid"))
 		return
 	}
 	now := time.Now().UTC()
@@ -65,7 +66,7 @@ func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "reports.html", page{
 		TitleText: localized("reports.heading"), Nav: "reports", Now: now.Local().Format("2006-01-02 15:04"),
-		Reports: &reportIndexView{Index: index},
+		Reports: &reportIndexView{Index: index, HasNotifier: s.dailyReportNotifier},
 	})
 }
 
@@ -83,7 +84,7 @@ func (s *Server) machineTimeline(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// machineTimelineCSV 匯出的就是畫面上那些列，一列不多一列不少。
+// machineTimelineCSV exports the displayed events and a notice for each incomplete source.
 func (s *Server) machineTimelineCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	result, ok := s.readMachineTimeline(w, r)
@@ -96,7 +97,7 @@ func (s *Server) machineTimelineCSV(w http.ResponseWriter, r *http.Request) {
 func (s *Server) readMachineTimeline(w http.ResponseWriter, r *http.Request) (operator.MachineTimelineResult, bool) {
 	days, err := parseTimelineDays(r)
 	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
+		s.reportQueryError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
 		return operator.MachineTimelineResult{}, false
 	}
 	result, err := s.operator.MachineTimeline(operator.MachineTimelineRequest{
@@ -104,10 +105,10 @@ func (s *Server) readMachineTimeline(w http.ResponseWriter, r *http.Request) (op
 	}, time.Now().UTC())
 	if err != nil {
 		if errors.Is(err, operator.ErrInvalidMachineTimeline) {
-			localizedHTTPError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
+			s.reportQueryError(w, r, http.StatusBadRequest, localized("timeline.refusal.range"))
 			return operator.MachineTimelineResult{}, false
 		}
-		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
+		s.reportReadError(w, r, http.StatusNotFound, "/machines", localized("action.refusal.machine_not_found"))
 		return operator.MachineTimelineResult{}, false
 	}
 	return result, true
@@ -140,13 +141,21 @@ func parseTimelineDays(r *http.Request) (int, error) {
 	return days, nil
 }
 
+// reportPeriods keeps a valid requested period alongside the sorted presets.
+func reportPeriods(selected int, presets ...int) []int {
+	if i, found := slices.BinarySearch(presets, selected); !found {
+		return slices.Insert(presets, i, selected)
+	}
+	return presets
+}
+
 func buildMachineTimelineView(result operator.MachineTimelineResult) *machineTimelineView {
 	view := &machineTimelineView{
 		Result:      result,
 		MachineHref: "/machines/" + result.MachineID,
 		ExportHref:  timelineHref(operator.MachineTimelineExportPath(result.MachineID), result.Window.Days),
 	}
-	for _, days := range []int{1, 7, operator.MaxMachineTimelineDays} {
+	for _, days := range reportPeriods(result.Window.Days, 1, 7, operator.MaxMachineTimelineDays) {
 		view.WindowOptions = append(view.WindowOptions, timelineWindowOption{
 			Days:     days,
 			Href:     timelineHref(operator.MachineTimelinePath(result.MachineID), days),
@@ -154,12 +163,16 @@ func buildMachineTimelineView(result operator.MachineTimelineResult) *machineTim
 		})
 	}
 	for _, read := range result.Sources {
-		view.Sources = append(view.Sources, timelineSourceView{
+		source := timelineSourceView{
 			Label:    codeSentence(timelineSourceLabelIDs, read.Source),
 			Evidence: codeSentence(timelineSourceEvidenceIDs, read.Source),
 			Count:    read.Count, Complete: read.Complete,
-			NextStep: codeSentence(timelineSourceNextStepIDs, read.Source),
-		})
+		}
+		if !read.Complete {
+			source.NextStep = timelineNextStep(read, result.Window.Days)
+			source.NextHref = result.IncompleteSourceHref(read.Source)
+		}
+		view.Sources = append(view.Sources, source)
 	}
 	for _, entry := range result.Entries {
 		view.Entries = append(view.Entries, timelineEntry(entry))
@@ -186,6 +199,20 @@ var timelineSourceNextStepIDs = map[operator.MachineTimelineSource]string{
 	operator.MachineTimelineSourceState:    "timeline.source.state.next_step",
 	operator.MachineTimelineSourceJob:      "timeline.source.job.next_step",
 	operator.MachineTimelineSourceAction:   "timeline.source.action.next_step",
+}
+
+func timelineNextStep(read operator.MachineTimelineSourceRead, days int) displayText {
+	if days == 1 {
+		switch read.Source {
+		case operator.MachineTimelineSourceRegistry:
+			return localized("timeline.source.registry.newest", read.Count)
+		case operator.MachineTimelineSourceState:
+			return localized("timeline.source.state.newest", read.Count)
+		case operator.MachineTimelineSourceJob:
+			return localized("timeline.source.job.newest", read.Count)
+		}
+	}
+	return codeSentence(timelineSourceNextStepIDs, read.Source)
 }
 
 var timelineJobOutcomeIDs = map[deploy.JobState]string{
@@ -224,12 +251,15 @@ func timelineEntry(entry operator.MachineTimelineEntry) timelineEntryView {
 		}
 		detail = localized("timeline.entry.job.resource", entry.Job.ResourceKind, entry.Job.ResourceID)
 	case entry.Action != nil:
-		view.Summary = verbatimText(entry.Action.Action)
+		view.Summary = auditActionText(entry.Action.Action)
 		if entry.Action.Action == "" {
 			view.Summary = localized("history.audit.action_unreadable")
 		}
 		view.Detail = localized("timeline.entry.action.detail",
 			timelineActionOutcome(entry.Action.Outcome), auditWho(*entry.Action))
+		if findingAction(entry.Action.Action) || entry.Action.Action == string(store.AuditIdentityAccept) {
+			view.Detail = decisionTimelineDetail(*entry.Action, view.Detail)
+		}
 		return view
 	default:
 		view.Summary = verbatimText(entry.Kind)
@@ -240,6 +270,35 @@ func timelineEntry(entry operator.MachineTimelineEntry) timelineEntryView {
 		view.Detail = detail
 	}
 	return view
+}
+
+func decisionTimelineDetail(event operator.AuditEvent, outcome displayText) displayText {
+	parts := localizedList{outcome}
+	finding := findingAction(event.Action)
+	if event.Subject != "" {
+		var subject displayText = verbatimText(event.Subject)
+		if finding {
+			subject = findingSubject(event.Subject)
+		}
+		parts = append(parts, subject)
+	}
+	if finding && event.Detail != nil {
+		for _, field := range strings.Fields(*event.Detail) {
+			if raw, ok := strings.CutPrefix(field, "until="); ok {
+				if until, err := time.Parse(time.RFC3339, raw); err == nil {
+					parts = append(parts, localized("timeline.finding_until", until.Local().Format("2006-01-02 15:04:05")))
+				}
+				break
+			}
+		}
+	}
+	if event.Reason != nil {
+		parts = append(parts, verbatimText(*event.Reason))
+	}
+	if evidence := event.IdentityEvidence(); evidence != "" {
+		parts = append(parts, identityEvidenceText(evidence))
+	}
+	return parts
 }
 
 // timelineActionOutcome is an audit row's outcome in the audit page's words.

@@ -99,7 +99,7 @@ func buildNetworkRequirements(hubBase string) networkRequirementsView {
 func (s *Server) networkRequirements(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL != nil && (r.URL.ForceQuery || r.URL.RawQuery != "") {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("network.refusal.query"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("network.refusal.query"))
 		return
 	}
 	view := buildNetworkRequirements(s.hubBase)

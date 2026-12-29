@@ -4,6 +4,8 @@ A Traditional Chinese original from 2026-12-12 is kept in [DEVICE-SYNC.zh-TW.md]
 
 ## Decision
 
+The job page shows the state and next step first. The receipt groups the desired document and its digest. A sync has no target version or artifact, so the page shows cross-failure-domain evidence and verifier assignments only if a report or assignment exists.
+
 We chose "sync device data" as a named Devices remote action; it is now the twelfth entry in the catalog. It is not the existing diagnostic noop renamed.
 The agent accepts one fixed `device-sync` job, and only after the Hub confirms that the job reached a terminal state does the agent queue the existing full
 observation loop to run once right away. This action runs no shell, reads no path or URL that an operator supplies,
@@ -22,8 +24,9 @@ one Store authority (see [Operator transports](#operator-transports)). The first
 - `maintenance_disk_clean_v1` is another field of the same handshake. It is not part of device-sync,
   and it is not inferred from the version string either. If an old agent leaves it out, the Hub does not create a disk-clean job. Whether the agent is ready still depends only on
   `device_sync_v1`, so that an old Hub does not block a new agent at startup. See [MAINTENANCE-DISK-CLEAN.md](MAINTENANCE-DISK-CLEAN.md);
-- the Store preview pins the exact latest check-in / capability, the machine lifecycle, `jobs_enabled`, nonterminal-job
-  occupancy and the `device:sync` revision. Apply returns a typed rejection for an unconfirmed capability, a retired device, disabled jobs and a stale preview;
+- the Store preview digest binds the device name and lifecycle, the capability and `jobs_enabled` from the exact latest check-in, nonterminal-job
+  occupancy, the timeout and the blockers. The preview also shows the latest check-in times and the `device:sync` revision; the digest leaves them out
+  because every check-in and a sync on any device move them. Apply returns a typed rejection for an unconfirmed capability, a retired device, disabled jobs and a stale preview;
 - selecting the latest check-in requires every `received_at` of that machine to be canonical RFC3339 in UTC with second precision,
   and the `sent_at` of the selected row too. A violation fails closed as a data-integrity refusal, not as a typed rejection
   the operator can fix. The preview shape and `preview_digest` do not change. The same canonical-strict rule also applies to
@@ -40,8 +43,9 @@ one Store authority (see [Operator transports](#operator-transports)). The first
   audit subject and receipt hash are rewritten together, another name cannot pass as the target the operator confirmed at the time. This does not
   bind the receipt to the current registry name, so a later legitimate rename does not affect replay of the original request;
 - replay rebuilds the non-retired machine snapshot and full impact at the time of success from the cached success receipt, and recomputes
-  `preview_digest`. The preview facts inside the receipt cannot be replaced while keeping the original digest, even if the exact JSON and audit hash
-  are rewritten together. The agent clock is still not ordered against the Hub clock;
+  `preview_digest`. A receipt from an earlier Hub, whose digest also bound the check-in times and the revision, is recomputed with that digest.
+  The bound preview facts inside the receipt cannot be replaced while keeping the original digest, even if the exact JSON and audit hash
+  are rewritten together. The receipt's revision is checked against its desired state and job. The agent clock is still not ordered against the Hub clock;
 - the success receipt states `created_by`, and it is checked against both the original request's server-derived creator and the durable desired-state
   row; if any of the three differ, the cache is invalid. When two writers share one preview, only the first gets the `device:sync`
   revision, and the second leaves a rejection decision for a stale preview;
@@ -110,12 +114,22 @@ Each one previews first and then applies with the preview's digest, the device's
 | --- | --- | --- |
 | JSON API (`operate`) | `POST /v1/operator/machines/{id}/device-sync-preview` | `POST /v1/operator/machines/{id}/device-sync-jobs` with `Idempotency-Key`; `201` with `ETag` and `Location`, and a replay returns `200` with the same job |
 | Web console (`operate`) | the "Sync device data" form on `/machines/{id}` posts to `/machines/{id}/device-sync-preview` | the confirm page posts to `/machines/{id}/device-sync-jobs` and redirects to `/jobs/{job-id}` |
-| CLI | `clawctl-hub job create --kind device-sync --machine <name|id> --preview` | the same with `--reason REASON --confirm-name NAME`; a retry passes the original `--idempotency-key` and `--preview-digest` |
+| CLI | `clawctl-hub job create --kind device-sync --machine <id> --preview` | Replace `REASON` in the printed command with a quoted reason such as `'Refresh inventory'` and run it. |
+
+The CLI names the device, shows its ID and timeout, and explains that the agent will send a fresh, full report without changing settings.
+If the job is blocked, follow each printed next step and preview again. Otherwise, keep the printed `--confirm-name`, `--idempotency-key` and `--preview-digest`.
+The digest limits creation to the job you reviewed. If the device state changes, preview again. If you lose the response, repeat the exact command with the same reason and key to get the same job.
+Use `--preview --json` for the protocol fields.
 
 - The JSON API takes no implied timeout: a body without `execution_timeout_seconds` is refused with `400 BAD_DEVICE_SYNC_TIMEOUT`. The console and CLI fill in 60 seconds.
 - A device whose latest check-in does not say `device_sync_v1=true` previews with the `device_sync_capability_unconfirmed` blocker and no create button,
-  and apply returns `409 DEVICE_SYNC_CAPABILITY_UNCONFIRMED`. A changed check-in, revision or timeout after the preview returns `412 DEVICE_SYNC_PREVIEW_STALE`.
-- The Devices catalog (`GET /v1/operator/machines/{id}/actions`, `schema_version=8`) lists "Sync device data" among its named actions. It reads the same
+  and apply returns `409 DEVICE_SYNC_CAPABILITY_UNCONFIRMED`. A rename, a retire or restore, a job opened on the device, a changed capability or `jobs_enabled`, or another timeout after the preview returns
+  `412 DEVICE_SYNC_PREVIEW_STALE`. A routine check-in or a sync on another device leaves the preview valid.
+- A device past its check-in deadline previews with `not_reporting_since`, its last check-in. The console and CLI say the job starts when the
+  device next asks the Hub for work and that its timeout counts from that start.
+- While a compliance policy withholds jobs from the device, the preview returns `compliance_hold`: the policy and the rules the device fails.
+  The console and CLI say the job waits until the device complies, and the page of the job says so until it starts.
+- The Devices catalog (`GET /v1/operator/machines/{id}/actions`, `schema_version=9`) lists "Sync device data" among its named actions. It reads the same
   preview, so it is blocked with `device_sync_capability_unconfirmed` and the next step "Update the agent on that device, then wait for its next check-in" whenever create would refuse.
 - A replay must come from the same principal and source as the original request, because the cached receipt binds the original audit provenance.
 

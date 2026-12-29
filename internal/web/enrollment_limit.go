@@ -46,6 +46,7 @@ func (s *Server) previewEnrollmentLimit(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.render(w, r, "enrollment_limit_review.html", page{
+		ReturnTo:  enrollmentBack,
 		TitleText: localized("enrollment.limit_review.heading"), Nav: "machines-enrollment",
 		Now:                   time.Now().Local().Format("2006-01-02 15:04"),
 		EnrollmentLimitReview: &preview, EnrollmentLimitReason: reason, IdempotencyKey: key,

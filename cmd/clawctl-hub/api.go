@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"math/rand/v2"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -26,17 +29,15 @@ import (
 // ⚠ 解析失敗時回產品預設值，不是回錯誤。心跳是判生死用的；因為一個設定問題
 // 而拒收心跳，會把「設定讀不到」誤報成「機器死了」。
 func (h *hub) resolveAgentSettings(machineID string) (settingpolicy.Settings, string) {
-	effective, err := h.store.ResolveMachineSettings(machineID)
-	if err != nil {
-		log.Printf("failed to resolve settings machine=%s: %v", machineID, err)
-		effective = settingpolicy.Effective{Settings: settingpolicy.Defaults(),
-			Source: settingpolicy.SourceDefault}
+	answer := h.store.AnswerAgentSettings(machineID)
+	logSettingsFallback(machineID, answer)
+	return answer.Settings, answer.Digest
+}
+
+func logSettingsFallback(machineID string, answer store.AgentSettingsAnswer) {
+	if answer.ResolveErr != nil {
+		log.Printf("failed to resolve settings machine=%s: %v", machineID, answer.ResolveErr)
 	}
-	digest := effective.Digest
-	if digest == "" {
-		digest = settingpolicy.MustDigest(effective.Settings)
-	}
-	return effective.Settings, digest
 }
 
 // machineAndPublicRoutes registers the machine plane and the public liveness
@@ -209,12 +210,16 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 	}
 	// ⚠ received_at 由 Hub 決定，不接受 Agent 給的時間。
 	// 生死判斷一律用這個 —— 機器時鐘快兩天不能讓它看起來永遠新鮮。
-	received := time.Now().UTC()
+	received := h.store.Now().UTC()
 
-	if err := h.store.RecordCheckin(machineID, c, received); err != nil {
+	// The answer is recorded with the check-in: the Hub judges the machine by
+	// the settings it was answered with until its next check-in.
+	answer, err := h.store.RecordCheckinAnswer(machineID, c, received)
+	if err != nil {
 		h.writeStoreError(w, "record check-in", machineID, err)
 		return
 	}
+	logSettingsFallback(machineID, answer)
 	// ⚠ 期望是按**顯示名稱**宣告的（人寫設定檔時想的是 "sampleagent2"，
 	// 不是 machine_id 那串十六進位）。查不到名字就不下發 —— 寧可什麼都不量，
 	// 也不要因為名字對不上而把 A 機器的期望套到 B 機器上。
@@ -244,7 +249,6 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 		h.writeStoreError(w, "disk timer transitions", machineID, err)
 		return
 	}
-	settings, settingsDigest := h.resolveAgentSettings(machineID)
 	readinessConfig, err := h.store.EffectiveReadinessConfig(machineID)
 	if err != nil {
 		h.writeStoreError(w, "readiness config", machineID, err)
@@ -289,13 +293,14 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 	}
 	writeJSON(w, http.StatusOK, model.CheckinResponse{ExecutionPolicy: executionPolicy,
 		DiskJobs: diskJobs, HostProfile: hostProfile, HostProfileDigest: hostDigest,
+		ErrorIngest:                 h.operatorReportService().ErrorIngestEnabled(),
 		SigninCommands:              signins,
 		ReadinessConfig:             readinessConfig,
 		DiskTimerTransitions:        transitions,
 		ReceivedAt:                  received,
-		CheckinIntervalSeconds:      settings.CheckinIntervalSeconds,
-		ObservationIntervalSeconds:  settings.ObservationIntervalSeconds,
-		SettingsDigest:              settingsDigest,
+		CheckinIntervalSeconds:      answer.Settings.CheckinIntervalSeconds,
+		ObservationIntervalSeconds:  answer.Settings.ObservationIntervalSeconds,
+		SettingsDigest:              answer.Digest,
 		Expectations:                exps,
 		WorkloadPolicyToken:         policyToken,
 		CredentialRotationRequested: rotateCredential,
@@ -332,9 +337,13 @@ func (h *hub) handleObservations(w http.ResponseWriter, r *http.Request, machine
 			"this Hub accepts only schema_version=1; upgrade the agent")
 		return
 	}
-	if err := h.store.RecordObservation(machineID, b, time.Now().UTC()); err != nil {
+	if err := h.store.RecordObservation(machineID, b, h.store.Now().UTC()); err != nil {
 		if errors.Is(err, model.ErrInvalidOOM) {
 			writeErr(w, 400, "BAD_REQUEST", "invalid OOM evidence")
+			return
+		}
+		if errors.Is(err, model.ErrInvalidCredential) {
+			writeErr(w, 400, "BAD_REQUEST", "invalid credential evidence")
 			return
 		}
 		h.writeStoreError(w, "record observations", machineID, err)
@@ -355,11 +364,71 @@ func (h *hub) handleHealthz(w http.ResponseWriter, r *http.Request) {
 
 // ---------------------------------------------------------------- helpers
 
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+const (
+	jsonObjectMessage = "Send the request body as one valid JSON object."
+	jsonReadMessage   = "The request body could not be read. Send the request again."
+)
+
+func jsonDecodeMessage(err error) string {
+	var mismatch *json.UnmarshalTypeError
+	if !errors.As(err, &mismatch) {
+		return jsonObjectMessage
+	}
+	const noPath = "Send each field with the type this request expects."
+	if mismatch.Field == "" {
+		// The top-level value itself has the wrong type.
+		return jsonObjectMessage
+	}
+	if mismatch.Type == nil {
+		return noPath
+	}
+	var kind string
+	switch mismatch.Type.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		kind = "a whole number"
+	case reflect.Float32, reflect.Float64:
+		kind = "a number"
+	case reflect.String:
+		kind = "text"
+	case reflect.Bool:
+		kind = "true or false"
+	case reflect.Array, reflect.Slice:
+		kind = "a list"
+	case reflect.Struct, reflect.Map:
+		kind = "an object"
+	default:
+		return noPath
+	}
+	return "Set " + mismatch.Field + " to " + kind + "."
+}
+
+func readAgentBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	defer r.Body.Close()
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
-	if err := dec.Decode(v); err != nil {
-		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "invalid JSON: "+err.Error())
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
+	if err != nil {
+		message := jsonReadMessage
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			message = "Send a request body of at most 4 MiB."
+		}
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", message)
+		return nil, false
+	}
+	return bytes.Trim(raw, " \t\r\n"), true
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	raw, ok := readAgentBody(w, r)
+	if !ok {
+		return false
+	}
+	if bytes.Equal(raw, []byte("null")) {
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", jsonObjectMessage)
+		return false
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", jsonDecodeMessage(err))
 		return false
 	}
 	return true

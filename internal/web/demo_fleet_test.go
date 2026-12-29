@@ -19,11 +19,13 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/artifact/standardfixture"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/expect"
 	"github.com/TED-H-com/AI-Intune/internal/localauth"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
+	"github.com/TED-H-com/AI-Intune/internal/report"
 	"github.com/TED-H-com/AI-Intune/internal/rollout"
 	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -48,6 +50,7 @@ type demoDevice struct {
 	name, os, arch string
 	enrolled       time.Duration     // how long ago the agent enrolled
 	lastSeen       time.Duration     // age of the last check-in; 0 means it never reported
+	observationLag time.Duration     // how far observations and sign-in checks trail check-ins
 	diskFreeGiB    int64             // of a 512 GiB disk
 	channel        string            // set by an admin after enrollment
 	tools          map[string]string // AI CLI name to the version the agent reads
@@ -69,10 +72,10 @@ var demoDevices = []demoDevice{
 	{name: "research-mac-01", os: "darwin", arch: "arm64", enrolled: 33 * 24 * time.Hour, lastSeen: time.Minute, diskFreeGiB: 301, channel: "stable",
 		tools:   map[string]string{"claude": "2.0.10", "codex": "0.155.1", "grok": "1.0.40", "agy": "1.2.14"},
 		signins: map[string]string{"claude": "ok", "codex": "ok", "grok": "ok"}},
-	{name: "research-mac-02", os: "darwin", arch: "arm64", enrolled: 12 * 24 * time.Hour, lastSeen: 3 * time.Minute, diskFreeGiB: 244, channel: "stable",
+	{name: "research-mac-02", os: "darwin", arch: "arm64", enrolled: 12 * 24 * time.Hour, lastSeen: 3 * time.Minute, diskFreeGiB: 244, observationLag: 40 * time.Minute, channel: "stable",
 		tools:   map[string]string{"claude": "2.0.10", "grok": "1.0.38", "agy": "1.2.14"},
 		signins: map[string]string{"claude": "logged_out", "grok": "ok"}},
-	{name: "design-mac-01", os: "darwin", arch: "amd64", enrolled: 27 * 24 * time.Hour, lastSeen: 2 * time.Minute, diskFreeGiB: 140, channel: "stable",
+	{name: "design-mac-01", os: "darwin", arch: "amd64", enrolled: 27 * 24 * time.Hour, lastSeen: 2 * time.Minute, observationLag: 40 * time.Minute, diskFreeGiB: 140, channel: "stable",
 		tools:   map[string]string{"claude": "2.0.10", "agy": "1.2.12"},
 		signins: map[string]string{"claude": "ok"}},
 	{name: "support-win-01", os: "windows", arch: "amd64", enrolled: 22 * 24 * time.Hour, lastSeen: time.Minute, diskFreeGiB: 158, channel: "stable",
@@ -84,7 +87,7 @@ var demoDevices = []demoDevice{
 	{name: "data-linux-01", os: "linux", arch: "amd64", enrolled: 38 * 24 * time.Hour, lastSeen: time.Minute, diskFreeGiB: 46, channel: "stable",
 		tools: map[string]string{"claude": "2.0.10", "codex": "0.155.1"}, openclaw: "2026.8.20", hermes: true,
 		signins: map[string]string{"claude": "ok", "codex": "ok"}},
-	{name: "eval-linux-02", os: "linux", arch: "arm64", enrolled: 30 * 24 * time.Hour, lastSeen: 5 * time.Hour, diskFreeGiB: 164, channel: "stable",
+	{name: "eval-linux-02", os: "linux", arch: "arm64", enrolled: 30 * 24 * time.Hour, lastSeen: 5 * time.Hour, diskFreeGiB: 46, channel: "stable",
 		tools:   map[string]string{"claude": "2.0.8", "codex": "0.155.1"},
 		signins: map[string]string{"claude": "ok"}},
 	{name: "lab-mac-03", os: "darwin", arch: "arm64", enrolled: 2 * 24 * time.Hour},
@@ -137,11 +140,54 @@ func newDemoFleet(t *testing.T) *demoFleet {
 		t.Fatal(err)
 	}
 	f.signInAdmins()
+	// Open the disk finding while this device still reports.
+	offline := f.device("eval-linux-02")
+	f.enroll(offline)
+	last := f.now.Add(-offline.lastSeen)
+	for _, at := range []time.Time{last.Add(-6 * time.Minute), last} {
+		if err := st.ReconcileFleet(at); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, device := range demoDevices {
-		f.enroll(device)
+		if device.name != offline.name {
+			f.enroll(device)
+		}
 	}
 	f.seed()
+	s.SetDailyReport(f.dailyReport, "08:00", true)
 	return f
+}
+
+func (f *demoFleet) dailyReport(now time.Time, window time.Duration) (operator.DailyReportResult, error) {
+	ov, err := f.st.Overview(now)
+	if err != nil {
+		return operator.DailyReportResult{}, err
+	}
+	quiet, decided, _, err := f.st.QuietDevices(now, ov.Machines)
+	if err != nil {
+		return operator.DailyReportResult{}, err
+	}
+	input := report.Input{
+		Now: now, Since: now.Add(-window), FleetCounts: ov.DenominatorCounts(),
+		Expected: ov.Expected, ReportingKnown: true, Reporting: ov.ReportingCount(),
+	}
+	for _, row := range ov.Machines {
+		if !row.InDenominator() {
+			continue
+		}
+		_, folded := quiet[row.MachineID]
+		m := report.Machine{ID: row.MachineID, DisplayName: row.DisplayName, State: row.State,
+			Reason: row.Reason, Findings: row.Findings, Quiet: folded, Decided: decided[row.MachineID]}
+		if row.StateSince != nil {
+			m.StateSince = *row.StateSince
+		}
+		input.Machines = append(input.Machines, m)
+	}
+	return operator.DailyReportResult{
+		SchemaVersion: operator.DailyReportSchemaVersion, EvaluatedAt: now,
+		Since: input.Since, WindowSeconds: int64(window / time.Second), Body: report.Render(input),
+	}, nil
 }
 
 // signInAdmins creates the first admin as Hub setup does, adds the second
@@ -210,7 +256,8 @@ func (f *demoFleet) enroll(d demoDevice) {
 		return
 	}
 	last := f.now.Add(-d.lastSeen)
-	f.observe(d, d.openclaw, last.Add(-time.Minute))
+	observed := last.Add(-d.observationLag)
+	f.observe(d, d.openclaw, observed.Add(-time.Minute))
 	for i := 5; i >= 0; i-- {
 		f.checkin(d, last.Add(-time.Duration(i)*2*time.Minute))
 	}
@@ -219,7 +266,7 @@ func (f *demoFleet) enroll(d demoDevice) {
 		health = append(health, model.AuthHealth{CLI: cli, Slot: 1, Account: d.name + "@example.com", Status: d.signins[cli]})
 	}
 	if len(health) > 0 {
-		if err := f.st.RecordSigninHealth(id, health, last); err != nil {
+		if err := f.st.RecordSigninHealth(id, health, observed); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -233,6 +280,7 @@ func (f *demoFleet) checkin(d demoDevice, at time.Time) {
 	id := f.machines[d.name]
 	f.seq[d.name]++
 	c := checkin(at)
+	c.DeviceSyncV1 = true
 	c.BootID = "boot-" + d.name
 	c.AgentSeq = f.seq[d.name]
 	c.DiskFreeBytes, c.DiskTotalBytes = d.diskFreeGiB<<30, 512<<30
@@ -431,6 +479,88 @@ func (f *demoFleet) seed() {
 		RuleID: "noop", Command: "true", StdoutExcerpt: "Job verification completed.", Passed: true,
 	})
 	f.agentJob(f.diagnosticJob("jordan", "design-mac-01"), false)
+	f.seedAttention()
+	f.seedErrors()
+}
+
+func (f *demoFleet) seedAttention() {
+	// Observe the same findings on both sides of the five-minute opening delay.
+	for _, at := range []time.Time{f.now.Add(-6 * time.Minute), f.now} {
+		if err := f.st.ReconcileFleet(at); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	// The tracker assigns IDs in no particular order. Select by device and finding.
+	for _, d := range []struct{ device, code, choice, reason string }{
+		{"design-mac-01", "agent.observation-stale", "acknowledged:28800", "A diagnostic job is running."},
+		{"lab-mac-03", "reachability.never-reported", "deferred:1209600", "The lab team will finish setup next week."},
+	} {
+		items, _, _, err := f.st.ListFindings(f.now, store.FindingFilter{Machine: d.device, Code: d.code, Status: "needs-action"})
+		if err != nil || len(items) != 1 {
+			f.t.Fatalf("%s %s: got %d findings, want one: %v", d.device, d.code, len(items), err)
+		}
+		review := f.post("alex", "/attention/decision-preview", url.Values{
+			"item_ids": {fmt.Sprint(items[0].ItemID)}, "choice": {d.choice}, "reason": {d.reason},
+		})
+		f.expectRedirect(f.submit("alex", review, "/attention/decisions", nil))
+	}
+
+	// The sync supplies fresh evidence. The next pass starts the clearing delay.
+	d := f.device("research-mac-02")
+	base := "/machines/" + f.machines[d.name] + "/device-sync"
+	review := f.post("alex", base+"-preview", url.Values{"timeout": {"60"}, "reason": {"Refresh device data"}})
+	rec := f.submit("alex", review, base+"-jobs", url.Values{"confirm": {d.name}})
+	f.expectRedirect(rec)
+	syncJob := strings.TrimPrefix(rec.Header().Get("Location"), "/jobs/")
+	if result := f.agentJob(syncJob, true, model.JobVerificationRequest{
+		RuleID: model.DeviceSyncVerificationRuleID, Command: model.DeviceSyncVerificationCommand,
+		StdoutExcerpt: model.DeviceSyncVerificationStdout, Passed: true,
+	}); result != deploy.Succeeded {
+		f.t.Fatalf("device sync state %s", result)
+	}
+	now := f.st.Now().UTC().Truncate(time.Second)
+	f.observe(d, d.openclaw, now)
+	if err := f.st.ReconcileFleet(now); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *demoFleet) seedErrors() {
+	f.s.operator.SetErrorIngestEnabled(true)
+	type sample struct {
+		device            string
+		minutesAgo, count int
+	}
+	var batch []errlog.Record
+	for _, group := range []struct {
+		component, code, message string
+		context                  map[string]any
+		records                  []sample
+	}{
+		{"agent.sync", "upload.timeout", "The Hub did not respond before the upload timed out.",
+			map[string]any{"timeout_seconds": 30}, []sample{{"build-runner-01", 52, 3}, {"design-mac-01", 38, 2}, {"build-runner-01", 17, 2}}},
+		{"agent.inventory", "scan.timeout", "The process scan exceeded its time limit.",
+			map[string]any{"timeout_seconds": 10}, []sample{{"design-mac-01", 32, 2}, {"design-mac-01", 12, 2}}},
+		{"agent.storage", "snapshot.write", "Saving the disk snapshot would exceed the cache quota.",
+			map[string]any{"quota_mib": 256}, []sample{{"data-linux-01", 24, 1}, {"data-linux-01", 4, 1}}},
+	} {
+		for _, r := range group.records {
+			record := errlog.Record{
+				MachineID: f.machines[r.device], TS: f.now.Add(-time.Duration(r.minutesAgo) * time.Minute),
+				Component: group.component, Code: group.code, Msg: group.message, Level: "error", Version: "0.1.0",
+				Fingerprint: errlog.Fingerprint(group.component, group.code, group.message), Count: r.count, Context: group.context,
+			}
+			safe, ok := record.Sanitized()
+			if !ok || !safe.Valid() || safe.MachineID == "" {
+				f.t.Fatalf("invalid sample error for %s", r.device)
+			}
+			batch = append(batch, safe)
+		}
+	}
+	result, err := f.st.InsertErrors(f.t.Context(), batch)
+	if err != nil || result.Inserted != int64(len(batch)) {
+		f.t.Fatalf("stored %d of %d sample errors: %v", result.Inserted, len(batch), err)
+	}
 }
 
 func (f *demoFleet) device(name string) demoDevice {
@@ -776,6 +906,7 @@ const demoFeaturedDevice = "build-runner-01"
 func (f *demoFleet) pages() []demoPage {
 	pages := []demoPage{
 		{"dashboard", "/", true},
+		{"attention", "/attention", true},
 		{"devices", "/machines", true},
 		{"device", "/machines/" + f.machines[demoFeaturedDevice], true},
 		{"enrollment", "/machines/enrollment", true},
@@ -786,11 +917,20 @@ func (f *demoFleet) pages() []demoPage {
 		{"deployments", "/deployments", true},
 		{"jobs", "/jobs", true},
 		{"reports", "/reports", true},
+		{"error-records", "/reports/errors", true},
 		{"software", "/reports/software", true},
 		{"install", "/reports/install", true},
 		{"update-report", "/reports/updates", true},
 		{"changes", "/reports/changes", true},
+		{"daily-report", dailyReportPath, false},
 		{"audit", "/audit", true},
+	}
+	summary, err := f.s.operator.ErrorSummary(f.t.Context(), operator.ErrorReportRequest{})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	for _, row := range summary.Rows {
+		pages = append(pages, demoPage{"error-records-" + row.Fingerprint.Text, row.RecordsURL, false})
 	}
 	for _, d := range demoDevices {
 		if d.name != demoFeaturedDevice {
@@ -848,4 +988,125 @@ func TestDemoFleetExport(t *testing.T) {
 		dir = t.TempDir()
 	}
 	exportDemoFleet(t, dir)
+}
+
+func TestDemoAttentionAndErrorRecords(t *testing.T) {
+	f := newDemoFleet(t)
+	pages := f.pages()
+	for after, want := range map[string]demoPage{
+		"dashboard": {"attention", "/attention", true},
+		"reports":   {"error-records", "/reports/errors", true},
+	} {
+		i := slices.IndexFunc(pages, func(p demoPage) bool { return p.Name == after })
+		if i < 0 || i+1 >= len(pages) || pages[i+1] != want {
+			t.Errorf("demo index missing %s after %s", want.Name, after)
+		}
+	}
+
+	items, counts, err := f.st.AttentionItems(f.st.Now(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts.NeedsAction != 4 || counts.Quiet != 2 {
+		t.Errorf("Attention counts = %+v, want four needing action and two with decisions", counts)
+	}
+	var got []string
+	var deadlines []time.Time
+	for _, item := range items {
+		if item.ChangedAt.Sub(item.FirstSeenAt) <= 5*time.Minute {
+			t.Errorf("%s: finding did not persist for more than five minutes", item.DisplayName)
+		}
+		status := item.Status
+		if d := item.Decision; d != nil {
+			status = d.Decision
+			deadlines = append(deadlines, d.Until)
+			if d.Reason == "" || !d.Until.After(d.DecidedAt) {
+				t.Errorf("%s has no reason or deadline", item.DisplayName)
+			}
+		}
+		if item.EvidenceState == "clearing" {
+			if item.AbsentSince == nil || item.ClearsAfter == nil || item.ClearsAfter.Sub(*item.AbsentSince) != 5*time.Minute {
+				t.Error("missing recovery times")
+			}
+			if j := item.SyncJob; j == nil || j.State != "succeeded" || j.FinishedAt == nil {
+				t.Error("missing completed sync")
+			}
+		}
+		got = append(got, item.DisplayName+" "+item.Code+" "+status+" "+item.EvidenceState)
+	}
+	want := []string{
+		"eval-linux-02 reachability.unreachable needs-action current",
+		"eval-linux-02 disk.space needs-action not-reporting",
+		"data-linux-01 disk.space needs-action current",
+		"research-mac-02 agent.observation-stale needs-action clearing",
+		"design-mac-01 agent.observation-stale acknowledged current",
+		"lab-mac-03 reachability.never-reported deferred current",
+	}
+	// Equal severity and first-seen time allow either order for these two devices.
+	if len(got) == len(want) {
+		slices.Sort(got[2:4])
+	}
+	if !slices.Equal(got, want) || len(deadlines) != 2 || !deadlines[0].Before(deadlines[1]) {
+		t.Errorf("Attention items = %v, want %v with the acknowledgement expiring first", got, want)
+	}
+	recordsLink := regexp.MustCompile(`href="(/reports/errors/records\?[^"]+)"`)
+	for _, lang := range demoLanguages {
+		if !strings.Contains(f.page("/", lang.tag), `data-needs="4"`) || strings.Count(f.page("/attention", lang.tag), `data-item="`) != 6 {
+			t.Errorf("%s: expected four dashboard reminders and six Attention rows", lang.tag)
+		}
+		if !strings.Contains(f.page("/reports", lang.tag), `href="/reports/errors"`) {
+			t.Errorf("%s: Reports has no Error records link", lang.tag)
+			continue
+		}
+		body := f.page("/reports/errors", lang.tag)
+		for _, device := range []string{"build-runner-01", "design-mac-01", "data-linux-01"} {
+			if !strings.Contains(body, `href="/machines/`+f.machines[device]+`"`) {
+				t.Errorf("%s: missing errors for %s", lang.tag, device)
+			}
+		}
+		links := recordsLink.FindAllStringSubmatch(body, -1)
+		if len(links) != 3 {
+			t.Errorf("%s: got %d fingerprint links, want 3", lang.tag, len(links))
+		}
+		for _, link := range links {
+			route := html.UnescapeString(link[1])
+			if !slices.ContainsFunc(pages, func(p demoPage) bool { return p.Route == route && !p.Listed }) {
+				t.Errorf("%s: missing unlisted records page for %s", lang.tag, route)
+			}
+			if strings.Count(f.page(route, lang.tag), `<article class="panel">`) < 2 {
+				t.Errorf("%s: expected repeated records for %s", lang.tag, route)
+			}
+		}
+	}
+}
+
+func TestDemoSiteAttention(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join("..", "..", "site", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, afterInventory, _ := strings.Cut(string(page), ">Device inventory</h3>")
+	_, afterInventory, _ = strings.Cut(afterInventory, "</article>")
+	panel, _, _ := strings.Cut(afterInventory, "</article>")
+	_, afterDashboard, _ := strings.Cut(string(page), `href="demo/dashboard.html"`)
+	_, afterDashboard, _ = strings.Cut(afterDashboard, "</li>")
+	links, _, _ := strings.Cut(afterDashboard, "</li>")
+	for suffix, title := range map[string]string{"": "Attention", ".zh-Hant": "待處理事項"} {
+		if !strings.Contains(panel, ">"+title+"</h3>") || !strings.Contains(links, `href="demo/attention`+suffix+`.html"`) {
+			t.Errorf("missing %s panel or demo link after inventory and dashboard", title)
+		}
+	}
+}
+
+func TestDemoDailyReportSchedule(t *testing.T) {
+	f := newDemoFleet(t)
+	if !slices.ContainsFunc(f.pages(), func(p demoPage) bool { return p.Route == dailyReportPath }) {
+		t.Error("demo does not export the daily report")
+	}
+	for _, lang := range demoLanguages {
+		body := f.page(dailyReportPath, lang.tag)
+		if !strings.Contains(body, html.EscapeString(catalogText(t, lang.tag, "daily_report.send_at", "08:00"))) || !strings.Contains(body, `<pre class="copy wrap">`) {
+			t.Errorf("%s demo missing report or send time", lang.tag)
+		}
+	}
 }

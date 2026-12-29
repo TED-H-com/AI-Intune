@@ -26,7 +26,7 @@ func migrateReconcileEvidence(db *sql.DB) error {
 	// bounds writer transactions; keep triggers enabled so every delete path,
 	// rollback and other Store instance preserves invalidation automatically.
 	// Credential peers cross machine boundaries; ordinary checkins don't.
-	perMachine := []string{"machine_registry", "machine_checkins", "observed_state", "machine_identity_hints", "machine_state_history", "canary_silent_failures", "workload_observation_witness", "workload_observation_evidence", "jobs", "deployment_targets"}
+	perMachine := []string{"machine_registry", "machine_checkins", "observed_state", "machine_identity_hints", "machine_identity_decisions", "machine_identity_reappearances", "machine_state_history", "canary_silent_failures", "workload_observation_witness", "workload_observation_evidence", "jobs", "deployment_targets"}
 	global := []string{"deployments", "desired_state", "active_workload_policy", "deployment_soak_boundaries", "deployment_boundary_pauses"}
 	bump := func(scope string) string {
 		return `INSERT INTO reconcile_evidence_revision(scope,revision) VALUES(` + scope + `,1)

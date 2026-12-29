@@ -147,7 +147,11 @@ func TestUpdateReportPageRefusesALinkItCannotRead(t *testing.T) {
 		"/reports/updates?ring=canary&ring=stable", "/reports/updates?sort=name", "/reports/updates.csv?held=true",
 	} {
 		rec := getWithLanguage(t, s, path, nil, "en")
-		if rec.Code != http.StatusBadRequest || strings.TrimSpace(rec.Body.String()) != mustText(t, navigationLocaleEnglish, "gaps.link_invalid") {
+		key := "link.rings"
+		if strings.Contains(path, ".csv?") {
+			key = "gaps.link_invalid"
+		}
+		if rec.Code != http.StatusBadRequest || !refusalMatches(rec, path, mustText(t, navigationLocaleEnglish, key)) {
 			t.Fatalf("GET %s = %d %q", path, rec.Code, rec.Body.String())
 		}
 	}

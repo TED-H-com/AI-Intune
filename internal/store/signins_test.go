@@ -4,8 +4,11 @@ import (
 	"context"
 	"github.com/TED-H-com/AI-Intune/internal/channels"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -221,4 +224,140 @@ func TestSigninNotificationDedupe(t *testing.T) {
 
 func testSigninChannel() channels.Config {
 	return channels.Config{ID: "example", Kind: "webhook", URLRef: "env://EXAMPLE_WEBHOOK", SecretRef: "env://EXAMPLE_SECRET"}
+}
+
+// A queued sign-in's next check-in is due by the latest jittered check-in of
+// the device: its latest check-in received by now plus the interval its
+// verdict uses and a fifth of it. That interval comes from the settings the
+// Hub answered the check-in with and the settings it reported, so an
+// assignment made after the check-in moves nothing until the next one.
+func TestNextCheckinUsesTheDevicesAnsweredInterval(t *testing.T) {
+	s, m := signinFixture(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	if _, ok, err := s.NextCheckin(m, now); err != nil || ok {
+		t.Fatalf("never checked in: ok=%v err=%v", ok, err)
+	}
+	// A check-in received after now does not count; the Hub records check-ins
+	// as they arrive, so the one it judges carries the latest answer.
+	for _, at := range []time.Time{now.Add(time.Minute), now.Add(-3 * time.Minute), now.Add(-2 * time.Minute), now.Add(-40 * time.Second)} {
+		if err := s.RecordCheckin(m, healthyCheckin(at), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(label string, last time.Time, dueBy, deadline time.Duration) {
+		t.Helper()
+		got, ok, err := s.NextCheckin(m, now)
+		if err != nil || !ok || !got.Last.Equal(last) || !got.DueBy.Equal(last.Add(dueBy)) || !got.Deadline.Equal(last.Add(deadline)) {
+			t.Fatalf("%s: schedule = %+v ok=%v err=%v, want last %s due by +%s unreachable after +%s",
+				label, got, ok, err, last.Format(time.RFC3339), dueBy, deadline)
+		}
+		facts, err := s.Facts(m, now)
+		if err != nil || !state.CheckinDueBy(facts).Equal(got.DueBy) || !state.CheckinDeadline(facts).Equal(got.Deadline) {
+			t.Fatalf("%s: Facts give due by %s and deadline %s, sign-ins %s and %s (%v)", label,
+				state.CheckinDueBy(facts), state.CheckinDeadline(facts), got.DueBy, got.Deadline, err)
+		}
+	}
+	last := now.Add(-40 * time.Second)
+	want("default policy", last, 144*time.Second, 210*time.Second)
+
+	slow := publishSetting(t, s, "slow", 0, settingsAt(600, 1800), "p1")
+	assignSetting(t, s, settingpolicy.ScopeMachine, m, "slow", slow.Revision, "a1")
+	want("assigned after the check-in", last, 144*time.Second, 210*time.Second)
+
+	last = now.Add(-30 * time.Second)
+	checkinWithSettings(t, s, m, settingpolicy.MustDigest(settingpolicy.Defaults()), last)
+	want("answered the 600 s policy", last, 12*time.Minute, 10*time.Minute+186*time.Second)
+
+	fast := publishSetting(t, s, "fast", 0, settingsAt(120, 600), "p2")
+	assignSetting(t, s, settingpolicy.ScopeMachine, m, "fast", fast.Revision, "a2")
+	want("reassigned after the answer", last, 12*time.Minute, 10*time.Minute+186*time.Second)
+
+	last = now.Add(-20 * time.Second)
+	checkinWithSettings(t, s, m, slow.Digest, last)
+	want("answered two minutes, still reporting 600 s", last, 12*time.Minute, 10*time.Minute+186*time.Second)
+}
+
+// A sign-in whose CLI exit failed it keeps the exit status the agent sent.
+// Any other result, an absent status from an older agent, or a status outside
+// 1 to 255 keeps none.
+func TestSigninKeepsTheExitStatusOfAFailedCLI(t *testing.T) {
+	status := func(v int) *int { return &v }
+	for _, tc := range []struct {
+		name   string
+		update model.SigninUpdate
+		want   *int
+	}{
+		{"failed exit", model.SigninUpdate{State: "failed", Reason: "exit_failed", ExitStatus: status(3)}, status(3)},
+		{"older agent", model.SigninUpdate{State: "failed", Reason: "exit_failed"}, nil},
+		{"zero", model.SigninUpdate{State: "failed", Reason: "exit_failed", ExitStatus: status(0)}, nil},
+		{"out of range", model.SigninUpdate{State: "failed", Reason: "exit_failed", ExitStatus: status(256)}, nil},
+		{"timeout", model.SigninUpdate{State: "failed", Reason: "timeout", ExitStatus: status(3)}, nil},
+		{"success", model.SigninUpdate{State: "done", Reason: "success", ExitStatus: status(3)}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, m := signinFixture(t)
+			v, err := s.StartSignin(context.Background(), m, "claude", 1, AuditEntry{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.SigninCommands(m)
+			tc.update.ID = v.ID
+			if err := s.UpdateSignin(m, tc.update); err != nil {
+				t.Fatal(err)
+			}
+			sessions, err := s.SigninSessions()
+			if err != nil || len(sessions) != 1 {
+				t.Fatalf("sessions %#v: %v", sessions, err)
+			}
+			got := sessions[0].ExitStatus
+			if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+				t.Fatalf("exit status %s, want %s", exitStatusText(got), exitStatusText(tc.want))
+			}
+			if display := s.SigninDisplay(v.ID).ExitStatus; (display == nil) != (tc.want == nil) {
+				t.Fatalf("displayed exit status %v, want %v", display, tc.want)
+			}
+		})
+	}
+}
+
+// A ledger from before the exit status opens with the column added and its
+// sessions reading no status.
+func TestSigninExitStatusColumnIsAddedToAnOlderLedger(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := mustEnroll(t, st, "Example host", time.Now().UTC())
+	if _, err := st.DB().Exec(`UPDATE machine_registry SET os='linux' WHERE machine_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.StartSignin(context.Background(), id, "claude", 1, AuditEntry{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`ALTER TABLE signin_sessions DROP COLUMN exit_status`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	sessions, err := st.SigninSessions()
+	if err != nil || len(sessions) != 1 || sessions[0].ExitStatus != nil {
+		t.Fatalf("sessions %#v: %v", sessions, err)
+	}
+	if _, err := st.DB().Exec(`UPDATE signin_sessions SET exit_status=0`); err == nil {
+		t.Fatal("exit status 0 stored")
+	}
+}
+
+func exitStatusText(v *int) string {
+	if v == nil {
+		return "none"
+	}
+	return strconv.Itoa(*v)
 }

@@ -4,7 +4,7 @@
 <div class="panel">
   {{if .Subject}}<p><b>{{.Subject}}</b></p>{{end}}
   {{range .Status.Detail}}<p class="status-detail">{{$text.Text .}}</p>{{end}}{{with .Status.Evidence}}<pre class="copy">{{.}}</pre>{{end}}
-  <p class="small dim">{{if .Changed}}{{$text.T "action.retained"}}{{else}}{{$text.T "action.unchanged"}}{{end}}</p>
+  {{if .Status.DiskWritesOff}}{{template "disk_writes_off" $text}}{{else if not .QueryRefusal}}<p class="small dim">{{if .Changed}}{{$text.T "action.retained"}}{{else}}{{$text.T "action.unchanged"}}{{end}}</p>{{end}}
   <p><a href="{{.Back}}">← {{$text.Text .BackText}}</a></p>
 </div>
 {{end}}

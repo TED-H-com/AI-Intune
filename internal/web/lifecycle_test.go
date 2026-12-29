@@ -1,9 +1,12 @@
 package web
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"regexp"
@@ -11,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -222,13 +226,14 @@ func TestLifecycleTerminalDisclosureCopyExcludesImplementationVocabulary(t *test
 		}
 		disclosureLines = append(disclosureLines, messages[id].en, messages[id].zhHant)
 	}
+	// The CLI states one open session and several open sessions in two sentences.
 	for _, line := range strings.Split(string(cliRaw), "\n") {
-		if strings.Contains(line, "terminal sessions") {
+		if strings.Contains(line, "terminal session") {
 			disclosureLines = append(disclosureLines, line)
 		}
 	}
 	for _, line := range disclosureLines {
-		if !strings.Contains(line, "終端工作階段") && !strings.Contains(strings.ToLower(line), "terminal sessions") {
+		if !strings.Contains(line, "終端工作階段") && !strings.Contains(strings.ToLower(line), "terminal session") {
 			t.Fatalf("disclosure line does not name terminal sessions: %q", line)
 		}
 	}
@@ -302,6 +307,45 @@ func TestLifecycleWebPreviewBlocksRetireWithNonterminalJob(t *testing.T) {
 	}
 }
 
+// A device action queued for a device that never claimed it does not hold
+// back its retirement: the preview says the retirement withdraws it, and the
+// retirement does.
+func TestLifecycleWebRetireWithdrawsAQueuedDeviceAction(t *testing.T) {
+	s, st := newServer(t)
+	machineID := onlineMachine(t, st, "lifecycle-queued")
+	desiredID, revision, err := st.CreateDesiredState("machine", machineID, model.DeviceSyncResourceKind,
+		model.DeviceSyncResourceID, model.DeviceSyncSpecJSON, "operator:test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobID, err := st.CreateJob(machineID, desiredID, revision, store.NewJob{ArtifactDigest: "sha256:queued"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zh, _ := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "retire offline device", "zh-Hant")
+	if !strings.Contains(zh.Body.String(), "撤回 1 張尚未開始的排隊工作單。") {
+		t.Fatalf("zh retire preview does not say it withdraws the queued job: %s", zh.Body.String())
+	}
+	preview, form := previewMachineLifecycleFormInLanguage(t, s, machineID, store.MachineLifecycleRetired, "retire offline device", "en")
+	body := preview.Body.String()
+	if !strings.Contains(body, "Withdraws 1 queued job that has not started.") ||
+		!strings.Contains(body, "<tr><th>Unfinished jobs</th><td>1</td></tr>") ||
+		strings.Contains(body, "This device has jobs that are still running.") || strings.Contains(body, "Jobs still running") {
+		t.Fatalf("retire preview with a queued job: %s", body)
+	}
+	form.Set("confirm", "lifecycle-queued")
+	if rec := postForm(t, s, "/machines/"+machineID+"/retire", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("retire = %d: %s", rec.Code, rec.Body.String())
+	}
+	job, err := st.Job(jobID)
+	if err != nil || job.State != deploy.Rejected {
+		t.Fatalf("queued job after retirement=%+v err=%v, want rejected", job, err)
+	}
+	if after, err := st.GetMachine(machineID); err != nil || after.RetiredAt == nil {
+		t.Fatalf("device after retirement=%+v err=%v", after, err)
+	}
+}
+
 func TestLifecycleWebRestoreMakesPendingEnrollmentTicketRedeemableAgain(t *testing.T) {
 	s, st := newServer(t)
 	machineID, ticket, err := st.CreateEnrollTokenFor("lifecycle-pending", time.Hour)
@@ -338,4 +382,129 @@ func TestLifecycleWebRestoreMakesPendingEnrollmentTicketRedeemableAgain(t *testi
 		gotID != machineID || agentToken == "" {
 		t.Fatalf("restored pending ticket redemption id=%q token=%t err=%v", gotID, agentToken != "", err)
 	}
+}
+
+// lifecycleReasonField is a lifecycle reason input as the browser sees it.
+type lifecycleReasonField struct {
+	Desired string            `json:"desired"`
+	Action  string            `json:"action"`
+	Attrs   map[string]string `json:"attrs"`
+}
+
+type lifecycleReasonPage struct {
+	Saved  bool                   `json:"saved"`
+	Fields []lifecycleReasonField `json:"fields"`
+}
+
+// lifecycleReasonPageAt renders a device page and returns its lifecycle reason
+// inputs with every attribute the reason script reads.
+func lifecycleReasonPageAt(t *testing.T, s *Server, path, machineID string) lifecycleReasonPage {
+	t.Helper()
+	body := getInLanguage(t, s, path, "en")
+	action := "/machines/" + machineID + "/lifecycle-preview"
+	desiredRE := regexp.MustCompile(`<input type="hidden" name="desired_state" value="([^"]*)">`)
+	reasonRE := regexp.MustCompile(`<input type="text" name="reason"[^>]*>`)
+	attrRE := regexp.MustCompile(`([a-z-]+)(?:="([^"]*)")?`)
+	page := lifecycleReasonPage{Saved: strings.Contains(withoutReasonScript(body), "data-reason-saved")}
+	for _, form := range strings.Split(body, `action="`+action+`"`)[1:] {
+		form, _, _ = strings.Cut(form, "</form>")
+		desired, tag := desiredRE.FindStringSubmatch(form), reasonRE.FindString(form)
+		if desired == nil || tag == "" {
+			t.Fatalf("%s lifecycle form has no target state or reason: %s", path, form)
+		}
+		attrs := map[string]string{}
+		for _, m := range attrRE.FindAllStringSubmatch(strings.TrimSuffix(strings.TrimPrefix(tag, "<input"), ">"), -1) {
+			attrs[m[1]] = html.UnescapeString(m[2])
+		}
+		page.Fields = append(page.Fields, lifecycleReasonField{Desired: desired[1], Action: action, Attrs: attrs})
+	}
+	return page
+}
+
+// The browser keeps a reason draft per form. After an apply, the landing
+// page's lifecycle reason starts empty; a refused apply keeps the typed reason.
+func TestLifecycleApplyLeavesNextReasonEmpty(t *testing.T) {
+	s, st := newServer(t)
+	const name = "sample-host-1"
+	id := onlineMachine(t, st, name)
+	base := "/machines/" + id
+	apply := func(desired store.MachineLifecycleState, path, reason, confirm string) *httptest.ResponseRecorder {
+		t.Helper()
+		_, form := previewMachineLifecycleForm(t, s, id, desired, reason)
+		form.Set("confirm", confirm)
+		return postForm(t, s, base+"/"+path, form)
+	}
+	landing := func(rec *httptest.ResponseRecorder, retired bool) lifecycleReasonPage {
+		t.Helper()
+		location := rec.Header().Get("Location")
+		if rec.Code != http.StatusSeeOther || location != base+"?section=actions#actions" {
+			t.Fatalf("apply = %d to %q", rec.Code, location)
+		}
+		if machine, err := st.GetMachine(id); err != nil || (machine.RetiredAt != nil) != retired {
+			t.Fatalf("after apply machine=%+v err=%v, want retired=%t", machine, err, retired)
+		}
+		path, _, _ := strings.Cut(location, "#")
+		return lifecycleReasonPageAt(t, s, path, id)
+	}
+	pages := map[string]lifecycleReasonPage{"before": lifecycleReasonPageAt(t, s, base+"?section=actions", id)}
+	if rec := apply(store.MachineLifecycleRetired, "retire", "Retire after hardware swap", "other-host"); rec.Code == http.StatusSeeOther {
+		t.Fatalf("retire with another name = %d", rec.Code)
+	}
+	pages["refused"] = lifecycleReasonPageAt(t, s, base+"?section=actions", id)
+	pages["retired"] = landing(apply(store.MachineLifecycleRetired, "retire", "Retire after hardware swap", name), true)
+	pages["restored"] = landing(apply(store.MachineLifecycleActive, "unretire", "Back in service", name), false)
+	for label, page := range pages {
+		for _, field := range page.Fields {
+			if value, ok := field.Attrs["value"]; ok {
+				t.Errorf("%s page renders the %s reason with %q", label, field.Desired, value)
+			}
+		}
+	}
+	encoded, err := json.Marshal(pages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runReasonScript(t, `
+const assert = require('node:assert/strict');
+class Storage {
+  getItem(key) { return this[key] ?? null; }
+  setItem(key, value) { this[key] = value; }
+  removeItem(key) { delete this[key]; }
+}
+const sessionStorage = new Storage();
+function load(page) {
+  const inputs = page.fields.map(field => {
+    const attrs = {...field.attrs};
+    return {
+      desired: field.desired, value: attrs.value ?? '',
+      form: {getAttribute: key => key === 'action' ? field.action : null},
+      getAttribute: key => key in attrs ? attrs[key] : null,
+      hasAttribute: key => key in attrs,
+      removeAttribute(key) { delete attrs[key]; },
+      after() {}, setCustomValidity() {},
+      addEventListener(event, fn) { this['on' + event] = fn; }
+    };
+  });
+  const document = {
+    documentElement: {lang: 'en'},
+    querySelector: selector => page.saved && selector === '[data-reason-saved]',
+    querySelectorAll: selector => selector.includes('name="reason"') ? inputs : [],
+    createElement: () => ({setAttribute() {}})
+  };
+`+ReasonScript+`
+  return Object.fromEntries(inputs.map(input => [input.desired, input]));
+}
+const reasons = inputs => Object.fromEntries(Object.entries(inputs).map(([desired, input]) => [desired, input.value]));
+const pages = `+string(encoded)+`;
+let inputs = load(pages.before);
+assert.deepEqual(reasons(inputs), {retired: ''});
+inputs.retired.value = 'Retire after hardware swap';
+inputs.retired.oninput();
+assert.deepEqual(reasons(load(pages.refused)), {retired: 'Retire after hardware swap'}, 'after a refused retire');
+inputs = load(pages.retired);
+assert.deepEqual(reasons(inputs), {active: ''}, 'restore reason after retire');
+inputs.active.value = 'Back in service';
+inputs.active.oninput();
+assert.deepEqual(reasons(load(pages.restored)), {retired: ''}, 'retire reason after restore');
+`)
 }

@@ -32,7 +32,7 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 |---|---|---|---|
 | `--notify-env` | `CLAWCTL_NOTIFY_ENV` | none | File with the Telegram or webhook settings of the built-in notifier ([DEPLOY-OSS.md](DEPLOY-OSS.md)). `notify-check` reads the same variable. |
 | `--notify-cmd` | `CLAWCTL_NOTIFY_CMD` | none | Shell command that delivers each notification, with the message on standard input. When set, it replaces the built-in notifier. |
-| `--report-at` | — | `08:00` | Local time of the daily report, `HH:MM`. A value that does not parse sends no daily report. |
+| `--report-at` | — | `08:00` | Local time of the daily report, `HH:MM`. If the Hub starts after that time and today's report has not gone out, it sends the report about a minute after it starts. A value that does not parse sends no daily report. |
 | `--report-stamp` | `CLAWCTL_REPORT_STAMP` | none | File the Hub writes the Unix time to after each delivered daily report. |
 
 ### Disk operations
@@ -41,7 +41,7 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 |---|---|---|---|
 | `--disk-growth-gb-per-hour` | `CLAWCTL_DISK_GROWTH_GB_PER_HOUR` | `10` | Threshold of the disk growth alert, 1–1000000 GB per hour. A machine policy or the `disk-default` policy overrides it. |
 | `--disk-growth-window-minutes` | `CLAWCTL_DISK_GROWTH_WINDOW_MINUTES` | `30` | Window of that threshold, 10–1440 minutes. |
-| `--disk-ops-v2-writes` | — | off | Allows disk policy apply and approval writes; preview works without it ([MAINTENANCE-DISK-CLEAN.md](MAINTENANCE-DISK-CLEAN.md)). |
+| `--disk-ops-v2-writes` | — | off | Enables disk handoff, policy apply, approval writes and cleanup jobs. Policy and approval previews and rollback remain available when off ([MAINTENANCE-DISK-CLEAN.md](MAINTENANCE-DISK-CLEAN.md)). |
 | `--disk-manifest-signing-key` | — | none | A 0600 RSA private key (PEM, 2048–4096 bits, exponent 65537) that signs disk action manifests. Without it, an approval that would dispatch a disk action fails. |
 
 ### Terminal, usage and diagnostics
@@ -60,7 +60,7 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 | `CLAWCTL_PUBLIC_URL` | `serve`, `report`, `--operator-auth-check` | none | The console's HTTPS origin in `local` and `both` modes; HTTP only on a loopback listener. In `tailscale` mode, a set value must be `http://` and the listen address. |
 | `CLAWCTL_REQUIRE_MFA` | `serve` in `local` and `both` modes | on | `0`, `false` or `off` lets local admins sign in with a password only. |
 | `CLAWCTL_ADMIN_MFA_WINDOW` | `serve` in `local` and `both` modes | `12h` | How long an MFA confirmation covers routine admin actions. Dangerous actions need one from the last 5 minutes. |
-| `CLAWCTL_SETUP_CODE` | `serve` in `local` and `both` modes, before the first account | a random code, written to the log | First-run setup code: at least 16 characters, not counting spaces and hyphens. |
+| `CLAWCTL_SETUP_CODE` | `serve` in `local` and `both` modes, before the first account | a random code, written to the log | For first-run setup, enter the supplied value (at least 16 characters excluding spaces and hyphens). The Hub logs only generated codes. |
 | `CLAWCTL_TRUSTED_PROXIES` | `serve` | none | Proxy addresses or prefixes (IPv4 /8 or narrower, IPv6 /16 or narrower) whose client address header the Hub uses. |
 | `CLAWCTL_CLIENT_IP_HEADER` | `serve` | `X-Forwarded-For` | That header: `X-Forwarded-For`, `Fly-Client-IP` or `CF-Connecting-IP`. |
 | `CLAWCTL_HUB_ARGON_CONCURRENCY` | `serve` | `2` | Maximum password hashes computed at once. |
@@ -72,7 +72,7 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 | `CLAWCTL_REPORT_PING_FAIL_URL` | `serve` | the ping URL with `/fail` | URL requested when the daily report is not delivered. Set it when the ping URL has a query string. |
 | `CLAWCTL_RESTORE_DRILL_STAMP` | `serve`, `report` | `restore-drill.stamp` next to the database | Stamp file of the last passed restore drill, which the dashboard shows ([RESTORE-DRILL.md](runbooks/RESTORE-DRILL.md)). |
 | `CLAWCTL_HUB_URL` | `machine`, `job`, `artifact` | the Hub URL in `~/.config/clawctl/operator.json` | The Hub these commands call when neither `--hub-url` nor `--db` is given. |
-| `ERROR_INGEST_ENABLED` | `serve` | off | `true` or `1` turns on the error API ([ERROR_API.md](ERROR_API.md)); otherwise its routes return 404. |
+| `ERROR_INGEST_ENABLED` | `serve` | off | Set `ERROR_INGEST_ENABLED=1` or `true` and restart the Hub to enable the [error API](ERROR_API.md). Devices send records they kept while error records were off at their next check-in. Its routes return 404 while off. |
 | `ERROR_READ_TOKEN_FILE` | `serve` | none | File with the bearer token that reads errors. |
 | `XDG_STATE_HOME` | `deployment`, `catalog`, `artifact fetch` | `~/.local/state` | Directory of the recovery files these commands keep in `clawctl/deployment-recovery`; a clean absolute path. |
 | `NOTIFY_SOCKET` | `serve` | set by systemd | Socket of the ready and watchdog notifications. |

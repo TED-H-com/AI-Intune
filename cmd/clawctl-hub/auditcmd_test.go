@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -76,7 +77,7 @@ func TestAuditCLIUsesHTTPFirstWithCanonicalFiltersAndNoMutation(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 		t.Fatalf("decode audit CLI JSON: %v; body=%s", err, out.String())
 	}
-	if result.SchemaVersion != operator.AuditReadSchemaVersion || result.Consistency != operator.AuditReadConsistency ||
+	if result.SchemaVersion != operator.AuditReadSchemaVersion || result.Consistency != operator.AuditReadConsistency || result.CreationCeiling <= 0 ||
 		result.Total != 1 || len(result.Items) != 1 || result.Items[0].AuditID <= 0 ||
 		result.Items[0].Outcome == nil || *result.Items[0].Outcome != store.AuditOutcomeFailed {
 		t.Fatalf("audit CLI envelope=%+v", result)
@@ -202,6 +203,10 @@ func TestAuditCLIRejectsInvalidArgumentsBeforeIO(t *testing.T) {
 		args []string
 	}{
 		{"positional", []string{"show"}},
+		{"empty ID", []string{"--audit-id="}},
+		{"zero ID", []string{"--audit-id", "0"}},
+		{"repeated ID", []string{"--audit-id", "1", "--audit-id", "2"}},
+		{"oversized ID", []string{"--audit-id", "9223372036854775808"}},
 		{"unknown action", []string{"--action", "future-action"}},
 		{"duplicate action", []string{"--action", "retire", "--action", "retire"}},
 		{"bad outcome", []string{"--outcome", "maybe"}},
@@ -247,6 +252,15 @@ func TestAuditCLIRejectsInvalidArgumentsBeforeIO(t *testing.T) {
 	}
 }
 
+func assertNoPagingInternals(t *testing.T, output string) {
+	t.Helper()
+	for _, removed := range []string{"consistency", "ceiling", "schema", "writer sequence", "write order"} {
+		if strings.Contains(strings.ToLower(output), removed) {
+			t.Errorf("text output includes %q", removed)
+		}
+	}
+}
+
 func TestAuditCLIHumanOutputIsTerminalSafeAndExplicitAboutUnknownEvidence(t *testing.T) {
 	at := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
 	unsafe := "value\r\n\x1b]2;owned\a"
@@ -261,10 +275,11 @@ func TestAuditCLIHumanOutputIsTerminalSafeAndExplicitAboutUnknownEvidence(t *tes
 	if err := writeAuditList(&out, result, false, "HTTP operator API"); err != nil {
 		t.Fatal(err)
 	}
+	assertNoPagingInternals(t, out.String())
 	if strings.ContainsAny(out.String(), "\x1b\r\a") || !strings.Contains(out.String(), `\x1b`) ||
-		!strings.Contains(out.String(), `\r\n`) || !strings.Contains(out.String(), "unknown (invalid ledger time)") ||
+		!strings.Contains(out.String(), `\r\n`) || !strings.Contains(out.String(), "time unreadable") ||
 		!strings.Contains(out.String(), "unknown outcome 1") || !strings.Contains(out.String(), "omitted 1") ||
-		!strings.Contains(out.String(), operator.AuditReadConsistency) {
+		!strings.Contains(out.String(), at.Format(time.RFC3339)) || !strings.Contains(out.String(), "Newest first.") {
 		t.Fatalf("unsafe or ambiguous audit output=%q", out.String())
 	}
 }
@@ -310,10 +325,150 @@ func TestTheAuditCLINamesTheStateWhenARowHasNoReadableSubject(t *testing.T) {
 	if err := writeAuditList(&out, result, false, "HTTP operator API"); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := out.String(), "undecodable subject"; !strings.Contains(got, want) {
+	if got, want := out.String(), "target unreadable"; !strings.Contains(got, want) {
 		t.Errorf("got audit output %q, expected it to contain %q；審計表把沒有對象的那一列印成一個空欄，讀表的人分不出「這列沒有對象」與「這格漏印了」，他會去查一個其實不存在的對象。", got, want)
 	}
 	if got := out.String(); !strings.Contains(got, readableSubject) {
 		t.Errorf("got audit output %q, expected it to contain %q；把有對象的列也蓋成「對象無法判讀」，稽核者會失去他本來讀得到的對象名。", got, readableSubject)
 	}
+}
+
+func TestAuditCLICurrentDeviceNames(t *testing.T) {
+	st := boundaryStore(t)
+	mux := http.NewServeMux()
+	(&hub{store: st}).operatorRoutes(mux)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	names := map[string]string{}
+	for _, name := range []string{"sample-host-1", "sample-host-2"} {
+		id, _, err := st.CreateEnrollTokenFor(name, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.RecordAudit(store.AuditEntry{Action: store.AuditFindingReopen, MachineID: id, Subject: "credential.health / sample-provider", OK: true}); err != nil {
+			t.Fatal(err)
+		}
+		names[id] = name + "-new"
+		if _, err := st.DB().Exec("UPDATE machine_registry SET display_name=? WHERE machine_id=?", names[id], id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, asJSON := range []bool{false, true} {
+		args := []string{"list", "--hub-url", base, "--action", "finding-reopen"}
+		if asJSON {
+			args = append(args, "--json")
+		}
+		var out, stderr bytes.Buffer
+		if err := runAuditCommandWithDeps(t.Context(), args, &out, &stderr, deps); err != nil {
+			t.Fatal(err)
+		}
+		if !asJSON {
+			for _, name := range names {
+				if !strings.Contains(out.String(), name) {
+					t.Errorf("missing CLI device name %s", name)
+				}
+			}
+			continue
+		}
+		var page struct {
+			Items []struct {
+				ID      string `json:"machine_id"`
+				Name    string `json:"machine_name"`
+				Subject string `json:"subject"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &page); err != nil || len(page.Items) != 2 {
+			t.Fatalf("HTTP audit JSON: %v", err)
+		}
+		for _, item := range page.Items {
+			if item.Name == "" || item.Name != names[item.ID] || item.Subject != "credential.health / sample-provider" {
+				t.Errorf("wrong current machine_name or subject for %s", item.ID)
+			}
+		}
+	}
+}
+
+func TestAuditCollectionTargetThroughAPIAndCLI(t *testing.T) {
+	f := observedOperatorFixture(t)
+	server := httptest.NewServer(f.mux)
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	for _, c := range []struct {
+		action store.AuditAction
+		target string
+		issue  string
+	}{
+		{store.AuditServiceTokenList, "all service tokens", ""},
+		{store.AuditServiceTokenRevoke, "target unreadable", "empty_subject"},
+	} {
+		if err := f.store.RecordAudit(store.AuditEntry{Action: c.action, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+		res := operatorRequest(t, f.mux, http.MethodGet, "/v1/operator/audit-events?action="+string(c.action), "", "")
+		var result operator.AuditListResult
+		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &result) != nil || len(result.Items) != 1 {
+			t.Fatalf("%s: expected one API event, got status %d and %d items", c.action, res.Code, len(result.Items))
+		}
+		item := result.Items[0]
+		if item.Subject != "" || item.Issues == nil || strings.Join(item.Issues, ",") != c.issue {
+			t.Errorf("%s: subject=%q issues=%#v", c.action, item.Subject, item.Issues)
+		}
+		var out, stderr bytes.Buffer
+		if err := runAuditCommandWithDeps(t.Context(), []string{"list", "--hub-url", base, "--action", string(c.action)}, &out, &stderr, deps); err != nil {
+			t.Fatalf("%s: %v", c.action, err)
+		}
+		if !strings.Contains(out.String(), c.target) || strings.Contains(out.String(), "empty_subject") ||
+			(c.issue == "" && strings.Contains(out.String(), "target unreadable")) {
+			t.Errorf("%s: expected CLI target %q, got %q", c.action, c.target, out.String())
+		}
+	}
+}
+
+func TestAuditIDThroughAPIAndCLI(t *testing.T) {
+	f := observedOperatorFixture(t)
+	at := time.Now().UTC().Truncate(time.Second)
+	for _, subject := range []string{"sample-a", "sample-b"} {
+		if err := f.store.RecordAudit(store.AuditEntry{At: at, MachineID: f.machine.id, Action: store.AuditFindingDefer, Subject: subject, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := f.store.ListAuditReads(store.AuditReadFilter{Limit: 1})
+	if err != nil || len(page.Items) != 1 {
+		t.Fatal("missing audit row")
+	}
+	key := strconv.FormatInt(page.Items[0].AuditID, 10)
+	server := httptest.NewServer(f.mux)
+	defer server.Close()
+	base, deps := machineHTTPTestDeps(t, server)
+	api := func(query string, want int) []byte {
+		t.Helper()
+		res := operatorRequest(t, f.mux, http.MethodGet, "/v1/operator/audit-events?"+query, "", "")
+		if res.Code != want {
+			t.Errorf("audit HTTP %d, want %d", res.Code, want)
+			return nil
+		}
+		return res.Body.Bytes()
+	}
+	check := func(data []byte) {
+		var result operator.AuditListResult
+		if err := json.Unmarshal(data, &result); err != nil || result.Total != 1 || result.MatchedTotal != 1 || result.NextCursor != nil || len(result.Items) != 1 || result.Items[0].AuditID != page.Items[0].AuditID || result.Items[0].Subject != "sample-b" {
+			t.Error("expected only the selected audit event")
+		}
+	}
+	check(api("audit_id="+key, 200))
+	var out, stderr bytes.Buffer
+	if err := runAuditCommandWithDeps(t.Context(), []string{"list", "--hub-url", base, "--json", "--audit-id", key}, &out, &stderr, deps); err != nil {
+		t.Errorf("CLI audit ID: %v", err)
+	} else {
+		check(out.Bytes())
+	}
+	for _, invalid := range []string{"", "0", "01", "-1", "%2B1", "bad", "9223372036854775808", "1&audit_id=2"} {
+		api("audit_id="+invalid, 400)
+	}
+	var first operator.AuditListResult
+	if err := json.Unmarshal(api("limit=1", 200), &first); err != nil || first.NextCursor == nil {
+		t.Fatal("missing cursor")
+	}
+	api("audit_id="+key+"&cursor="+*first.NextCursor, 400)
 }

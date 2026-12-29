@@ -150,6 +150,10 @@ type ToolRuntimeFinding struct {
 // deletedFileSuffix 是 /proc 對一個已經被 unlink 的檔案的講法。
 const deletedFileSuffix = " (deleted)"
 
+// toolPathMaxBytes bounds a file path a device reported for display, at the
+// length the operator client accepts.
+const toolPathMaxBytes = 1024
+
 // ToolRuntimeOf 回答「這一格的版號，講的是不是正在跑的那一份」。
 //
 // ⚠⚠ 判斷的順序有意義。`running_exe` 對 node CLI 一律是 `/usr/bin/node`，它對「跑的
@@ -173,6 +177,9 @@ func ToolRuntimeOf(tool model.CLITool) ToolRuntimeFinding {
 	sentences := toolRuntimeSentences[finding.State]
 	finding.Title, finding.Meaning, finding.NextStep =
 		sentences.title, sentences.meaning, sentences.nextStep
+	// The paths are compared as the device wrote them and shown as text.
+	finding.MeasuredFile, _, _ = scrubBoundedText(finding.MeasuredFile, toolPathMaxBytes)
+	finding.RunningFile, _, _ = scrubBoundedText(finding.RunningFile, toolPathMaxBytes)
 	return finding
 }
 

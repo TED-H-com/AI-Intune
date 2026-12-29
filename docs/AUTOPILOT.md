@@ -53,7 +53,7 @@ CLAWCTL_AUTH_MODE=local CLAWCTL_LISTEN=127.0.0.1:8787 CLAWCTL_PUBLIC_URL=http://
 
 If another program uses port 8787, choose a free port and use it in `CLAWCTL_LISTEN`, `CLAWCTL_PUBLIC_URL` and the addresses below.
 
-Leave the Hub running. Open `http://127.0.0.1:8787/setup`, enter the setup code from the Hub log, create the admin and confirm TOTP, as in step 3 below. Register this machine at `http://127.0.0.1:8787/machines/enrollment` and download its keyed Linux installer from the ticket page. In a second terminal, with the archive name your browser saved:
+Leave the Hub running. Open `http://127.0.0.1:8787/setup` and enter the value of `CLAWCTL_SETUP_CODE` used at startup. If you left it unset, use the generated code in the current Hub log. Create the admin and confirm TOTP as in step 3 below. Register this machine at `http://127.0.0.1:8787/machines/enrollment` and download its keyed Linux installer from the ticket page. In a second terminal, with the archive name your browser saved:
 
 ```bash
 mkdir -m 700 "$HOME/clawctl-trial/agent"
@@ -67,7 +67,60 @@ In a third terminal, `"$HOME/clawctl-trial/agent/clawctl-agent" verify` prints `
 
 To see the Agent run a job and report what it verified, without installing software, open the machine page. Under **Diagnostics**, enter a reason, select **Preview diagnostic job**, and confirm with the machine name. The job page opens. Reload it after the Agent's next poll, usually within a minute, to see **Succeeded** and the Agent's verification evidence. To install the AI CLIs, follow [Default AI CLIs profile](APP-CATALOG.md#default-ai-clis-profile).
 
-To run the agent as a service instead, run `./install-agent.sh` from the same directory as the non-root account that runs the agent. It needs systemd and sudo, and skips Tailscale for a `127.0.0.1` Hub. To enroll other machines, give the Hub an HTTPS name with quick start A or B.
+To run the agent as a service instead, run `./install-agent.sh` from the same directory as the non-root account that runs the agent. This account needs sudo. From a root shell, use `./install-agent.sh --user NAME` for an existing non-root account. Both paths need systemd and skip Tailscale for a `127.0.0.1` Hub. To enroll other machines, give the Hub an HTTPS name with quick start A or B.
+
+## Join a Linux machine over HTTPS
+
+Use a Hub with a trusted HTTPS URL and published Linux bundles. The join command supports Debian 13, Ubuntu 22.04, 24.04 and 26.04, and Oracle Linux 9 on amd64 and arm64. Boot with systemd and have Bash, curl and CA certificates available. Choose an existing non-root account with a writable home.
+
+From the agent account with sudo access, run the command shown at `/machines/join`.
+
+```sh
+curl -fsSL https://hub.example.com/join.sh | sudo bash
+```
+
+From a root shell, replace `sample-agent` with the account name. Root uses `runuser` from util-linux and needs no sudo package.
+
+```sh
+curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent
+```
+
+Before requesting a code, the script uses apt or dnf to install missing packages, prepares the account directories and subordinate IDs, enables linger, verifies rootless Podman and starts OpenSSH. These changes remain if the request expires or is rejected. If a prerequisite fails, follow the package or service instruction and retry.
+
+If the Hub does not answer the start request, the command reports `No join code was received.` and exits with status 1. Check that this machine can reach the displayed Hub URL, then run the join command again.
+
+Once a code appears, keep the command running through a short Hub outage. It retries until the code expires. As an administrator, match the displayed code at `/machines/join`, check that the installer contacted the Hub within 30 seconds, choose a name, select **Monitor only** or **Managed** and approve. After a Hub restart, reload the page in a few seconds. If the installer still has not asked, rerun the command and approve the new code. Each approval creates a registration that counts toward the device total until retired.
+
+The join and ticket forms show how many UTF-8 bytes the device name uses. Use 1–256 bytes without leading or trailing spaces. If the counter exceeds 256, shorten the name before approving or previewing the ticket. If the console asks you to choose a mode, return to the form and select **Monitor only** or **Managed** before trying again.
+
+If the command reports `Joined as <name>. The fleet applier did not start`, the agent is enrolled but approved changes are not applied on this machine. Run `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer`, correct the problem, then run the join command again.
+
+Confirm a fresh check-in at `/readiness`. For the same account and Hub, a repeat join keeps the existing registration and requests no code.
+
+- An active system service or legacy user service stays running.
+- If the installed system service is inactive, the command enables and restarts it, then waits up to two minutes for Hub readiness. If that fails, check `systemctl status clawctl-agent.service`.
+- If the system unit is missing and the legacy user service is inactive or absent, retire the device in the Hub, remove the indicated `agent.json` file, then run the join command again.
+- If the fleet applier path unit is installed, the command starts any stopped applier timer or path unit. On success, `Already joined` includes `The fleet applier was started.` if either needed starting. If a unit stays inactive, the command exits with status 1 and prints `<unit> did not start. Check: systemctl status <unit>`.
+
+If the system bus is unavailable, check `systemctl status dbus.socket systemd-logind.service` before retrying. To move to a different Hub, follow [Move agents](MOVE-AGENTS.md). See the [new host runbook](runbooks/NEW-HOST.md) for package requirements and diagnostics.
+
+### Join command results
+
+For Linux, use the exit status of `join.sh` (the Bash command in the pipeline).
+
+| Status | Result |
+| --- | --- |
+| 0 | Joined or already joined. Check `/readiness`. |
+| 1 | Failures include an unanswered start request, a Hub address refused by the installer, and a fleet applier that did not start after enrollment or on retry. Follow the final instruction. |
+| 2 | Invalid arguments or a Hub address refused by `join.sh` itself. Check the command and the public HTTPS URL. |
+| 3 | The Hub rejected the request. Run the command again to request approval. |
+| 4 | The join code expired. Run the command again for a new code. |
+| 5 | The Hub did not answer before the code expired. Check connectivity and run the command again. |
+| 130 / 143 | Interrupted by SIGINT / SIGTERM. Run the command again. |
+
+On Windows, `irm https://hub.example.com/join.ps1 | iex` runs in the current PowerShell session. There is no separate process status. `join.ps1` contains no `exit` statement. It returns normally on success and raises a terminating error with one final message on failure.
+
+If Windows enrollment succeeds and the Hub has yet to confirm the first report, the agent, its configuration and its scheduled task stay in place. Check `/readiness`. A repeat join to the same Hub starts a stopped agent through its registered task. If the task is missing or the user belongs to another Hub, retire the device in the original Hub, remove the file named by the command, then run the command again. See [Windows recovery](WINDOWS-AGENT-VALIDATION.md#upgrade-and-recovery).
 
 ## Quick start A: Docker + Caddy
 
@@ -90,8 +143,8 @@ Use a Linux server with Docker Engine and the Compose plugin, a domain you contr
    docker compose -p clawctl-autopilot --env-file ops/docker/autopilot.env -f ops/docker/docker-compose.autopilot.yml logs hub
    ```
 
-   Read the first-run setup URL and code from the Hub log. Visit `https://hub.example.com/setup`, enter the code, and create the admin (username: 3–64 letters, digits, dots, underscores or hyphens; password: at least 12 characters, at most 256 bytes). Then scan/enter the TOTP secret in an authenticator app and save the recovery codes before continuing to the dashboard. Setup closes after the first account exists. Later visits use `/login`. If you supplied a setup code, use that value: it is not printed in the log. Protect access to the logs.
-4. In the Web console's enrollment workflow, register a machine, confirm creation, and download the **keyed installer** for its OS and architecture from the token result page (`linux/amd64`, `linux/arm64`, `darwin/amd64` or `darwin/arm64`). That response is the one-time secret delivery: keep the token/package private. Downloading does not redeem the ticket or extend its TTL. If the result is lost, revoke the pending ticket and issue a fresh one.
+   Use the value of `CLAWCTL_SETUP_CODE` set at startup. If you left it unset, read the generated code from the current Hub log. Visit `https://hub.example.com/setup`, enter the code, and create the admin (username: 3–64 letters, digits, dots, underscores or hyphens; password: at least 12 characters, at most 256 bytes). Then scan/enter the TOTP secret in an authenticator app and save the recovery codes before continuing to the dashboard. Setup closes after the first account exists. Later visits use `/login`. The Hub never logs a supplied code. Protect access to the logs.
+4. In the Web console's enrollment workflow, review the name and expiry. Confirming adds the device to the registry and counts it immediately. Download the **keyed installer** for its OS and architecture from the token result page (`linux/amd64`, `linux/arm64`, `darwin/amd64` or `darwin/arm64`). That response is the one-time secret delivery: keep the token/package private. Downloading does not redeem the ticket or extend its TTL. If the result is lost, revoke the pending ticket and issue a fresh one.
 5. Transfer the archive privately to that Linux endpoint. As the **non-root account that will run the agent**, with sudo available:
 
    ```bash
@@ -101,7 +154,7 @@ Use a Linux server with Docker Engine and the Compose plugin, a domain you contr
    ./install-agent.sh
    ```
 
-   Use the `arm64` archive for ARM. The archive extracts files directly into the chosen directory. The installer reads adjacent `hub-url` and mode-0600 `enroll-token` files. HTTPS automatically skips Tailscale installation/join; `--no-tailscale` explicitly skips it too (and can be used with an already reachable HTTP tailnet URL). Explicit `--hub` and `--token-file` flags override embedded values. The endpoint needs systemd, systemd-logind, sudo, and outbound HTTPS; the installer may install additional prerequisites. After success, delete the downloaded archive and any transfer copies. Open the machine page and verify a new Hub-received check-in and reported identity; installer exit alone is not fleet evidence.
+   Use the `arm64` archive for ARM. The archive extracts files directly into the chosen directory. The installer reads adjacent `hub-url` and mode-0600 `enroll-token` files. HTTPS automatically skips Tailscale installation/join; `--no-tailscale` explicitly skips it too (and can be used with an already reachable HTTP tailnet URL). Explicit `--hub` and `--token-file` flags override embedded values. The endpoint needs systemd, systemd-logind and outbound HTTPS. From a root shell, run `./install-agent.sh --user NAME` with util-linux installed. Only a non-root installer needs sudo. After success, delete the downloaded archive and any transfer copies. Open the machine page and verify a new Hub-received check-in and reported identity; installer exit alone is not fleet evidence.
 6. On a Mac, transfer the `darwin` archive the same way. As the **user who will run the agent**, not root and without sudo:
 
    ```bash
@@ -160,7 +213,7 @@ Do not add forwarded identity semantics. Follow steps 3–6 above for setup and 
 
 ## Quick start C: Fly.io
 
-Use [Autopilot on Fly (recommended)](DEPLOY-FLY.md#autopilot-on-fly-recommended) for a hosted Hub without Tailscale: create the app and volume, stage optional R2/Telegram secrets, deploy the `hub-fly` image with `ops/fly/fly.toml`, read the setup code from `fly logs`, and create your admin with TOTP and recovery codes. Fly provides HTTPS at `https://<app>.fly.dev`; choose any custom domain before enrolling machines with keyed installers. Backups are optional but recommended.
+Use [Autopilot on Fly (recommended)](DEPLOY-FLY.md#autopilot-on-fly-recommended) for a hosted Hub without Tailscale: create the app and volume, stage optional R2/Telegram secrets, deploy the `hub-fly` image with `ops/fly/fly.toml`, use the supplied `CLAWCTL_SETUP_CODE` or the generated code from `fly logs`, and create your admin with TOTP and recovery codes. Fly provides HTTPS at `https://<app>.fly.dev`; choose any custom domain before enrolling machines with keyed installers. Backups are optional but recommended.
 
 ## Quick start D: Oracle Cloud VM
 
@@ -249,7 +302,7 @@ Trust only that gateway `/32`, never broad ranges. The header must contain exact
 ## Security model and current limits
 
 - Public HTTPS exposes the login surface to the Internet. Tailscale-only deployments instead keep it privately reachable within the mesh. TLS protects transport; it does not make the public service invisible.
-- Enrollment tickets have a **2-hour TTL** and are **one-time**. A keyed package is password-equivalent until its ticket is used, revoked or expires. It embeds the Hub URL and token, and is delivered with `Cache-Control: no-store`. The extracted token file is removed after successful enrollment; archived or copied tokens are not erased remotely.
+- Console tickets expire **2 hours** after creation and work once. The [CLI ticket preview](OPERATOR-GUIDE.md#name-a-device-and-create-a-ticket) defaults to 24 hours. It shows the change in the device total and the command to create the ticket. At the limit, retire unused devices or raise the limit and preview again. A keyed package is password-equivalent until its ticket is used, revoked or expires. It embeds the Hub URL and token, and is delivered with `Cache-Control: no-store`. The extracted token file is removed after successful enrollment; archived or copied tokens are not erased remotely.
 - The resulting machine bearer is long-lived. If stolen, retire the compromised machine credential and re-enroll with a new ticket; `--reenroll` alone does not revoke the old Hub credential. See [Moving agents](MOVE-AGENTS.md).
 - Passwords use **Argon2id** and a **12-character minimum** (enforced as 12 bytes). **5 consecutive failures** lock only that **(account, client key)** pair for **15 minutes**. IPv4 keys use the address; IPv6 keys use its /64 prefix (IPv4-mapped IPv6 uses IPv4). An attacker can lock out their own key; an admin on another key is unaffected. Audit/session sources retain the full address. Completing login resets only its pair; with MFA enabled, password verification alone does not clear failures; password reset clears all pairs. Rows older than 24 hours are pruned opportunistically. At least 50 failures across IPs in one rolling hour produce one audit signal per hour; the signal itself blocks nothing. Password and second-factor failures both feed this signal. Distributed guessing is slowed by Argon2id, per-IP buckets, the password minimum, required MFA, and the account-wide second-factor lock below.
 - Login/setup POSTs share a per-client-key token bucket: **10/minute**, burst **5**. Enrollment uses **30/minute**, burst **30**. Behind a proxy, configure trusted proxies or every client shares the proxy IP, bucket and lockout pair. Each limiter holds at most 4096 buckets, pruning idle entries and evicting the least recently updated bucket when full so new admin sources remain eligible. An evicted attacker regains only a fresh burst.

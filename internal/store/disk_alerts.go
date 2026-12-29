@@ -114,8 +114,10 @@ func (s *Store) DiskAlertReading(machine, key, severity string, value *int, thre
 	return tx.Commit()
 }
 
+const DiskGrowthRetentionHours = 25
+
 func (s *Store) ReconcileDiskAlerts(now time.Time) error {
-	if _, err := s.execWrite(context.Background(), "disk_growth_retention", `DELETE FROM disk_growth_samples WHERE received_at<?`, fmtTime(now.Add(-25*time.Hour))); err != nil {
+	if _, err := s.execWrite(context.Background(), "disk_growth_retention", `DELETE FROM disk_growth_samples WHERE received_at<?`, fmtTime(now.Add(-DiskGrowthRetentionHours*time.Hour))); err != nil {
 		return err
 	}
 	if err := s.PruneDiskCanaryDays(now); err != nil {
@@ -322,7 +324,7 @@ func (s *Store) DiskAlertAcknowledge(req DiskAlertAckRequest, apply bool, key st
 			if err != nil {
 				return out, err
 			}
-			a.Action = "disk_alert_ack"
+			a.Action = AuditDiskAlertAck
 			a.Subject = req.ID
 			a.RequestDigest = out.PreviewDigest
 			a.IdempotencyKey = key
@@ -354,7 +356,7 @@ func (s *Store) DiskAlertAcknowledge(req DiskAlertAckRequest, apply bool, key st
 	if _, err = tx.Exec(`INSERT INTO disk_handoff_receipts(actor,idempotency_key,digest,body) VALUES (?,?,?,?)`, a.AuthSubject, key, out.PreviewDigest, string(body)); err != nil {
 		return out, err
 	}
-	a.Action = "disk_alert_ack"
+	a.Action = AuditDiskAlertAck
 	a.MachineID = machine
 	a.Subject = req.ID
 	a.RequestDigest = out.PreviewDigest
@@ -524,7 +526,7 @@ func (s *Store) DiskCriticalDeliveryWarning(machine string, a DiskAlert, now tim
 	return s.DiskAlertReading(machine, "delivery-failed:"+a.ConditionKey, "warn", &value, 50, now)
 }
 
-const diskAlertClearedRetention = 90 * 24 * time.Hour
+const DiskAlertClearedRetentionDays = 90
 
 func (s *Store) PruneDiskAlerts(now time.Time) error {
 	tx, err := s.beginWrite(context.Background(), "disk_alert_retention")
@@ -532,7 +534,7 @@ func (s *Store) PruneDiskAlerts(now time.Time) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec(`DELETE FROM disk_alerts WHERE cleared_at IS NOT NULL AND cleared_at<?`, fmtTime(now.Add(-diskAlertClearedRetention))); err != nil {
+	if _, err = tx.Exec(`DELETE FROM disk_alerts WHERE cleared_at IS NOT NULL AND cleared_at<?`, fmtTime(now.Add(-DiskAlertClearedRetentionDays*24*time.Hour))); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -586,7 +588,7 @@ func (s *Store) DiskAlertNotificationBatchSeverity(after, severity string, times
   AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.kind='disk-alert:'||a.id||':recovery' AND n.delivered=1)
   AND NOT EXISTS(SELECT 1 FROM disk_alerts newer WHERE newer.machine_id=a.machine_id AND newer.condition_key=a.condition_key AND (newer.cleared_at IS NULL OR newer.rowid>a.rowid))))
  AND NOT EXISTS(SELECT 1 FROM disk_alert_delivery_reservations r WHERE r.machine_id=a.machine_id AND r.condition_key=a.condition_key AND r.lane=CASE WHEN a.cleared_at IS NOT NULL THEN 'recovery' ELSE a.severity END AND (r.delivered=1 OR r.completed=0) AND r.reserved_at>CASE WHEN a.cleared_at IS NULL AND a.severity='critical' THEN ? ELSE ? END)
- ORDER BY priority,a.id LIMIT 100`, severity, severity, priority, id, diskReceiptTime(now.Add(-6*time.Hour)), fmtTime(now.Add(-diskAlertClearedRetention)), diskReceiptTime(now.Add(-6*time.Hour)), diskReceiptTime(now.Add(-24*time.Hour)))
+ ORDER BY priority,a.id LIMIT 100`, severity, severity, priority, id, diskReceiptTime(now.Add(-6*time.Hour)), fmtTime(now.Add(-DiskAlertClearedRetentionDays*24*time.Hour)), diskReceiptTime(now.Add(-6*time.Hour)), diskReceiptTime(now.Add(-24*time.Hour)))
 	if err != nil {
 		return nil, err
 	}

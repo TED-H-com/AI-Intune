@@ -406,3 +406,42 @@ func TestOperatorComplianceRefusesActionsItCannotCarryOut(t *testing.T) {
 		})
 	}
 }
+
+// An assignment preview refuses the devices the assignment refuses: the API
+// takes machine IDs only.
+func TestOperatorAssignmentPreviewRefusesADeviceTheAssignmentRefuses(t *testing.T) {
+	f := settingAPIFixture(t)
+	retired := enrollViaHTTP(t, f.mux, f.store, "retired-device")
+	if err := f.store.RetireMachine(retired.id, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	var retiredAt string
+	if err := f.store.DB().QueryRow(`SELECT retired_at FROM machine_registry WHERE machine_id=?`, retired.id).Scan(&retiredAt); err != nil {
+		t.Fatal(err)
+	}
+	const missing = "This device is not in the registry. Enter the machine ID shown on the device page."
+	for _, form := range []struct {
+		path, policyCode, reactivate string
+	}{
+		{"/v1/operator/compliance-assignments/preview", store.OperatorCodeCompliancePolicyNotFound, "Reactivate it before judging its compliance."},
+		{"/v1/operator/setting-assignments/preview", store.OperatorCodeSettingPolicyNotFound, "Reactivate it before assigning settings to it."},
+	} {
+		for _, tc := range []struct {
+			target, code, message string
+			status                int
+		}{
+			{"ffffffffffffffffffffffffffffffff", store.OperatorCodeMachineNotFound, missing, http.StatusNotFound},
+			{"setting-api-machine", store.OperatorCodeMachineNotFound, missing, http.StatusNotFound},
+			{retired.id, store.OperatorCodeMachineRetired, retired.id + " was retired at " + retiredAt + ". " + form.reactivate, http.StatusConflict},
+			{f.machine.id, form.policyCode, "", http.StatusNotFound},
+		} {
+			rec := settingPost(t, f, form.path, "", complianceAssignmentPreviewOperatorRequest{
+				Scope: "machine", ScopeID: tc.target, PolicyID: "never-published", Revision: 1})
+			var got model.APIError
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != tc.status || got.Code != tc.code ||
+				(tc.message != "" && got.Message != tc.message) {
+				t.Errorf("%s %s = %d %+v, want %d %s %q", form.path, tc.target, rec.Code, got, tc.status, tc.code, tc.message)
+			}
+		}
+	}
+}

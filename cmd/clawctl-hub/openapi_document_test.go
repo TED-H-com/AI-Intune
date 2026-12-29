@@ -27,6 +27,7 @@ import (
 	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/localauth"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -105,6 +106,7 @@ type openAPIParam struct {
 	Description string
 	Schema      map[string]any
 	Repeat      bool
+	Required    bool
 }
 
 func queryString(name, description string, maxLength int) openAPIParam {
@@ -310,6 +312,9 @@ func buildOpenAPIOperation(schemas *openAPISchemas, op openAPIOperation, policy 
 			schema = map[string]any{"type": "array", "items": q.Schema, "minItems": 1}
 		}
 		param := map[string]any{"name": q.Name, "in": "query", "description": q.Description, "schema": schema}
+		if q.Required {
+			param["required"] = true
+		}
 		if q.Repeat {
 			param["style"] = "form"
 			param["explode"] = true
@@ -363,7 +368,22 @@ func buildOpenAPIOperation(schemas *openAPISchemas, op openAPIOperation, policy 
 			operation["x-clawctl-response-schema"] = "full"
 		}
 	}
-	operation["responses"] = openAPIResponses(op, schema)
+	responses := openAPIResponses(op, schema)
+	if _, ok := op.Response.(store.FindingReceipt); ok {
+		states := schemas.full(reflect.TypeFor[operator.FindingStateError]())
+		badRequest := map[string]any{"anyOf": []any{states, map[string]any{"$ref": "#/components/schemas/ErrorEnvelope"}}}
+		responses["400"] = map[string]any{
+			"description": "FINDING_NOT_OPEN and FINDING_NOT_QUIET include each selected item's current state in request order. Other request errors include code and message.",
+			"content":     map[string]any{"application/json": map[string]any{"schema": badRequest}},
+		}
+		if op.Success.apply() {
+			responses["412"] = map[string]any{
+				"description": "PRECONDITION_FAILED. Nothing changed. Review the selected items in request order, list findings and preview again.",
+				"content":     map[string]any{"application/json": map[string]any{"schema": states}},
+			}
+		}
+	}
+	operation["responses"] = responses
 	return operation, nil
 }
 
@@ -501,7 +521,7 @@ func openAPIOperationID(summary string) string {
 func openAPIComponents(schemas map[string]any) map[string]any {
 	schemas["ErrorEnvelope"] = map[string]any{
 		"type":        "object",
-		"description": "The one error shape of the operator API.",
+		"description": "The fields shared by operator API errors. Finding decision errors can also include current item states.",
 		"required":    []any{"code", "message"},
 		"properties": map[string]any{
 			"code":    map[string]any{"type": "string", "description": "Stable machine-readable code, such as PREVIEW_REQUIRED or OPERATOR_CAPABILITY_REQUIRED."},
@@ -908,11 +928,25 @@ func (s *openAPISchemas) object(t reflect.Type, mode openAPISchemaMode) map[stri
 	var required []any
 	for _, f := range openAPIFields(t) {
 		props[f.name] = s.fieldSchema(f, mode)
+		if t == reflect.TypeFor[operator.ErrorLimitRow]() && (f.name == "records" || f.name == "occurrences") {
+			props[f.name].(map[string]any)["description"] = "Refused " + f.name + " in the UTC hours that overlap the window."
+		}
 		if mode == schemaFull && !f.optional {
 			required = append(required, f.name)
 		}
 	}
 	schema := map[string]any{"type": "object", "properties": props}
+	switch t {
+	case reflect.TypeFor[store.FindingTarget]():
+		schema["description"] = "In a preview, current_decision and active_until show the active decision and deadline now. In an applied receipt they show the state after the request. Reopening omits both fields. Only an applied receipt includes replaced_decision, and only if the request ended an active decision."
+	case reflect.TypeFor[operator.FindingStateError]():
+		props["items"] = withoutOpenAPINull(props["items"].(map[string]any))
+	case reflect.TypeFor[operator.FindingState]():
+		props["current_state"].(map[string]any)["enum"] = []string{"needs-action", "acknowledged", "deferred", "cleared", "retired", "unavailable"}
+		until := withoutOpenAPINull(props["until"].(map[string]any))
+		until["description"] = "Present only for acknowledged and deferred items."
+		props["until"] = until
+	}
 	if len(required) > 0 {
 		schema["required"] = required
 	}

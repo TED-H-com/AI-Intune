@@ -11,7 +11,7 @@ import (
 
 func reportIndexAt(t *testing.T, policy store.RetentionPolicy) ReportIndex {
 	t.Helper()
-	index, err := ReportIndexFor(policy, time.Date(2026, 9, 12, 13, 0, 0, 0, time.UTC))
+	index, err := ReportIndexFor(policy, time.Date(2026, 9, 12, 13, 0, 0, 0, time.UTC), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func reportEntry(t *testing.T, index ReportIndex, kind ReportKind) ReportEntry {
 // 列帶走。少答任何一件，這一頁就只是一個選單。
 func TestEveryReportSaysWhatItAnswersHowFarBackAndWhetherItExports(t *testing.T) {
 	index := reportIndexAt(t, store.DefaultRetention())
-	if index.SchemaVersion != ReportIndexSchemaVersion || index.Total != len(ReportKinds()) ||
+	if index.SchemaVersion != ReportIndexSchemaVersion || index.Total != len(ReportKinds(true)) ||
 		len(index.Entries) != index.Total {
 		t.Fatalf("index=%+v", index)
 	}
@@ -54,7 +54,7 @@ func TestEveryReportSaysWhatItAnswersHowFarBackAndWhetherItExports(t *testing.T)
 			t.Errorf("%s 的範圍 %q 不是認得的", entry.Kind, entry.Scope)
 		}
 	}
-	for _, kind := range ReportKinds() {
+	for _, kind := range ReportKinds(true) {
 		if !seen[kind] {
 			t.Errorf("落地頁漏了 %s", kind)
 		}
@@ -211,12 +211,12 @@ func TestAPerMachineReportSendsYouToPickAMachineFirst(t *testing.T) {
 
 // 一份說不出自己讀得到多遠的落地頁沒有價值，所以它拒絕一個它站不住的保留期。
 func TestTheIndexRefusesAPolicyItCannotDescribe(t *testing.T) {
-	if _, err := ReportIndexFor(store.DefaultRetention(), time.Time{}); err == nil {
+	if _, err := ReportIndexFor(store.DefaultRetention(), time.Time{}, true); err == nil {
 		t.Error("沒有評估時間也給了落地頁")
 	}
 	broken := store.DefaultRetention()
 	broken.Observations = time.Minute
-	if _, err := ReportIndexFor(broken, time.Now().UTC()); err == nil {
+	if _, err := ReportIndexFor(broken, time.Now().UTC(), true); err == nil {
 		t.Error("一個會切進畫面讀取範圍的保留期被接受了")
 	}
 }
@@ -288,9 +288,9 @@ func TestTheReportIndexSentencesSayTheseExactWords(t *testing.T) {
 			want  string
 		}{
 			{name: "unbounded", value: ReportHorizon{Kind: ReportHorizonUnbounded}, want: "Complete since the Hub's first day."},
-			{name: "retention", value: ReportHorizon{Kind: ReportHorizonRetention, Days: 90}, want: "Covers 90 days; retention has removed older rows."},
+			{name: "retention", value: ReportHorizon{Kind: ReportHorizonRetention, Days: 90}, want: "Covers up to the last 90 days."},
 			{name: "per category", value: ReportHorizon{Kind: ReportHorizonPerCategory}, want: "Differs by data category; the report states each one."},
-			{name: "newest kept", value: ReportHorizon{Kind: ReportHorizonNewestKept}, want: "Reads each device's newest row, which retention always keeps; older versions have been removed."},
+			{name: "newest kept", value: ReportHorizon{Kind: ReportHorizonNewestKept}, want: "Reads each device's newest row. Retention always keeps that row."},
 			{name: "unknown", value: ReportHorizon{Kind: ReportHorizonKind("nope")}, want: ""},
 		}
 		for _, test := range tests {
@@ -346,7 +346,7 @@ func TestEveryReportEntryCarriesThePinnedSentences(t *testing.T) {
 	horizonSentences := map[ReportHorizonKind]string{
 		ReportHorizonUnbounded:   "Complete since the Hub's first day.",
 		ReportHorizonPerCategory: "Differs by data category; the report states each one.",
-		ReportHorizonNewestKept:  "Reads each device's newest row, which retention always keeps; older versions have been removed.",
+		ReportHorizonNewestKept:  "Reads each device's newest row. Retention always keeps that row.",
 	}
 
 	for _, entry := range index.Entries {
@@ -360,7 +360,7 @@ func TestEveryReportEntryCarriesThePinnedSentences(t *testing.T) {
 
 			var wantHorizon string
 			if entry.Horizon.Kind == ReportHorizonRetention {
-				wantHorizon = fmt.Sprintf("Covers %s; retention has removed older rows.", pinnedCount(entry.Horizon.Days, "day"))
+				wantHorizon = fmt.Sprintf("Covers up to the last %s.", pinnedCount(entry.Horizon.Days, "day"))
 			} else {
 				var known bool
 				wantHorizon, known = horizonSentences[entry.Horizon.Kind]

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 // Hub 自己的日誌。理由寫在 schema.sql 的 hub_events 上面：
@@ -92,6 +94,69 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
 		return fmt.Errorf("store: touch hub alive: %w", err)
 	}
 	return nil
+}
+
+// hubStopsKept bounds hub_stops. A stop matters to a machine only while its
+// deadline is carried from one stop into the next, which takes runs shorter
+// than one check-in interval in between.
+const hubStopsKept = 64
+
+// RecordHubStart records that this run started listening at listeningSince
+// after the previous run was last alive at downFrom, and keeps the newest
+// hubStopsKept stops. A zero downFrom, or one that is not before
+// listeningSince, means no stop to record.
+func (s *Store) RecordHubStart(listeningSince, downFrom time.Time) error {
+	if downFrom.IsZero() || !downFrom.Before(listeningSince) {
+		return nil
+	}
+	tx, err := s.beginWrite(context.Background(), "record_hub_start")
+	if err != nil {
+		return fmt.Errorf("store: record hub start: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO hub_stops (listening_since, down_from) VALUES (?, ?)
+ON CONFLICT(listening_since) DO UPDATE SET down_from = excluded.down_from`,
+		fmtTime(listeningSince), fmtTime(downFrom)); err != nil {
+		return fmt.Errorf("store: record hub start: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM hub_stops WHERE listening_since NOT IN
+ (SELECT listening_since FROM hub_stops ORDER BY listening_since DESC LIMIT ?)`, hubStopsKept); err != nil {
+		return fmt.Errorf("store: record hub start: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: record hub start: %w", err)
+	}
+	return nil
+}
+
+// hubStops reads the Hub's recorded stops for a judgement made at now, oldest
+// first: only stops whose run had started listening by now, and whose start
+// parses after their down time.
+func hubStops(q interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}, now time.Time) ([]state.HubStop, error) {
+	rows, err := q.Query(`SELECT down_from, listening_since FROM hub_stops
+ WHERE listening_since <= ? ORDER BY listening_since`, fmtTime(now))
+	if err != nil {
+		return nil, fmt.Errorf("store: read hub stops: %w", err)
+	}
+	defer rows.Close()
+	var stops []state.HubStop
+	for rows.Next() {
+		var from, since string
+		if err := rows.Scan(&from, &since); err != nil {
+			return nil, fmt.Errorf("store: read hub stops: %w", err)
+		}
+		stop := state.HubStop{DownFrom: parseTime(from), ListeningSince: parseTime(since)}
+		if stop.DownFrom.IsZero() || !stop.DownFrom.Before(stop.ListeningSince) {
+			continue
+		}
+		stops = append(stops, stop)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: read hub stops: %w", err)
+	}
+	return stops, nil
 }
 
 // LastHubAlive 回上一次蓋章的時間。沒有蓋過（第一次跑、或舊版寫的資料庫）回 false。

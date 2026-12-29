@@ -27,10 +27,9 @@ var diskOwnershipStateIDs = map[string]string{
 // HandoffBlockers. The operator API keeps the store's English sentence.
 var diskHandoffBlockerIDs = map[string]string{
 	"Prepare a disabled Hub apply schedule with the current policy and script.":  "disk.ownership.blocker.schedule",
-	"Enable disk writes in Hub configuration before handoff.":                    "disk.ownership.blocker.writes",
 	"Admin-installed reviewed root helper unavailable; scope stays local-owned.": "disk.ownership.blocker.root_helper",
 	"A fresh known local timer observation is required.":                         "disk.ownership.blocker.observation",
-	"Canary comparison incomplete; explicit override with reason is available.":  "disk.ownership.blocker.canary",
+	store.DiskCanaryIncomplete:                                                   "disk.ownership.blocker.canary",
 }
 
 var diskCategoryStatusIDs = map[string]string{
@@ -45,10 +44,29 @@ func diskOwnershipStateText(state string) displayText {
 	return codeText(diskOwnershipStateIDs, state)
 }
 func diskHandoffBlockerText(blocker string) displayText {
+	// The page states once, for all scopes, that disk changes are off.
+	if blocker == "Enable disk writes in Hub configuration before handoff." {
+		return nil
+	}
 	return codeText(diskHandoffBlockerIDs, blocker)
 }
 func diskCategoryStatusText(status string) displayText {
 	return codeText(diskCategoryStatusIDs, status)
+}
+
+// diskIgnoredMountsText counts the undeclared mounts whose readings the Hub
+// ignored, and is nil when it ignored none. The store stops counting at
+// store.DiskIgnoredMountsCap, so that count reads as that many or more.
+func diskIgnoredMountsText(count int) displayText {
+	switch {
+	case count <= 0:
+		return nil
+	case count >= store.DiskIgnoredMountsCap:
+		return localized("disk.alerts.ignored_cap", store.DiskIgnoredMountsCap)
+	case count == 1:
+		return localized("disk.alerts.ignored_one", count)
+	}
+	return localized("disk.alerts.ignored", count)
 }
 
 // diskCategoryResultsView is one cleanup or preview result and the locale its
@@ -107,6 +125,7 @@ func init() {
 	funcs["diskOwnershipStateText"] = diskOwnershipStateText
 	funcs["diskHandoffBlockerText"] = diskHandoffBlockerText
 	funcs["diskCategoryStatusText"] = diskCategoryStatusText
+	funcs["diskIgnoredMountsText"] = diskIgnoredMountsText
 	funcs["diskCategoryResults"] = diskCategoryResults
 	funcs["diskGrowthPanel"] = diskGrowthPanel
 	funcs["diskTimerState"] = diskTimerState

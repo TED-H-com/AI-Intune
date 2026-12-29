@@ -77,8 +77,8 @@ func TestJobDetailKeepsTheJobsSidebarEntryDiscoverable(t *testing.T) {
 	if strings.Contains(body, `href="/machines#machines" class="nav-item on"`) {
 		t.Fatal("job detail selected Machines instead of its discoverable Jobs sidebar entry")
 	}
-	if !strings.Contains(body, "還沒有驗證者被指派來看這張工作單。") {
-		t.Error("job detail without assignments did not explain the empty assignment table")
+	if strings.Contains(body, "還沒有驗證者被指派來看這張工作單。") {
+		t.Error("diagnostic noop showed an empty assignment table")
 	}
 }
 
@@ -383,5 +383,75 @@ func TestGlobalJobsPageAcceptsBlankOptionalFilters(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s: status %d, want 200", path, rec.Code)
 		}
+	}
+}
+
+func TestJobPickupStatus(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	job := createJobForJobsPage(t, st, id)
+	messages := map[string]string{
+		"en":      "Not started. The device picks it up the next time it asks the Hub for work.",
+		"zh-Hant": "尚未開始。裝置下次向 Hub 詢問工作時會領取。",
+	}
+	for lang, want := range messages {
+		body := getInLanguage(t, s, "/jobs/"+job, lang)
+		_, after, heading := strings.Cut(body, "</h1>")
+		before, _, overview := strings.Cut(after, `id="job-overview"`)
+		if !heading || !overview || !strings.Contains(before, want) || strings.Count(body, want) != 1 {
+			t.Errorf("%s missing single pickup status before overview", lang)
+		}
+	}
+	if _, err := st.ClaimJob(job, id, time.Now().UTC(), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range messages {
+		if strings.Contains(getInLanguage(t, s, "/jobs/"+job, lang), want) {
+			t.Errorf("%s claimed job still shows pickup status", lang)
+		}
+	}
+}
+
+func TestJobWithoutTargetKeepsExistingVerifierActivity(t *testing.T) {
+	for _, activity := range []string{"assignment", "report"} {
+		t.Run(activity, func(t *testing.T) {
+			s, st := newServer(t)
+			id := onlineMachine(t, st, "sample-host-1")
+			job := createJobForJobsPage(t, st, id)
+			peer := onlineMachine(t, st, "sample-host-2")
+			verifier, _, err := st.RegisterVerifier(store.VerifierKindFleetPeerAgent, "sample-verifier", peer, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := st.Now()
+			lease, err := st.ClaimJob(job, id, now, time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			failWebJob(t, st, id, job, lease, now)
+			if activity == "assignment" {
+				p, err := st.PreviewOperatorVerificationAssignment(verifier.VerifierID, job)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = st.ApplyOperatorVerificationAssignment(store.OperatorVerificationAssignmentRequest{
+					VerifierID: verifier.VerifierID, JobID: job, ConfirmVerifierName: p.VerifierName, PreviewDigest: p.PreviewDigest,
+					Reason: "review job", AssignedBy: "sample-operator", IdempotencyKey: "sample-job", RequestDigest: "sha256:sample-job",
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err := st.RecordIndependentVerification(store.IndependentVerificationRequest{
+				VerifierID: verifier.VerifierID, JobID: job, RuleID: "health", Command: "GET /health", Passed: true, VerifiedAt: now,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for _, lang := range []string{"en", "zh-Hant"} {
+				body := getInLanguage(t, s, "/jobs/"+job, lang)
+				if !strings.Contains(body, `id="job-independent"`) || !strings.Contains(body, "sample-verifier") {
+					t.Errorf("%s missing %s", lang, activity)
+				}
+			}
+		})
 	}
 }

@@ -21,7 +21,7 @@ var (
 	mainLangRE        = regexp.MustCompile(`<main\b[^>]*\blang="([^"]*)"`)
 	deviceFilterRE    = regexp.MustCompile(`(?s)<form method="get" action="/machines"[^>]*\blang="([^"]*)">.*?</form>`)
 	deviceHeadingRE   = regexp.MustCompile(`(?s)<div class="section-title" lang="([^"]*)">.*?</div>`)
-	deviceTableRE     = regexp.MustCompile(`(?s)<div class="panel table-panel" lang="([^"]*)">.*?</table>\s*<div class="pagination"[^>]*>.*?</div>\s*</div>`)
+	deviceTableRE     = regexp.MustCompile(`(?s)<div class="panel table-panel" lang="([^"]*)"[^>]*>.*?</table>\s*<div class="pagination"[^>]*>.*?</div>\s*</div>`)
 	spokenAttributeRE = regexp.MustCompile(`\b(?:placeholder|aria-label|title|alt)="([^"]*)"`)
 	// englishPhraseRE is three English words in a row: a phrase, not a name.
 	englishPhraseRE = regexp.MustCompile(`[A-Za-z][A-Za-z'-]*(?:,? +[A-Za-z][A-Za-z'-]*){2,}`)
@@ -65,6 +65,11 @@ func TestEnrollmentPathRendersInTheRequestLanguage(t *testing.T) {
 					}
 				}
 				assertOneLanguage(t, page.name, body, test.tag)
+				if page.name == "ticket preview" && test.tag == "zh-Hant" {
+					if !strings.Contains(body, "確認後，邊緣節點 會立刻寫進名冊並計入裝置總數。") || strings.Contains(body, "分母") {
+						t.Error("ticket preview must explain when the device counts toward the total")
+					}
+				}
 			}
 
 			match := deviceFilterRE.FindStringSubmatch(filters)
@@ -84,14 +89,14 @@ func TestEnrollmentPathRendersInTheRequestLanguage(t *testing.T) {
 				}
 			}
 
-			assertDeviceTable(t, devices, navigationLocale(test.tag))
+			assertDeviceTable(t, devices, navigationLocale(test.tag), "reports.enrollment.stage.no_ticket")
 		})
 	}
 }
 
 // assertDeviceTable checks that the device table on the device list, a region
 // of a page that is still Traditional Chinese, follows the request language.
-func assertDeviceTable(t *testing.T, body string, locale navigationLocale) {
+func assertDeviceTable(t *testing.T, body string, locale navigationLocale, enrollmentLabel string) {
 	t.Helper()
 	tag := string(locale)
 	text := ""
@@ -106,7 +111,7 @@ func assertDeviceTable(t *testing.T, body string, locale navigationLocale) {
 	for _, want := range []localizedText{
 		localized("devices.heading"), localized("devices.column.assigned_user"),
 		localized("devices.retired"), localized("devices.state.online"),
-		localized("devices.state.waiting_to_enroll"), localized("devices.yes"),
+		localized(enrollmentLabel), localized("devices.yes"),
 		localized("devices.assigned_user.none"), localized("devices.filter.channel.none"),
 	} {
 		if want := mustText(t, locale, want.ID, want.Args...); !strings.Contains(text, want) {
@@ -175,9 +180,10 @@ func hubAddressPages(t *testing.T, acceptLanguage string) []hubAddressPage {
 	t.Helper()
 	s, _, _ := configuredAgentBundleServer(t)
 	s.SetHubBase("http://127.0.0.1:8787")
-	preview := postFormInLanguage(t, s, "/enrollments/preview", url.Values{"name": {"trial-box"}}, acceptLanguage)
+	preview := postFormInLanguage(t, s, "/enrollments/preview", url.Values{"name": {"trial-box"}, "monitor_only": {"false"}}, acceptLanguage)
 	ticket := postFormInLanguage(t, s, "/enrollments", url.Values{
 		"name":            {"trial-box"},
+		"monitor_only":    {hiddenFormValue(t, preview.Body.String(), "monitor_only")},
 		"preview_digest":  {hiddenFormValue(t, preview.Body.String(), "preview_digest")},
 		"idempotency_key": {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
 	}, acceptLanguage)
@@ -196,12 +202,7 @@ func hubAddressPages(t *testing.T, acceptLanguage string) []hubAddressPage {
 	return pages
 }
 
-// enrollmentPathPages returns every page of the enrollment path, requested
-// with acceptLanguage, the device list that holds the enrollment filters, and
-// the device list of the whole registry. Refusals count as pages of the path:
-// a buyer meets them when a preview goes stale or a value is wrong. It fails
-// unless each page reaches the state it stands for in locale.
-func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationLocale, name string) ([]languagePage, string, string) {
+func enrollmentPathServer(t *testing.T) *Server {
 	t.Helper()
 	s, _, _ := configuredAgentBundleServer(t)
 	s.SetHubBase("http://100.64.0.1:8787")
@@ -225,6 +226,18 @@ func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationL
 			{Hostname: "lab-printer", StableID: "printer", IP: "100.64.0.3", Online: false},
 		},
 	})
+	return s
+}
+
+// enrollmentPathPages returns every page of the enrollment path, requested
+// with acceptLanguage, the device list that holds the enrollment filters, and
+// the device list of the whole registry. Refusals count as pages of the path:
+// a buyer meets them when a preview goes stale or a value is wrong. It fails
+// unless each page reaches the state it stands for in locale.
+func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationLocale, name string) ([]languagePage, string, string) {
+	t.Helper()
+	s := enrollmentPathServer(t)
+	st := s.store
 
 	get := func(path string) *httptest.ResponseRecorder {
 		return getWithLanguage(t, s, path, nil, acceptLanguage)
@@ -242,14 +255,14 @@ func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationL
 		"idempotency_key": {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
 	}
 	stale := url.Values{
-		"name": {name + "-2"}, "reason": {name},
+		"name": {name + "-2"}, "reason": {name}, "monitor_only": {"true"},
 		"preview_digest":  {"sha256:" + strings.Repeat("a", 64)},
 		"idempotency_key": {"walk-stale-preview"},
 	}
 	pages = append(pages,
 		languagePage{name: "ticket", response: post("/enrollments", create)},
 		languagePage{name: "ticket replay", response: post("/enrollments", create)},
-		languagePage{name: "ticket preview refusing a padded name", response: post("/enrollments/preview", url.Values{"name": {" " + name}}), status: http.StatusBadRequest},
+		languagePage{name: "ticket preview refusing a padded name", response: post("/enrollments/preview", url.Values{"name": {" " + name}, "monitor_only": {"false"}}), status: http.StatusBadRequest},
 		languagePage{name: "ticket refused after a stale preview", response: post("/enrollments", stale), status: http.StatusPreconditionFailed},
 		languagePage{name: "stale ticket resubmitted", response: post("/enrollments", stale), status: http.StatusPreconditionFailed},
 		languagePage{name: "limit review below the registry", response: post("/machines/enrollment/limit-preview", url.Values{"max_machines": {"1"}, "reason": {name}})},
@@ -276,6 +289,7 @@ func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationL
 	if ticketed == "" {
 		t.Fatalf("no enrollment ticket audit for %q: %+v", name, entries)
 	}
+	assertDeviceTable(t, get("/machines?lifecycle=any").Body.String(), locale, "devices.state.waiting_to_enroll")
 	revokePreview := post("/machines/"+ticketed+"/revoke-token/preview", url.Values{"reason": {name}})
 	revoke := url.Values{
 		"reason":          {name},
@@ -294,7 +308,7 @@ func enrollmentPathPages(t *testing.T, acceptLanguage string, locale navigationL
 	devices := get("/machines?lifecycle=any").Body.String()
 
 	s.SetHubBase("http://localhost:8787")
-	pages = append(pages, languagePage{name: "ticket preview refused at an http Hub URL", response: post("/enrollments/preview", url.Values{"name": {name}}), status: http.StatusConflict})
+	pages = append(pages, languagePage{name: "ticket preview refused at an http Hub URL", response: post("/enrollments/preview", url.Values{"name": {name}, "monitor_only": {"false"}}), status: http.StatusConflict})
 
 	for _, want := range []struct {
 		page string

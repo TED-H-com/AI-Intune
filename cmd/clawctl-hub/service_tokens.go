@@ -283,7 +283,7 @@ func registerServiceTokenRoutesWithLimiter(mux *http.ServeMux, st *store.Store, 
 			tokens = tokens[:200]
 			message += " Showing the latest 200 tokens; older entries are omitted."
 		}
-		_ = st.RecordAudit(store.AuditEntry{Action: "service-token-list", AuthSubject: p.StableSubject(), AuthMethod: p.AuthMethod, OK: true})
+		_ = st.RecordAudit(store.AuditEntry{Action: store.AuditServiceTokenList, AuthSubject: p.StableSubject(), AuthMethod: p.AuthMethod, OK: true})
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		data.Tokens = tokens
 		data.Message = message
@@ -359,11 +359,11 @@ func serviceTokenManagementMetadata(w http.ResponseWriter, r *http.Request, p op
 	field := ""
 	switch r.URL.Path {
 	case "/account/service-tokens/create":
-		entry.Action, field = "service-token-create-denied", "name"
+		entry.Action, field = store.AuditServiceTokenCreateDenied, "name"
 	case "/account/service-tokens/routes":
-		entry.Action, field = "service-token-routes-edit-denied", "id"
+		entry.Action, field = store.AuditServiceTokenRoutesEditDenied, "id"
 	case "/account/service-tokens/revoke":
-		entry.Action, field = "service-token-revoke-denied", "id"
+		entry.Action, field = store.AuditServiceTokenRevokeDenied, "id"
 	}
 	if r.Method != http.MethodPost || field == "" {
 		return entry, nil
@@ -446,7 +446,7 @@ func (b *operatorBoundary) serveServiceToken(w http.ResponseWriter, r *http.Requ
 		if status == 0 {
 			status = http.StatusOK
 		}
-		entry := store.AuditEntry{Action: "service-token-request", AuthSubject: principal.StableSubject(), AuthMethod: principal.AuthMethod, Subject: pattern, SourceAddr: source, OK: status < 400, Detail: fmt.Sprintf("HTTP status %d", status)}
+		entry := store.AuditEntry{Action: store.AuditServiceTokenRequest, AuthSubject: principal.StableSubject(), AuthMethod: principal.AuthMethod, Subject: pattern, SourceAddr: source, OK: status < 400, Detail: fmt.Sprintf("HTTP status %d", status)}
 		var err error
 		if status >= 400 {
 			entry.Action = store.AuditOperatorDenied

@@ -63,8 +63,10 @@ func newOfflineFixture(t *testing.T) (*hub, *offlineFakeClock, *offlineFakeNotif
 }
 func TestOfflineAlertsThresholdDedupeRecoveryAndDailyIsolation(t *testing.T) {
 	h, c, n, id := newOfflineFixture(t)
+	h.publicURL = "https://hub.example.com"
 	stamp := filepath.Join(t.TempDir(), "daily-stamp")
 	h.reportStamp = stamp
+	since := c.now.Add(state.CheckinInterval + state.UnreachableGrace)
 	c.advance(state.CheckinInterval + state.UnreachableGrace + 10*time.Minute)
 	h.sendOfflineAlerts(c.now)
 	if len(n.kinds) != 0 {
@@ -72,8 +74,11 @@ func TestOfflineAlertsThresholdDedupeRecoveryAndDailyIsolation(t *testing.T) {
 	}
 	c.advance(time.Second)
 	h.sendOfflineAlerts(c.now)
-	if len(n.kinds) != 1 || !strings.HasPrefix(n.kinds[0], "machine-offline:") || !strings.Contains(n.bodies[0], id) {
+	if len(n.kinds) != 1 || !strings.HasPrefix(n.kinds[0], "machine-offline:") {
 		t.Fatalf("missing monitor-only alert: %+v", n)
+	}
+	if want := "monitor-only (" + id + ") unreachable since " + since.UTC().Format("2006-01-02 15:04") + " UTC\n→ https://hub.example.com/machines/" + id + "\n"; n.bodies[0] != want {
+		t.Fatalf("offline alert body = %q, want %q", n.bodies[0], want)
 	}
 	c.advance(24 * time.Hour)
 	h.sendOfflineAlerts(c.now)
@@ -97,6 +102,9 @@ func TestOfflineAlertsThresholdDedupeRecoveryAndDailyIsolation(t *testing.T) {
 	h.sendOfflineAlerts(c.now)
 	if len(n.kinds) != 2 || n.kinds[1] != n.kinds[0]+":recovery" {
 		t.Fatalf("bad recovery: %v", n.kinds)
+	}
+	if want := "monitor-only (" + id + ") reporting again (stable for 2 minutes)\n→ https://hub.example.com/machines/" + id + "\n"; n.bodies[1] != want {
+		t.Fatalf("recovery alert body = %q, want %q", n.bodies[1], want)
 	}
 	if _, err := os.Stat(stamp); !os.IsNotExist(err) {
 		t.Fatal("offline alert touched daily delivery stamp")
@@ -361,5 +369,37 @@ func TestOfflineAlertsHeartbeatGapDuringSweepPauseResetsRecoveryHold(t *testing.
 	h.sendOfflineAlerts(c.now)
 	if len(n.kinds) != 2 {
 		t.Fatal("fresh stable recovery did not send")
+	}
+}
+
+// TestOfflineAlertBodyNamesTheDeviceAndLinksLikeTheDailyReport: the device's
+// name with control and formatting characters made harmless, its machine ID,
+// the outage start in UTC, and an absolute link only when the Hub has a base
+// URL, as in the daily report.
+func TestOfflineAlertBodyNamesTheDeviceAndLinksLikeTheDailyReport(t *testing.T) {
+	since := time.Date(2026, 12, 20, 7, 45, 30, 0, time.FixedZone("UTC+8", 8*3600))
+	item := store.OfflineAlertSend{MachineID: "0a1b2c3d-0000-4000-8000-000000000001", DisplayName: "build\x1b[31m-01\u202e", UnreachableSince: since}
+	for _, tc := range []struct {
+		name string
+		item store.OfflineAlertSend
+		base string
+		want string
+	}{
+		{"offline with a base URL", item, "https://hub.example.com",
+			"build [31m-01 (0a1b2c3d-0000-4000-8000-000000000001) unreachable since 2026-12-19 23:45 UTC\n→ https://hub.example.com/machines/0a1b2c3d-0000-4000-8000-000000000001\n"},
+		{"offline without a base URL", item, "",
+			"build [31m-01 (0a1b2c3d-0000-4000-8000-000000000001) unreachable since 2026-12-19 23:45 UTC\n"},
+		{"recovery", store.OfflineAlertSend{MachineID: item.MachineID, DisplayName: "build-01", UnreachableSince: since, Recovery: true}, "http://192.0.2.10:8787",
+			"build-01 (0a1b2c3d-0000-4000-8000-000000000001) reporting again (stable for 2 minutes)\n→ http://192.0.2.10:8787/machines/0a1b2c3d-0000-4000-8000-000000000001\n"},
+		{"no start on record", store.OfflineAlertSend{MachineID: item.MachineID, DisplayName: "build-01"}, "",
+			"build-01 (0a1b2c3d-0000-4000-8000-000000000001) unreachable\n"},
+		{"no name", store.OfflineAlertSend{MachineID: item.MachineID, UnreachableSince: since}, "",
+			"0a1b2c3d-0000-4000-8000-000000000001 unreachable since 2026-12-19 23:45 UTC\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := offlineAlertBody(tc.item, tc.base); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

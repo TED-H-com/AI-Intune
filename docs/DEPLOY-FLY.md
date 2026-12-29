@@ -24,7 +24,7 @@ Choose `--builder auto|depot|remote|local` or `FLY_BUILDER` (default `auto`). Ea
 
 On restricted-egress hosts that allow only TCP 443 via an egress gateway, Depot's gRPC handshake can fail with EOF, and the classic builder stream can drop before an h2c upgrade returns 500. Local builds avoid those builder transports; the Fly image push only needs `registry.fly.io` over 443. Local Docker must still be able to obtain the Dockerfile's base images and build dependencies.
 
-When `/setup` returns 200, the script prints a generated first-run setup code once on your terminal. Protect terminal and log access. Once an admin exists, `/setup` returns 404 and the script never prints an old code. Finish setup in the browser or use the non-browser helper:
+When `/setup` returns 200, use the value of `CLAWCTL_SETUP_CODE` supplied at startup. If you left it unset, the script prints the generated first-run setup code once on your terminal. Protect terminal and log access. Once an admin exists, `/setup` returns 404 and the script never prints an old code. Finish setup in the browser or use the non-browser helper:
 
 ```sh
 # Save the first-run code privately in this file using a terminal editor.
@@ -160,7 +160,14 @@ Hub pins the operator Host to `CLAWCTL_PUBLIC_URL`. `/` and `/login` return 421 
 ### 6. Enroll your first machine
 
 Fastest path: run `curl -fsSL https://hub.example.com/join.sh | sudo bash`
-on the new Linux machine, then match and approve its code at `/machines/join`.
+from the Linux agent account with sudo access. From a root shell without sudo, run
+`curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`
+with the existing non-root account name. Match the code at `/machines/join`.
+Choose **Monitor only** or **Managed** and approve while the installer is waiting,
+within 30 seconds of its last contact.
+After a Hub restart, reload the page in a few seconds. If contact has not
+resumed, rerun the command and approve the new code. Each approval creates a
+registration that remains on the roster until retired.
 Set `CLAWCTL_PUBLIC_URL` to the public HTTPS origin and publish agent bundles.
 Optional Fly secret names for Hub-issued Tailscale keys:
 
@@ -184,7 +191,7 @@ cd clawctl-enrollment
 ./install-agent.sh
 ```
 
-Use the arm64 archive for ARM. HTTPS enrollment skips Tailscale automatically. The endpoint needs systemd, systemd-logind, sudo, and outbound HTTPS. Delete the archive and transfer copies after success. Verify a fresh Hub-received check-in and identity on the machine page. HTTPS check-in alone does not hold a live WebSocket. The agent dials `/v1/agent/terminal-link` only after a local bat-server endpoint exists. See [Autopilot](AUTOPILOT.md) for the full enrollment and security model.
+Use the arm64 archive for ARM. HTTPS enrollment skips Tailscale automatically. The endpoint needs systemd, systemd-logind and outbound HTTPS. A root shell can run `./install-agent.sh --user NAME` with util-linux in place of sudo. Delete the archive and transfer copies after success. Verify a fresh Hub-received check-in and identity on the machine page. HTTPS check-in alone does not hold a live WebSocket. The agent dials `/v1/agent/terminal-link` only after a local bat-server endpoint exists. See [Autopilot](AUTOPILOT.md) for the full enrollment and security model.
 
 ### 7. Verify backups and keep the Hub current
 
@@ -403,6 +410,14 @@ fly deploy . \
 ```
 
 The init step seeds that version only when its directory is absent. Reusing a version string leaves the already seeded bundles in place without re-seeding. Keep the volume and public URL stable. For the advanced pack, use `--config ~/clawctl-fly/fly.tailscale.toml`; the Tailscale IP stays if the volume stays.
+
+To change installer retention, set `CLAWCTL_KEEP_AGENT_BUNDLES = "2"` in
+the `[env]` section of your Fly configuration. Use a whole number from 0 to 50.
+When the image seeds its bundles, it keeps its version plus the most recently
+installed other versions (two by default, none at `0`). Restarting with that
+version present skips cleanup. A rolled-back image restores its own bundles
+if they were removed. An invalid count skips cleanup and prints a warning.
+The Machine continues starting.
 
 ## Troubleshooting
 

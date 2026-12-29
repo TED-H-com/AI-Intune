@@ -153,27 +153,23 @@ func TestAuditReadPreservesMalformedLegacyClassification(t *testing.T) {
 	}
 }
 
-// 空的 subject 是現網狀態而非壞資料：rejectOperatorEnrollTokenTransport、
-// rejectOperatorPolicyTransport 與 rejectOperatorVerifierTransport 都刻意不採信遭拒
-// request body 裡的 display_name、policy_id 或 scope_id。empty_subject 是帳本對此唯一的
-// 結構化標記；console 的「對象無法判讀」另有測試守護，即使拿掉標記仍會顯示，但
-// ledger issues 會漏報已發生的事，且 operatorclient 以
-// issues["empty_subject"] != (item.Subject == "") 配對時會拒收整頁。實測短路
-// audit_read.go:440-442 後全樹仍全綠，隔壁 empty_source_addr 同樣短路則有四支測試變紅，
-// 因此這一格原本沒有守護。第二列是有 subject 的對照，證明標記有條件；無 subject
-// 那列刻意要求剛好一項 issue，也同時證明它沒有觸發其他資料問題。
-// 後續以每次只短路一格重跑全樹實測：短路 audit_read.go:440-442 後只有這支紅、
-// others=[]，它是 empty_subject 唯一的看守者；短路 audit_read.go:443-445 則這支綠、
-// 仍是既有那四支紅，沒有互搶，而短路 audit.go:213-216 寫入端補 source_addr 後
-// 這支與全樹都綠，那一格仍刻意不補，因為現網寫入端送不出空的 source_addr。
-// 把 AuditEnrollToken 從 allAuditActions 拿掉時，這支也會和
-// TestEveryDeclaredAuditActionIsReadable、
-// TestEnrollmentRefusedByTheLimitIsAuditedWithItsCode 一起紅；這不是它的守備範圍，
-// 而是 issues 剛好一項／剛好零項的斷言形狀必然會在這兩列多踩到任何其他 issue 時
-// 失敗，例如 action 被移出值域就會多一個 unknown_action。
-// 這個副作用正是此斷言形狀想要的：它證明 empty_subject 是被那一格蓋上，不是順便
-// 被別的東西蓋到；但它不是這支測試的隔離證據，allAuditActions 另有專屬看守者，
-// 下一個人若因改動值域看到這支紅，該修的是值域那一邊。
+func TestAuditReadServiceTokenListNeedsNoSubject(t *testing.T) {
+	st := newTestStore(t)
+	if err := st.RecordAudit(AuditEntry{Action: AuditServiceTokenList, OK: true}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := st.ListAuditReads(AuditReadFilter{Limit: 1})
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("list service tokens: %v, %d rows", err, len(page.Items))
+	}
+	item := page.Items[0]
+	if item.Subject != "" || item.Issues == nil || len(item.Issues) != 0 {
+		t.Fatalf("collection read subject=%q issues=%#v", item.Subject, item.Issues)
+	}
+}
+
+// A rejected enrollment request can have no trusted target. Only that row
+// should carry the missing subject issue.
 func TestAnAuditRowWrittenWithoutASubjectIsMarkedUnreadable(t *testing.T) {
 	st := newTestStore(t)
 	if err := st.RecordAudit(AuditEntry{
@@ -405,4 +401,49 @@ func declaredAuditActionsIn(t *testing.T, parsed *ast.File) []AuditAction {
 		}
 	}
 	return actions
+}
+
+func TestAuditReadRecognizesDiskAndCertificateMarkers(t *testing.T) {
+	for _, action := range []AuditAction{AuditDiskOwnership, AuditDiskAlertAck} {
+		row := AuditReadRecord{Action: string(action), Detail: OperatorTransportRejectionPrefix + "invalid request"}
+		if !row.IsOperatorTransportRejection() {
+			t.Errorf("missing rejection for %s", action)
+		}
+	}
+	for _, action := range []AuditAction{AuditDiskSetupApprove, AuditDiskSetupCancel, AuditCertificateCreate, AuditCertificateUpdate, AuditCertificateDelete, AuditCertificateProbe} {
+		row := AuditReadRecord{Action: string(action), Detail: OperatorIdempotencyReplayPrefix + "receipt"}
+		if !row.IsOperatorReplay() {
+			t.Errorf("missing replay for %s", action)
+		}
+	}
+}
+
+func TestAuditIDExactRead(t *testing.T) {
+	st := newTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, subject := range []string{"sample-a", "sample-b"} {
+		if err := st.RecordAudit(AuditEntry{At: now, Action: AuditFindingDefer, MachineID: "sample-device", Subject: subject, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := st.ListAuditReads(AuditReadFilter{Limit: 2})
+	if err != nil || len(page.Items) != 2 {
+		t.Fatal("missing rows")
+	}
+	id := page.Items[1].AuditID
+	for _, test := range []struct {
+		id      int64
+		machine string
+		want    int
+	}{{id, "sample-device", 1}, {id, "another-device", 0}, {id + 99, "", 0}} {
+		got, err := st.ListAuditReads(AuditReadFilter{Limit: 1, AuditID: &test.id, MachineID: test.machine})
+		if err != nil || got.MatchedTotal != test.want || got.Total != test.want || len(got.Items) != test.want || got.Next != nil || test.want == 1 && got.Items[0].Subject != "sample-a" {
+			t.Errorf("audit ID %d machine %q: got %d rows, want %d (%v)", test.id, test.machine, got.Total, test.want, err)
+		}
+	}
+	for _, bad := range []int64{0, -1} {
+		if _, err := st.ListAuditReads(AuditReadFilter{Limit: 1, AuditID: &bad}); !errors.Is(err, ErrInvalidAuditRead) {
+			t.Errorf("accepted ID %d", bad)
+		}
+	}
 }

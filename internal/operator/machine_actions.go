@@ -1,15 +1,16 @@
 package operator
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/agentrelay"
 	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
-	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -29,7 +30,7 @@ import (
 // OpenAgentSessionCount（寫入路徑拿來跟上限比的同一個函式）與
 // MachinePlatformIdentity；呼叫端是不是指派使用者、終端連線接沒接上，由呼叫端傳進來。
 
-const MachineActionsSchemaVersion = 8
+const MachineActionsSchemaVersion = 9
 
 // MachineActionKind is one named thing an operator can do to one machine.
 type MachineActionKind string
@@ -46,6 +47,7 @@ const (
 	MachineActionRevokeEnrollToken  MachineActionKind = "revoke_enrollment_token"
 	MachineActionRetire             MachineActionKind = "retire"
 	MachineActionRestore            MachineActionKind = "restore"
+	MachineActionIdentityAccept     MachineActionKind = "identity_accept"
 )
 
 // MachineActionCapability is the permission an operator must hold to run one
@@ -84,12 +86,36 @@ const (
 	MachineActionBlockerExecutionDisabled      MachineActionBlocker = "agent_execution_disabled"
 	MachineActionBlockerActiveJobs             MachineActionBlocker = "nonterminal_jobs"
 	MachineActionBlockerNoPendingToken         MachineActionBlocker = "enrollment_token_not_pending"
+	MachineActionBlockerTicketExpired          MachineActionBlocker = "enrollment_token_expired"
 	MachineActionBlockerNoConnectAddress       MachineActionBlocker = "connect_address_unavailable"
 	MachineActionBlockerTerminalNotLinked      MachineActionBlocker = "terminal_not_linked"
 	MachineActionBlockerTerminalLimitReached   MachineActionBlocker = "terminal_limit_reached"
 	MachineActionBlockerDeviceSyncUnsupported  MachineActionBlocker = "device_sync_capability_unconfirmed"
 	MachineActionBlockerDiagnosticsUnsupported MachineActionBlocker = "diagnostics_capability_unconfirmed"
 )
+
+// MachineActionBlockers lists every reason the catalogue gives for a blocked
+// action. A client accepts exactly these.
+func MachineActionBlockers() []MachineActionBlocker {
+	return []MachineActionBlocker{
+		MachineActionBlockerRetired,
+		MachineActionBlockerNeverReported,
+		MachineActionBlockerExecutionUnknown,
+		MachineActionBlockerExecutionDisabled,
+		MachineActionBlockerActiveJobs,
+		MachineActionBlockerNoPendingToken,
+		MachineActionBlockerTicketExpired,
+		MachineActionBlockerNoConnectAddress,
+		MachineActionBlockerTerminalNotLinked,
+		MachineActionBlockerTerminalLimitReached,
+		MachineActionBlockerDeviceSyncUnsupported,
+		MachineActionBlockerDiagnosticsUnsupported,
+		MachineActionBlockerCredentialUnavailable,
+		MachineActionBlockerCredentialRotationPending,
+		MachineActionBlockerCredentialRotationNeedsAgent,
+		MachineActionBlockerMonitorOnly,
+	}
+}
 
 var machineActionOrder = map[MachineActionKind]int{
 	MachineActionConnect:            0,
@@ -103,6 +129,7 @@ var machineActionOrder = map[MachineActionKind]int{
 	MachineActionRevokeEnrollToken:  8,
 	MachineActionRetire:             9,
 	MachineActionRestore:            10,
+	MachineActionIdentityAccept:     13,
 }
 
 type machineActionShape struct {
@@ -144,7 +171,7 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 	},
 	MachineActionDeviceSync: {
 		label:      "Sync device data",
-		effect:     "Asks the agent to send a full, fresh report of this device now. The device's settings do not change.",
+		effect:     "Creates one sync job. When it finishes, the agent collects a full report of the device and sends it. Device settings do not change.",
 		capability: MachineActionCapabilityOperate,
 		surface:    MachineActionSurfaceOperatorAPI,
 		method:     "POST", path: "/v1/operator/machines/{id}/device-sync-jobs",
@@ -197,6 +224,15 @@ var machineActionShapes = map[MachineActionKind]machineActionShape{
 		previewPath: "/v1/operator/machines/{id}/enrollment-token/revocation-preview",
 		confirm:     MachineActionConfirmNone,
 	},
+	MachineActionIdentityAccept: {
+		label:      "Accept identity",
+		effect:     "Keeps one identity and clears the conflict. A report from another identity brings the conflict back.",
+		capability: MachineActionCapabilityAdmin,
+		surface:    MachineActionSurfaceOperatorAPI,
+		method:     "PUT", path: "/v1/operator/machines/{id}/identity",
+		previewPath: "/v1/operator/machines/{id}/identity-preview",
+		confirm:     MachineActionConfirmDisplayName,
+	},
 	MachineActionRetire: {
 		label:      "Retire",
 		effect:     "Removes the device from the device total and rejects its agent. The registry entry, history, channel, and credentials are kept.",
@@ -237,8 +273,8 @@ func MachineActionEffect(kind MachineActionKind) string {
 	return machineActionShapes[kind].effect
 }
 
-// MachineActionBlockerNextStep is the one thing that makes a blocked action
-// available again. A blocker with nothing to do returns "".
+// MachineActionBlockerNextStep describes what the operator can do next.
+// A blocker with nothing to do returns "".
 func MachineActionBlockerNextStep(blocker MachineActionBlocker) string {
 	switch blocker {
 	case MachineActionBlockerRetired:
@@ -251,6 +287,8 @@ func MachineActionBlockerNextStep(blocker MachineActionBlocker) string {
 		return "Turn on job execution in the agent on that device."
 	case MachineActionBlockerActiveJobs:
 		return "Wait for the unfinished jobs to end, or resolve them on the Jobs page."
+	case MachineActionBlockerTicketExpired:
+		return "A new enrollment ticket creates a new registration."
 	case MachineActionBlockerNoConnectAddress:
 		return "Wait for the agent to report the bat-server listening address."
 	case MachineActionBlockerTerminalNotLinked:
@@ -314,10 +352,12 @@ func (g MachineActionGrant) holds(capability MachineActionCapability) bool {
 }
 
 // MachineActionsRequest carries the reads the catalogue projects. Detail,
-// Connect and Lifecycle are required and must be about the same machine: the
+// Lifecycle and (for connect) Connect must be about the same machine: the
 // catalogue never re-reads them, so what it says is exactly what the caller
 // already put on the rest of the page.
 type MachineActionsRequest struct {
+	// Kinds limits the catalogue to these actions. Nil requests every kind.
+	Kinds     []MachineActionKind
 	Detail    MachineDetailResult
 	Connect   MachineConnectResult
 	Lifecycle MachineLifecycleReadResult
@@ -330,6 +370,10 @@ type MachineActionsRequest struct {
 	AssignedUserID string
 	// TerminalLinked is the caller's HasLink(machineID) answer.
 	TerminalLinked bool
+}
+
+func (r MachineActionsRequest) wants(kind MachineActionKind) bool {
+	return r.Kinds == nil || slices.Contains(r.Kinds, kind)
 }
 
 // MachineActions answers "what can I do to this machine right now".
@@ -348,9 +392,13 @@ func MachineActionsReachable(grant MachineActionGrant) bool {
 }
 
 func (s *Service) MachineActions(req MachineActionsRequest) (MachineActionCatalogue, error) {
+	return s.machineActions(context.Background(), req, false)
+}
+
+func (s *Service) machineActions(ctx context.Context, req MachineActionsRequest, requireComplete bool) (MachineActionCatalogue, error) {
 	machineID := req.Detail.Item.MachineID
 	if machineID == "" || req.Detail.EvaluatedAt.IsZero() ||
-		req.Connect.MachineID != machineID || req.Lifecycle.MachineID != machineID {
+		req.wants(MachineActionConnect) && req.Connect.MachineID != machineID || req.Lifecycle.MachineID != machineID {
 		return MachineActionCatalogue{}, errors.New("operator: machine action source identity is inconsistent")
 	}
 	catalogue := MachineActionCatalogue{
@@ -361,7 +409,7 @@ func (s *Service) MachineActions(req MachineActionsRequest) (MachineActionCatalo
 		State:         req.Lifecycle.State,
 		Actions:       make([]MachineAction, 0, len(machineActionShapes)),
 	}
-	verdicts, err := s.machineActionVerdicts(req)
+	verdicts, err := s.machineActionVerdicts(ctx, req, requireComplete)
 	if err != nil {
 		return MachineActionCatalogue{}, err
 	}
@@ -375,7 +423,7 @@ func (s *Service) MachineActions(req MachineActionsRequest) (MachineActionCatalo
 		}
 		verdict, present := verdicts[kind]
 		shape := machineActionShapes[kind]
-		if !present || !req.Granted.holds(shape.capability) {
+		if !req.wants(kind) || !present || !req.Granted.holds(shape.capability) {
 			continue
 		}
 		action := MachineAction{
@@ -404,10 +452,13 @@ type machineActionVerdict struct {
 	situation string
 }
 
-func (s *Service) machineActionVerdicts(req MachineActionsRequest) (map[MachineActionKind]machineActionVerdict, error) {
+func (s *Service) machineActionVerdicts(ctx context.Context, req MachineActionsRequest, requireComplete bool) (map[MachineActionKind]machineActionVerdict, error) {
 	machineID := req.Detail.Item.MachineID
 	retired := req.Lifecycle.State == MachineLifecycleStateRetired
 	out := map[MachineActionKind]machineActionVerdict{}
+	if !retired && req.Detail.IdentityHints.ActiveCount > 1 {
+		out[MachineActionIdentityAccept] = machineActionVerdict{}
+	}
 
 	// 連線：MachineConnect 自己已經判過有沒有可用的座標。
 	out[MachineActionConnect] = machineActionVerdict{}
@@ -418,75 +469,67 @@ func (s *Service) machineActionVerdicts(req MachineActionsRequest) (map[MachineA
 		}
 	}
 
-	terminal, includeTerminal, err := s.openTerminalVerdict(req)
-	if err != nil {
-		return nil, err
-	}
-	if includeTerminal {
-		out[MachineActionOpenTerminal] = terminal
-	}
-
-	// 診斷工作單：blocker 只跟機器狀態有關，跟操作員之後填的 timeout 無關，
-	// 所以目錄用預設 timeout 問到的答案，對任何合法 timeout 都成立。
-	diagnostic, err := s.store.PreviewOperatorDiagnosticNoop(machineID,
-		store.OperatorDiagnosticNoopDefaultTimeout)
-	if err != nil {
-		return nil, fmt.Errorf("operator: machine action diagnostic preview: %w", err)
-	}
-	out[MachineActionDiagnosticNoop] = machineActionVerdict{}
-	for _, blocker := range diagnostic.Blockers {
-		verdict, err := diagnosticNoopActionVerdict(blocker, diagnostic.ActiveJobCount)
+	if req.wants(MachineActionOpenTerminal) {
+		terminal, includeTerminal, err := s.openTerminalVerdict(req)
 		if err != nil {
 			return nil, err
 		}
-		out[MachineActionDiagnosticNoop] = verdict
-		break
+		if includeTerminal {
+			out[MachineActionOpenTerminal] = terminal
+		}
 	}
 
-	// Sync device data: like the diagnostic job, its blockers depend only on the
-	// machine, so the default timeout's answer holds for every valid timeout.
-	// The sync preview refuses a check-in history it cannot read exactly (a
-	// zero or non-canonical time). That refusal guards the write; it must not
-	// take the whole device page down, so the row is left out and the refusal
-	// is logged. The sync form's own preview shows the same refusal.
-	sync, err := s.store.PreviewOperatorDeviceSync(machineID, model.DeviceSyncDefaultTimeoutSeconds)
-	if err != nil {
-		var rejection *store.OperatorRequestError
-		if errors.As(err, &rejection) {
-			return nil, fmt.Errorf("operator: machine action device sync preview: %w", err)
+	if req.wants(MachineActionDiagnosticNoop) {
+		// 診斷工作單：blocker 只跟機器狀態有關，跟操作員之後填的 timeout 無關，
+		// 所以目錄用預設 timeout 問到的答案，對任何合法 timeout 都成立。
+		diagnostic, err := s.store.PreviewOperatorDiagnosticNoop(machineID,
+			store.OperatorDiagnosticNoopDefaultTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("operator: machine action diagnostic preview: %w", err)
 		}
-		log.Printf("operator: machine action device sync preview machine=%s: %v", machineID, err)
-	} else {
-		out[MachineActionDeviceSync] = machineActionVerdict{}
-		for _, blocker := range sync.Blockers {
-			verdict, err := deviceSyncActionVerdict(blocker, sync)
+		out[MachineActionDiagnosticNoop] = machineActionVerdict{}
+		for _, blocker := range diagnostic.Blockers {
+			verdict, err := diagnosticNoopActionVerdict(blocker, diagnostic.ActiveJobCount)
 			if err != nil {
 				return nil, err
+			}
+			out[MachineActionDiagnosticNoop] = verdict
+			break
+		}
+	}
+
+	sync, diagnostics := req.wants(MachineActionDeviceSync), req.wants(MachineActionCollectDiagnostics)
+	if sync || diagnostics {
+		impacts, err := s.store.ReadOperatorFixedActions(ctx, machineID, sync, diagnostics)
+		// Findings need a complete answer for this device. The device page
+		// can still display other actions when one projection is unreadable.
+		failure := errors.Join(err, impacts.SyncErr, impacts.DiagnosticsErr)
+		if failure != nil {
+			var rejection *store.OperatorRequestError
+			if requireComplete || errors.As(failure, &rejection) {
+				return nil, fmt.Errorf("operator: machine action preview: %w", failure)
+			}
+			log.Printf("operator: machine action preview machine=%q: %v", machineID, failure)
+		}
+		if err == nil && sync && impacts.SyncErr == nil {
+			var verdict machineActionVerdict
+			if len(impacts.Sync.Blockers) > 0 {
+				verdict, err = deviceSyncActionVerdict(impacts.Sync.Blockers[0], impacts.Sync)
+				if err != nil {
+					return nil, err
+				}
 			}
 			out[MachineActionDeviceSync] = verdict
-			break
 		}
-	}
-
-	// Collect diagnostics follows the same rule as sync: the default
-	// timeout's answer holds for every valid timeout, and a preview that
-	// refuses the check-in history leaves the row out instead of the page.
-	diagnostics, err := s.store.PreviewOperatorCollectDiagnostics(machineID, model.CollectDiagnosticsDefaultTimeoutSeconds)
-	if err != nil {
-		var rejection *store.OperatorRequestError
-		if errors.As(err, &rejection) {
-			return nil, fmt.Errorf("operator: machine action collect diagnostics preview: %w", err)
-		}
-		log.Printf("operator: machine action collect diagnostics preview machine=%s: %v", machineID, err)
-	} else {
-		out[MachineActionCollectDiagnostics] = machineActionVerdict{}
-		for _, blocker := range diagnostics.Blockers {
-			verdict, err := collectDiagnosticsActionVerdict(blocker, diagnostics)
-			if err != nil {
-				return nil, err
+		if err == nil && diagnostics && impacts.DiagnosticsErr == nil {
+			var verdict machineActionVerdict
+			if len(impacts.Diagnostics.Blockers) > 0 {
+				verdict, err = collectDiagnosticsActionVerdict(impacts.Diagnostics.Blockers[0], impacts.Diagnostics)
+				if err != nil {
+					return nil, err
+				}
 			}
 			out[MachineActionCollectDiagnostics] = verdict
-			break
 		}
 	}
 
@@ -497,23 +540,47 @@ func (s *Service) machineActionVerdicts(req MachineActionsRequest) (map[MachineA
 	// 名冊備註同樣不依 lifecycle 或 agent 狀態；內容與 stale 判定由專用 preview 負責。
 	out[MachineActionNotes] = machineActionVerdict{}
 
-	// 通道：寫入路徑對已退役的機器一律拒絕。
-	out[MachineActionChannel] = machineActionVerdict{}
-	if retired {
-		out[MachineActionChannel] = machineActionVerdict{
-			blocker: MachineActionBlockerRetired, situation: machineRetiredSituation(req.Lifecycle),
+	if req.wants(MachineActionChannel) {
+		channel, activeJobs, err := s.store.OperatorChannelBlocker(machineID)
+		if err != nil {
+			return nil, fmt.Errorf("operator: machine action channel: %w", err)
+		}
+		switch channel {
+		case "":
+			out[MachineActionChannel] = machineActionVerdict{}
+		case store.OperatorCodeMachineRetired:
+			out[MachineActionChannel] = machineActionVerdict{
+				blocker: MachineActionBlockerRetired, situation: machineRetiredSituation(req.Lifecycle),
+			}
+		case store.OperatorCodeNeverObserved:
+			out[MachineActionChannel] = machineActionVerdict{
+				blocker: MachineActionBlockerNeverReported, situation: "This device has never checked in.",
+			}
+		case store.OperatorCodeMachineActiveJob:
+			out[MachineActionChannel] = machineActionVerdict{
+				blocker: MachineActionBlockerActiveJobs, situation: activeJobsSituation(activeJobs),
+			}
+		default:
+			return nil, fmt.Errorf("operator: unrecognized channel blocker %q", channel)
 		}
 	}
 
-	// 撤票：沒有待兌換的票時，preview 自己就拒絕。
-	out[MachineActionRevokeEnrollToken] = machineActionVerdict{}
-	if _, err := s.store.PreviewOperatorEnrollTokenRevocation(machineID); err != nil {
-		if !errors.Is(err, store.ErrEnrollTokenNotPending) {
-			return nil, fmt.Errorf("operator: machine action enrollment token preview: %w", err)
-		}
-		out[MachineActionRevokeEnrollToken] = machineActionVerdict{
-			blocker:   MachineActionBlockerNoPendingToken,
-			situation: "This device has no unused enrollment ticket.",
+	if req.wants(MachineActionRevokeEnrollToken) {
+		// The direct command can remove an expired ticket, but it no longer grants access.
+		out[MachineActionRevokeEnrollToken] = machineActionVerdict{}
+		if preview, err := s.store.PreviewOperatorEnrollTokenRevocation(machineID); err != nil {
+			if !errors.Is(err, store.ErrEnrollTokenNotPending) {
+				return nil, fmt.Errorf("operator: machine action enrollment token preview: %w", err)
+			}
+			out[MachineActionRevokeEnrollToken] = machineActionVerdict{
+				blocker:   MachineActionBlockerNoPendingToken,
+				situation: "This device has no unused enrollment ticket.",
+			}
+		} else if preview.TokenExpired {
+			out[MachineActionRevokeEnrollToken] = machineActionVerdict{
+				blocker:   MachineActionBlockerTicketExpired,
+				situation: "The enrollment ticket expired at " + preview.TokenExpiresAt.UTC().Format("2006-01-02 15:04") + " and can no longer be used.",
+			}
 		}
 	}
 
@@ -524,29 +591,35 @@ func (s *Service) machineActionVerdicts(req MachineActionsRequest) (map[MachineA
 	if retired {
 		desired, kind = MachineLifecycleStateActive, MachineActionRestore
 	}
-	revision := req.Lifecycle.LifecycleRevision
-	lifecycle, err := s.store.PreviewOperatorMachineLifecycle(store.OperatorMachineLifecyclePreviewRequest{
-		MachineID: machineID, DesiredState: desired, ExpectedRevision: &revision,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("operator: machine action lifecycle preview: %w", err)
-	}
-	out[kind] = machineActionVerdict{}
-	for _, blocker := range lifecycle.Blockers {
-		switch blocker {
-		case store.MachineLifecycleBlockerNonterminalJobs:
-			out[kind] = machineActionVerdict{
-				blocker:   MachineActionBlockerActiveJobs,
-				situation: activeJobsSituation(lifecycle.ActiveJobCount),
-			}
-		default:
-			return nil, fmt.Errorf("operator: unrecognized machine lifecycle blocker %q", string(blocker))
+	if req.wants(kind) {
+		revision := req.Lifecycle.LifecycleRevision
+		lifecycle, err := s.store.PreviewOperatorMachineLifecycle(store.OperatorMachineLifecyclePreviewRequest{
+			MachineID: machineID, DesiredState: desired, ExpectedRevision: &revision,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("operator: machine action lifecycle preview: %w", err)
 		}
-		break
+		out[kind] = machineActionVerdict{}
+		for _, blocker := range lifecycle.Blockers {
+			switch blocker {
+			case store.MachineLifecycleBlockerNonterminalJobs:
+				out[kind] = machineActionVerdict{
+					blocker:   MachineActionBlockerActiveJobs,
+					situation: activeJobsSituation(lifecycle.ActiveJobCount),
+				}
+			default:
+				return nil, fmt.Errorf("operator: unrecognized machine lifecycle blocker %q", string(blocker))
+			}
+			break
+		}
 	}
-	if err := s.credentialActionVerdicts(req, out); err != nil {
-		return nil, err
+
+	if req.wants(MachineActionRotateCredential) || req.wants(MachineActionRevokeCredential) {
+		if err := s.credentialActionVerdicts(req, out); err != nil {
+			return nil, err
+		}
 	}
+
 	return out, nil
 }
 
@@ -596,6 +669,50 @@ func (s *Service) openTerminalVerdict(req MachineActionsRequest) (machineActionV
 	return machineActionVerdict{}, true, nil
 }
 
+// Job previews show every blocker, using the same situation and next step as
+// the device's action catalogue, which shows just the first.
+func jobBlockerMessages[B ~string, I any](blockers []B, impact I, describe func(B, I) (machineActionVerdict, error)) []string {
+	var messages []string
+	for _, blocker := range blockers {
+		verdict, err := describe(blocker, impact)
+		if err != nil {
+			messages = append(messages, "This job is unavailable. Check the device's actions in the console.")
+			continue
+		}
+		messages = append(messages, verdict.situation+" "+MachineActionBlockerNextStep(verdict.blocker))
+	}
+	return messages
+}
+
+func DiagnosticNoopBlockerMessages(blockers []store.OperatorDiagnosticNoopBlocker, activeJobs int64) []string {
+	return jobBlockerMessages(blockers, activeJobs, diagnosticNoopActionVerdict)
+}
+
+func DeviceSyncBlockerMessages(impact store.OperatorDeviceSyncImpact) []string {
+	return jobBlockerMessages(impact.Blockers, impact, deviceSyncActionVerdict)
+}
+
+func CollectDiagnosticsBlockerMessages(impact store.OperatorCollectDiagnosticsImpact) []string {
+	return jobBlockerMessages(impact.Blockers, impact, collectDiagnosticsActionVerdict)
+}
+
+// JobWaitMessages says what a new job on the device waits for before it
+// starts.
+func JobWaitMessages(wait store.JobWait) []string {
+	var out []string
+	if wait.NotReportingSince != nil {
+		out = append(out, "The device has not checked in since "+wait.NotReportingSince.UTC().Format(time.RFC3339)+
+			". The job starts when the device next asks the Hub for work; its timeout counts from that start.")
+	}
+	if hold := wait.ComplianceHold; hold != nil {
+		out = append(out, "Compliance policy "+hold.PolicyID+" is withholding jobs from this device. The job waits until the device complies.")
+		for _, result := range hold.Unmet {
+			out = append(out, "Unmet: "+result.Detail+".")
+		}
+	}
+	return out
+}
+
 func diagnosticNoopActionVerdict(blocker store.OperatorDiagnosticNoopBlocker, activeJobs int64) (machineActionVerdict, error) {
 	switch blocker {
 	case store.OperatorDiagnosticNoopBlockerRetired:
@@ -626,7 +743,7 @@ func diagnosticNoopActionVerdict(blocker store.OperatorDiagnosticNoopBlocker, ac
 	}
 }
 
-func deviceSyncActionVerdict(blocker store.OperatorDeviceSyncBlocker, preview store.OperatorDeviceSyncPreviewResult) (machineActionVerdict, error) {
+func deviceSyncActionVerdict(blocker store.OperatorDeviceSyncBlocker, preview store.OperatorDeviceSyncImpact) (machineActionVerdict, error) {
 	switch blocker {
 	case store.OperatorDeviceSyncBlockerRetired:
 		return machineActionVerdict{
@@ -674,7 +791,7 @@ func activeJobsSituation(count int64) string {
 }
 
 func collectDiagnosticsActionVerdict(blocker store.OperatorCollectDiagnosticsBlocker,
-	preview store.OperatorCollectDiagnosticsPreviewResult,
+	preview store.OperatorCollectDiagnosticsImpact,
 ) (machineActionVerdict, error) {
 	switch blocker {
 	case store.OperatorCollectDiagnosticsBlockerRetired:

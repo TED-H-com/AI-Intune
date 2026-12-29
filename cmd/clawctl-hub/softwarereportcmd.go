@@ -91,13 +91,20 @@ func writeSoftwareReport(out io.Writer, report operator.SoftwareReport) error {
 	if _, err := fmt.Fprintln(out, report.Caveat); err != nil {
 		return err
 	}
-	if err := writeSoftwareMisattributed(out, report); err != nil {
+	devices := make(findingDevices)
+	// Every tool lists the same roster, including devices that never reported.
+	if len(report.Tools) > 0 {
+		for _, row := range report.Tools[0].Rows {
+			devices.add(row.DisplayName, row.MachineID)
+		}
+	}
+	if err := writeSoftwareMisattributed(out, report, devices); err != nil {
 		return err
 	}
 	if err := writeSoftwareTools(out, report); err != nil {
 		return err
 	}
-	if err := writeSoftwareMatrix(out, report); err != nil {
+	if err := writeSoftwareMatrix(out, report, devices); err != nil {
 		return err
 	}
 	if report.NextStep == "" {
@@ -115,7 +122,7 @@ func writeSoftwareReport(out io.Writer, report operator.SoftwareReport) error {
 //
 // ⚠ 兩個檔案路徑都要印。一句「正在跑的是另一個檔案」沒有講出是哪兩個檔案的時候，
 // 讀的人沒有辦法知道該去收掉哪一份。
-func writeSoftwareMisattributed(out io.Writer, report operator.SoftwareReport) error {
+func writeSoftwareMisattributed(out io.Writer, report operator.SoftwareReport, devices findingDevices) error {
 	if report.Misattributed == 0 {
 		return nil
 	}
@@ -131,7 +138,7 @@ func writeSoftwareMisattributed(out io.Writer, report operator.SoftwareReport) e
 				continue
 			}
 			fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-				tool.Name, row.DisplayName, softwareVersionOrDash(row.Version),
+				tool.Name, devices.shortLabel(row.DisplayName, row.MachineID), softwareVersionOrDash(row.Version),
 				row.Runtime.Title, softwareVersionOrDash(row.Runtime.MeasuredFile),
 				softwareVersionOrDash(row.Runtime.RunningFile), row.Runtime.NextStep)
 		}
@@ -155,7 +162,7 @@ func writeSoftwareTools(out io.Writer, report operator.SoftwareReport) error {
 	for _, tool := range report.Tools {
 		fmt.Fprintf(table, "%s\t%d\t%d\t%d\t%s\t%s\t%s\n",
 			tool.Name, tool.InstalledOn, tool.AbsentOn, tool.UnreportedOn,
-			softwareVersionOrDash(tool.Newest), softwareVersionSpread(tool), tool.NextStep)
+			softwareVersionOrDash(tool.Newest), softwareVersionSpread(tool), findingText(tool.NextStep))
 	}
 	return table.Flush()
 }
@@ -167,16 +174,16 @@ func writeSoftwareTools(out io.Writer, report operator.SoftwareReport) error {
 //
 // ⚠ 每一格自己的下一步也要印：一格「沒回報過」跟一格「這台上沒有」在畫面上只差
 // 幾個字，而它們要人做的事完全不同——前者去看那台的 agent，後者去裝東西。
-func writeSoftwareMatrix(out io.Writer, report operator.SoftwareReport) error {
+func writeSoftwareMatrix(out io.Writer, report operator.SoftwareReport, devices findingDevices) error {
 	for _, tool := range report.Tools {
-		if _, err := fmt.Fprintf(out, "\n%s\n", tool.Headline); err != nil {
+		if _, err := fmt.Fprintf(out, "\n%s\n", findingText(tool.Headline)); err != nil {
 			return err
 		}
 		table := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(table, "machine\tstate\tversion\tversion source\treceived at\tnext step")
 		for _, row := range tool.Rows {
 			fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n",
-				row.DisplayName, row.Title, softwareRowVersion(row), softwareRowRuntime(row),
+				devices.shortLabel(row.DisplayName, row.MachineID), row.Title, softwareRowVersion(row), softwareRowRuntime(row),
 				softwareMoment(row.ObservedAt), row.NextStep)
 		}
 		if err := table.Flush(); err != nil {
@@ -193,7 +200,7 @@ func softwareVersionSpread(tool operator.SoftwareTool) string {
 	}
 	parts := make([]string, 0, len(tool.Versions))
 	for _, version := range tool.Versions {
-		parts = append(parts, fmt.Sprintf("%s×%d", version.Version, version.Machines))
+		parts = append(parts, fmt.Sprintf("%s×%d", findingText(version.Version), version.Machines))
 	}
 	return strings.Join(parts, " ")
 }
@@ -206,7 +213,7 @@ func softwareRowVersion(row operator.SoftwareRow) string {
 	if row.Version == "" {
 		return "—"
 	}
-	value := row.Version
+	value := findingText(row.Version)
 	if row.FromDisk {
 		value += " (read from file)"
 	}
@@ -230,11 +237,13 @@ func softwareRowRuntime(row operator.SoftwareRow) string {
 	return row.Runtime.Title
 }
 
+// Versions are device text that the operator client passes through, so each
+// one reaches the terminal through findingText.
 func softwareVersionOrDash(value string) string {
 	if value == "" {
 		return "—"
 	}
-	return value
+	return findingText(value)
 }
 
 func softwareMoment(value *time.Time) string {

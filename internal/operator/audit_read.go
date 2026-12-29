@@ -10,11 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -35,7 +38,17 @@ const (
 	AuditDenialsAll     AuditDenialMode = "all"
 )
 
+// ParseAuditID accepts the positive decimal writer sequence printed by the audit log.
+func ParseAuditID(value string) (*int64, error) {
+	id, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != value {
+		return nil, errors.New("Enter a positive decimal audit ID.")
+	}
+	return &id, nil
+}
+
 type AuditListRequest struct {
+	AuditID     *int64
 	MachineID   string
 	Actions     []store.AuditAction
 	Outcome     store.AuditOutcome
@@ -83,6 +96,7 @@ type AuditEvent struct {
 	Outcome *store.AuditOutcome `json:"outcome"`
 
 	MachineID      *string `json:"machine_id"`
+	MachineName    *string `json:"machine_name"`
 	Subject        string  `json:"subject"`
 	Reason         *string `json:"reason"`
 	IdempotencyKey *string `json:"idempotency_key"`
@@ -111,6 +125,8 @@ type AuditEvent struct {
 
 func (e AuditEvent) IsOperatorReplay() bool { return e.Replayed }
 
+func (e AuditEvent) IsServiceTokenList() bool { return e.Action == string(store.AuditServiceTokenList) }
+
 func (e AuditEvent) IsOperatorTransportRejection() bool { return e.TransportRejection }
 
 func (e AuditEvent) IsRateLimitedDenial() bool {
@@ -125,6 +141,22 @@ func (e AuditEvent) OutcomeKnown() bool { return e.Outcome != nil }
 
 func (e AuditEvent) Succeeded() bool {
 	return e.Outcome != nil && *e.Outcome == store.AuditOutcomeOK
+}
+
+// DetailLimit keeps the complete list of reported identities on an acceptance.
+// A failed action still has an ordinary, bounded diagnostic.
+func (e AuditEvent) DetailLimit() int {
+	if e.Action == string(store.AuditIdentityAccept) && e.Succeeded() {
+		return math.MaxInt
+	}
+	return 2048
+}
+
+func (e AuditEvent) IdentityEvidence() string {
+	if e.Action == string(store.AuditIdentityAccept) && e.Succeeded() && e.Detail != nil {
+		return *e.Detail
+	}
+	return ""
 }
 
 func (e AuditEvent) Failed() bool {
@@ -170,7 +202,7 @@ func (s *Service) ListAuditContext(ctx context.Context, request AuditListRequest
 	}
 	filterDigest := auditFilterDigest(normalized)
 	storeFilter := store.AuditReadFilter{
-		MachineID: normalized.MachineID, Actions: normalized.Actions, Outcome: normalized.Outcome,
+		AuditID: normalized.AuditID, MachineID: normalized.MachineID, Actions: normalized.Actions, Outcome: normalized.Outcome,
 		Principal: normalized.Principal, Capability: normalized.Capability,
 		SourceKind: normalized.SourceKind, Correlation: normalized.Correlation,
 		From: normalized.From, To: normalized.To, Limit: normalized.Limit,
@@ -223,7 +255,20 @@ func (s *Service) ListAuditContext(ctx context.Context, request AuditListRequest
 	return result, nil
 }
 
+// ValidateAuditListRequest checks filters and their cursor without reading the audit log.
+func ValidateAuditListRequest(request AuditListRequest) error {
+	normalized, err := normalizeAuditListRequest(request)
+	if err != nil || normalized.Cursor == "" {
+		return err
+	}
+	_, err = decodeAuditListCursor(normalized.Cursor, auditFilterDigest(normalized))
+	return err
+}
+
 func normalizeAuditListRequest(request AuditListRequest) (AuditListRequest, error) {
+	if request.AuditID != nil && *request.AuditID <= 0 {
+		return AuditListRequest{}, fmt.Errorf("%w: audit_id must be positive", ErrInvalidAuditRead)
+	}
 	for name, field := range map[string]struct {
 		value string
 		max   int
@@ -315,9 +360,18 @@ func projectAuditEvent(record store.AuditReadRecord) AuditEvent {
 		event.Outcome = &outcome
 	}
 	event.Action = auditSafeText(record.Action, 128, "action", &event.AlteredFields)
-	event.Subject = auditSafeText(record.Subject, 2048, "subject", &event.AlteredFields)
+	if record.Action == string(store.AuditIdentityAccept) {
+		hint, _, issues := boundedtext.Scrub(record.Subject, 256)
+		event.Subject = hint
+		if len(issues) > 0 {
+			event.AlteredFields = append(event.AlteredFields, "subject")
+		}
+	} else {
+		event.Subject = auditSafeText(record.Subject, 2048, "subject", &event.AlteredFields)
+	}
 	event.SourceAddr = auditSafeText(record.SourceAddr, 512, "source_addr", &event.AlteredFields)
 	event.MachineID = auditSafeTextPointer(record.MachineID, 512, "machine_id", &event.AlteredFields)
+	event.MachineName = auditSafeTextPointer(record.MachineName, 256, "machine_name", &event.AlteredFields)
 	event.Reason = auditSafeTextPointer(record.Reason, 2048, "reason", &event.AlteredFields)
 	event.IdempotencyKey = auditSafeTextPointer(record.IdempotencyKey, 512, "idempotency_key", &event.AlteredFields)
 	event.RequestDigest = auditSafeTextPointer(record.RequestDigest, 512, "request_digest", &event.AlteredFields)
@@ -332,7 +386,7 @@ func projectAuditEvent(record store.AuditReadRecord) AuditEvent {
 	event.AuthDecision = auditSafeTextPointer(record.AuthDecision, 256, "auth_decision", &event.AlteredFields)
 	event.BoundaryDecision = auditSafeTextPointer(record.BoundaryDecision, 256, "boundary_decision", &event.AlteredFields)
 	event.SourceKind = auditSafeTextPointer(record.SourceKind, 256, "source_kind", &event.AlteredFields)
-	event.Detail = auditSafeTextPointer(record.Detail, 2048, "detail", &event.AlteredFields)
+	event.Detail = auditSafeTextPointer(record.Detail, event.DetailLimit(), "detail", &event.AlteredFields)
 	return event
 }
 
@@ -397,6 +451,7 @@ type auditListCursor struct {
 func auditFilterDigest(request AuditListRequest) string {
 	body := struct {
 		Version     int                 `json:"v"`
+		AuditID     *int64              `json:"audit_id,omitempty"`
 		MachineID   string              `json:"machine_id"`
 		Actions     []store.AuditAction `json:"actions"`
 		Outcome     store.AuditOutcome  `json:"outcome"`
@@ -408,7 +463,7 @@ func auditFilterDigest(request AuditListRequest) string {
 		To          string              `json:"to"`
 		Denials     AuditDenialMode     `json:"denials"`
 	}{
-		Version: AuditReadSchemaVersion, MachineID: request.MachineID, Actions: request.Actions,
+		Version: AuditReadSchemaVersion, AuditID: request.AuditID, MachineID: request.MachineID, Actions: request.Actions,
 		Outcome: request.Outcome, Principal: request.Principal, Capability: request.Capability,
 		SourceKind: request.SourceKind, Correlation: request.Correlation,
 		From: auditCursorTime(request.From), To: auditCursorTime(request.To), Denials: request.Denials,

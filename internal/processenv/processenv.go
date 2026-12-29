@@ -14,6 +14,7 @@ import (
 func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	HideConsole(cmd)
+	configureCancellation(cmd)
 	cmd.Env = WithoutSystemdNotifications(os.Environ())
 	return cmd
 }

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/state"
 )
 
 func TestDailyReportIncludesEveryActiveMachineInDenominator(t *testing.T) {
@@ -22,5 +24,20 @@ func TestDailyReportIncludesEveryActiveMachineInDenominator(t *testing.T) {
 	}
 	if !strings.Contains(body, "0/2 reporting") {
 		t.Fatalf("daily report denominator/reporting header drifted:\n%s", body)
+	}
+}
+
+func TestDailyReportIdentityConflict(t *testing.T) {
+	f := identityHub(t)
+	now := time.Now().UTC()
+	if err := f.store.RecordStateTransition(f.machine.id, state.IdentityConflict, "stored reason", now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	report, err := (&hub{store: f.store}).dailyReportAt(now, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(report.Body, "Identity conflict: this device reports more than one machine identity") {
+		t.Error("missing live identity conflict reason")
 	}
 }

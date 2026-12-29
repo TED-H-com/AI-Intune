@@ -58,6 +58,14 @@ func catalogClientImpact() store.OperatorMachineProfileAssignmentPackageImpact {
 }
 
 func TestCatalogClientRoutesSchemasAndReplayEvidence(t *testing.T) {
+	testCatalogClientRoutesSchemasAndReplayEvidence(t, "samplehub1")
+}
+
+func TestDeviceNameProfileConfirmation(t *testing.T) {
+	testCatalogClientRoutesSchemasAndReplayEvidence(t, strings.Repeat("機", 100))
+}
+
+func testCatalogClientRoutesSchemasAndReplayEvidence(t *testing.T, displayName string) {
 	now := time.Date(2026, 9, 10, 16, 0, 0, 0, time.UTC)
 	manifest := catalogClientManifest()
 	manifestDigest := catalogManifestWireDigest(manifest)
@@ -137,7 +145,7 @@ func TestCatalogClientRoutesSchemasAndReplayEvidence(t *testing.T) {
 		case "/v1/operator/machines/machine-1/profile-assignment-preview":
 			impact := catalogClientImpact()
 			_ = json.NewEncoder(w).Encode(operator.MachineProfileAssignmentPreviewResult{
-				MachineID: "machine-1", DisplayName: "samplehub1", LifecycleRevision: 0,
+				MachineID: "machine-1", DisplayName: displayName, LifecycleRevision: 0,
 				ProfileID: "standard", ProfileRevision: 1, ProfileDigest: profileDigest,
 				Target: appcatalog.Platform{OS: "linux", Arch: "amd64"}, PreviewedAt: now,
 				OperatorMachineProfileAssignmentImpact: store.OperatorMachineProfileAssignmentImpact{
@@ -151,7 +159,7 @@ func TestCatalogClientRoutesSchemasAndReplayEvidence(t *testing.T) {
 			n := assignmentWrites.Add(1)
 			impact := catalogClientImpact()
 			result := operator.MachineProfileAssignmentResult{
-				AssignmentID: "assignment-1", AssignmentRevision: 1, MachineID: "machine-1", DisplayName: "samplehub1",
+				AssignmentID: "assignment-1", AssignmentRevision: 1, MachineID: "machine-1", DisplayName: displayName,
 				ProfileID: "standard", ProfileRevision: 1, ProfileDigest: profileDigest,
 				Target: appcatalog.Platform{OS: "linux", Arch: "amd64"}, AssignedAt: now,
 				Packages: []store.OperatorMachineProfileAssignmentPackageResult{{
@@ -219,7 +227,7 @@ func TestCatalogClientRoutesSchemasAndReplayEvidence(t *testing.T) {
 	}
 	assignmentRequest := operator.MachineProfileAssignmentRequest{
 		MachineID: "machine-1", ProfileID: "standard", ProfileRevision: 1,
-		ConfirmDisplayName: "samplehub1", PreviewDigest: previewDigest, Reason: "assign profile",
+		ConfirmDisplayName: displayName, PreviewDigest: previewDigest, Reason: "assign profile",
 		IdempotencyKey: "assignment-key",
 	}
 	for attempt := 0; attempt < 2; attempt++ {

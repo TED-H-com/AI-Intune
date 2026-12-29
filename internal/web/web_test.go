@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -664,7 +665,7 @@ func TestAdminCenterShellAndOverviewSummary(t *testing.T) {
 		`class="metric-grid"`,
 		"Managed devices",
 		"Reporting",
-		"Needs attention",
+		"Devices with problems",
 		"Current findings",
 		`id="kpi-managed" href="/machines?lifecycle=active#machines"`,
 		`id="kpi-reporting" href="/machines?lifecycle=active&amp;reporting=true#machines"`,
@@ -744,7 +745,7 @@ func TestRetiredMachineDetailDoesNotPresentLiveAlarmOrSchedule(t *testing.T) {
 		!strings.Contains(body, "退役前觀測已保留") {
 		t.Fatalf("retired detail lacks neutral heading: %s", body)
 	}
-	for _, bad := range []string{"幾點會判失聯", "下一次應該到", "上面第一屏的理由才是即時重算的"} {
+	for _, bad := range []string{"判定失聯時間", "下一次應該到", "上面第一屏的理由才是即時重算的"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("retired detail still presents live schedule copy %q", bad)
 		}
@@ -925,7 +926,7 @@ func TestAuditPageLabelsSuccessfulReplayAsNotRepeated(t *testing.T) {
 	if !strings.Contains(row, "回放（未重做）") {
 		t.Fatalf("successful replay looks like a second mutation: %s", row)
 	}
-	if strings.Contains(row, "做了") {
+	if strings.Contains(row, "成功") {
 		t.Fatalf("successful replay includes did-it copy: %s", row)
 	}
 }
@@ -944,7 +945,7 @@ func TestAuditPageLabelsEnrollmentLimitReplayAsNotRepeated(t *testing.T) {
 	if !strings.Contains(row, "回放（未重做）") {
 		t.Fatalf("enrollment-limit replay looks like a second mutation: %s", row)
 	}
-	if strings.Contains(row, "做了") {
+	if strings.Contains(row, "成功") {
 		t.Fatalf("enrollment-limit replay includes did-it copy: %s", row)
 	}
 }
@@ -1097,7 +1098,7 @@ func TestAuditPageCursorPinsCreationCeilingAndPreservesFilters(t *testing.T) {
 	if !strings.Contains(first, "cursor-row-2") || strings.Contains(first, "cursor-row-1") {
 		t.Fatalf("first audit page did not contain only newest row: %s", first)
 	}
-	match := regexp.MustCompile(`href="([^"]+)"[^>]*>下一頁（較舊的寫入者序號）`).FindStringSubmatch(first)
+	match := regexp.MustCompile(`href="([^"]+)"[^>]*>下一頁（較舊的記錄）`).FindStringSubmatch(first)
 	if len(match) != 2 {
 		t.Fatalf("first audit page has no next cursor link: %s", first)
 	}
@@ -1128,8 +1129,8 @@ func TestAuditPageMakesMalformedLedgerEvidenceExplicitAndSafe(t *testing.T) {
 	}
 	body := getInLanguage(t, s, "/audit?denials=all", "zh-Hant")
 	for _, want := range []string{
-		"時間無法判讀", "結果無法判讀", "future-action", "invalid_at", "unknown_action",
-		"unknown_outcome", "empty_source_addr", "安全輸出已替換／截短",
+		"時間無法判讀", "結果無法判讀", "future-action", "時間無效", "動作不明",
+		"結果不明", "缺少來源位址", "安全輸出已替換／截短",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("malformed audit page missing %q", want)
@@ -1146,6 +1147,7 @@ func TestAuditPageRejectsAmbiguousFiltersWithoutReflection(t *testing.T) {
 	s.Routes(mux)
 	secret := "do-not-reflect-audit-secret"
 	for _, suffix := range []string{
+		"?audit_id=0", "?audit_id=-1", "?audit_id=01", "?audit_id=1&audit_id=2", "?audit_id=9223372036854775808",
 		"?unknown=value", "?machine=a&machine_id=b", "?outcome=maybe", "?action=connect&action=connect",
 		"?limit=0", "?limit=101", "?from=2026-09-08", "?cursor=" + secret,
 	} {
@@ -1274,7 +1276,7 @@ func TestDashboardStatsPreservesDenominatorAndUnknowns(t *testing.T) {
 	if got.ActiveDeployments != 2 || got.StuckDeployments != 1 || !got.DeploymentsKnown {
 		t.Fatalf("deployment KPI = %+v，want active=2 stuck=1 known=true", got)
 	}
-	first := traditionalTexts(t, headline(ov))[0]
+	first := traditionalTexts(t, make(deviceNames).headline(ov, signinRead{}, nil))[0]
 	if !strings.Contains(first, "名冊上 5 台，4 台正在回報。") {
 		t.Fatalf("headline 跟 KPI 使用不同分母：%q", first)
 	}
@@ -1297,7 +1299,7 @@ func TestStaleIdentityConflictDoesNotClaimCurrentReporting(t *testing.T) {
 	if rows := buildDashboardMachineTable(ov, "reporting").Rows; len(rows) != 0 {
 		t.Fatalf("reporting filter contains stale conflict: %+v", rows)
 	}
-	if first := traditionalTexts(t, headline(ov))[0]; !strings.Contains(first, "名冊上 1 台，0 台正在回報。") {
+	if first := traditionalTexts(t, make(deviceNames).headline(ov, signinRead{}, nil))[0]; !strings.Contains(first, "名冊上 1 台，0 台正在回報。") {
 		t.Fatalf("headline revived stale conflict heartbeat: %q", first)
 	}
 }
@@ -1394,9 +1396,191 @@ func TestHeadlineIncludesEveryActiveIdentityConflict(t *testing.T) {
 		},
 	}
 
-	got := strings.Join(traditionalTexts(t, headline(ov)), "\n")
-	if !strings.Contains(got, "其中 2 台的身分對不上") {
+	got := strings.Join(traditionalTexts(t, make(deviceNames).headline(ov, signinRead{}, nil)), "\n")
+	if !strings.Contains(got, "其中 2 台有身分衝突") {
 		t.Fatalf("active 身分 conflicts 沒有使用生命週期分母：%q", got)
+	}
+}
+
+// TestHeadlineNamesOnlyUndecidedFindings keeps acknowledged and deferred
+// findings out of the device and reason the first screen points to.
+func TestHeadlineNamesOnlyUndecidedFindings(t *testing.T) {
+	until := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
+	disk := state.Finding{Kind: "disk", Code: "disk.space", Severity: 3, Message: "alpha disk full"}
+	agent := state.Finding{Kind: "agent", Code: "agent.restart-loop", Severity: 2, Message: "alpha agent restarting"}
+	clock := state.Finding{Kind: "clock", Code: "clock.skew", Severity: 2, Message: "alpha clock ahead"}
+	linger := state.Finding{Kind: "config", Code: "config.linger-off", Severity: 4, Advisory: true, Message: "linger off"}
+	login := state.Finding{Kind: "credential", Code: "credential.health", Subject: "sample", Severity: 2, Message: "bravo login expiring"}
+	gone := state.Finding{Kind: "reachability", Code: "reachability.unreachable", Severity: 3, Message: "delta unreachable"}
+	conflict := state.Finding{Kind: "agent", Code: "identity.conflict", Severity: 3, Message: "echo shared"}
+	oom := state.Finding{Kind: "memory", Code: "memory.oom", Severity: 2, Message: "alpha memory ran out"}
+	device := func(id string, st state.State, reason string, findings ...state.Finding) store.MachineRow {
+		return store.MachineRow{Machine: store.Machine{MachineID: id, DisplayName: id, Expected: true}, State: st, Reason: reason, Findings: findings}
+	}
+	decided := func(pairs ...any) fleetFindingDecisions {
+		out := fleetFindingDecisions{}
+		for i := 0; i < len(pairs); i += 2 {
+			id, f := pairs[i].(string), pairs[i+1].(state.Finding)
+			if out[id] == nil {
+				out[id] = map[string]store.FindingDecision{}
+			}
+			out[id][f.Key()] = store.FindingDecision{Decision: "deferred", Until: until}
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name      string
+		machines  []store.MachineRow
+		decisions fleetFindingDecisions
+		en, zh    []string
+	}{
+		{
+			"most severe undecided finding",
+			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, linger, disk, agent, clock)},
+			decided("alpha", disk),
+			[]string{"Check alpha first: alpha agent restarting"},
+			[]string{"最該看的是 alpha：代理程式需要注意"},
+		},
+		{
+			"most severe finding listed after a lesser one",
+			[]store.MachineRow{device("alpha", state.Degraded, "alpha reason", agent, disk)},
+			decided(),
+			[]string{"Check alpha first: alpha disk full"},
+			[]string{"最該看的是 alpha：磁碟空間不足"},
+		},
+		{
+			"the lead finding over an equal one listed first",
+			[]store.MachineRow{device("alpha", state.Degraded, oom.Message, agent, oom)},
+			decided(),
+			[]string{"Check alpha first: alpha memory ran out"},
+			[]string{"最該看的是 alpha：近期記憶體不足"},
+		},
+		{
+			"a decided lead finding leaves the first of equals",
+			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, disk, agent, oom)},
+			decided("alpha", disk),
+			[]string{"Check alpha first: alpha agent restarting"},
+			[]string{"最該看的是 alpha：代理程式需要注意"},
+		},
+		{
+			"every finding decided",
+			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, linger, disk, agent)},
+			decided("alpha", disk, "alpha", agent),
+			[]string{"Devices that need attention: 1. Their findings are acknowledged or deferred."},
+			[]string{"1 台需要注意，問題都已確認或延後處理。"},
+		},
+		{
+			"first undecided device",
+			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, disk), device("bravo", state.Degraded, login.Message, login)},
+			decided("alpha", disk),
+			[]string{"Devices that need attention: 2. Start with bravo: bravo login expiring"},
+			[]string{"2 台需要注意，先看 bravo：登入需要注意"},
+		},
+		{
+			"no finding to decide",
+			[]store.MachineRow{device("alpha", state.Degraded, disk.Message, disk), device("charlie", state.Degraded, "charlie reason", linger)},
+			decided("alpha", disk),
+			[]string{"Devices that need attention: 2. Start with charlie: charlie reason"},
+			[]string{"2 台需要注意，先看 charlie：請查看狀態原因"},
+		},
+		{
+			"decided device leaves the single worst",
+			[]store.MachineRow{device("delta", state.Unreachable, gone.Message, gone), device("alpha", state.Degraded, disk.Message, disk)},
+			decided("delta", gone),
+			[]string{"Check alpha first: alpha disk full"},
+			[]string{"最該看的是 alpha：磁碟空間不足"},
+		},
+		{
+			"conflicts and online devices are skipped",
+			[]store.MachineRow{device("echo", state.IdentityConflict, conflict.Message, conflict), device("foxtrot", state.Online, ""), device("alpha", state.Degraded, disk.Message, disk)},
+			nil,
+			[]string{"echo has an identity conflict: its reports carry more than one machine identity, so you cannot tell which machine sent them.", "Check alpha first: alpha disk full"},
+			[]string{"其中 echo 有身分衝突 —— 它的回報帶著一個以上的機器身分，所以你不知道那些回報來自哪一台機器。", "最該看的是 alpha：磁碟空間不足"},
+		},
+		{
+			"decided devices of every state",
+			[]store.MachineRow{device("delta", state.Unreachable, gone.Message, gone), device("alpha", state.Degraded, disk.Message, disk, linger)},
+			decided("delta", gone, "alpha", disk),
+			[]string{"Devices that need attention: 2. Their findings are acknowledged or deferred."},
+			[]string{"2 台需要注意，問題都已確認或延後處理。"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ov := store.Overview{Expected: len(tc.machines), Machines: tc.machines}
+			for locale, want := range map[navigationLocale][]string{navigationLocaleEnglish: tc.en, navigationLocaleTraditionalChinese: tc.zh} {
+				lines := make(deviceNames).headline(ov, signinRead{}, tc.decisions)
+				var got []string
+				for _, line := range lines[1:] {
+					got = append(got, mustTextOf(t, line, locale))
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("%s: got %q, want %q", locale, got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestDashboardShowsFindingDecisions follows one device from an open finding
+// to an acknowledged one on the dashboard and the device list: the status
+// summary stops naming it, and the finding shows the decision and its end.
+func TestDashboardShowsFindingDecisions(t *testing.T) {
+	s, st := newServer(t)
+	id := enroll(t, st, "sample-host-1", time.Now().Add(-time.Hour))
+	now := st.Now()
+	for _, at := range []time.Time{now.Add(-5 * time.Minute), now} {
+		if err := st.ReconcileFleet(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var item int64
+	if err := st.DB().QueryRow("SELECT item_id FROM finding_items WHERE machine_id=?", id).Scan(&item); err != nil {
+		t.Fatal(err)
+	}
+	findings := func(body string) string {
+		t.Helper()
+		_, list, ok := strings.Cut(body, `<h2 id="findings"`)
+		list, _, _ = strings.Cut(list, "</ul>")
+		if !ok {
+			t.Fatal("findings list missing")
+		}
+		return list
+	}
+	open := map[string][2]string{
+		"en":      {"<p>Check sample-host-1 first: On the roster but has never checked in</p>", "<span>On the roster but has never checked in</span>"},
+		"zh-Hant": {"<p>最該看的是 sample-host-1：在名冊上但從來沒有成功報到過</p>", "<span>在名冊上但從來沒有成功報到過</span>"},
+	}
+	for _, path := range []string{"/", "/machines"} {
+		for lang, want := range open {
+			body := getInLanguage(t, s, path, lang)
+			if !strings.Contains(firstHeadline(body), want[0]) || !strings.Contains(findings(body), want[1]) {
+				t.Errorf("%s %s before the decision: want %q and %q", path, lang, want[0], want[1])
+			}
+		}
+	}
+	until := now.Add(2 * time.Hour).UTC().Truncate(time.Second)
+	r := store.FindingRequest{ItemIDs: []int64{item}, Decision: "acknowledged", Until: &until, Reason: "review"}
+	preview, err := st.PreviewFindings(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PreviewDigest = preview.PreviewDigest
+	if _, err := st.ApplyFindings(r, "dashboard-decision", store.AuditEntry{AuthSubject: "sample-operator"}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := until.Format(attentionTime)
+	decided := map[string][2]string{
+		"en":      {"<p>Devices that need attention: 1. Their findings are acknowledged or deferred.</p>", "<span>On the roster but has never checked in · Acknowledged until " + deadline + "</span>"},
+		"zh-Hant": {"<p>1 台需要注意，問題都已確認或延後處理。</p>", "<span>在名冊上但從來沒有成功報到過 · 已確認至 " + deadline + "</span>"},
+	}
+	for _, path := range []string{"/", "/machines"} {
+		for lang, want := range decided {
+			body := getInLanguage(t, s, path, lang)
+			head := firstHeadline(body)
+			if !strings.Contains(head, want[0]) || strings.Contains(head, open[lang][0]) || !strings.Contains(findings(body), want[1]) {
+				t.Errorf("%s %s after the decision: want %q and %q in\n%s", path, lang, want[0], want[1], head)
+			}
+		}
 	}
 }
 
@@ -1487,7 +1671,7 @@ func TestAdvisoryFindingUsesSameSuffixOnDashboardAndMachinePage(t *testing.T) {
 		t.Errorf("單機頁的 advisory finding 沒有標示不影響狀態：%s", machineFindings)
 	}
 
-	dashboardFindings := sectionOf(t, getInLanguage(t, s, "/", "zh-Hant"), `<h2 id="findings"`, "<h2>機器註冊與名冊之外</h2>")
+	dashboardFindings := sectionOf(t, getInLanguage(t, s, "/", "zh-Hant"), `<h2 id="findings"`, "<h2>名冊之外的裝置</h2>")
 	if !strings.Contains(dashboardFindings, "（不影響狀態）") {
 		t.Errorf("總覽的 advisory finding 沒有標示不影響狀態：%s", dashboardFindings)
 	}
@@ -1534,7 +1718,7 @@ func TestConflictedMachineCountsAsReporting(t *testing.T) {
 	if !strings.Contains(body, "1 台正在回報") {
 		t.Errorf("第一句的台數不對，實際輸出：\n%s", firstLines(body, 6))
 	}
-	if !strings.Contains(body, "身分對不上") {
+	if !strings.Contains(body, "有身分衝突") {
 		t.Error("第一屏沒有講出身分衝突 —— 那是最嚴重的狀態，不能只出現在表格裡")
 	}
 	if !strings.Contains(body, "不知道那些回報來自哪一台") {
@@ -1695,11 +1879,19 @@ func TestMachinePageSaysWhenItWouldBeJudgedUnreachable(t *testing.T) {
 	if !strings.Contains(body, "下一次應該到") {
 		t.Error("單機頁沒有寫下一次心跳該什麼時候到")
 	}
-	if !strings.Contains(body, "幾點會判失聯") {
-		t.Error("單機頁沒有寫幾點會被判定失聯 —— 讀畫面的人分不出「還沒到」跟「不會到」")
+	if !strings.Contains(body, "判定失聯時間") {
+		t.Error("單機頁沒有寫判定失聯時間")
 	}
 	if !strings.Contains(body, "沒消息就判失聯") {
 		t.Error("少了倒數的說明；只給一個時間點還是要人自己心算")
+	}
+	old := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano)
+	if _, err := st.DB().Exec(`UPDATE machine_checkins SET received_at=? WHERE machine_id=?`, old, id); err != nil {
+		t.Fatal(err)
+	}
+	body = getInLanguage(t, s, "/machines/"+id, "zh-Hant")
+	if !strings.Contains(body, "判定失聯時間") || !strings.Contains(body, "已經超過判定門檻") {
+		t.Error("失聯後單機頁沒有寫判定失聯時間和超過門檻的時間")
 	}
 }
 
@@ -1825,10 +2017,10 @@ func TestTheInvalidCheckinNoticeSaysWhichSetItCounted(t *testing.T) {
 func TestNeverReportedMachineHasNoNextCheckin(t *testing.T) {
 	s, st := newServer(t)
 	id := enroll(t, st, "sampleagent1", time.Now().UTC().Add(-72*time.Hour))
-	body := get(t, s, "/machines/"+id)
+	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 
-	if strings.Contains(body, "幾點會判失聯") {
-		t.Error("從未報到的機器不該有「幾點會判失聯」—— 它沒有下一次可言")
+	if strings.Contains(body, "判定失聯時間") {
+		t.Error("從未報到的機器不該有判定失聯時間")
 	}
 	if strings.Contains(body, "1970-") {
 		t.Error("畫面上出現 1970 —— 對一台沒有心跳的機器算了「下一次」")
@@ -2060,8 +2252,25 @@ func TestMachinePageAdmitsEveryOversizeEvidenceList(t *testing.T) {
 			Status: "ok", Summary: fmt.Sprintf("summary-%03d", i),
 		})
 	}
-	if err := st.RecordObservation(id, b, now.Add(-30*time.Second)); err != nil {
+	// A device keeps at most model.MaxCredentialsPerBatch providers. A ledger
+	// an earlier Hub wrote can hold more, and the page still shows the first
+	// 100 and says so.
+	all := b.Credentials
+	b.Credentials = all[:model.MaxCredentialsPerBatch]
+	if err := st.RecordObservation(id, b, now.Add(-31*time.Second)); err != nil {
 		t.Fatal(err)
+	}
+	earlier := now.Add(-30 * time.Second).UTC().Format(time.RFC3339)
+	for _, c := range all[model.MaxCredentialsPerBatch:] {
+		payload, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.DB().Exec(`INSERT INTO observed_state(observation_id,machine_id,measured_at,received_at,kind,subject,payload,source)
+			VALUES(?,?,?,?,?,?,?,?)`, "earlier-"+c.Provider, id, earlier, earlier, store.KindCredential, c.Provider,
+			string(payload), store.SourceAgentMeasurement); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
@@ -2207,7 +2416,7 @@ func TestMachinePageQualifiesCLIRunningReasonByProcessScan(t *testing.T) {
 		t.Fatalf("observation: %v", err)
 	}
 
-	cli := sectionOf(t, getInLanguage(t, s, "/machines/"+id, "zh-Hant"), "<h2>CLI 工具</h2>", "<h2>它該做到什麼</h2>")
+	cli := sectionOf(t, getInLanguage(t, s, "/machines/"+id, "zh-Hant"), `<h2 id="cli-tools" class="section-anchor" tabindex="-1">CLI 工具</h2>`, "<h2>它該做到什麼</h2>")
 	row := func(name string) string {
 		t.Helper()
 		anchor := strings.Index(cli, "<td>"+name+"</td>")
@@ -2405,6 +2614,47 @@ func batPanel(body string) string {
 
 // TestEmptyFleetStillRenders：名冊是空的時候不能是一片空白，
 // 要告訴人下一步該打什麼指令。
+// An empty dashboard leads straight to the join command. The registry link
+// offers tailnet candidates only while tailnet discovery is on, and the
+// enrollment page names its way to the join command the same way.
+func TestEmptyDashboardLeadsToTheJoinCommand(t *testing.T) {
+	for _, tc := range []struct{ tag, join, enroll, registry, candidates, enrollment string }{
+		{"en", `<a class="button" href="/machines/join">Join a device</a>`, `<a class="button" href="/machines/enrollment">Enroll devices</a>`,
+			`<a href="/machines/enrollment">Enroll a device →</a>`, `<a href="/machines/enrollment">Enroll a device or review tailnet candidates →</a>`,
+			`<a class="button" href="/machines/join">Join a device</a>`},
+		{"zh-Hant", `<a class="button" href="/machines/join">加入裝置</a>`, `<a class="button" href="/machines/enrollment">註冊裝置</a>`,
+			`<a href="/machines/enrollment">註冊新裝置 →</a>`, `<a href="/machines/enrollment">註冊新裝置或查看 Tailnet 候選 →</a>`,
+			`<a class="button" href="/machines/join">加入裝置</a>`},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			s, st := newServer(t)
+			s.SetTailnetStatus(tailnet.Status{NotInstalled: true, Unavailable: "tailscale command is not installed on this Hub"})
+			body := adminGetInLanguage(t, s, "/", tc.tag).Body.String()
+			if strings.Count(body, tc.join) != 1 || strings.Contains(body, tc.enroll) {
+				t.Errorf("empty dashboard: want only %s", tc.join)
+			}
+			if strings.Count(body, tc.registry) != 1 || strings.Contains(body, tc.candidates) {
+				t.Errorf("discovery off: want the registry link %s", tc.registry)
+			}
+			if body := adminGetInLanguage(t, s, "/machines", tc.tag).Body.String(); strings.Count(body, tc.enroll) != 1 || strings.Contains(body, tc.join) {
+				t.Errorf("device list keeps %s", tc.enroll)
+			}
+			if body := adminGetInLanguage(t, s, "/machines/enrollment", tc.tag).Body.String(); strings.Count(body, tc.enrollment) != 1 {
+				t.Errorf("enrollment page: want %s", tc.enrollment)
+			}
+			onlineMachine(t, st, "sample-host-1")
+			s.SetTailnetStatus(tailnet.Status{Available: true, Self: tailnet.Peer{Hostname: "hub", IP: "100.64.0.1", Online: true}})
+			body = adminGetInLanguage(t, s, "/", tc.tag).Body.String()
+			if strings.Count(body, tc.enroll) != 1 || strings.Contains(body, tc.join) {
+				t.Errorf("dashboard with a device: want %s", tc.enroll)
+			}
+			if strings.Count(body, tc.candidates) != 1 || strings.Contains(body, tc.registry) {
+				t.Errorf("discovery on: want the registry link %s", tc.candidates)
+			}
+		})
+	}
+}
+
 func TestEmptyFleetStillRenders(t *testing.T) {
 	s, _ := newServer(t)
 	body := getInLanguage(t, s, "/", "zh-Hant")
@@ -2529,7 +2779,7 @@ func TestNoTailscaleIsShownAsUnknownNotAsClean(t *testing.T) {
 		t.Errorf("沒說「問不到」：\n%s", firstLines(txt, 40))
 	}
 	if strings.Contains(txt, "名冊裡都有") {
-		t.Error("問不到卻說「Tailscale 上看得到的機器，名冊裡都有」—— 這是憑空生出來的結論")
+		t.Error("問不到卻說「Tailscale 上看得到的裝置，名冊裡都有」—— 這是憑空生出來的結論")
 	}
 }
 
@@ -2564,7 +2814,7 @@ func renderDashboardWithTailnet(t *testing.T, res tailnet.Result, deployments ..
 		Nav:    "dashboard", Now: "2026-09-03 07:00",
 		Overview: ov, Dashboard: buildDashboardStats(ov, nil, true),
 		MachineTable: buildDashboardMachineTable(ov, ""),
-		Headline:     headline(ov), Tailnet: res, DeploymentHeadlines: deployments,
+		Headline:     make(deviceNames).headline(ov, signinRead{}, nil), Tailnet: res, DeploymentHeadlines: deployments,
 	}); err != nil {
 		t.Fatalf("render: %v", err)
 	}
@@ -2635,7 +2885,7 @@ func TestCredentialExpiredGraceControlsStatusColor(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
-			credentials := sectionOf(t, body, "<h2>登入憑證</h2>", "<h2>CLI 工具</h2>")
+			credentials := sectionOf(t, body, "<h2>登入憑證</h2>", `<h2 id="cli-tools" class="section-anchor" tabindex="-1">CLI 工具</h2>`)
 			anchor := strings.Index(credentials, "<td>"+test.provider+"</td>")
 			if anchor < 0 {
 				t.Fatalf("憑證表找不到 %q：%s", test.provider, credentials)
@@ -2800,14 +3050,44 @@ func TestCredentialTableShowsPeerRefreshEvidence(t *testing.T) {
 		}
 	}
 
-	targetMTime := now.Add(-9 * time.Hour)
-	record(targetID, now.Add(-time.Minute), targetMTime)
-	record(peerID, now.Add(-10*time.Minute), now.Add(-9*time.Hour))
-	record(peerID, now.Add(-30*time.Second), now.Add(-time.Hour))
+	for _, id := range []string{targetID, peerID} {
+		record(id, now.Add(-10*time.Minute), now.Add(-9*time.Hour))
+		record(id, now.Add(-30*time.Second), now.Add(-time.Hour))
+	}
 
-	body := getInLanguage(t, s, "/machines/"+targetID, "zh-Hant")
-	if !strings.Contains(body, "同一家在 samplehub1 續了 <b>1</b> 次") {
-		t.Errorf("詳細頁少了同儕續期證據：\n%s", firstLines(body, 80))
+	for _, tc := range []struct{ lang, own, peer string }{
+		{"en", "refreshed itself <b>once</b>", "Same provider on samplehub1 refreshed <b>once</b>"},
+		{"zh-Hant", "自己續了 <b>一次</b>", "同一家在 samplehub1 續了 <b>一次</b>"},
+	} {
+		body := getInLanguage(t, s, "/machines/"+targetID, tc.lang)
+		for _, want := range []string{tc.own, tc.peer} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing %q", tc.lang, want)
+			}
+		}
+	}
+}
+
+func TestCredentialWithoutRenewalTimesShowsTypedState(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sampleagent2")
+	now := time.Now().UTC()
+	for _, step := range []struct{ at, mt time.Duration }{{-10 * time.Minute, -9 * time.Hour}, {-30 * time.Second, -time.Hour}} {
+		mt := now.Add(step.mt)
+		b := batch(now.Add(step.at))
+		b.Credentials = []model.Credential{{Provider: "gemini", Status: model.CredConfigured, FileMTime: &mt}}
+		if err := st.RecordObservation(id, b, now.Add(step.at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ lang, want, count string }{
+		{"en", "Renewals not reported", "refreshed itself <b>"},
+		{"zh-Hant", "未回報續期", "自己續了 <b>"},
+	} {
+		body := getInLanguage(t, s, "/machines/"+id, tc.lang)
+		if !strings.Contains(body, tc.want) || strings.Contains(body, tc.count) {
+			t.Errorf("%s: want %q and no %q", tc.lang, tc.want, tc.count)
+		}
 	}
 }
 
@@ -2851,7 +3131,7 @@ func TestAllCredentialStatesGetTheirOwnWord(t *testing.T) {
 		seen[w] = cs
 	}
 	// ⚠ 六個狀態六個詞，但每一個都必須是**人話**，不能是原始的 enum 字串洩出來。
-	// Inline reasons intentionally use human phrases such as "grok login expired".
+	// Inline reasons intentionally use human phrases such as "grok sign-in expired".
 	// Exclude only their spans; raw enum fallbacks elsewhere must still fail.
 	reasonSpan := regexp.MustCompile(`<span class="[^"]*\battention-reasons\b[^"]*">[^<]*</span>`)
 	statusBody := stripTags(reasonSpan.ReplaceAllString(rendered, ""))
@@ -2865,11 +3145,11 @@ func TestAllCredentialStatesGetTheirOwnWord(t *testing.T) {
 
 func credWord(t *testing.T, cs model.CredStatus) string {
 	t.Helper()
-	fn, ok := funcs["credLabelID"].(func(model.CredStatus) string)
+	fn, ok := funcs["credLabelID"].(func(model.CredStatus, string) string)
 	if !ok {
 		t.Fatal("credLabelID 不見了或簽章變了")
 	}
-	id := fn(cs)
+	id := fn(cs, "")
 	if id == "" {
 		t.Fatalf("%s 沒有對應的訊息", cs)
 	}
@@ -3212,6 +3492,50 @@ func TestMachinePageShowsOpenClawInstallFacts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A device without OpenClaw shows only that OpenClaw is not installed: no
+// probe rows and none of the reasons the probes gave.
+func TestMachinePageWithoutOpenClawShowsOnlyThatItIsNotInstalled(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "sample-host-1")
+	now := time.Now().UTC()
+	b := batch(now)
+	b.Systemd = nil
+	b.OpenClaw = model.OpenClaw{
+		Reason: "no ~/.openclaw",
+		Install: &model.OpenClawInstall{
+			UnitReason: "unit-reason-sample", NodeVersionReason: "node-reason-sample",
+			NpmReason: "npm-reason-sample", RunningDirReason: "running-dir-reason-sample",
+			ProcessReason: "process-reason-sample", DiskFreeReason: "disk-reason-sample",
+		},
+	}
+	if err := st.RecordObservation(id, b, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		lang, want string
+		labels     []string
+	}{
+		{"en", "OpenClaw is not installed on this device.", []string{"Installation and runtime", "Unit file", "Running directory", "Observation note", "CLI version"}},
+		{"zh-Hant", "這台沒有裝 OpenClaw。", []string{"安裝與執行", "單元檔", "跑的目錄", "觀測說明", "CLI 版本"}},
+	} {
+		body := getInLanguage(t, s, "/machines/"+id, tc.lang)
+		start := strings.Index(body, `<h2 id="apps-and-credentials"`)
+		end := strings.Index(body, `<h2 id="summaries">`)
+		if start < 0 || end < start {
+			t.Fatalf("%s: no OpenClaw panel", tc.lang)
+		}
+		panel := html.UnescapeString(body[start:end])
+		if !strings.Contains(panel, `<p class="empty">`+tc.want+`</p>`) {
+			t.Errorf("%s: panel lacks %q:\n%s", tc.lang, tc.want, panel)
+		}
+		for _, absent := range append(tc.labels, "<table", ">node<", ">npm<", "no ~/.openclaw", "reason-sample") {
+			if strings.Contains(panel, absent) {
+				t.Errorf("%s: panel shows %q:\n%s", tc.lang, absent, panel)
+			}
+		}
 	}
 }
 
@@ -3581,7 +3905,7 @@ func TestAnUnreadableTailnetListIsNotShownAsACleanFleet(t *testing.T) {
 		Self:      tailnet.Peer{Hostname: "samplehub1", IP: "100.64.0.1", Online: true},
 	})
 
-	const cleanFleet = "Tailscale 上看得到的機器，名冊裡都有。"
+	const cleanFleet = "Tailscale 上看得到的裝置，名冊裡都有。"
 	if body := getInLanguage(t, s, "/", "zh-Hant"); !strings.Contains(body, cleanFleet) {
 		t.Fatal("基底就不是好消息，這支測試證明不了任何事")
 	}
@@ -3927,8 +4251,8 @@ VALUES (?, ?, ?, ?, 'cli_tool', 'claude', ?, 'agent_measurement')`,
 				"不然人得開四個單機頁自己拼", want)
 		}
 	}
-	if !strings.Contains(body, "1 個工具有版本差異") {
-		t.Error("工具版本表缺少版本差異摘要")
+	if !strings.Contains(body, `claude：<a href="/machines/`+b+`#cli-tools">sampleagent4</a> 落後 2.1.258。`) {
+		t.Error("工具版本表沒有點名落後的工具與機器")
 	}
 	// ⚠⚠ 這支測試的名字承諾的就是這一句。沒有它，一張全綠的表會被讀成「都是最新的」——
 	// 而這個 Hub 沒有任何上游的版本來源，它只知道這個機隊裡誰最新。
@@ -4385,6 +4709,37 @@ func TestMalformedEventLinesAreShownOnThePage(t *testing.T) {
 	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	if !strings.Contains(body, "1440") || !strings.Contains(body, "無法解析") {
 		t.Fatal("讀不懂的行數要出現在畫面上")
+	}
+}
+
+// One unreadable line reads in the singular in the expectation row and in the
+// finding on the device page.
+func TestOneMalformedEventLineReadsInTheSingular(t *testing.T) {
+	s, st := newServer(t)
+	id := eventMachine(t, st, "sample-agent", evSpec("baseline_hash_mismatch"),
+		model.EventStream{
+			Declared:  []model.EventSummary{{Type: "baseline_hash_mismatch"}},
+			Malformed: 1,
+		})
+	at := time.Now().UTC()
+	if err := st.RecordCheckin(id, checkin(at), at); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		lang, row, finding string
+	}{
+		{"en", "1 line could not be parsed.", "openclaw-watcher.service event stream has 1 line that cannot be parsed"},
+		{"zh-Hant", "1 行無法解析。", "openclaw-watcher.service 的事件流有 1 行無法解析"},
+	} {
+		body := html.UnescapeString(getInLanguage(t, s, "/machines/"+id, tc.lang))
+		for _, want := range []string{tc.row, tc.finding} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: device page lacks %q", tc.lang, want)
+			}
+		}
+		if strings.Contains(body, "1 lines") {
+			t.Errorf("%s: device page reads %q", tc.lang, "1 lines")
+		}
 	}
 }
 

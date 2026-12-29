@@ -4,6 +4,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
@@ -47,7 +48,7 @@ func (s *Server) terminalDocument(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	machine, err := s.store.GetMachine(r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		localizedHTTPError(w, r, http.StatusNotFound, localized("action.refusal.machine_not_found"))
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/machines", localized("action.refusal.machine_not_found"))
 		return
 	}
 	if err != nil {
@@ -57,21 +58,25 @@ func (s *Server) terminalDocument(w http.ResponseWriter, r *http.Request) {
 	// Reject a segment the session grammar does not accept before it reaches
 	// the database. Every session miss uses the same message: describing the
 	// grammar would tell the caller which check failed.
+	missingSession := func() {
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/machines/"+url.PathEscape(machine.MachineID),
+			localized("jobs.terminal.open_failed"), localized(string(TerminalSessionMissing)))
+	}
 	sessionID := r.PathValue("session")
 	if !sessionid.Valid(sessionID) {
-		TerminalSessionMissing.Refuse(w, r, http.StatusNotFound)
+		missingSession()
 		return
 	}
 	principal, ok := operatorauth.PrincipalFromContext(r.Context())
 	if !ok || principal.TailnetUserID == "" {
-		TerminalSessionMissing.Refuse(w, r, http.StatusNotFound)
+		missingSession()
 		return
 	}
 	// The ledger column is the stable tailnet user id, not the login and not
 	// the audit subject prefix. Login equality is a different person.
 	session, err := s.store.AgentSessionForOperator(machine.MachineID, sessionID, principal.TailnetUserID)
 	if errors.Is(err, store.ErrNotFound) {
-		TerminalSessionMissing.Refuse(w, r, http.StatusNotFound)
+		missingSession()
 		return
 	}
 	if err != nil {
@@ -80,7 +85,7 @@ func (s *Server) terminalDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	if session.MachineID != machine.MachineID || session.ClosedAt != nil ||
 		session.OperatorTailnetUserID != principal.TailnetUserID {
-		TerminalSessionMissing.Refuse(w, r, http.StatusNotFound)
+		missingSession()
 		return
 	}
 	deadline := session.OpenedAt.Add(s.terminalMaxLifetime).Local().Format("2006-01-02 15:04")

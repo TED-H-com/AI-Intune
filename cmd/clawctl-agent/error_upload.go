@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/errlog"
@@ -39,11 +40,12 @@ type errorUploadState struct {
 	RetryAt time.Time                    `json:"retry_at,omitempty"`
 }
 type errorUploader struct {
-	cfg       config
-	paths     []string
-	stateFile string
-	state     errorUploadState
-	now       func() time.Time
+	cfg        config
+	paths      []string
+	stateFile  string
+	state      errorUploadState
+	lastIngest bool
+	now        func() time.Time
 }
 
 func newErrorUploader(cfg config, stateFile string) (*errorUploader, error) {
@@ -62,14 +64,11 @@ func newErrorUploader(cfg config, stateFile string) (*errorUploader, error) {
 }
 
 func errorUploadPaths(cfg config) []string {
-	agent := os.Getenv("AI_INTUNE_ERROR_LOG")
-	if agent == "" {
-		agent = cfg.ErrorLog
+	var paths []string
+	agent, err := agentErrorLogPath(cfg, runtime.GOOS)
+	if err == nil {
+		paths = append(paths, agent)
 	}
-	if agent == "" {
-		agent = errlog.DefaultPath()
-	}
-	paths := []string{agent}
 	bat := cfg.BATErrorLogs
 	if value, ok := os.LookupEnv("AI_INTUNE_BAT_ERROR_LOGS"); ok {
 		bat = strings.Split(value, ",")
@@ -103,7 +102,7 @@ func errorUploadPaths(cfg config) []string {
 	return paths
 }
 
-func runErrorUploads(ctx context.Context, cfg config) {
+func runErrorUploads(ctx context.Context, cfg config, ingest *atomic.Bool, changed <-chan struct{}) {
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("AI_INTUNE_ERROR_UPLOAD")), "off") {
 		return
 	}
@@ -113,14 +112,35 @@ func runErrorUploads(ctx context.Context, cfg config) {
 	}
 	ticker := time.NewTicker(60 * time.Second)
 	defer ticker.Stop()
+	_ = u.tick(ctx, ingest.Load(), true)
 	for {
-		_ = u.upload(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			_ = u.tick(ctx, ingest.Load(), true)
+		case <-changed:
+			_ = u.tick(ctx, ingest.Load(), false)
 		}
 	}
+}
+
+// A check-in can end a refusal delay early without changing the regular upload cadence.
+func (u *errorUploader) tick(ctx context.Context, ingest, scheduled bool) error {
+	enabled := ingest && !u.lastIngest
+	u.lastIngest = ingest
+	if u.now().Before(u.state.RetryAt) {
+		if !enabled {
+			return nil
+		}
+		u.state.RetryAt = time.Time{}
+		if err := u.save(); err != nil {
+			return err
+		}
+	} else if !scheduled {
+		return nil
+	}
+	return u.upload(ctx)
 }
 
 func (u *errorUploader) save() error {

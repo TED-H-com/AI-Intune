@@ -14,10 +14,8 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
-// Change reads deliberately do not expose store.Change. That legacy type is a
-// presentation sentence built from raw agent evidence. This boundary instead
-// preserves the source coordinates and raw observation payloads for an
-// operator-owned, explicitly safe projection.
+// Change reads preserve source coordinates and raw observation payloads for
+// the operator layer to project into safe fields.
 
 var (
 	ErrInvalidChangeRead       = errors.New("store: invalid change read request")
@@ -224,12 +222,14 @@ func (s *Store) ReadChanges(request ChangeReadRequest) (ChangeReadResult, error)
 	return s.ReadChangesContext(context.Background(), request)
 }
 
-func (s *Store) acquireChangeRead() bool {
+func (s *Store) acquireChangeRead(ctx context.Context) error {
 	select {
 	case s.changeReadSlots <- struct{}{}:
-		return true
-	default:
-		return false
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(2 * time.Second):
+		return ErrChangeReadBusy
 	}
 }
 
@@ -262,8 +262,8 @@ func (s *Store) ReadChangesContext(ctx context.Context, request ChangeReadReques
 	if err := ctx.Err(); err != nil {
 		return ChangeReadResult{}, err
 	}
-	if !s.acquireChangeRead() {
-		return ChangeReadResult{}, ErrChangeReadBusy
+	if err := s.acquireChangeRead(ctx); err != nil {
+		return ChangeReadResult{}, err
 	}
 	defer s.releaseChangeRead()
 
@@ -1216,13 +1216,9 @@ func changeReadTooBroad(dimension string, limit int) error {
 		ErrChangeReadTooBroad, dimension, limit)
 }
 
-// The change reader has its own comparison projection. The legacy
-// summarizeObservation function produces presentation sentences and
-// intentionally omits fields that the operator API can now display (for
-// example identity OS/arch and CLI reachability). Reusing it here would make
-// real native field changes disappear. Conversely, hashing the whole payload
-// would turn arbitrary notes, logs, OpenClaw run summaries and volatile PIDs
-// into noisy operator changes.
+// Compare operator evidence such as OS, architecture and CLI reachability.
+// Hashing the entire payload would turn notes, logs, OpenClaw run summaries
+// and volatile PIDs into operator changes.
 type changeReadIdentityFingerprint struct {
 	Hostname      string
 	OS            string
@@ -1520,6 +1516,9 @@ func (s *Store) setMachineLifecycle(machineID string, retired bool, now time.Tim
 		return fmt.Errorf("store: %s lifecycle changed concurrently", operation)
 	}
 	if retired {
+		if err := retireFindings(tx, machineID, now); err != nil {
+			return fmt.Errorf("store: retire findings: %w", err)
+		}
 		if _, err := closeOpenAgentSessionsForMachine(tx, machineID, now, AgentSessionCloseReasonMachineRetired); err != nil {
 			return fmt.Errorf("store: close sessions after machine retirement: %w", err)
 		}

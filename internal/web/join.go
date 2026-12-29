@@ -7,7 +7,9 @@ import (
 	joinscript "github.com/TED-H-com/AI-Intune/ops/join"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -144,7 +146,13 @@ func (s *Server) joinStart(w http.ResponseWriter, r *http.Request) {
 	result, err := s.operator.StartJoin(req, s.joinClientIP.Resolve(r))
 	if err != nil {
 		status := 500
-		if errors.Is(err, operator.ErrJoinRate) || errors.Is(err, store.ErrJoinFull) {
+		var full *store.JoinQueueFullError
+		if errors.As(err, &full) {
+			w.Header().Set("Retry-After", strconv.Itoa(full.RetryAfter))
+			joinJSON(w, 429, map[string]string{"error": "JOIN_QUEUE_FULL"})
+			return
+		}
+		if errors.Is(err, operator.ErrJoinRate) {
 			status = 429
 			w.Header().Set("Retry-After", "60")
 		}
@@ -189,27 +197,139 @@ func (s *Server) joinBundle(w http.ResponseWriter, r *http.Request) {
 type joinRow struct {
 	store.JoinRequest
 	DisplayName string
-	Minutes     int
+	Expires     localizedText
 	// Key is the one-time key of this machine's own form. Only an
 	// administrator's page draws keys.
 	Key string
 }
+
+// joinExpires states the time left in whole minutes, never rounded up, and
+// "in under a minute" in the last minute, so the operator knows whether there
+// is time to compare the code and approve.
+func joinExpires(left time.Duration) localizedText {
+	if left < time.Minute {
+		return localized("flows.join.expires_under_minute")
+	}
+	return localized("flows.join.expires_minutes", int(left/time.Minute))
+}
+
+// CanApprove reports whether the row can be approved: its installer is
+// waiting and the request is not approved yet. Only such a row asks for a
+// display name; every other row can only be rejected.
+func (r joinRow) CanApprove() bool {
+	return r.InstallerWaiting && r.State != "approved"
+}
+
+// Name is the device a decision on the row names: the approved name once
+// approved, otherwise the suggested name.
+func (r joinRow) Name() string {
+	if r.ApprovedName != "" {
+		return r.ApprovedName
+	}
+	return r.DisplayName
+}
+
+func (r joinRow) InstallerStatus() localizedText {
+	status := localized("flows.join.unseen")
+	if r.LastContactAt != nil {
+		at := r.LastContactAt.Local().Format(time.DateTime)
+		if r.InstallerWaiting {
+			switch r.State {
+			case "approved":
+				return localized("flows.join.approved", r.ApprovedName, at)
+			case "approval_expired":
+				return localized("flows.join.approval_expired", at)
+			default:
+				return localized("flows.join.waiting", at)
+			}
+		}
+		switch r.State {
+		case "approved":
+			status = localized("flows.join.approved_stale", r.ApprovedName, at)
+		case "approval_expired":
+			status = localized("flows.join.expired_stale", at)
+		default:
+			status = localized("flows.join.pending_stale", at)
+		}
+	}
+	switch r.State {
+	case "approved":
+		return localized("flows.join.registration", status)
+	case "approval_expired":
+		return localized("flows.join.first_registration", status)
+	}
+	return status
+}
+
 type joinView struct {
-	Rows    []joinRow
-	Command string
-	Tailnet bool
+	Rows        []joinRow
+	FullNotice  displayText
+	Command     string
+	RootCommand string
+	Tailnet     bool
 	// Approvable counts the machines that can still be approved. Approve all
 	// is drawn only when there are two or more.
 	Approvable int
 	// AllKey is the one-time key of the Approve all form.
 	AllKey string
+	// Rejected confirms the requests a reject just stopped.
+	Rejected []localizedText
+}
+
+const joinExampleAccount = "sample-agent"
+
+func (joinView) RootInstruction() localizedText {
+	return localized("flows.join.root", joinExampleAccount, "agent")
+}
+
+// Headline counts the requests waiting for approval. Every listed request
+// stays under it.
+func (v joinView) Headline() localizedText {
+	waiting := 0
+	for _, row := range v.Rows {
+		if row.WaitingForApproval() {
+			waiting++
+		}
+	}
+	switch {
+	case len(v.Rows) == 0:
+		return localized("flows.join.empty")
+	case waiting == 0:
+		return localized("flows.join.none_waiting")
+	case waiting == 1:
+		return localized("flows.join.waiting_count.one")
+	}
+	return localized("flows.join.waiting_count.other", waiting)
 }
 
 // joinRefusalTexts say what happened when a decision on a waiting machine
 // is refused.
 var joinRefusalTexts = map[string]localizedText{
-	store.OperatorCodeJoinNotWaiting:   localized("flows.join.refusal.not_waiting"),
-	store.OperatorCodeRevisionConflict: localized("flows.join.refusal.changed"),
+	store.OperatorCodeJoinInstallerNotWaiting: localized("flows.join.refusal.installer_not_waiting"),
+	store.OperatorCodeJoinNotWaiting:          localized("flows.join.refusal.not_waiting"),
+	store.OperatorCodeRevisionConflict:        localized("flows.join.refusal.changed"),
+}
+
+// joinStandingText says where a request that no longer waits stands and
+// what to do next.
+func joinStandingText(standing store.JoinStanding) localizedText {
+	at := consoleTime(standing.At)
+	switch standing.State {
+	case store.JoinStandingApproved:
+		if standing.InstallerWaiting {
+			return localized("flows.join.standing.approved", standing.Name, at)
+		}
+		return localized("flows.join.standing.approved_stopped", standing.Name, at)
+	case store.JoinStandingCollected:
+		return localized("flows.join.standing.collected", standing.Name, at)
+	case store.JoinStandingRejected:
+		return localized("flows.join.standing.rejected", at)
+	case store.JoinStandingExpired:
+		return localized("flows.join.standing.expired", at)
+	case store.JoinStandingMissing:
+		return localized("flows.join.standing.missing")
+	}
+	return localized("flows.join.refusal.not_waiting")
 }
 
 func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
@@ -218,7 +338,36 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "Waiting machines unavailable", err)
 		return
 	}
-	view := &joinView{Command: "curl -fsSL " + s.hubBase + "/join.sh | sudo bash", Tailnet: s.operator.JoinKeysConfigured()}
+	download := "curl -fsSL " + s.hubBase + "/join.sh | "
+	view := &joinView{
+		Command:     download + "sudo bash",
+		RootCommand: download + "bash -s -- --user " + joinExampleAccount,
+		Tailnet:     s.operator.JoinKeysConfigured(),
+	}
+	if expiry, full := store.JoinQueueFullUntil(rows); full {
+		view.FullNotice = localized("flows.join.full", store.JoinQueueCapacity, expiry.Format("15:04"))
+	}
+	// A reject redirects here with the codes it rejected. Only a code that
+	// is rejected now is confirmed, with the host it came from.
+	seen := map[string]bool{}
+	for _, code := range r.URL.Query()["rejected"] {
+		if len(seen) == store.JoinQueueCapacity {
+			break
+		}
+		if seen[code] {
+			continue
+		}
+		seen[code] = true
+		j, err := s.store.RejectedJoin(code)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			s.fail(w, r, "Waiting machines unavailable", err)
+			return
+		}
+		view.Rejected = append(view.Rejected, localized("flows.join.rejected", j.Code, j.Hostname))
+	}
 	admin := accessFromRequest(r).CanAdmin
 	for _, j := range rows {
 		key, err := newFormKey(admin, "web-join")
@@ -226,8 +375,9 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, "Waiting machines unavailable", err)
 			return
 		}
-		view.Rows = append(view.Rows, joinRow{j, operator.JoinDisplayName(j.Hostname), int(time.Until(j.ExpiresAt).Minutes()) + 1, key})
-		if j.State != "approved" {
+		row := joinRow{j, operator.JoinDisplayName(j.Hostname), joinExpires(time.Until(j.ExpiresAt)), key}
+		view.Rows = append(view.Rows, row)
+		if row.CanApprove() {
 			view.Approvable++
 		}
 	}
@@ -248,17 +398,23 @@ func (s *Server) joinList(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) joinDecide(w http.ResponseWriter, r *http.Request) {
 	if !humanWebAdmin(r) {
-		http.Error(w, "Admin access required", 403)
+		s.renderRefusal(w, r, http.StatusForbidden, "", "/machines/join", localized("flows.refusal.admin_required"), localized("flows.refusal.admin_session"))
 		return
 	}
 	if !operatorWebForm(w, r, map[string]bool{"join_id": true, "display_name": true, "preview_digest": true}, "join_id", "display_name", "preview_digest", "decision", "monitor_only", "idempotency_key") {
-		http.Error(w, "Invalid form", 400)
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/join", localized("flows.join.decision_failed"), localized("flows.join.refusal.form"))
 		return
 	}
 	ids, names, digests := r.PostForm["join_id"], r.PostForm["display_name"], r.PostForm["preview_digest"]
 	decision := r.PostForm.Get("decision")
-	if len(ids) == 0 || len(ids) > 20 || len(ids) != len(names) || len(digests) > len(ids) || (decision != "approve" && decision != "reject") {
-		http.Error(w, "Choose waiting machines and names", 400)
+	if len(ids) == 0 || len(ids) > store.JoinQueueCapacity || len(ids) != len(names) || len(digests) > len(ids) || (decision != "approve" && decision != "reject") {
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/join", localized("flows.join.decision_failed"), localized("flows.join.refusal.selection"))
+		return
+	}
+	// Reject does not use the mode, and rows that only offer Reject have no mode selector.
+	monitorOnly, ok := ticketMode(r.PostForm["monitor_only"])
+	if !ok && decision == "approve" {
+		s.renderRefusal(w, r, http.StatusBadRequest, "", "/machines/join", localized("flows.join.decision_failed"), localized("flows.join.choose_mode"))
 		return
 	}
 	// One form carries one key; each machine in it gets its own key built
@@ -277,7 +433,7 @@ func (s *Server) joinDecide(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		req := operator.JoinDecisionRequest{Code: id, DisplayName: names[i], Approve: decision == "approve", MonitorOnly: r.PostForm.Get("monitor_only") == "true",
+		req := operator.JoinDecisionRequest{Code: id, DisplayName: names[i], Approve: decision == "approve", MonitorOnly: monitorOnly,
 			Hub: s.hubBase, Bundle: bundle, Actor: operator.ActorFromRequest(r, operator.SourceKindWeb)}
 		if i < len(digests) {
 			req.PreviewDigest = digests[i]
@@ -290,6 +446,10 @@ func (s *Server) joinDecide(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		decided = append(decided, names[i])
+	}
+	if decision == "reject" {
+		http.Redirect(w, r, "/machines/join?"+url.Values{"rejected": ids}.Encode(), http.StatusSeeOther)
+		return
 	}
 	http.Redirect(w, r, "/machines/join", http.StatusSeeOther)
 }
@@ -311,7 +471,10 @@ func (s *Server) renderJoinRefusal(w http.ResponseWriter, r *http.Request, name 
 		var code string
 		status, code, _ = operator.HTTPError(err)
 		detail = operatorRefusal(err)
-		if text, ok := joinRefusalTexts[code]; ok {
+		var notWaiting *store.JoinNotWaitingError
+		if errors.As(err, &notWaiting) {
+			detail[len(detail)-1] = joinStandingText(notWaiting.Standing)
+		} else if text, ok := joinRefusalTexts[code]; ok {
 			detail[len(detail)-1] = text
 		} else if text, ok := settingsWriteRefusalTexts[code]; ok {
 			detail[len(detail)-1] = text

@@ -93,12 +93,16 @@ func TestOperatorDiagnosticNoopPreviewApplyAndReplayAreAtomic(t *testing.T) {
 }
 
 func TestOperatorDiagnosticNoopRejectsStalePreviewWithoutOrphanDesiredState(t *testing.T) {
-	st, machineID, _ := diagnosticNoopFixture(t)
+	st, machineID, now := diagnosticNoopFixture(t)
 	preview, err := st.PreviewOperatorDiagnosticNoop(machineID, 60)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.AllocateRevision(OperatorDiagnosticNoopResourceKind + ":" + OperatorDiagnosticNoopResourceID); err != nil {
+	// The device turns jobs off after the operator confirmed them on.
+	disabled := false
+	checkin := healthyCheckin(now.Add(-10 * time.Second))
+	checkin.JobsEnabled = &disabled
+	if err := st.RecordCheckin(machineID, checkin, now.Add(-10*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	_, err = st.ApplyOperatorDiagnosticNoop(diagnosticNoopRequest(machineID, preview))

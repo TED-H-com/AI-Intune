@@ -5,6 +5,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -154,6 +155,9 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc(patterns[52], s.openTerminal)
 	mux.HandleFunc(patterns[53], s.previewDeploymentSkipFailedBatch)
 	mux.HandleFunc(patterns[54], s.applyDeploymentSkipFailedBatch)
+	patterns = append(patterns, "POST /machines/{id}/identity-preview", "POST /machines/{id}/identity")
+	mux.HandleFunc("POST /machines/{id}/identity-preview", s.previewMachineIdentity)
+	mux.HandleFunc("POST /machines/{id}/identity", s.applyMachineIdentity)
 	patterns = append(patterns, "POST /deployments/{id}/pause-preview", "POST /deployments/{id}/pause")
 	mux.HandleFunc("POST /deployments/{id}/pause-preview", s.previewDeploymentPause)
 	mux.HandleFunc("POST /deployments/{id}/pause", s.applyDeploymentPause)
@@ -175,18 +179,29 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 	return append(patterns, s.packageRemovalRoutes(mux)...)
 }
 
+func (s *Server) previewReason(w http.ResponseWriter, r *http.Request, raw, subject, back string, failed localizedText) (string, bool) {
+	reason, err := boundedtext.Reason(raw)
+	if err != nil {
+		s.renderRefusal(w, r, http.StatusBadRequest, subject, back, failed, localized("flows.refusal.reason_bounded"))
+		return "", false
+	}
+	return reason, true
+}
+
+func machineActionsURL(id string) string {
+	return "/machines/" + url.PathEscape(id) + "?section=actions"
+}
+
 func (s *Server) previewMachineNotes(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	reason := r.FormValue("reason")
-	reason, reasonErr := boundedtext.Reason(reason)
-	if reasonErr != nil {
-		http.Error(w, reasonErr.Error(), http.StatusBadRequest)
+	failed := localized("flows.notes.preview_failed")
+	reason, ok := s.previewReason(w, r, r.FormValue("reason"), id, "/machines/"+id, failed)
+	if !ok {
 		return
 	}
 	preview, err := s.operator.PreviewMachineNotes(operator.MachineNotesPreviewRequest{
 		MachineID: id, Notes: r.FormValue("notes"),
 	})
-	failed := localized("flows.notes.preview_failed")
 	if errors.Is(err, store.ErrNotFound) {
 		s.renderRefusal(w, r, http.StatusNotFound, id, "/machines/"+id, failed, localized("action.refusal.machine_not_found"))
 		return
@@ -203,7 +218,8 @@ func (s *Server) previewMachineNotes(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "machine_notes_review.html", page{
-		Title: "確認名冊備註 " + preview.DisplayName, TitleText: localized("flows.notes.page", preview.DisplayName), Nav: "machines-detail",
+		ReturnTo: machineActionsURL(id),
+		Title:    "確認名冊備註 " + preview.DisplayName, TitleText: localized("flows.notes.page", preview.DisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), MachineNotesPreview: &preview,
 		MachineNotesReason: reason, IdempotencyKey: key,
 	})
@@ -227,16 +243,14 @@ func (s *Server) applyMachineNotes(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) previewMachineRename(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	reason := r.FormValue("reason")
-	reason, reasonErr := boundedtext.Reason(reason)
-	if reasonErr != nil {
-		http.Error(w, reasonErr.Error(), http.StatusBadRequest)
+	failed := localized("flows.rename.preview_failed")
+	reason, ok := s.previewReason(w, r, r.FormValue("reason"), id, "/machines/"+id, failed)
+	if !ok {
 		return
 	}
 	preview, err := s.operator.PreviewMachineRename(operator.MachineRenamePreviewRequest{
 		MachineID: id, DisplayName: r.FormValue("display_name"),
 	})
-	failed := localized("flows.rename.preview_failed")
 	if errors.Is(err, store.ErrNotFound) {
 		s.renderRefusal(w, r, http.StatusNotFound, id, "/machines/"+id, failed, localized("action.refusal.machine_not_found"))
 		return
@@ -253,7 +267,8 @@ func (s *Server) previewMachineRename(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "machine_rename_review.html", page{
-		Title: "確認重新命名 " + preview.CurrentDisplayName, TitleText: localized("flows.rename.page", preview.CurrentDisplayName), Nav: "machines-detail",
+		ReturnTo: machineActionsURL(id),
+		Title:    "確認重新命名 " + preview.CurrentDisplayName, TitleText: localized("flows.rename.page", preview.CurrentDisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), MachineRenamePreview: &preview,
 		MachineRenameReason: reason, IdempotencyKey: key,
 	})
@@ -277,13 +292,11 @@ func (s *Server) applyMachineRename(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) previewRestoreDrill(w http.ResponseWriter, r *http.Request) {
-	reason := r.FormValue("reason")
-	reason, reasonErr := boundedtext.Reason(reason)
-	if reasonErr != nil {
-		http.Error(w, reasonErr.Error(), http.StatusBadRequest)
+	failed := localized("maintenance.drill.preview_failed")
+	reason, ok := s.previewReason(w, r, r.FormValue("reason"), "", maintenanceBack, failed)
+	if !ok {
 		return
 	}
-	failed := localized("maintenance.drill.preview_failed")
 	preview, err := s.operator.PreviewRestoreDrill(r.Context(), time.Now().UTC())
 	if err != nil {
 		log.Printf("operator restore drill preview failed: %v", err)
@@ -297,7 +310,8 @@ func (s *Server) previewRestoreDrill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "maintenance_restore_drill_review.html", page{
-		Title: "確認還原演練", TitleText: localized("maintenance.drill_review.heading"), Nav: "tenant-maintenance",
+		ReturnTo: maintenanceBack,
+		Title:    "確認還原演練", TitleText: localized("maintenance.drill_review.heading"), Nav: "tenant-maintenance",
 		Now: time.Now().Local().Format("2006-01-02 15:04"), RestoreDrillPreview: &preview,
 		RestoreDrillReason: reason, IdempotencyKey: key,
 	})
@@ -326,17 +340,15 @@ func (s *Server) applyRestoreDrill(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) previewRetentionPrune(w http.ResponseWriter, r *http.Request) {
-	reason := r.FormValue("reason")
-	reason, reasonErr := boundedtext.Reason(reason)
-	if reasonErr != nil {
-		http.Error(w, reasonErr.Error(), http.StatusBadRequest)
+	failed := localized("maintenance.prune.preview_failed")
+	reason, ok := s.previewReason(w, r, r.FormValue("reason"), "", maintenanceBack, failed)
+	if !ok {
 		return
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	preview, err := s.operator.PreviewRetentionPrune(operator.RetentionPrunePreviewRequest{
 		EvaluatedAt: now, Policy: s.retentionPolicy,
 	})
-	failed := localized("maintenance.prune.preview_failed")
 	if err != nil {
 		status, _, _ := operator.HTTPError(err)
 		if status == http.StatusInternalServerError {
@@ -356,7 +368,8 @@ func (s *Server) previewRetentionPrune(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "maintenance_prune_review.html", page{
-		Title: "確認永久清理", TitleText: localized("maintenance.prune_review.heading"), Nav: "tenant-maintenance",
+		ReturnTo: maintenanceBack,
+		Title:    "確認永久清理", TitleText: localized("maintenance.prune_review.heading"), Nav: "tenant-maintenance",
 		Now: now.Local().Format("2006-01-02 15:04"), RetentionPrunePreview: &preview,
 		RetentionPruneReason: reason, IdempotencyKey: key,
 	})
@@ -432,8 +445,13 @@ func (s *Server) previewTailnetPeerIgnore(w http.ResponseWriter, r *http.Request
 		}
 		expiresAt = now.Add(time.Duration(days) * 24 * time.Hour)
 	}
+	reason, err := boundedtext.Reason(r.FormValue("reason"))
+	if err != nil || len(reason) > 500 {
+		s.renderRefusal(w, r, http.StatusBadRequest, r.FormValue("peer_id"), "/settings/tailnet", localized("flows.tailnet.preview_failed"), localized("flows.refusal.reason_bounded"))
+		return
+	}
 	preview, err := s.operator.PreviewTailnetPeerIgnore(r.Context(), operator.TailnetPeerIgnorePreviewRequest{
-		PeerID: r.FormValue("peer_id"), Action: action, ExpiresAt: expiresAt, Reason: r.FormValue("reason"),
+		PeerID: r.FormValue("peer_id"), Action: action, ExpiresAt: expiresAt, Reason: reason,
 	}, now)
 	if err != nil {
 		s.renderOperatorRefusal(w, r, err, "tailnet preview", r.FormValue("peer_id"), "/settings/tailnet",
@@ -447,7 +465,8 @@ func (s *Server) previewTailnetPeerIgnore(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.render(w, r, "tailnet_ignore_review.html", page{
-		Title: "確認 Tailnet 規則", TitleText: localized("flows.tailnet_review.page"), Nav: "tailnet", Now: now.Local().Format("2006-01-02 15:04"),
+		ReturnTo: "/settings/tailnet",
+		Title:    "確認 Tailnet 規則", TitleText: localized("flows.tailnet_review.page"), Nav: "tailnet", Now: now.Local().Format("2006-01-02 15:04"),
 		TailnetIgnorePreview: &preview, IdempotencyKey: key,
 	})
 }
@@ -517,6 +536,21 @@ const enrollTTL = 2 * time.Hour
 
 const enrollTTLSeconds = int64(enrollTTL / time.Second)
 
+// A missing or unrecognized mode must never default to Managed.
+func ticketMode(values []string) (monitorOnly, ok bool) {
+	if len(values) != 1 {
+		return false, false
+	}
+	switch values[0] {
+	case "true":
+		return true, true
+	case "false":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
 // previewEnrollToken is deliberately a separate POST from creation.  The
 // first form has no secret and changes no state: it freezes the domain-owned
 // impact digest and mints exactly one request key for the confirmation page.
@@ -525,12 +559,23 @@ const enrollTTLSeconds = int64(enrollTTL / time.Second)
 func (s *Server) previewEnrollToken(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	failed := localized("action.enroll_preview.failed")
+	monitorOnly, ok := ticketMode(r.PostForm["monitor_only"])
+	if !ok {
+		s.renderRefusal(w, r, http.StatusBadRequest, name, enrollmentBack, failed, localized("enrollment.mode.choose"))
+		return
+	}
 	if err := EnrollmentRefusal(s.hubBase); err != nil {
 		s.renderRefusal(w, r, http.StatusConflict, name, enrollmentBack, failed, publicURLRefusalText(err))
 		return
 	}
+	reason := strings.TrimSpace(r.FormValue("reason"))
+	if reason != "" {
+		if _, ok := s.previewReason(w, r, reason, name, enrollmentBack, failed); !ok {
+			return
+		}
+	}
 	preview, err := s.operator.PreviewEnrollToken(operator.EnrollTokenPreviewRequest{
-		MonitorOnly: r.FormValue("monitor_only") == "true", DisplayName: r.FormValue("name"),
+		MonitorOnly: monitorOnly, DisplayName: r.FormValue("name"),
 		TTLSeconds: enrollTTLSeconds,
 	})
 	if err != nil {
@@ -557,10 +602,11 @@ func (s *Server) previewEnrollToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, r, "enrollment_preview.html", page{
+		ReturnTo:  enrollmentBack,
 		TitleText: localized("enrollment.preview.heading", preview.DisplayName), Nav: "machines-enrollment",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		EnrollPreview: &enrollPreviewResult{
-			MonitorOnly: preview.MonitorOnly, Name: preview.DisplayName, Reason: strings.TrimSpace(r.FormValue("reason")),
+			MonitorOnly: preview.MonitorOnly, Name: preview.DisplayName, Reason: reason,
 			PreviewDigest: preview.PreviewDigest, IdempotencyKey: key,
 			ExpiresAt:                  preview.ExpiresAtIfCreatedNow.Local().Format("2006-01-02 15:04"),
 			TTLHours:                   int(preview.TTLSeconds / 3600),
@@ -610,12 +656,17 @@ func (s *Server) doEnrollToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	name := strings.TrimSpace(r.FormValue("name"))
 	failed := localized("action.enroll.failed")
+	monitorOnly, ok := ticketMode(r.PostForm["monitor_only"])
+	if !ok {
+		s.renderRefusal(w, r, http.StatusBadRequest, name, enrollmentBack, failed, localized("enrollment.mode.choose"))
+		return
+	}
 	if err := EnrollmentRefusal(s.hubBase); err != nil {
 		s.renderRefusal(w, r, http.StatusConflict, name, enrollmentBack, failed, publicURLRefusalText(err))
 		return
 	}
 	result, err := s.operator.CreateEnrollToken(operator.EnrollTokenCreateRequest{
-		MonitorOnly: r.FormValue("monitor_only") == "true", DisplayName: r.FormValue("name"),
+		MonitorOnly: monitorOnly, DisplayName: r.FormValue("name"),
 		TTLSeconds:     enrollTTLSeconds,
 		PreviewDigest:  r.FormValue("preview_digest"),
 		Reason:         r.FormValue("reason"),
@@ -641,6 +692,7 @@ func (s *Server) doEnrollToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, r, "token.html", page{
+		ReturnTo:  enrollmentBack,
 		TitleText: localized("token.heading", result.DisplayName), Nav: "machines-enrollment",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		Token: &tokenResult{
@@ -681,9 +733,15 @@ func validateEnrollTokenRenderResult(result operator.EnrollTokenCreateResult) er
 // mutate active agent credentials: those are a different lifecycle.
 func (s *Server) previewRevokeToken(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	failed := localized("action.revoke_preview.failed")
+	reason := strings.TrimSpace(r.FormValue("reason"))
+	if reason != "" {
+		if _, ok := s.previewReason(w, r, reason, id, "/machines/"+id, failed); !ok {
+			return
+		}
+	}
 	preview, err := s.operator.PreviewEnrollTokenRevocation(
 		operator.EnrollTokenRevocationPreviewRequest{MachineID: id})
-	failed := localized("action.revoke_preview.failed")
 	if err != nil {
 		status, _, _ := operator.HTTPError(err)
 		if status == http.StatusInternalServerError {
@@ -712,11 +770,12 @@ func (s *Server) previewRevokeToken(w http.ResponseWriter, r *http.Request) {
 	// old operator decision.
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, "revoke_token_preview.html", page{
+		ReturnTo:  machineActionsURL(id),
 		TitleText: localized("revoke.heading", preview.DisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		EnrollTokenRevocationPreview: &enrollTokenRevocationPreviewResult{
 			MachineID: preview.MachineID, Name: preview.DisplayName,
-			Reason:        strings.TrimSpace(r.FormValue("reason")),
+			Reason:        reason,
 			PreviewDigest: preview.PreviewDigest, IdempotencyKey: key,
 			TokenCreatedAt: preview.TokenCreatedAt.Local().Format("2006-01-02 15:04:05 MST"),
 			TokenExpiresAt: preview.TokenExpiresAt.Local().Format("2006-01-02 15:04:05 MST"),
@@ -838,7 +897,7 @@ func (s *Server) doConnect(w http.ResponseWriter, r *http.Request) {
 		s.recordMachineConnectWebAudit(r, operator.MachineConnectAuditRequest{
 			Outcome: operator.MachineConnectAuditDetailUnavailable, MachineID: id,
 		})
-		http.NotFound(w, r)
+		s.renderRefusal(w, r, http.StatusNotFound, "", "/machines", localized("action.refusal.machine_not_found"))
 		return
 	}
 	if err := s.store.MachineExecutionAllowed(id); err != nil {
@@ -902,6 +961,32 @@ type lifecyclePreviewView struct {
 	PendingEnrollmentRedemptionBefore, PendingEnrollmentRedemptionAfter bool
 	ActiveJobCount, OpenAgentSessionCount                               int64
 	Blockers                                                            []localizedText
+	Effects                                                             []localizedText
+}
+
+// lifecycleEffectTexts says what the change does to the device's Attention
+// items and to its queued jobs.
+func lifecycleEffectTexts(preview operator.MachineLifecyclePreviewResult) []localizedText {
+	var texts []localizedText
+	switch {
+	case preview.CurrentState == preview.DesiredState:
+		return nil
+	case preview.DesiredState == store.MachineLifecycleActive:
+		return []localizedText{localized("flows.lifecycle_preview.restore_attention")}
+	case preview.AttentionItemsClosed == 1:
+		texts = append(texts, localized("flows.lifecycle_preview.retire_attention_one",
+			preview.AttentionItemsClosed-preview.AttentionItemsQuiet, preview.AttentionItemsQuiet))
+	case preview.AttentionItemsClosed > 1:
+		texts = append(texts, localized("flows.lifecycle_preview.retire_attention", preview.AttentionItemsClosed,
+			preview.AttentionItemsClosed-preview.AttentionItemsQuiet, preview.AttentionItemsQuiet))
+	}
+	switch {
+	case preview.QueuedJobsWithdrawn == 1:
+		texts = append(texts, localized("flows.lifecycle_preview.retire_queued_one"))
+	case preview.QueuedJobsWithdrawn > 1:
+		texts = append(texts, localized("flows.lifecycle_preview.retire_queued", preview.QueuedJobsWithdrawn))
+	}
+	return texts
 }
 
 // lifecycleBlockerTexts says why a lifecycle change cannot be applied yet.
@@ -926,6 +1011,9 @@ func (s *Server) previewMachineLifecycle(w http.ResponseWriter, r *http.Request)
 		s.renderRefusal(w, r, http.StatusBadRequest, id, "/machines/"+id, failed, localized("flows.lifecycle.refusal.reason"))
 		return
 	}
+	if _, ok := s.previewReason(w, r, reason, id, "/machines/"+id, failed); !ok {
+		return
+	}
 	revision, parseErr := strconv.ParseInt(r.FormValue("expected_revision"), 10, 64)
 	var expected *int64
 	if parseErr == nil {
@@ -947,7 +1035,8 @@ func (s *Server) previewMachineLifecycle(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.render(w, r, "lifecycle_preview.html", page{
-		Title: "確認 " + preview.DisplayName + " 的生命週期變更", TitleText: localized("flows.lifecycle_preview.page", preview.DisplayName), Nav: "machines-detail",
+		ReturnTo: machineActionsURL(id),
+		Title:    "確認 " + preview.DisplayName + " 的生命週期變更", TitleText: localized("flows.lifecycle_preview.page", preview.DisplayName), Nav: "machines-detail",
 		Now: time.Now().Local().Format("2006-01-02 15:04"),
 		LifecyclePreview: &lifecyclePreviewView{
 			MachineID: preview.MachineID, DisplayName: preview.DisplayName,
@@ -968,6 +1057,7 @@ func (s *Server) previewMachineLifecycle(w http.ResponseWriter, r *http.Request)
 			ActiveJobCount:                     preview.ActiveJobCount,
 			OpenAgentSessionCount:              preview.OpenAgentSessionCount,
 			Blockers:                           lifecycleBlockerTexts(preview.Blockers),
+			Effects:                            lifecycleEffectTexts(preview),
 		},
 	})
 }
@@ -1014,7 +1104,17 @@ func (s *Server) applyMachineLifecycle(w http.ResponseWriter, r *http.Request, d
 // renderAction writes the page a form submission returns when the handler
 // states the result as catalog text in action.Status.
 func (s *Server) renderAction(w http.ResponseWriter, r *http.Request, status int, action actionResult) {
+	// A fragment belongs to the browser and cannot be part of return_to.
+	path, _, _ := strings.Cut(action.Back, "#")
+	// Also avoid reopening a refused GET link, including a terminal session URL.
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && status >= 400 && status < 500 {
+		if back, err := navigationReturnTarget(path); err == nil {
+			r = r.Clone(r.Context())
+			r.URL = back
+		}
+	}
 	s.renderStatus(w, r, status, "action.html", page{
+		ReturnTo:  path,
 		TitleText: action.Status.Headline, Nav: actionNav(action.Back),
 		Now:    time.Now().Local().Format("2006-01-02 15:04"),
 		Action: &action,
@@ -1038,6 +1138,58 @@ func (s *Server) renderRefusal(w http.ResponseWriter, r *http.Request, status in
 	s.renderAction(w, r, status, actionResult{
 		Subject: subject, Back: back, Status: &actionStatus{Headline: headline, Detail: detail},
 	})
+}
+
+// Handlers shared with /v1 keep the API's plain error body. If the
+// console page itself is forbidden, link to the overview.
+func (s *Server) renderRequestRefusal(w http.ResponseWriter, r *http.Request, status int, back string, reason localizedText) {
+	if strings.HasPrefix(r.URL.Path, "/v1/") {
+		localizedHTTPError(w, r, status, reason)
+		return
+	}
+	if status == http.StatusForbidden && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		back = "/"
+	}
+	s.renderRefusal(w, r, status, "", back, localized("boundary.refusal.title"), reason)
+}
+
+// renderQueryRefusal returns to the same page without carrying a rejected
+// filter into the navigation or language switch.
+func (s *Server) renderQueryRefusal(w http.ResponseWriter, r *http.Request, status int, detail localizedText) {
+	clean := r.Clone(r.Context())
+	clean.URL.RawQuery, clean.URL.ForceQuery = "", false
+	s.renderAction(w, clean, status, actionResult{
+		QueryRefusal: true, Back: clean.URL.EscapedPath(),
+		Status: &actionStatus{Headline: localized("link.invalid"), Detail: []displayText{detail}},
+	})
+}
+
+// Report readers serve both a console page and its CSV download. When
+// the report itself is unavailable, return to the list that links to it.
+func (s *Server) reportReadError(w http.ResponseWriter, r *http.Request, status int, back string, reason localizedText) {
+	if strings.HasSuffix(r.URL.Path, ".csv") {
+		localizedHTTPError(w, r, status, reason)
+		return
+	}
+	s.renderRefusal(w, r, status, "", back, reason)
+}
+
+func (s *Server) reportQueryError(w http.ResponseWriter, r *http.Request, status int, detail localizedText) {
+	if strings.HasSuffix(r.URL.Path, ".csv") {
+		localizedHTTPError(w, r, status, detail)
+		return
+	}
+	switch detail.ID {
+	case "timeline.refusal.range":
+		detail = localized("link.timeline.period")
+	case "tickets.query_invalid":
+		detail = localized("link.tickets.period")
+	case "gaps.link_invalid":
+		if r.URL.Path == "/reports/updates" {
+			detail = localized("link.rings")
+		}
+	}
+	s.renderQueryRefusal(w, r, status, detail)
 }
 
 // localizedHTTPError is http.Error with a body in the request's language,
@@ -1072,19 +1224,27 @@ func (s *Server) renderOperatorRefusal(w http.ResponseWriter, r *http.Request, e
 type actionResult struct {
 	Subject, Back string
 	Changed       bool
+	QueryRefusal  bool
 	Status        *actionStatus
 }
 
 type actionStatus struct {
-	Headline localizedText
-	Detail   []displayText
+	// DiskWritesOff states that disk changes are off on this Hub.
+	DiskWritesOff bool
+	Headline      localizedText
+	Detail        []displayText
 	// Evidence is a check's own words, such as a validator message, shown as
 	// machine output under the detail.
 	Evidence string
 }
 
 // BackText is the label of the link back to the page the form came from.
-func (a actionResult) BackText() localizedText { return actionBackText(a.Back) }
+func (a actionResult) BackText() localizedText {
+	if a.QueryRefusal {
+		return localized("link.without_filters")
+	}
+	return actionBackText(a.Back)
+}
 
 // actionNav is the Nav of the page an action result returns to, so the
 // result keeps that page's workload and rail.
@@ -1145,6 +1305,8 @@ var actionNavs = map[string]string{
 	"/reports/enrollment":    "enrollment-report",
 	"/reports/software":      "software-report",
 	"/reports/install":       "install-report",
+	"/reports/errors":        "error-report",
+	errorRecordsPath:         "error-report",
 	"/reports/updates":       "update-report",
 	"/reports/profile":       "profile-report",
 	"/audit":                 "audit",
@@ -1164,11 +1326,24 @@ var actionNavs = map[string]string{
 	apiReferencePath:         "tenant-api",
 	networkRequirementsPath:  "tenant-network",
 	diagnosticsBack:          "machines-diagnostics",
+	"/attention":             "attention",
 	"/attention/loops":       "loops",
 }
 
 func actionBackText(back string) localizedText {
 	switch {
+	case back == "/attention":
+		return localized("nav.attention")
+	case back == "/machines" || strings.HasPrefix(back, "/machines?"):
+		return localized("nav.all_devices")
+	case back == "/jobs":
+		return localized("nav.jobs")
+	case back == "/deployments":
+		return localized("nav.deployments")
+	case back == "/signins":
+		return localized("nav.signins")
+	case back == "/reports":
+		return localized("nav.reports_overview")
 	case back == "/machines/enrollment" || strings.HasPrefix(back, "/machines/enrollment?"):
 		return localized("enrollment.back")
 	case back == "/machines/diagnostics":
@@ -1197,6 +1372,8 @@ func actionBackText(back string) localizedText {
 		return localized("action.back.maintenance")
 	case back == schedulesBack:
 		return localized("schedules.back")
+	case back == "/checks":
+		return localized("schedules.setup.back")
 	case back == offlineAlertsBack:
 		return localized("schedules.offline.back")
 	case back == "/channels":
@@ -1217,6 +1394,8 @@ func actionBackText(back string) localizedText {
 // operatorRefusalTexts says, for each refusal the enrollment and verifier
 // handlers can get from the operator service, what happened and the next step.
 var operatorRefusalTexts = map[string]localizedText{
+	store.OperatorCodeIdentityNoConflict:             localized("machine.identity.no_conflict"),
+	store.OperatorCodeIdentityHintInvalid:            localized("machine.identity.invalid_choice"),
 	store.OperatorCodeBadDisplayName:                 localized("action.refusal.display_name"),
 	store.OperatorCodeBadTTL:                         localized("action.refusal.preview_stale"),
 	store.OperatorCodePreviewStale:                   localized("action.refusal.preview_stale"),

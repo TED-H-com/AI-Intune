@@ -148,7 +148,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	})
 
 	machineNav := map[string]string{
-		"/machines": "所有裝置", "/machines/enrollment": "註冊裝置", "/machines/join": "等待加入",
+		"/machines": "所有裝置", "/machines/enrollment": "註冊裝置", "/machines/join": "加入裝置",
 		"/machines/configuration": "組態", "/machines/compliance": "合規性", "/readiness": "整備檢查",
 		"/machines/lifecycle": "名冊整理", "/updates": "更新",
 		"/machines?lifecycle=retired": "已退役",
@@ -162,14 +162,15 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, sectionHref("/machines", "findings"), "裝置子選單", "所有裝置", machineNav)
 	assertSubNavigation(t, s, "/machines?lifecycle=retired&section=machines#machines", "裝置子選單", "已退役", machineNav)
 	assertSubNavigation(t, s, "/machines/enrollment", "裝置子選單", "註冊裝置", machineNav)
-	assertSubNavigation(t, s, "/machines/join", "裝置子選單", "等待加入", machineNav)
+	assertSubNavigation(t, s, "/machines/join", "裝置子選單", "加入裝置", machineNav)
 	assertSubNavigation(t, s, "/machines/lifecycle", "裝置子選單", "名冊整理", machineNav)
 	assertSubNavigation(t, s, "/machines/configuration", "裝置子選單", "組態", machineNav)
 	assertSubNavigation(t, s, "/machines/compliance", "裝置子選單", "合規性", machineNav)
 	assertSubNavigation(t, s, "/readiness", "裝置子選單", "整備檢查", machineNav)
-	supportNav := map[string]string{"/machines/diagnostics": "裝置診斷", "/attention/loops": "待處理事項"}
+	supportNav := map[string]string{"/machines/diagnostics": "裝置診斷", "/attention": "待處理事項", "/attention/loops": "重啟迴圈"}
 	assertSubNavigation(t, s, "/machines/diagnostics", "疑難排解子選單", "裝置診斷", supportNav)
-	assertSubNavigation(t, s, "/attention/loops", "疑難排解子選單", "待處理事項", supportNav)
+	assertSubNavigation(t, s, "/attention", "疑難排解子選單", "待處理事項", supportNav)
+	assertSubNavigation(t, s, "/attention/loops", "疑難排解子選單", "重啟迴圈", supportNav)
 	detailBase := "/machines/" + id
 	detailNav := map[string]string{
 		sectionHref(detailBase, "machine-overview"): "概觀", sectionHref(detailBase, "monitor"): "監視",

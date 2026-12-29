@@ -453,7 +453,7 @@ func TestDeploymentRetryReviewExplainsEveryTerminalFailureState(t *testing.T) {
 		want  string
 	}{
 		{deploy.Failed, "失敗"},
-		{deploy.Rejected, "被拒絕，機器沒有改動"},
+		{deploy.Rejected, "被拒絕，裝置沒有改動"},
 		{deploy.LeaseExpired, "代理程式沒有回報，Hub 收了這張單"},
 		{deploy.ManualIntervention, "需要人介入，沒有回退證據"},
 	}

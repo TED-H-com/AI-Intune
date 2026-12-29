@@ -8,11 +8,12 @@
 </div>
 
 <div class="caveat">
-  <b>{{$.Locale.T "revoke.effect"}}</b>
+  <b>{{if .TokenExpired}}{{$.Locale.T "revoke.effect_expired"}}{{else}}{{$.Locale.T "revoke.effect"}}{{end}}</b>
 </div>
 
 <div class="panel">
   <h2>{{$.Locale.T "revoke.impact"}}</h2>
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "revoke.impact"}}" tabindex="0">
   <table>
     <tbody>
       <tr><th>{{$.Locale.T "revoke.device"}}</th><td><b>{{.Name}}</b><br><span class="mono small">{{.MachineID}}</span></td></tr>
@@ -25,6 +26,7 @@
       <tr><th>{{$.Locale.T "revoke.credentials"}}</th><td>{{if .ActiveAgentCredentialAffected}}{{$.Locale.T "revoke.credentials_affected"}}{{else}}{{$.Locale.T "revoke.credentials_unaffected"}}{{end}}</td></tr>
     </tbody>
   </table>
+  </div>
 </div>
 
 <div class="panel">

@@ -150,18 +150,24 @@ sed -e "s|@@CLAWCTL_AGENT_USER@@|$agent_user|g" \
 ! grep -Fq 'CLAWCTL_AGENT_' "$rendered_unit" || { echo "Agent systemd unit rendering is incomplete" >&2; exit 1; }
 # systemd 252 cannot bind a ReadWritePaths entry reached through a symlinked home
 # ancestor (226/NAMESPACE "Permission denied" under unit-root), but the resolved
-# path works. Rewrite each existing entry to its canonical path.
+# path works. Rewrite each existing entry to its canonical path. A leading "-"
+# lets the unit start without that path, so it stays on the rewritten entry.
 resolve_unit_rw_paths() {
-  local unit=$1 line path resolved out=""
+  local unit=$1 line path optional resolved out=""
   line="$(grep '^ReadWritePaths=' "$unit")" || return 0
   [[ "$(grep -c '^ReadWritePaths=' "$unit")" == 1 ]] || { echo "Agent unit must have one ReadWritePaths line" >&2; return 1; }
   for path in ${line#ReadWritePaths=}; do
+    optional=""
+    if [[ "$path" == -* ]]; then
+      optional="-"
+      path=${path#-}
+    fi
     resolved=$path
     if [[ -e "$path" ]]; then
       resolved="$(readlink -f -- "$path")" || return 1
       [[ "$resolved" =~ ^/[a-zA-Z0-9._/-]+$ ]] || { echo "Unsafe resolved ReadWritePaths entry: $path -> $resolved" >&2; return 1; }
     fi
-    out+="${out:+ }$resolved"
+    out+="${out:+ }$optional$resolved"
   done
   sed -i "s|^ReadWritePaths=.*|ReadWritePaths=$out|" "$unit"
 }
@@ -305,7 +311,7 @@ writable_roots="$(systemctl show clawctl-agent.service -p ReadWritePaths --value
 fragment="$(systemctl show clawctl-agent.service -p FragmentPath --value)"
 need_reload="$(systemctl show clawctl-agent.service -p NeedDaemonReload --value)"
 main_pid="$(systemctl show clawctl-agent.service -p MainPID --value)"
-expected_roots="$HOME/.config/clawctl $openclaw_dropin $HOME/.cache/clawctl $HOME/.local/share/clawctl $HOME/.openclaw"
+expected_roots="$HOME/.config/clawctl -$openclaw_dropin $HOME/.cache/clawctl $HOME/.local/share/clawctl -$HOME/.openclaw"
 
 [[ "$running_version" == "$want" ]] || { echo "Running version mismatch: $running_version" >&2; exit 1; }
 [[ "$fragment" == "$system_unit" ]] || { echo "System unit path mismatch: $fragment" >&2; exit 1; }

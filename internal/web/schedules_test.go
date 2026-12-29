@@ -376,8 +376,8 @@ func TestDiskOpsErrorGivesOneSentenceForAMissingOrReusedKey(t *testing.T) {
 		code, detail, lang, want string
 		status                   int
 	}{
-		{store.OperatorCodeIdempotencyConflict, "idempotency key was already used for a different operation or request body", "en", "This confirmation was already used for a different request.", 409},
-		{store.OperatorCodeIdempotencyConflict, "idempotency key was already used for a different operation or request body", "zh-Hant", "這個確認已用於另一個要求", 409},
+		{store.OperatorCodeIdempotencyConflict, "This key was used for another request. Send this request with a new Idempotency-Key.", "en", "This confirmation was already used for a different request.", 409},
+		{store.OperatorCodeIdempotencyConflict, "This key was used for another request. Send this request with a new Idempotency-Key.", "zh-Hant", "這個確認已用於另一個要求", 409},
 		{store.OperatorCodeIdempotencyKeyRequired, "Idempotency-Key is required and must be at most 200 bytes.", "en", "This confirmation is incomplete.", 400},
 	} {
 		w := httptest.NewRecorder()

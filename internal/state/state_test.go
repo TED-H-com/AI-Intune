@@ -1,10 +1,13 @@
 package state
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 	"unicode"
+
+	"github.com/TED-H-com/AI-Intune/internal/phrase"
 )
 
 var now = time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
@@ -177,6 +180,24 @@ func TestUnreachableHasGraceBeyondInterval(t *testing.T) {
 	}
 }
 
+func TestUnreachableReasonUsesCheckinAndDeadlineUTC(t *testing.T) {
+	f := healthy()
+	f.LastCheckinReceived = time.Date(2026, 9, 3, 23, 4, 30, 0, time.FixedZone("UTC+8", 8*60*60))
+	f.CheckinInterval = 5 * time.Minute
+	f.Now = f.LastCheckinReceived.Add(time.Hour)
+	j := Derive(f)
+	const want = "No check-in since 15:04 UTC; unreachable since 15:11 UTC"
+	if j.State != Unreachable || j.Reason != want {
+		t.Fatalf("got %s, %q, want Unreachable, %q", j.State, j.Reason, want)
+	}
+	if parts, ok := ParseSentence(j.Reason); !ok || len(parts) != 1 || parts[0].Code != "unreachable_since" {
+		t.Errorf("unreachable reason parsed as %+v", parts)
+	}
+	if fs := findingsOf(j, "reachability"); len(fs) != 1 || fs[0].Message != want {
+		t.Errorf("reachability findings = %+v, want %q", fs, want)
+	}
+}
+
 // 沒開 linger 的機器會假離線。必須在理由裡分開講，
 // 否則人會跑去查一台其實好好的機器。
 func TestUnreachableDistinguishesMissingLinger(t *testing.T) {
@@ -310,18 +331,43 @@ func TestOpenClawObservationUnknownIsNotReportedAsAbsent(t *testing.T) {
 	}
 }
 
-// 實測 sampleagent1：磁碟 97%，而它自己的 agent 連續喊了三次都沒人看到。
+func TestHumanBytes(t *testing.T) {
+	for _, tt := range []struct {
+		bytes int64
+		want  string
+	}{
+		{0, "0 B"},
+		{1, "1 B"},
+		{1023, "1023 B"},
+		{1 << 10, "1.0 KiB"},
+		{1536, "1.5 KiB"},
+		{1023 << 10, "1023.0 KiB"},
+		{1 << 20, "1.0 MiB"},
+		{99_500_000, "94.9 MiB"},
+		{1023 << 20, "1023.0 MiB"},
+		{1 << 30, "1.0 GiB"},
+		{1 << 40, "1.0 TiB"},
+		{1 << 50, "1.0 PiB"},
+		{1 << 60, "1.0 EiB"},
+	} {
+		if got := humanBytes(tt.bytes); got != tt.want {
+			t.Errorf("humanBytes(%d) = %q, want %q", tt.bytes, got, tt.want)
+		}
+	}
+}
+
 func TestDiskPressure(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		free, tot  int64
 		wantState  State
-		wantSubstr string
+		severity   int
+		wantReason string
 	}{
-		{"97% used", 17 << 30, 512 << 30, Degraded, "Disk "},
-		{"88% used", 60 << 30, 512 << 30, Degraded, "Disk "},
-		{"almost empty", 100 << 20, 512 << 30, Degraded, "writes can start failing at any time"},
-		{"plenty", 400 << 30, 512 << 30, Online, ""},
+		{"critical", 17 << 30, 512 << 30, Degraded, 3, "Only 3% of disk free (17.0 GiB)"},
+		{"warning", 60 << 30, 512 << 30, Degraded, 2, "Only 11% of disk free"},
+		{"low", 99_500_000, 108_000_000, Degraded, 3, "Only 94.9 MiB of disk free — writes can start failing at any time"},
+		{"plenty", 400 << 30, 512 << 30, Online, 0, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := healthy()
@@ -330,8 +376,18 @@ func TestDiskPressure(t *testing.T) {
 			if j.State != tc.wantState {
 				t.Fatalf("預期 %s，得到 %s（%s）", tc.wantState, j.State, j.Reason)
 			}
-			if tc.wantSubstr != "" && !strings.Contains(j.Reason, tc.wantSubstr) {
-				t.Errorf("理由裡應該有 %q，實際：%s", tc.wantSubstr, j.Reason)
+			fs := findingsOf(j, "disk")
+			if tc.severity == 0 {
+				if len(fs) != 0 {
+					t.Errorf("unexpected disk findings: %+v", fs)
+				}
+				return
+			}
+			if j.Reason != tc.wantReason {
+				t.Errorf("reason = %q, want %q", j.Reason, tc.wantReason)
+			}
+			if len(fs) != 1 || fs[0].Severity != tc.severity || fs[0].Message != tc.wantReason {
+				t.Errorf("disk findings = %+v, want severity %d and %q", fs, tc.severity, tc.wantReason)
 			}
 		})
 	}
@@ -545,7 +601,7 @@ func TestCredentialPeerEvidenceOnlyExplainsStuckExpiredLogin(t *testing.T) {
 	if j.State != Degraded {
 		t.Fatalf("超過寬限的過期登入仍然應該降級，得到 %s", j.State)
 	}
-	for _, want := range []string{"samplehub1", "renewed itself 8 times", "and 1 more devices are renewing too", "provider still renews", "session stopped renewing"} {
+	for _, want := range []string{"samplehub1", "renewed itself 8 times", "and 1 more device is renewing too", "provider still renews", "session stopped renewing"} {
 		if !strings.Contains(j.Reason, want) {
 			t.Errorf("跨機器證據少了 %q：%s", want, j.Reason)
 		}
@@ -578,6 +634,36 @@ func TestCredentialPeerEvidenceOnlyExplainsStuckExpiredLogin(t *testing.T) {
 			t.Errorf("configured 不該因同儕長出憑證 finding：%+v", finding)
 		}
 	}
+}
+
+func TestCredentialRenewedOnce(t *testing.T) {
+	f := healthy()
+	exp := now.Add(-time.Hour)
+	f.Credentials = []CredFact{{Provider: "sample", Status: "expired", ExpiresAt: &exp,
+		Lifetime: 8 * time.Hour, WatchedFor: 72 * time.Hour, RefreshesSeen: 1,
+		Peers: []CredPeer{{DisplayName: "alpha", RefreshesSeen: 1}, {DisplayName: "beta", RefreshesSeen: 1}},
+	}}
+	check := func(live, history string) {
+		t.Helper()
+		for _, finding := range Derive(f).Findings {
+			if finding.Kind != "credential" {
+				continue
+			}
+			if !strings.Contains(finding.Message, live) {
+				t.Errorf("finding %q, want %q", finding.Message, live)
+			}
+			if got := HistoryReason(finding.Message); !strings.Contains(got, history) {
+				t.Errorf("history %q, want %q", got, history)
+			}
+			return
+		}
+		t.Fatal("missing credential finding")
+	}
+	check(" (watched for 3d, it renewed itself once)", " (it had renewed itself once)")
+	exp = now.Add(-9 * time.Hour)
+	const peers = " — in that time the same provider's sign-in on alpha renewed itself once, and 1 more device is renewing too"
+	check(", in the 3d before it renewed itself once and has now stopped"+peers,
+		". It renewed itself once before stopping"+peers)
 }
 
 func TestThePeerCredentialSentenceNeverCallsAFutureMtimeThePast(t *testing.T) {
@@ -654,7 +740,7 @@ func TestASingleActivePeerDoesNotSayAnotherZeroMachinesAreRenewing(t *testing.T)
 				{DisplayName: "samplehub1", RefreshesSeen: 8, FileMTime: &recent},
 				{DisplayName: "sampleagent4", RefreshesSeen: 2, FileMTime: &recent},
 			},
-			want:   "and 1 more devices are renewing too",
+			want:   "and 1 more device is renewing too",
 			banned: []string{"and 0 more", "and 2 more"},
 		},
 	}
@@ -706,6 +792,44 @@ func TestCredentialStates(t *testing.T) {
 	}
 	if !seen {
 		t.Error("unknown 不升級，但一定要出現在 findings 裡 —— 不能被當成沒事")
+	}
+}
+
+// A saved sign-in file the agent cannot use reads "saved sign-in invalid" in
+// its finding and in the device's reason, the words the status summary uses.
+// A failed credential from any other source reads as a failed request.
+func TestSavedSigninInvalidFinding(t *testing.T) {
+	for _, tc := range []struct{ provider, source, note, want string }{
+		{"claude", "claude-automation", "invalid claude-automation token shape; want a single setup-token line",
+			"claude saved sign-in invalid: invalid claude-automation token shape; want a single setup-token line"},
+		{"gemini", "agy", "mode 0644, want 0600", "gemini saved sign-in invalid: mode 0644, want 0600"},
+		{"claude", "provider", "", "claude's last real request failed"},
+		{"claude", "", "", "claude's last real request failed"},
+	} {
+		f := healthy()
+		f.AgyPresent = true
+		f.Credentials = []CredFact{{Provider: tc.provider, Source: tc.source, Status: "failed", Note: tc.note}}
+		j := Derive(f)
+		if j.State != Degraded || j.Reason != tc.want {
+			t.Errorf("%q: judged %s (%q), want Degraded (%q)", tc.source, j.State, j.Reason, tc.want)
+		}
+		var messages []string
+		for _, finding := range j.Findings {
+			if finding.Kind == "credential" {
+				messages = append(messages, finding.Message)
+			}
+		}
+		if len(messages) != 1 || messages[0] != tc.want {
+			t.Errorf("%q: credential findings %q, want %q", tc.source, messages, tc.want)
+		}
+	}
+	for text, want := range map[string]phrase.Part{
+		"claude saved sign-in invalid: mode 0644, want 0600": phrase.P(sayCredentialSavedSigninInvalid, "claude", "mode 0644, want 0600"),
+		"claude credential invalid: mode 0644, want 0600":    phrase.P(sayCredentialInvalid, "claude", "mode 0644, want 0600"),
+	} {
+		if parts, ok := ParseSentence(text); !ok || !reflect.DeepEqual(parts, []phrase.Part{want}) {
+			t.Errorf("%q read back as %#v, %v", text, parts, ok)
+		}
 	}
 }
 
@@ -1043,9 +1167,10 @@ func TestIsReportingAtUsesExactLivenessBoundary(t *testing.T) {
 		interval time.Duration
 		want     time.Duration
 	}{
-		{name: "default interval fallback", interval: 0, want: CheckinInterval},
-		{name: "negative interval fallback", interval: -time.Second, want: CheckinInterval},
-		{name: "custom interval", interval: 7 * time.Minute, want: 7 * time.Minute},
+		{name: "default interval fallback", interval: 0, want: CheckinInterval + UnreachableGrace},
+		{name: "negative interval fallback", interval: -time.Second, want: CheckinInterval + UnreachableGrace},
+		// 7 minutes jitter up to 84 seconds, 60 more than the default interval.
+		{name: "custom interval", interval: 7 * time.Minute, want: 7*time.Minute + UnreachableGrace + 60*time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := Facts{
@@ -1053,7 +1178,7 @@ func TestIsReportingAtUsesExactLivenessBoundary(t *testing.T) {
 				LastCheckinReceived: received,
 				CheckinInterval:     tc.interval,
 			}
-			deadline := received.Add(tc.want).Add(UnreachableGrace)
+			deadline := received.Add(tc.want)
 			if got := CheckinDeadline(f); !got.Equal(deadline) {
 				t.Fatalf("CheckinDeadline=%s, want %s", got, deadline)
 			}
@@ -1273,17 +1398,39 @@ func TestSystemdPickingUpTheBodyIsACrashLoop(t *testing.T) {
 	}
 }
 
-// ⚠ 收不到 agent 自己的 unit 觀測時，NRestarts 會是 0 ——
-// 而那個 0 的意思是「不知道」，不是「systemd 沒重啟過它」。
-// 舊版 agent 不觀測自己的 unit，那時候不准因為看不到就說它是部署。
-func TestUnknownNRestartsStillCountsAsCrashLoop(t *testing.T) {
-	f := healthy()
-	f.AgentRestarts1h = 5
-	f.AgentUnitSeen = false
-	f.AgentNRestarts = 0
-
-	if j := Derive(f); !strings.Contains(j.Reason, "crash-loop") {
-		t.Fatalf("看不到 systemd 的計數就當作沒事：%s", j.Reason)
+func TestAgentRestartEvidence(t *testing.T) {
+	const unknown = "The agent restarted 6 times in an hour; restart cause unknown"
+	const once = "The agent restarted 6 times in an hour; crash-loop (systemd restarted it once)"
+	const crash = "The agent restarted 6 times in an hour; crash-loop (systemd restarted it 2 times)"
+	const manual = "The agent restarted 6 times in an hour; systemd restart count=0"
+	for _, tt := range []struct {
+		name      string
+		unitSeen  bool
+		nRestarts int
+		severity  int
+		advisory  bool
+		message   string
+		state     State
+		reason    string
+	}{
+		{"unseen", false, 0, 3, false, unknown, Degraded, unknown},
+		{"once", true, 1, 4, false, once, Degraded, once},
+		{"automatic", true, 2, 4, false, crash, Degraded, crash},
+		{"manual", true, 0, 1, true, manual, Online, "Checked in 30s ago; the last task finished 10m ago"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := healthy()
+			f.AgentRestarts1h = 6
+			f.AgentUnitSeen, f.AgentNRestarts = tt.unitSeen, tt.nRestarts
+			j := Derive(f)
+			want := Finding{Kind: "agent", Code: "agent.restart-loop", Severity: tt.severity, Advisory: tt.advisory, Message: tt.message}
+			if got := findingsOf(j, "agent"); len(got) != 1 || got[0] != want {
+				t.Errorf("agent findings = %+v, want %+v", got, want)
+			}
+			if j.State != tt.state || j.Reason != tt.reason {
+				t.Errorf("got %s, %q, want %s, %q", j.State, j.Reason, tt.state, tt.reason)
+			}
+		})
 	}
 }
 

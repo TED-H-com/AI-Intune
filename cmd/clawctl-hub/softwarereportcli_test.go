@@ -7,9 +7,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func softwareCLIFixture(t *testing.T) (string, machineCommandDeps) {
@@ -93,7 +95,7 @@ func TestTheSoftwareCLIFirstLineCountsTheMachinesThatReported(t *testing.T) {
 
 	text := runSoftwareCLI(t)
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	wantHeadline := fmt.Sprintf("%s counted, %s reporting; %s",
+	wantHeadline := fmt.Sprintf("%s counted, tools reported from %s; %s",
 		cliCount(report.Machines, "device"), cliCount(report.Reporting, "device"),
 		cliCount(len(report.Tools), "tool"))
 	if len(lines) == 0 || !strings.HasPrefix(lines[0], wantHeadline) {
@@ -378,4 +380,160 @@ func cliCount(n int, noun string) string {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+func TestSoftwareCLISharedDeviceNames(t *testing.T) {
+	f, now := reportFixture(t)
+	absent := enrollViaHTTP(t, f.mux, f.store, "Fir").id
+	silent := enrollViaHTTP(t, f.mux, f.store, "Fir").id
+	enrollViaHTTP(t, f.mux, f.store, "Solo")
+	if err := f.store.RecordObservation(absent, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now,
+		CLITools: []model.CLITool{{Name: "claude"}, {Name: "gemini"}},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	base, deps := reportCLIServer(t, f)
+	var out, errOut bytes.Buffer
+	if err := runSoftwareReportCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	headline, _, _ := strings.Cut(text, "\n")
+	if !strings.HasSuffix(headline, "2 tools, none with a reported version.") {
+		t.Errorf("unexpected headline %q", headline)
+	}
+	for _, want := range []string{"Fir · " + absent[:8] + " Not on this device", "Fir · " + silent[:8] + " Never reported", "Solo Never reported"} {
+		count := 0
+		for line := range strings.Lines(text) {
+			if strings.HasPrefix(strings.Join(strings.Fields(line), " "), want+" ") {
+				count++
+			}
+		}
+		if count != 2 {
+			t.Errorf("got %d rows starting with %q, want one per tool", count, want)
+		}
+	}
+}
+
+// Versions come from devices: none of them may move
+// the cursor, retitle the window or reorder text in the operator's terminal.
+func TestSoftwareCLIPrintsDeviceTextWithoutTerminalControls(t *testing.T) {
+	f, now := reportFixture(t)
+	if err := f.store.UpsertMachine(store.Machine{MachineID: "second-device", DisplayName: "Second", OS: "linux", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	batches := map[string][]model.CLITool{
+		f.machine.id: {
+			// Trailing whitespace still parses as a version, so it becomes the
+			// fleet's newest and reaches the tool line and its next step.
+			{Name: "claude", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "2.1.195\r\v"},
+			// A tool on one version names it in its own line.
+			{Name: "codex", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "0.165.0\r"},
+			{Name: "openclaw", Present: true, OnPath: true, PresentEvidence: "path",
+				VersionPackageJSON: "2026.6.10\x1b]0;retitled\x07",
+				Path:               softwareCLIMeasuredFile, RealPath: softwareCLIMeasuredFile,
+				PathSource: "login", RunningPID: 9182, RunningScript: softwareCLIRunningFile,
+				RunningExe: "/usr/bin/node"},
+		},
+		"second-device": {
+			{Name: "claude", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "2.1.100"},
+		},
+	}
+	for id, tools := range batches {
+		if err := f.store.RecordObservation(id, model.ObservationBatch{
+			SchemaVersion: model.SchemaVersion, MeasuredAt: now, CLITools: tools,
+		}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, deps := reportCLIServer(t, f)
+	var out, errOut bytes.Buffer
+	if err := runSoftwareReportCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps); err != nil {
+		t.Fatalf("err=%v errOut=%s", err, errOut.String())
+	}
+	text := out.String()
+	for i, r := range text {
+		if (unicode.IsControl(r) && r != '\n') || unicode.Is(unicode.Cf, r) {
+			t.Fatalf("terminal control %U at byte %d in:\n%q", r, i, text)
+		}
+	}
+	for _, want := range []string{"2.1.195", "2026.6.10\uFFFD]0;retitled\uFFFD", "upgrade the devices that are behind to 2.1.195", "all on 0.165.0",
+		softwareCLIMeasuredFile, softwareCLIRunningFile} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("report lost %q:\n%s", want, text)
+		}
+	}
+}
+
+// A path a device reports with control characters or beyond the length the
+// client accepts still lets the software report print, with the characters
+// replaced and the path cut short.
+func TestSoftwareCLIPrintsDevicePathsItCanShow(t *testing.T) {
+	f, now := reportFixture(t)
+	long := "/opt/" + strings.Repeat("d", 1100) + "/cli.js"
+	tools := []model.CLITool{
+		{Name: "openclaw", Present: true, OnPath: true, PresentEvidence: "path",
+			VersionReported: "2026.6.10", Path: softwareCLIMeasuredFile, RealPath: softwareCLIMeasuredFile,
+			PathSource: "login", RunningPID: 9182, RunningScript: "/opt/claw\x1b]0;retitled\a/cli.js"},
+		{Name: "codex", Present: true, OnPath: true, PresentEvidence: "path",
+			VersionReported: "0.165.0", Path: "/usr/bin/codex", RealPath: "/usr/bin/codex",
+			PathSource: "login", RunningPID: 9183, RunningScript: long},
+		// A version read from disk with a line ending is the same version.
+		{Name: "claude", Present: true, OnPath: true, PresentEvidence: "path", VersionPackageJSON: "2.1.195\r\n"},
+	}
+	if err := f.store.RecordObservation(f.machine.id, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now, CLITools: tools,
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	base, deps := reportCLIServer(t, f)
+	var out, errOut bytes.Buffer
+	if err := runSoftwareReportCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps); err != nil {
+		t.Fatalf("err=%v errOut=%s", err, errOut.String())
+	}
+	text := out.String()
+	for _, want := range []string{"/opt/claw\uFFFD]0;retitled\uFFFD/cli.js", "/opt/" + strings.Repeat("d", 900), "claude: installed on 1 of 1 device, all on 2.1.195."} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("report lost %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, long) {
+		t.Fatalf("report printed the whole %d-byte path", len(long))
+	}
+}
+
+// A tool name a device reports with surrounding spaces shows them as U+FFFD and
+// a tool without a name is left out, so the software report still prints.
+func TestSoftwareCLIPrintsToolNamesItCanShow(t *testing.T) {
+	f, now := reportFixture(t)
+	tools := []model.CLITool{
+		{Name: "codex", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "0.165.0"},
+		{Name: "codex ", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "0.1.0"},
+		{Name: "\u00a0claude", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "0.2.0"},
+		{Name: "", Present: true, OnPath: true, PresentEvidence: "path", VersionReported: "0.3.0"},
+	}
+	if err := f.store.RecordObservation(f.machine.id, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now, CLITools: tools,
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	base, deps := reportCLIServer(t, f)
+	var out, errOut bytes.Buffer
+	if err := runSoftwareReportCommandWithDeps(t.Context(), []string{"--hub-url", base}, &out, &errOut, deps); err != nil {
+		t.Fatalf("err=%v errOut=%s", err, errOut.String())
+	}
+	text := out.String()
+	for _, want := range []string{
+		"codex: installed on 1 of 1 device, all on 0.165.0.",
+		"codex\uFFFD: installed on 1 of 1 device, all on 0.1.0.",
+		"\uFFFDclaude: installed on 1 of 1 device, all on 0.2.0.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("report lost %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "0.3.0") {
+		t.Fatalf("report lists a tool without a name:\n%s", text)
+	}
 }

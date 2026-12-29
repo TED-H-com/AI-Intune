@@ -14,7 +14,8 @@ import (
 )
 
 const (
-	OperatorMachineDisplayNameMaxBytes = 256
+	OperatorMachineDisplayNameMaxBytes = boundedtext.MachineDisplayNameMaxBytes
+	OperatorMachineDisplayNameDetail   = "Enter a device name of up to 256 bytes without control or formatting characters or leading or trailing spaces."
 
 	OperatorCodeMachineRenameInvalid              = "MACHINE_RENAME_INVALID"
 	OperatorCodeMachineRenameUnchanged            = "MACHINE_RENAME_UNCHANGED"
@@ -260,15 +261,24 @@ func machineDisplayNameTaken(q machineRenameQuery, machineID, displayName string
 	return true, nil
 }
 
-func validateMachineRenameIntent(displayName, current string) *OperatorRequestError {
+// ValidateMachineDisplayName applies to a new name. A confirmation must
+// match the stored name exactly, even when that name exceeds the limit.
+func ValidateMachineDisplayName(displayName string) error {
 	if strings.TrimSpace(displayName) == "" || displayName != strings.TrimSpace(displayName) ||
 		len(displayName) > OperatorMachineDisplayNameMaxBytes || !utf8.ValidString(displayName) {
-		return machineRenameError(OperatorCodeMachineRenameInvalid)
+		return operatorEnrollTokenRejection(OperatorCodeBadDisplayName)
 	}
 	for _, char := range displayName {
 		if unicode.IsControl(char) || unicode.Is(unicode.Cf, char) {
-			return machineRenameError(OperatorCodeMachineRenameInvalid)
+			return operatorEnrollTokenRejection(OperatorCodeBadDisplayName)
 		}
+	}
+	return nil
+}
+
+func validateMachineRenameIntent(displayName, current string) *OperatorRequestError {
+	if err := ValidateMachineDisplayName(displayName); err != nil {
+		return machineRenameError(OperatorCodeMachineRenameInvalid)
 	}
 	if displayName == current {
 		return machineRenameError(OperatorCodeMachineRenameUnchanged)
@@ -279,7 +289,7 @@ func validateMachineRenameIntent(displayName, current string) *OperatorRequestEr
 func machineRenameError(code string) *OperatorRequestError {
 	switch code {
 	case OperatorCodeMachineRenameInvalid:
-		return operatorError(code, "display_name cannot be empty, start or end with spaces, or contain control characters, and must be at most 256 bytes.")
+		return operatorError(code, OperatorMachineDisplayNameDetail)
 	case OperatorCodeMachineRenameUnchanged:
 		return operatorError(code, "The new display_name matches the current name, so there is nothing to change.")
 	case OperatorCodeMachineRenameNameTaken:

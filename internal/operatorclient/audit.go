@@ -22,10 +22,8 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-// A legal 100-item page can exceed the general 1 MiB response cap. Every
-// string in AuditEvent is bounded by the safe projection, writeJSON disables
-// HTML escaping, and JSON escaping can at most double those bounded bytes;
-// 4 MiB therefore leaves headroom while retaining a hard response limit.
+// A 100-item page can exceed the general 1 MiB response cap. Keep a hard
+// response limit even when a decision lists many reported identities.
 const maxAuditResponseBytes int64 = 4 << 20
 
 func (c *Client) AuditEvents(ctx context.Context, request operator.AuditListRequest) (operator.AuditListResult, error) {
@@ -69,6 +67,12 @@ func (c *Client) AuditEvents(ctx context.Context, request operator.AuditListRequ
 
 func encodeAuditListQuery(request operator.AuditListRequest) (url.Values, int, operator.AuditDenialMode, error) {
 	query := make(url.Values)
+	if request.AuditID != nil {
+		if *request.AuditID <= 0 {
+			return nil, 0, "", errors.New("operator client: audit_id must be positive")
+		}
+		query.Set("audit_id", strconv.FormatInt(*request.AuditID, 10))
+	}
 	for _, field := range []struct {
 		name  string
 		value string
@@ -185,6 +189,9 @@ func validateAuditListResult(result operator.AuditListResult, request operator.A
 		result.UnknownOutcome != result.Total-result.Succeeded-result.Failed {
 		return errors.New("operator client: inconsistent audit totals or page size")
 	}
+	if request.AuditID != nil && (result.MatchedTotal > 1 || result.NextCursor != nil) {
+		return errors.New("operator client: multiple events for one audit ID")
+	}
 	denials := result.Denials
 	if denials.Mode != denialMode || denials.Matched < 0 || denials.Included < 0 || denials.Omitted < 0 ||
 		denials.Included > denials.Matched || denials.Omitted != denials.Matched-denials.Included ||
@@ -295,14 +302,14 @@ func validateAuditEvent(item operator.AuditEvent, request operator.AuditListRequ
 		value *string
 		max   int
 	}{
-		{"machine_id", item.MachineID, 512}, {"reason", item.Reason, 2048},
+		{"machine_id", item.MachineID, 512}, {"machine_name", item.MachineName, 256}, {"reason", item.Reason, 2048},
 		{"idempotency_key", item.IdempotencyKey, 512}, {"request_digest", item.RequestDigest, 512},
 		{"who_node", item.WhoNode, 512}, {"who_user", item.WhoUser, 512},
 		{"who_unavailable", item.WhoUnavailable, 1024}, {"user_agent", item.UserAgent, 512},
 		{"auth_subject", item.AuthSubject, 512}, {"auth_node_id", item.AuthNodeID, 512},
 		{"auth_capability", item.AuthCapability, 512}, {"auth_method", item.AuthMethod, 256},
 		{"auth_decision", item.AuthDecision, 256}, {"boundary_decision", item.BoundaryDecision, 256},
-		{"source_kind", item.SourceKind, 256}, {"detail", item.Detail, 2048},
+		{"source_kind", item.SourceKind, 256}, {"detail", item.Detail, item.DetailLimit()},
 	} {
 		if field.value != nil {
 			if err := validateAuditResponseText(field.name, *field.value, field.max, true); err != nil {
@@ -318,8 +325,9 @@ func validateAuditEvent(item operator.AuditEvent, request operator.AuditListRequ
 		return err
 	}
 	knownAction := store.IsKnownAuditAction(store.AuditAction(item.Action))
+	missingSubject := item.Subject == "" && !item.IsServiceTokenList()
 	if issues["invalid_at"] != (item.At == nil) || issues["unknown_action"] != !knownAction ||
-		issues["unknown_outcome"] != (item.Outcome == nil) || issues["empty_subject"] != (item.Subject == "") ||
+		issues["unknown_outcome"] != (item.Outcome == nil) || issues["empty_subject"] != missingSubject ||
 		issues["empty_source_addr"] != (item.SourceAddr == "") {
 		return errors.New("audit issues contradict represented evidence")
 	}
@@ -330,7 +338,7 @@ func validateAuditEvent(item operator.AuditEvent, request operator.AuditListRequ
 		return errors.New("audit outcome is not canonical")
 	}
 	allowedAltered := map[string]bool{
-		"action": true, "subject": true, "source_addr": true, "machine_id": true, "reason": true,
+		"action": true, "subject": true, "source_addr": true, "machine_id": true, "machine_name": true, "reason": true,
 		"idempotency_key": true, "request_digest": true, "who_node": true, "who_user": true,
 		"who_unavailable": true, "user_agent": true, "auth_subject": true, "auth_node_id": true,
 		"auth_capability": true, "auth_method": true, "auth_decision": true,
@@ -349,6 +357,12 @@ func validateAuditEvent(item operator.AuditEvent, request operator.AuditListRequ
 		store.IsOperatorTransportRejectionDetail(*item.Detail)
 	if item.TransportRejection != expectedTransportRejection {
 		return errors.New("transport-rejection classification contradicts canonical evidence")
+	}
+	if request.AuditID != nil && item.AuditID != *request.AuditID {
+		return errors.New("audit item does not match audit_id filter")
+	}
+	if item.MachineName != nil && item.MachineID == nil {
+		return errors.New("audit machine_name requires a machine_id")
 	}
 	if request.MachineID != "" && (item.MachineID == nil || *item.MachineID != request.MachineID) {
 		return errors.New("audit item does not match machine_id filter")
@@ -444,6 +458,7 @@ func auditClientFilterDigest(request operator.AuditListRequest, denials operator
 	}
 	body := struct {
 		Version     int                      `json:"v"`
+		AuditID     *int64                   `json:"audit_id,omitempty"`
 		MachineID   string                   `json:"machine_id"`
 		Actions     []store.AuditAction      `json:"actions"`
 		Outcome     store.AuditOutcome       `json:"outcome"`
@@ -455,7 +470,7 @@ func auditClientFilterDigest(request operator.AuditListRequest, denials operator
 		To          string                   `json:"to"`
 		Denials     operator.AuditDenialMode `json:"denials"`
 	}{
-		Version: operator.AuditReadSchemaVersion, MachineID: request.MachineID, Actions: actions,
+		Version: operator.AuditReadSchemaVersion, AuditID: request.AuditID, MachineID: request.MachineID, Actions: actions,
 		Outcome: request.Outcome, Principal: request.Principal, Capability: request.Capability,
 		SourceKind: request.SourceKind, Correlation: request.Correlation,
 		From: auditClientCursorTime(request.From), To: auditClientCursorTime(request.To), Denials: denials,

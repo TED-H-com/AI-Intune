@@ -27,7 +27,7 @@ func (s *Server) offlineAlertsRoutes(mux *http.ServeMux) []string {
 func (s *Server) offlineAlerts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.RawQuery != "" || r.URL.ForceQuery {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("schedules.offline.query"))
+		s.renderQueryRefusal(w, r, http.StatusBadRequest, localized("schedules.offline.query"))
 		return
 	}
 	view := offlineAlertsPage{}
@@ -50,6 +50,10 @@ func (s *Server) offlineAlerts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.Path == offlineAlertsBack+"/preview" {
+			reason, ok := s.previewReason(w, r, r.PostForm.Get("reason"), "", offlineAlertsBack, localized("schedules.offline.failed"))
+			if !ok {
+				return
+			}
 			preview, err := s.operator.PreviewOfflineAlertSettings(minutes)
 			if err != nil {
 				s.offlineAlertError(w, r, err)
@@ -60,7 +64,7 @@ func (s *Server) offlineAlerts(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, r, "Unable to create request key", err)
 				return
 			}
-			view = offlineAlertsPage{Settings: preview.Current, Preview: &preview, Reason: r.PostForm.Get("reason"), Key: key}
+			view = offlineAlertsPage{Settings: preview.Current, Preview: &preview, Reason: reason, Key: key}
 		} else {
 			rev, err := strconv.ParseInt(r.PostForm.Get("expected_revision"), 10, 64)
 			if err != nil || rev < 0 {
@@ -76,7 +80,7 @@ func (s *Server) offlineAlerts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.render(w, r, "offline_alerts.html", page{TitleText: localized("schedules.offline.heading"), Nav: "tenant-offline-alerts", Now: time.Now().Local().Format("2006-01-02 15:04"), OfflineAlerts: &view})
+	s.render(w, r, "offline_alerts.html", page{ReturnTo: offlineAlertsBack, TitleText: localized("schedules.offline.heading"), Nav: "tenant-offline-alerts", Now: time.Now().Local().Format("2006-01-02 15:04"), OfflineAlerts: &view})
 }
 
 func (s *Server) offlineAlertFormError(w http.ResponseWriter, r *http.Request) {

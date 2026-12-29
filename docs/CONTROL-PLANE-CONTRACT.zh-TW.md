@@ -201,6 +201,10 @@ restore-drill 原本另有一條
 「operator 成功卻沒回 operation ID」的 Web fallback audit；Store fresh／replay 成功都只會在合法
 operation 已寫入並讀回後回傳，因此該分支不可達，已直接移除而不是搬成新的相容路徑。
 
+### Agent 回報時的回應
+
+Hub 接受錯誤記錄上傳時，`POST /v1/checkins` 的成功回應會包含 `"error_ingest":true`，停用收集時則省略此欄位。Agent 以最近一次成功回應為準。啟動後首次收到啟用通知，或在未收到此欄位後再次收到啟用通知時，若 Agent 仍在等待 HTTP 404 後的一小時重試期限，就會取消等待並立即重試。若再次收到 404，Agent 會重新等待一小時。連續收到啟用通知不會取消等待。詳見[錯誤記錄上傳](ERROR_API.zh-TW.md#上傳)。
+
 ## 4. 一個 app update 的閉環
 
 ```text
@@ -293,7 +297,15 @@ Credential rows 同樣由 observer agent 在 machine bearer 下產生，status �
 method；`configured` 只代表本機檔案的到期時間未到，不是 session validity。DTO 保留 bounded note/error、
 file/refresh/expiry clocks、Hub 觀測 clocks 與 append-only refresh history，但 active account 只回
 `active_account_selected`／count，不回識別碼；token、hash 與其他 secret-bearing fields 不存在於 Store/API DTO。
-同 provider 的 peer 只證明另一台曾自動續期，不證明兩台是同一張票，且每列最多六個 peers。
+每個新檔案時間最早收到的觀測，狀態為 `configured` 或 `expires_soon`，且到期或更新時間比前一個檔案晚或從無到有，`refreshes_seen` 才加一次。
+本機的 `file_mtime` 是目前檔案的寫入時間，同儕的 `file_mtime` 則是最近一次符合續期條件的檔案時間。
+只列出未退役、同一家供應商的登入至少續期一次且仍可用的同儕。
+截至評估時收到的最新回報必須可讀，狀態為 `configured` 或 `expires_soon`。若有回報 `expires_at`，該時間必須晚於評估時間。
+每列最多列出六個同儕。供應商相同無法證明兩台裝置使用同一張票。
+
+主控台與 CLI 依憑證來源區分「儲存的登入無效」與「最近一次請求失敗」。
+機器證據和變更中，只有來自 `claude-automation` 或 `agy` 且狀態為 `failed` 的憑證帶有 `failure_source`。
+此欄位補充說明狀態，不會產生變更事件，也不會列入 `changed_fields`。其他來源值不會公開。
 
 Occupancy rows 只從 Hub append-only `ticket_occupancy_observation` 聚合真的完成回合，不讀 process 或憑證檔。
 OpenClaw task log 是 producer、observer agent 是 relay、Hub 是 aggregator；provider/source 保留上游原文不正規化，
@@ -308,6 +320,12 @@ provider/source 最多列六個 agent 並回 exact total/truncated。最新 Open
 `status_is_outcome=false`、`terminal_outcome_recorded=false`。OpenClaw observation 與 DB section 的
 存在性另以 `observed`／`db_observed` 分開，所有列表回 pre-limit truthful total/truncated。
 
+裝置沒有身分衝突時，預覽及接受身分的 API 都會傳回 HTTP 409 `IDENTITY_NO_CONFLICT`。CLI 會顯示裝置名稱或 `--machine` 指定的值，並說明沒有變更。
+接受裝置身分後，裝置頁收據顯示目前的帳號名稱。找不到帳號時，顯示原先記錄的操作員識別碼。
+稽核與時間軸會顯示操作員、已接受的身分提示（讀取時清理並限制為 256 位元組）及原因。
+`identity-accept` 稽核記錄保留操作員的固定識別碼。成功記錄的詳細資料依接受當下的預覽順序列出每個身分、首次與最後回報時間（UTC）及回報次數，並標示保留的身分。兩個時間相同時只顯示一次。僅有註冊資料的身分顯示回報零次，不列時間。
+即使沒有健康狀態變更記錄，時間軸與匯出的 CSV 也會在接受身分的那一列顯示這些資料。重送相同決定會傳回原收據，不會新增記錄。
+
 Devices > Lifecycle 也已落在同一結構：`GET /v1/operator/machines/{id}/lifecycle`、
 `POST /v1/operator/machines/{id}/lifecycle-preview` 與
 `PUT /v1/operator/machines/{id}/lifecycle` 共用 `operator.Service` 與唯一 canonical Store
@@ -319,8 +337,12 @@ credential/pending-ticket 的存在性與當下是否允許驗證／兌換，不
 Preview 綁定這些影響、exact revision 與非終態 job 數；它另回
 `open_agent_session_count`，只表示這台機器在 preview 時開啟的終端工作階段數。這個數字不進
 impact、preview digest、apply response 或 immutable receipt，工作階段開關不會讓被退役者把
-preview 刷成 stale。active→retired 有任何非終態 job 時以 `nonterminal_jobs` blocker 拒絕，
-因為退役後 agent 會立即失去身分驗證。
+preview 刷成 stale。退役 preview 另回 `attention_items_closed`（preview 時開啟的待處理事項數）與
+`attention_items_quiet`（其中已確認或延後處理的數量），兩者都不進 digest 或 receipt。退役在同一 transaction
+關閉所有開啟的項目並結束其決定；恢復不重開任何項目，仍存在的問題五分鐘後開成新項目。退役 preview 另回 `queued_jobs_withdrawn`：
+排給這台機器、它還沒領取的裝置動作（同步裝置資料、收集診斷資料、診斷工作單）數量。退役在同一 transaction 把它們結束為 `rejected`，
+這個數字不進 digest 或 receipt。active→retired 有其他非終態 job 時以 `nonterminal_jobs` blocker 拒絕，
+因為退役後 agent 會立即失去身分驗證。機器領取了 preview 計入的排隊動作後，那份 preview 就失效。
 
 Retire 閣住 machine bearer 驗證與未過期 pending enrollment-ticket 兌換，並結束套用時仍開啟的
 終端工作階段；preview 顯示的數字不承諾套用時恰好結束同樣數量。它保留
@@ -332,7 +354,8 @@ receipt 與原始 structured audit 同 transaction commit；no-op 只留 receipt
 且不建 event。成功與拒絕 replay 都使用原判決，不重新解釋後來狀態。這份
 契約有 Store/service/API/strict-client/Web/CLI 合約測試，並已由 `c91695b` live 驗收（實機紀錄是私人工作筆記，不在這個公開倉庫）。
 
-Devices 的「重新命名」是 **Hub 名冊顯示名稱** mutation，不是遠端 hostname mutation。
+裝置頁的「重新命名」會變更 **Hub 名冊顯示名稱**，遠端主機名稱維持不變。
+建立註冊票、核准加入和重新命名時，新名稱限 1 至 256 個 UTF-8 位元組。主控台會即時顯示位元組數。確認時仍須輸入完整的原名。
 `POST /v1/operator/machines/{id}/display-name-preview` 與
 `PUT /v1/operator/machines/{id}/display-name` 以 immutable machine ID 鎖定目標；preview digest
 再綁目前名稱、新名稱與固定影響，apply 要操作員逐字確認目前名稱。套用前若目前名稱已變，
@@ -388,7 +411,8 @@ live ledger 已有 agent-03 的 `fleet_peer_agent` 以另一組 bearer、另一�
 產生的獨立 verification；executor provenance 仍是原 machine bearer，兩段不互相取代。
 Noop diagnostic 已是 canonical operator operation：Diagnostics Web、兩條 operator JSON mutation
 與 `job create --kind noop` HTTP CLI 共用 `operator.Service.CreateDiagnosticNoop`。Preview 綁 machine
-lifecycle、active-job occupancy、OpenClaw revision 與固定 `{"kind":"noop"}` spec；apply 以 typed
+名稱與 lifecycle、`jobs_enabled`、active-job occupancy、timeout 與固定 `{"kind":"noop"}` spec；OpenClaw revision
+只顯示不綁，因為機隊裡每次 OpenClaw 部署與每張 noop 都會讓它前進；apply 以 typed
 display name、reason、preview digest 與 idempotency key 原子建立 desired state、job、receipt 和 audit。
 Agent claim/lease/event/verification/complete/reject callbacks 的 per-machine bearer 邊界不變。
 
@@ -487,7 +511,12 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、
 Path=/ cookie 保存；返回位置必須是單一、長度受限、不含 control/format 字元的同站 request URI。
-這條 `view` route 不開 Store、不留 audit，也不建立第三種語系 fallback；它是啟動檢查唯一放行的
+GET 和 HEAD 頁面保留目前路徑與查詢參數。在預覽頁面切換語言會以 GET 返回原表單。
+操作結果或拒絕頁面使用同站返回連結的路徑與查詢參數。若 POST 回應沒有有效的返回頁面，則返回 `/`。
+在「待處理事項」的預覽或拒絕頁面切換語言時，會保留有效的裝置篩選條件並返回佇列。篩選條件遭拒時，則返回所有裝置的佇列。
+表單格式錯誤或語言不受支援時，會以目前的語言回傳 HTTP 400，保留主控台導覽且不變更偏好。
+返回連結使用唯一且通過驗證的同站位置，否則返回 `/`。
+這條 `view` route 不寫入機隊資料或稽核記錄，也不建立第三種語系 fallback；它是啟動檢查唯一放行的
 unsafe `view` route，cross-site POST 仍在 handler 前被拒。沒有 cookie 時依 `Accept-Language`
 選語系：`en` 選英文，`zh-Hant`／`zh-TW`／`zh-HK`／`zh-MO` 選繁體中文，`zh-CN` 與其他語言略過；
 都沒有就是英文。回應帶 `Content-Language` 與 `Vary: Cookie, Accept-Language`。兩種語系都涵蓋
@@ -512,6 +541,14 @@ Audit read 由 `/audit`、`GET /v1/operator/audit-events` 與 `clawctl-hub audit
 `denials=all` 才完整顯示。這是 live keyset，不是 snapshot；unsafe denial 又有最新 1000 筆
 bounded ring，因此 restore、VACUUM 或 ring deletion 後不能把舊 cursor 當 durable generation token。
 
+`audit_id`（CLI 為 `--audit-id`）是正十進位整數，與其他篩選條件一起套用。每筆記錄的 `machine_name` 是目前裝置名稱，查無裝置時為 `null`。時間軸上個別操作員動作的連結以 `#audit-<id>` 結尾，直接跳到篩選條件上方的該筆記錄。「動作（可複選）」預設收合。「查看前後記錄」保留同一裝置與期間。
+
+操作員動作未讀完時，時間軸會連至 `/audit`，帶入 `machine_id`、精確到整秒的 UTC RFC 3339 起訖時間 `from` 和 `to`（含兩端）及 `denials=all`，可逐頁查看所有動作。時間軸 CSV 會為每個未讀完的來源在檔尾加一列 `incomplete`，列出期間結束時間、來源名稱與英文提示，詳細資料留空。只有操作員動作的提示列會附上相同的稽核記錄路徑。事件總數不含提示列。
+
+`service-token-list` 的對象留空時表示「所有服務權杖」。只有其他動作的對象留空時，儲存層與用戶端才要求 `empty_subject` 標記。主控台依所選語言顯示 `issues` 中各項問題的名稱。
+
+稽核記錄與裝置時間軸使用相同的動作與來源名稱。健康問題的決定會顯示「需要注意」頁面的標題與記錄的對象。展開「識別碼」可查看原始對象。已記錄的詳細資料保留原文。
+
 `action` 這個 filter 與列上的 `unknown_action` 標記都來自 `store` 的 canonical action 目錄。
 **加一個新的 audit action 時，寫入面與這份目錄要一起改**：漏掉讀取面不會 compile error，
 但那個動作寫下的每一列都會被標成產品認不得的證據，而且任何 filter 都找不到它
@@ -526,8 +563,9 @@ window、evaluation instant 與所有 append-source/retention ceilings；retenti
 以 `410` fail closed。Store 先下推 exact filters，篩選後 traversal 的 `total`／`matched_total` 必須
 相等，kind counts 也只計該集合。每次最多檢查 250,000 筆 observation window rows、每個 selected
 source 250,000 筆 malformed timestamps、10,000 endpoint keys、10,000 transitions、32 MiB candidate
-metadata 與 32 MiB endpoint payload；超限 `422`、兩個 read slot 已滿 `429`、10 秒
-逾時 `503`。Typed safe DTO 不直接序列化 Store payload，也不輸出 hostname/account/path/PID/argv 或
+metadata 與 32 MiB endpoint payload；超限回 `422`。兩個查詢名額都在使用時，最多等兩秒，取消請求就停止等待。
+若仍無空位，API 回 `429 CHANGE_READ_BUSY`。查詢的 10 秒期限包含等待時間，逾時回 `503 CHANGE_READ_TIMEOUT`。
+這兩種回應都包含 `Retry-After: 1`。主控台保留導覽列，「重試」連回原查詢網址。Typed safe DTO 不直接序列化 Store payload，也不輸出 hostname/account/path/PID/argv 或
 free-form note/error/reason；非公開 credential／CLI／systemd subject 一律固定遮罩且不能查詢。
 systemd 的 `present` 是三態：`true` 是量到 unit 存在；`false` 必定同時帶 `measured=true`，
 代表 systemctl 明確回答沒有這個 unit；`null` 同時帶 `measured=false`，代表這一輪沒拿到
@@ -544,6 +582,7 @@ append-only transition event ledger；升級會回填 surviving spans，但對�
 Ticket usage read 由 `/reports/tickets`、`/reports/tickets.csv`、`GET /v1/operator/tickets` 與
 `clawctl-hub tickets` 共用 `operator.Service.ListTicketsContext`。查詢採 Hub `received_at` 的固定
 `[from,to]` 交易快照，預設 7 天、最多 30 天，可用 SHA-256 opaque provider reference 精確下鑽。
+主控台會選取連結指定的 1 至 30 天，套用篩選條件與匯出 CSV 時保留相同天數。
 Store 在 materialize 前固定 250,000 candidate rows 與 32 MiB evidence bytes 上限；operator DTO 再固定
 100 providers、每 provider 50 machines、50 agents、5 error variants，以及 256-byte identity／2048-byte
 error text。所有文字使用共用 scrub/truncation metadata，完成回合與驗證成功分開，報到率低於 80%
@@ -552,27 +591,30 @@ error text。所有文字使用共用 scrub/truncation metadata，完成回合�
 資料揭露由 `/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
 `GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
 `clawctl-hub machine data` 共用同一份目錄。它回答的是「這個 Hub 手上有這台機器的什麼」：
-十四類資料涵蓋二十四張存著 `machine_id` 的表，各自說出留的是什麼、誰產生的（機器自報／Hub 判定／
-操作員輸入）、含不含自由文字、留多久、退役之後還剩什麼。
+20 類資料涵蓋 71 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。
+每類列出來源、內容、自由文字、保留期、退役後的影響和查看頁面。
+目錄涵蓋兩個資料庫，包含從屬與共用資料。每張表只計一次，用量核准和磁碟核准只計入各自的類別。
 
-⚠ 目錄不自己抄任何對照表。哪些表存著機器的資料由 SQLite 的 `machine_id` 欄位回答；哪些表會被
-時間清、看哪一個保留期由 `pruneJobs` 與已驗證的 FK cascade 回答；「留多久」讀的是這台 Hub 現行
-的保留期。`machine_job_capabilities` 沒有自己的 Hub 時刻，它綁在 exact check-in 上並隨父列清除，
-不能被講成永久保留。一個自己抄一份的揭露面會漂，而漂掉的樣子是產品承諾了一個它不會遵守的
-保留期。同一類裡的表必須全部同一種待遇——半數被清、半數留著的類別只給得出一句保留期，而那
-一句對其中一半是假的，所以那種類別拒絕算出結果而不是挑一邊講。
+- **錯誤紀錄**包含經 Hub 遮蔽敏感內容的裝置警告與錯誤，依指紋和裝置時間各存一筆。每台裝置在任一小時內最多儲存 240 筆，超出上限而未儲存的紀錄筆數和發生次數，以世界協調時間按裝置逐小時統計。紀錄自收到起保留 30 天，統計自收到當小時的整點起保留 30 天，最新一筆也會到期。
+- **磁碟清理**的已完成報告和磁碟壓力紀錄自建立起保留 30 天，未完成的上傳保留 24 小時。每台裝置每個範圍的計時器歷史最多 10 筆，保留 14 天，最新一筆永遠保留。告警清除後保留 90 天。金絲雀測試結果按世界協調時間保留 90 個日曆日，包含今天。預留新通知名額時，清除超過 48 小時的通知預算紀錄。成長樣本自收到起保留 25 小時。核准、清單、隔離與還原紀錄、到期工作、摘要、指派、權責、最後收到計時器回報的時間、未清除的告警和最新掛載點速率不按時間清除。
+- **無進展迴圈證據**依目前的取樣視窗清除。Hub 收到任一裝置的活動回報時，會清除已滿一個視窗的樣本與閒置超過 24 小時的串流基準。有進展或事件解決時會清除對應樣本。事件歷史不按時間清除。
+- **AI 用量**依各組現行原則中最長的保留期計算。沒有已發佈的原則時，每日總計、帳號和上傳收據分別自當日、最後出現或收到時起保留 400 天。每小時的用量自該小時起保留 30 天。工作階段、工作單、建議和相關核准分別自最後更新、當日或建立時起保留 90 天。建議延後處理期間，若預定重新開啟時間較晚，建議和目前的核准改從該時間起算。重新開啟後就清除該時間。保留檔案重送檢查點，不儲存任務標籤。
+- **指派**包含裝置就緒設定、機隊就緒設定檔和各台 Linux 主機共用的設定檔。
 
-單機那一份逐類量列數、最舊與最新，時間一律用 Hub 自己的鐘。沒有 Hub 時刻的列照樣算進列數，
-但不進最舊 / 最新，也不被擺到某一個時刻上；生產庫裡真的有這種列。會被時間清的類別另外給出
-現行保留期算出來的清除界線，並說明每一組最新的那一列永遠留著。揭露面只讀不寫；退役不刪任何
-一列，它改變的只有「不再有新的一列」。
+單機頁計入所有列，只有帶有 Hub 時間的列才列入最舊與最新時間。
+有六類資料使用單一清除界線。報到、觀測、票證使用量和沉默失敗各保留每組最新的一列。
+健康狀態記錄在問題解決或決定失效後起算保留期。另有四類資料分別列出各項紀錄的保留期。
+資料揭露只讀不寫。退役不刪除任何紀錄，保留期繼續計算。
 
 註冊報告由 `/reports/enrollment`、`/reports/enrollment.csv`、`GET /v1/operator/enrollment-report`
 與 `clawctl-hub report enrollment` 共用 `operator.Service.EnrollmentReport`。它回答一句話：說好要
 納管的機器，來了沒有。開一張票就是有人明確說出「我打算納管這台」，從那一刻起這一列就在分母裡。
 名冊上的每一列剛好落在一個階段——已納管、拿了憑證沒回來、等它來、票過期沒用、沒有票可以用、
-已退役——每一個階段各自附一句「這是什麼」與一句「下一步做什麼」，Web、JSON、terminal 與 CSV
-講的是同一組句子。
+已退役——每個階段的含義與下一步在主控台、JSON、終端機和 CSV 中都相同。
+
+儀表板、裝置清單和裝置頁首只在註冊票仍可用時顯示「待註冊」。若顯示「票過期沒用」或
+「沒有票可以用」，請將該筆註冊退役。開新票會新增一筆註冊。恢復管理後，裝置可以繼續使用
+仍有效的憑證或未過期的註冊票。
 
 ⚠ 這份報告不自己判斷任何一件事實。「報到過沒有」讀的是機隊清單那一份 `machineSummariesFrom`
 投影裡的最後一次報到；「票過期了沒有」讀的是單機頁在用的同一條 SQL 判準
@@ -614,6 +656,9 @@ Machines list 舊 schema／回應裡仍存在的 `expected` 欄位不參與判�
 過期由 `expected_revision` 這個 precondition 擋，送出時逐字比對。上限本身不擋 preview，只有
 真的開票那一次擋：那一次數發生在開票的同一筆 writer transaction 裡，因為開票會加一列名冊。
 
+`clawctl-hub enroll-token --preview` 顯示確認前後的裝置總數、權杖有效期及預計到期時間（UTC）。
+建立指令會帶入預覽摘要與新的請求金鑰。達到上限時，預覽會列出裝置數與上限，請操作員將不再使用的裝置退役或提高上限後再預覽，不會顯示建立指令。
+
 到上限時開票回 `409 ENROLLMENT_LIMIT_REACHED`，不是 400——那是機隊現在的事實，不是送錯的
 request：同一份 body 在退役一台或把上限調高之後就會成立，回 400 會叫呼叫端去改一個沒有錯的
 body。預覽過期回 `412 ENROLLMENT_LIMIT_PREVIEW_STALE`。每一次改上限與每一次被上限擋下的
@@ -623,6 +668,15 @@ body。預覽過期回 `412 ENROLLMENT_LIMIT_PREVIEW_STALE`。每一次改上限
 `clawctl-hub report software` 與總覽上那張「工具版本」共用
 `operator.Service.SoftwareReport`。它回答「機隊上裝了什麼、各是哪一版、哪幾台沒有」，
 只讀 Hub 已經在收的 `cli_tool` 觀測，不新增任何要 agent 自己說「我做到了」的欄位。
+網頁、CLI 與 JSON 的軟體清查摘要依每個工具回報的版本數統計。只有回報一種版本的工具才算版本一致。
+沒有回報版本的工具也包含已安裝但讀不到版號的工具。若所有工具都沒有版號，摘要會顯示「都沒有回報版本」。
+其餘情況下，摘要會列出版本不一致的工具數。若沒有版本差異，則列出版本一致的工具數。若有工具沒有回報版本，會另列其數量。
+總覽的工具版本表沒有任何版號時，會顯示「還沒有裝置回報工具版本。」
+至少有一個版號且每個工具都只有一種版本或沒有版號時，才顯示「工具版本一致。」
+工具有多個版本時，總覽會點名該工具與落後於機隊最新版的裝置，每個工具一行，最多三個工具，
+其餘以「另 N 項」表示，並連到軟體清查。落後的格子會顯示版號、「落後」與最新版號。
+總覽點到的每台裝置都連到它裝置頁上的 CLI 工具。軟體清查的版本差異表在下一步點名落後的裝置，連結相同；
+裝置頁 CLI 工具那一列在版號旁顯示「落後」與最新版號。三處讀的是同一批落後的裝置。
 
 ⚠⚠ 這份報告最危險的地方不是算錯，是講太多。這個 Hub 沒有任何上游的版本來源：不知道
 claude 最新是幾版、不知道 openclaw 今天發了什麼。所以它講得出口的只有「這個機隊裡最新的是
@@ -843,6 +897,8 @@ unmanaged 的那一份收成 managed）要等那個欄位，而且「都變 mana
 discovery 失敗就失敗，不回退本機 DB。因此預覽讀到的是 service process 已載入的 expectations、
 釘住的 public URL 與還原演練章，而不是另一個 shell process 重建的一個相似世界。
 
+若多台未退役的裝置共用顯示名稱，每日報告會在名稱後加上各自裝置 ID 的前八個字元，例如 `Delta · a1b2c3d4`。即使某個區段只列出其中一台裝置，也會顯示這些字元。若原因已說明身分衝突，裝置明細只會列出一次，例如 `Ora: Identity conflict: this device reports more than one machine identity`。
+
 ⚠⚠ 這個 GET 只產生「現在會生成的本文」，不呼叫 `deliver`，也不寫 notification receipt；讀一次
 不能吃掉今天尚未送出的早報。窗以 `since_seconds` 表達，預設 24 小時、最短 1 秒、最長 30 天，
 回應同時帶 Hub 的整秒 `evaluated_at`、`since` 與 `window_seconds`。官方 client 要自己重算三者，
@@ -985,8 +1041,9 @@ policy, preview digest, revision, 30-minute `expires_at`, and warnings.
 are 201/200. Authorization precedes replay. Revision replacement, revocation of
 pending/approved ledger entries and rejection of queued consumed jobs, receipt
 and audit commit atomically. Audit stores
-digests, never policy paths. `--disk-ops-v2-writes` (`disk_ops_v2_writes`) defaults
-off and gates policy apply and approval writes; preview remains available.
+digests, never policy paths. 磁碟變更預設關閉。交接、套用政策、寫入核准決定及提交清理工作會收到
+HTTP 412（`DISK_WRITES_DISABLED`，detail 為 `Disk changes are off on this Hub.`）；`--disk-ops-v2-writes` 會開啟磁碟變更。
+仍可預覽政策與核准決定，也可復原交接。
 
 MCP tools: `disk_policy_list`, `disk_policy_get`, `disk_policy_upsert_preview`,
 `disk_policy_upsert_apply`; they share the operator service and strict HTTP client.
@@ -1233,22 +1290,55 @@ at server dispatch and claim even when jobs are enabled. See the Windows
 commands in [the Windows guide](WINDOWS-AGENT-VALIDATION.md#one-command-join).
 
 
-Run `curl -fsSL https://hub.example.com/join.sh | sudo bash` from the intended
-non-root agent account, then match its code at `/machines/join`. The public
-`GET /join.sh` script uses the validated HTTPS `CLAWCTL_PUBLIC_URL`; `--hub`
-and `--user` are explicit alternatives. Viewers can read waiting requests;
-`POST /machines/join/decide` requires a human Admin and the enrollment MFA
-window. Approve all uses the displayed suggested names. Names capitalise the
-first letter of each dash-separated word, preserving the rest (`host-b` → `Host-B`).
-`GET /v1/operator/joins` and read-only MCP `join_requests_list` return metadata,
-never credentials. There is no MCP join write tool.
+有空位時，`/machines/join` 會顯示兩種 Linux 加入指令。20 個加入名額都用完時，頁面改為顯示最早的到期時間（UTC）。
+頁面和 `clawctl-hub joins` 都會提示你核准或拒絕等待中的裝置，或等到請求到期。核准後，安裝程式領取核准或請求到期才會釋出名額。
+輕點指令即可選取整段指令。以 agent 帳號執行
+`curl -fsSL https://hub.example.com/join.sh | sudo bash`。若主機沒有 sudo，請以 root 執行
+`curl -fsSL https://hub.example.com/join.sh | bash -s -- --user sample-agent`，
+把 `sample-agent` 換成現有的非 root 帳號。公開的 `GET /join.sh` 使用已驗證的
+HTTPS `CLAWCTL_PUBLIC_URL`，也可指定 `--hub` 與 `--user`。
 
-Machine routes are `POST /v1/join/start`, `POST /v1/join/poll`, and
-`GET /v1/join/bundle/{arch}`. Start accepts bounded strict JSON, permits five
-requests per client IP per minute, and fails closed at 20 waiting/approved
-requests globally. IPs use the existing trusted-proxy resolver. Join codes and
-256-bit device secrets expire after 15 minutes; poll delivers approval once,
-atomically marking the request redeemed. All join responses use no-store.
+檢視者可以讀取 `GET /v1/operator/joins`、唯讀 MCP 工具 `join_requests_list`
+或執行 `clawctl-hub joins`（加上 `--json` 可取得相同的 API 文件）。清單不含憑證。
+主控台和 `clawctl-hub joins` 顯示安裝程式最後聯絡的時間與核准狀態，包括已核准但尚未領取的請求。
+`last_contact_at` 是安裝程式開始加入、下載套件或輪詢時最後一次聯絡 Hub 的時間。
+Hub 重啟後，在安裝程式再次聯絡之前會省略此欄位。`installer_waiting` 表示最近
+30 秒內有聯絡。兩個欄位都不影響 `preview_digest` 或決定的請求摘要。
+
+請比對機器上的代碼。只有通過近期 MFA 驗證的人類管理員可透過
+`POST /machines/join/decide` 核准或拒絕。表單不完整、未選擇裝置或未指定決定時，會回傳 HTTP 400，
+保留主控台導覽並提供返回等待加入清單的連結。「核准」和「全部核准」須選擇「只監控」或「可管理」。
+管理模式缺漏或無效時，主控台會回傳 HTTP 400，這次送出的裝置都不會核准。拒絕時可省略管理模式。
+只有尚待核准且安裝程式在最近 30 秒內
+曾聯絡 Hub 的請求才能核准。至少有兩筆符合條件時才顯示「全部核准」，並只使用這些請求的建議名稱。
+建議名稱會將每個以連字號分隔的字首改成大寫。即使安裝程式已停止，也可以拒絕，
+不必填寫顯示名稱。每個表單包含一次性的 `idempotency_key` 和檢視時的
+`preview_digest`。Hub 會稽核決定，再次送出相同的表單會重播原結果。
+請求狀態改變時會傳回 `REVISION_CONFLICT`，不再等待決定時會傳回
+`JOIN_NOT_WAITING`。若安裝程式停止詢問，核准會傳回 HTTP 409
+`JOIN_INSTALLER_NOT_WAITING`，不建立票券或名冊項目。請重新載入頁面，
+若仍未收到詢問，請重新執行加入指令並核准新代碼。批次核准中途停止時，
+先前核准的裝置仍維持核准，頁面會列出名稱。拒絕後，主控台會回到
+`/machines/join?rejected=<代碼>`，列出被拒絕的代碼和它的主機。
+
+機器使用 `POST /v1/join/start`、`POST /v1/join/poll` 和
+`GET /v1/join/bundle/{arch}`。開始請求須符合 JSON 格式及大小限制，
+每個來源 IP 每分鐘最多五次，整個 Hub 最多同時保留 20 筆等待或已核准的請求。
+Hub 透過受信任的代理伺服器設定判斷來源 IP。代碼和 256 位元裝置密鑰有效期為
+15 分鐘。開始回應的 `expires_in` 是剩餘的整秒數（新請求為 900）。
+安裝程式從收到回應起計時，下載時間也算在內。輪詢無回應、收到 HTTP 429 或
+5xx 時，每五秒重試一次，直到到期。收到 410 `approval_expired` 時會繼續輪詢。
+核准內容只交付一次，Hub 同時將請求標為已領取。所有回應都使用 `no-store`。
+
+若 Linux 安裝程式在送出開始請求時無法連上 Hub，會顯示
+`No join code was received.`（未收到加入代碼），並以狀態碼 1 結束。
+請確認這台機器能連上畫面中的 Hub 網址，再重新執行加入指令。
+
+開始請求收到 HTTP 429 時不會建立加入代碼。來源 IP 超過上限時，
+回應為 `{"error":"Too Many Requests"}` 和 `Retry-After: 60`。佇列已滿時，
+回應為 `{"error":"JOIN_QUEUE_FULL"}`，`Retry-After` 為最早到期的請求
+剩餘的秒數（1 到 900）。管理員可在 `/machines/join` 核准或拒絕等待中的請求。
+
 The script downloads the bundle while pending, then checks its SHA-256 from
 the approved payload before extraction. Bundle access requires the matching
 pending/approved, unexpired device secret, OS and architecture; redemption ends
@@ -1256,6 +1346,11 @@ that authority. Secrets stay out of URLs, argv, logs and operator reads.
 Windows bundle keys are `windows-amd64` and `windows-arm64`; `linux-amd64`
 and `linux-arm64` select Linux, as do the legacy `amd64` and `arm64` keys.
 Approval selects the digest by OS and architecture; cross-OS downloads fail.
+
+若 Linux 裝置註冊後無法啟動 fleet applier，加入指令會以狀態碼 1 結束。
+請執行 `systemctl status clawctl-fleet-apply.path clawctl-fleet-apply.timer` 檢查原因，
+排除問題後[重新執行加入指令](AUTOPILOT.md#join-a-linux-machine-over-https)。
+指令會啟動已停止的 applier 單元，不會要求新的加入代碼。
 
 Enrollment tickets use the canonical operator service, are single-use and
 last 600 seconds. Optional Hub-issued Tailscale keys for Linux joins are single-use,
@@ -1268,9 +1363,11 @@ always uses the official API. The CLI reads its key using `--auth-key=file:...`.
 
 SQLite stores only device-secret hashes and request metadata. Minted credentials
 are held in process memory for at most ten minutes and deleted on redemption.
-Restart or delivery expiry shows “Approval expired”; a human can approve again
-while the request is still valid. An already minted enrollment ticket expires
-naturally and cannot be reconstructed. Join decisions and their secret-free
+
+若 Hub 在交付前重啟，或核准已過期，請等安裝程式再次詢問，並在代碼到期前重新核准。
+每次核准都會建立新的票券和註冊。未使用的票券會到期，原註冊會留在名冊上，直到管理員將它退役。
+
+Join decisions and their secret-free
 `join_approve` / `join_reject` audit rows commit together. Rows older than seven
 days past expiry are pruned lazily on start/list, without changing ledger retention.
 

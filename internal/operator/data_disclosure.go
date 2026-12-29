@@ -3,10 +3,12 @@ package operator
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -16,11 +18,9 @@ import (
 // 任何一頁講得出 observed_state 裡面是什麼、那些字是誰寫的、退役之後還剩下什麼。
 // 一個管理平面如果答不出「你手上有我的什麼」，它就不能宣稱自己是可被稽核的。
 //
-// ⚠ 這份目錄不是文件，是被驗證的宣告。哪些表存著機器的資料，由 SQLite 自己回答
-// （`TestEveryMachineScopedTableIsDisclosed`）；哪些表會被時間清掉、看哪一個保留期，
-// 由真的在刪東西的 `pruneJobs` 與已驗證的 FK cascade 回答
-// （`store.RetentionClassOf`）。這一頁不准自己再抄一份對照表——抄出來的那一份會
-// 漂，而漂掉的樣子是產品承諾了一個它不會遵守的保留期。
+// TestEveryMachineScopedTableIsDisclosed checks the fleet and error schemas.
+// Single cutoffs come from store.RetentionClassOf. Mixed categories use the
+// periods from their cleanup routines and the policies currently in force.
 const DataDisclosureSchemaVersion = 1
 
 var ErrInvalidDataDisclosure = errors.New("operator: invalid data disclosure request")
@@ -55,12 +55,17 @@ func DataSourceSentence(source DataSource) string {
 type DataRetentionKind string
 
 const (
-	// DataRetentionTimed：保留期到了就清，每一組最新的那一列除外。
+	// DataRetentionTimed：共用一條清除界線，保護規則依類別而定。
 	DataRetentionTimed DataRetentionKind = "timed"
 	// DataRetentionKept：不按時間清。
 	DataRetentionKept        DataRetentionKind = "kept"
 	DataRetentionUsagePolicy DataRetentionKind = "usage_policy"
+	DataRetentionDiskClean   DataRetentionKind = "disk_clean"
+	DataRetentionLoops       DataRetentionKind = "loops"
 )
+
+// PrunesByAge includes categories with several periods and no single cutoff.
+func (k DataRetentionKind) PrunesByAge() bool { return k != DataRetentionKept }
 
 // DataRetention 是一類資料留多久。
 type DataRetention struct {
@@ -69,10 +74,32 @@ type DataRetention struct {
 	Class string `json:"class,omitempty"`
 	// Days 是現行保留期算出來的天數，不是預設值。
 	Days int `json:"days,omitempty"`
+	// Live usage policy periods and loop sampling window.
+	DailyDays     int `json:"daily_days,omitempty"`
+	WindowDays    int `json:"window_days,omitempty"`
+	SessionDays   int `json:"session_days,omitempty"`
+	WindowSeconds int `json:"window_seconds,omitempty"`
 	// RingRows 大於 0 表示這一類裡有一種列只留最近固定筆數。
 	RingRows int `json:"ring_rows,omitempty"`
 	// RingSubject 是那一種列的名字。
 	RingSubject string `json:"ring_subject,omitempty"`
+}
+
+// PeriodArgs supplies the same periods to the API, CSV, CLI and both web locales.
+func (r DataRetention) PeriodArgs() []any {
+	switch r.Kind {
+	case DataRetentionDiskClean:
+		return []any{store.DiskReportRetentionDays, store.DiskUploadRetentionHours,
+			store.DiskTimerHistoryLimit, store.DiskTimerHistoryDays,
+			store.DiskAlertClearedRetentionDays, store.DiskCanaryRetentionDays,
+			store.DiskAlertBudgetRetentionHours, store.DiskGrowthRetentionHours}
+	case DataRetentionLoops:
+		return []any{r.WindowSeconds, store.LoopStreamRetentionHours}
+	case DataRetentionUsagePolicy:
+		return []any{r.DailyDays, r.WindowDays, r.SessionDays, r.SessionDays}
+	default:
+		return nil
+	}
 }
 
 // DataRetentionSentence 說這一類留多久。
@@ -80,9 +107,19 @@ func DataRetentionSentence(retention DataRetention) string {
 	var head string
 	switch retention.Kind {
 	case DataRetentionTimed:
+		switch retention.Class {
+		case string(store.RetentionErrorRecords):
+			return fmt.Sprintf("Kept %d days after the Hub receives them.", retention.Days)
+		case string(store.RetentionFindings):
+			return fmt.Sprintf("Kept for %d days after resolution or the end of a decision.", retention.Days)
+		}
 		head = fmt.Sprintf("Kept %d days; the newest row of each group is always kept.", retention.Days)
+	case DataRetentionDiskClean:
+		return fmt.Sprintf("Reports and pressure records last %d days from creation, incomplete uploads %d hours. Timer history per device and scope keeps up to %d entries for %d days, always the latest. Cleared alerts last %d days, canary results %d days including today. New reservations clear notification budgets over %d hours old. Growth samples last %d hours from receipt. Approvals, manifests, quarantine and restore records, expiry jobs, summaries, assignments, ownership, open alerts and latest mount rates are not removed by age.", retention.PeriodArgs()...)
+	case DataRetentionLoops:
+		return fmt.Sprintf("When the Hub receives activity from any device, it removes samples at least %d seconds old and stream baselines inactive for more than %d hours. Progress or resolution clears the matching samples. Episode history is not removed by age.", retention.PeriodArgs()...)
 	case DataRetentionUsagePolicy:
-		return "Usage policy retention: daily contributions, accounts and receipts use DailyRetentionDays; windows use WindowRetentionDays; sessions, jobs, recommendations and usage approvals use SessionRetentionDays. Snoozed recommendations and their current approvals remain until SessionRetentionDays after reopen_at. File replay checkpoints remain; task labels are not stored."
+		return fmt.Sprintf("Daily totals, accounts and upload receipts: %d days after the day, last seen or receipt. Hourly windows: %d days after the hour. Sessions, jobs, recommendations and their approvals: %d days after the last update, the day or creation. While snoozed, recommendations and their current approvals expire %d days after the scheduled reopening time. File replay checkpoints are kept. Task labels are not stored.", retention.PeriodArgs()...)
 	case DataRetentionKept:
 		head = "Not removed by age."
 	default:
@@ -96,13 +133,14 @@ func DataRetentionSentence(retention DataRetention) string {
 }
 
 // DataRetirementSentence 說退役之後這一類還剩什麼。
-//
-// 退役不刪任何一列——控制面裡唯一會刪東西的路徑是保留期、註冊票撤銷與兩個
-// tailnet 忽略清單。所以退役真正改變的只有一件事：不再有新的一列進來。
 func DataRetirementSentence(retention DataRetention) string {
 	switch retention.Kind {
 	case DataRetentionTimed:
 		return "Retirement deletes no rows, but no new rows arrive; existing rows expire after the period above."
+	case DataRetentionDiskClean:
+		return "Retirement deletes no rows. The periods above keep running and other records stay, including rollout targets, the last timer receipt and alert delivery status."
+	case DataRetentionLoops:
+		return "Retirement deletes no rows. Activity from other devices still clears expired samples and baselines. Episode history stays."
 	case DataRetentionUsagePolicy:
 		return "Expired usage rows continue to be pruned after retirement; file replay checkpoints remain."
 	case DataRetentionKept:
@@ -124,8 +162,10 @@ const (
 	DataCategoryTickets              DataCategoryKey = "tickets"
 	DataCategoryCredentials          DataCategoryKey = "credentials"
 	DataCategoryVerifications        DataCategoryKey = "verifications"
+	DataCategoryErrorRecords         DataCategoryKey = "error_records"
 	DataCategoryState                DataCategoryKey = "state"
 	DataCategoryWorkload             DataCategoryKey = "workload"
+	DataCategoryFindings             DataCategoryKey = "findings"
 	DataCategoryCanary               DataCategoryKey = "canary"
 	DataCategoryLoops                DataCategoryKey = "loops"
 	DataCategoryJobs                 DataCategoryKey = "jobs"
@@ -172,6 +212,7 @@ type dataCategoryShape struct {
 	title, holds, freeText, path string
 	source                       DataSource
 	tables                       []string
+	liveTables                   []string // Current state measured alongside history, outside its age policy.
 	ringRows                     int
 	ringSubject                  string
 }
@@ -180,8 +221,8 @@ type dataCategoryShape struct {
 var dataCategoryOrder = []DataCategoryKey{
 	DataCategoryRegistry, DataCategoryIdentity,
 	DataCategoryCheckins, DataCategoryObservations, DataCategoryObservedLatest, DataCategoryTickets,
-	DataCategoryCredentials, DataCategoryVerifications,
-	DataCategoryState, DataCategoryWorkload, DataCategoryCanary,
+	DataCategoryCredentials, DataCategoryVerifications, DataCategoryErrorRecords,
+	DataCategoryState, DataCategoryWorkload, DataCategoryCanary, DataCategoryFindings,
 	DataCategoryLoops, DataCategoryJobs, DataCategoryDiskClean, DataCategoryAssignments,
 	DataCategoryUsageRecords, DataCategoryUsageRecommendations, DataCategoryAudit,
 }
@@ -214,26 +255,25 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		path:     "/machines",
 	},
 	DataCategoryRegistry: {
-		title:  "Registry",
-		holds:  "The device's display name, hostname, operating system, architecture, Tailscale address, run-as identity and channel, when it was enrolled and retired, and when its Agent credential was issued, rotated or revoked. Credentials are kept only as hashes.",
-		source: DataSourceOperator,
-		tables: []string{"machine_registry", "machine_registry_lifecycle_events", "machine_credentials"},
-		// notes 是人自己打的備忘。
-		freeText: "Registry notes (typed by people).",
+		title:    "Registry",
+		holds:    "The device's display name, hostname, operating system, architecture, Tailscale address, run-as identity and channel, when it was enrolled and retired, and when its Agent credential was issued, rotated or revoked. Credentials are kept only as hashes. Each identity decision records the chosen machine ID, operator, time and reason.",
+		source:   DataSourceOperator,
+		tables:   []string{"machine_registry", "machine_registry_lifecycle_events", "machine_credentials", "machine_identity_decisions"},
+		freeText: "Registry notes and reasons for accepting an identity.",
 		path:     "/machines",
 	},
 	DataCategoryIdentity: {
 		title:  "Device identity hints",
-		holds:  "The machine-id hints the device reports, how many times each was seen, and when it was first and last seen.",
+		holds:  "Reported machine IDs, report counts, first and last reports, and identities that reported again after an operator decision.",
 		source: DataSourceMachine,
-		tables: []string{"machine_identity_hints"},
+		tables: []string{"machine_identity_hints", "machine_identity_reappearances"},
 		path:   "/machines",
 	},
 	DataCategoryCheckins: {
 		title:  "Check-ins",
-		holds:  "One every two minutes: agent version, boot ID, sequence number, uptime, free and total disk, observation age, clock skew, configuration digest, and the fixed job primitives that check-in declares.",
+		holds:  "One every two minutes: agent version, boot ID, sequence number, uptime, free and total disk, observation age, clock skew, configuration digest, and the fixed job primitives that check-in declares. For the latest check-in, the configuration digest the Hub answered with.",
 		source: DataSourceMachine,
-		tables: []string{"machine_checkins", "machine_job_capabilities"},
+		tables: []string{"machine_checkins", "machine_job_capabilities", "machine_checkin_answer"},
 		path:   "/machines",
 	},
 	DataCategoryObservations: {
@@ -241,7 +281,7 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		holds:    "Everything the agent measures, by kind and subject; each payload is the device's own text.",
 		source:   DataSourceMachine,
 		tables:   []string{"observed_state"},
-		freeText: "Observation payloads (the device's own text; the Hub controls neither content nor length).",
+		freeText: "The Hub keeps the text in each observation payload as the device sent it. Open Changes to review differences between observations.",
 		path:     "/reports/changes",
 	},
 	DataCategoryTickets: {
@@ -268,6 +308,14 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		freeText: "Verification commands and excerpts of stdout and stderr.",
 		path:     "/jobs",
 	},
+	DataCategoryErrorRecords: {
+		title:    "Error records",
+		holds:    fmt.Sprintf("Warnings and errors the device reported, one row per fingerprint and device time: component, version, level, code, message, count and context. Hourly counts cover records and occurrences not stored above the limit of %d records per device in a rolling hour.", errlog.MaxMachineRecordsPerHour),
+		source:   DataSourceMachine,
+		tables:   []string{"error_records", "error_ingest_limits"},
+		freeText: "Messages and context as the device wrote them, after Hub redaction.",
+		path:     "/reports/errors",
+	},
 	DataCategoryState: {
 		title:    "Health state",
 		holds:    "Which state the Hub judged the device to be in, and when it entered and left it. Offline alerts keep at most one event and its delivery status per device until it recovers or retires.",
@@ -283,6 +331,15 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		tables: []string{"workload_observation_witness", "workload_observation_evidence"},
 		path:   "/machines",
 	},
+	DataCategoryFindings: {
+		title:      "Health history",
+		holds:      "Health conditions, severity, dates and operator decisions. Pending times are kept until confirmation or cancellation.",
+		source:     DataSourceHub,
+		tables:     []string{"finding_items", "finding_decisions"},
+		liveTables: []string{"finding_pending"},
+		freeText:   "Operator reasons.",
+		path:       "/machines",
+	},
 	DataCategoryCanary: {
 		title:    "Silent failures",
 		holds:    "When the Hub judged that the device is alive but not finishing its work, and since when.",
@@ -293,7 +350,7 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 	},
 	DataCategoryLoops: {
 		title:  "No-progress loop evidence",
-		holds:  "Opaque process and call hashes, cumulative call/progress counters, bounded sliding-window samples, and derived loop episodes with acknowledgement and resolution times. Active samples expire outside the configured window and inactive stream baselines expire after 24 hours during activity ingestion; episode history is retained.",
+		holds:  "Process and call hashes, cumulative call and progress counts, samples and loop episodes with acknowledgement and resolution times.",
 		source: DataSourceHub,
 		tables: []string{"loop_streams", "loop_samples", "loop_episodes"},
 		path:   "/attention/loops",
@@ -307,7 +364,7 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 	},
 	DataCategoryDiskClean: {
 		title:    "Disk cleanup",
-		holds:    "Cleanup summaries, assignments, approvals, private reports, exact manifests, quarantine and restore, expiry jobs, timer evidence, ownership, canaries and alerts. Reports and pressure records are kept 30 days and incomplete uploads 24 hours; timer history keeps at most 10 entries and 14 days plus the latest evidence; cleared alerts and canaries 90 days; notification budgets 48 hours. Growth samples are kept 25 hours by Hub receipt; latest mount rates are kept until replaced, unknown after 15 minutes.",
+		holds:    "Cleanup summaries, assignments, approvals, private reports, pressure records, manifests, quarantine and restore records, expiry jobs, timer evidence, ownership, canary results, alerts, notification budgets, growth samples and mount rates.",
 		source:   DataSourceHub,
 		tables:   []string{"disk_reports", "disk_deep_trigger_slots", "ops_approvals", "ops_manifests", "disk_quarantine", "disk_action_receipts", "disk_action_items", "disk_expiry_jobs", "maintenance_summaries", "maintenance_rollout_targets", "maintenance_assignments", "maintenance_alert_state", "disk_timer_observations", "disk_timer_ingestion", "disk_ownership", "disk_alerts", "disk_alert_delivery_reservations", "disk_canary_days", "disk_growth_samples", "disk_growth_evidence"},
 		freeText: "Hostnames, users, attention notes, category notes, report paths and alert acknowledgement reasons in summaries.",
@@ -315,7 +372,7 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 	},
 	DataCategoryAssignments: {
 		title:    "Assignments",
-		holds:    "Profiles and tickets assigned to this device: when, by whom, and the profile digest. Channel bindings and bot inventory (name, kind, host, agent type, token reference, status and notes) are kept until explicitly removed; they route nothing. Readiness: host_readiness_config, fleet_readiness_profile. fleet_host_profile: shared Linux setup. Sign-in metadata and logout deduplication state are kept; sign-in URLs, codes and credentials are not stored.",
+		holds:    "Profiles and tickets assigned to this device, who assigned them, when and the profile digest. Channel bindings and bot inventory (name, kind, host, agent type, token reference, status and notes) stay until removed and route no messages. Readiness settings, the fleet readiness profile and the setup profile shared by Linux hosts. Sign-in metadata and logout deduplication state are kept. Sign-in URLs, codes and credentials are not stored.",
 		source:   DataSourceOperator,
 		tables:   []string{"machine_profile_assignments", "ticket_static_assignment", "channel_bindings", "channel_bots", "host_readiness_config", "fleet_host_profile", "signin_sessions", "signin_notification_state"},
 		freeText: "Bot inventory names, token references and notes; resolved tokens are not stored.",
@@ -350,13 +407,21 @@ type DataDisclosure struct {
 	Timed int `json:"timed"`
 }
 
-// DataDisclosureFor 用現行保留期算出整份揭露面。
-func DataDisclosureFor(policy store.RetentionPolicy, evaluatedAt time.Time) (DataDisclosure, error) {
+// DataDisclosure 用現行保留期算出整份揭露面。
+func (s *Service) DataDisclosure(policy store.RetentionPolicy, evaluatedAt time.Time) (DataDisclosure, error) {
 	if evaluatedAt.IsZero() {
 		return DataDisclosure{}, fmt.Errorf("%w: evaluated_at is required", ErrInvalidDataDisclosure)
 	}
 	if err := policy.Validate(); err != nil {
 		return DataDisclosure{}, fmt.Errorf("%w: %v", ErrInvalidDataDisclosure, err)
+	}
+	usage, err := s.store.UsageRetentionPolicy()
+	if err != nil {
+		return DataDisclosure{}, err
+	}
+	loops, err := s.store.LoopPolicy()
+	if err != nil {
+		return DataDisclosure{}, err
 	}
 	disclosure := DataDisclosure{
 		SchemaVersion: DataDisclosureSchemaVersion,
@@ -364,7 +429,7 @@ func DataDisclosureFor(policy store.RetentionPolicy, evaluatedAt time.Time) (Dat
 	}
 	seenTables := map[string]bool{}
 	for _, key := range dataCategoryOrder {
-		category, err := dataCategoryFor(key, policy)
+		category, err := dataCategoryFor(key, policy, usage, loops)
 		if err != nil {
 			return DataDisclosure{}, err
 		}
@@ -375,14 +440,14 @@ func DataDisclosureFor(policy store.RetentionPolicy, evaluatedAt time.Time) (Dat
 				seenTables[table] = true
 			}
 		}
-		if category.Retention.Kind == DataRetentionTimed {
+		if category.Retention.Kind.PrunesByAge() {
 			disclosure.Timed++
 		}
 	}
 	return disclosure, nil
 }
 
-func dataCategoryFor(key DataCategoryKey, policy store.RetentionPolicy) (DataCategory, error) {
+func dataCategoryFor(key DataCategoryKey, policy store.RetentionPolicy, usage store.UsagePolicy, loops store.LoopPolicy) (DataCategory, error) {
 	shape, known := dataCategoryShapes[key]
 	if !known {
 		return DataCategory{}, fmt.Errorf("%w: unknown data category %q", ErrInvalidDataDisclosure, key)
@@ -393,11 +458,17 @@ func dataCategoryFor(key DataCategoryKey, policy store.RetentionPolicy) (DataCat
 	}
 	category := DataCategory{
 		Key: key, Title: shape.title, Holds: shape.holds, Source: shape.source,
-		Tables: append([]string(nil), shape.tables...), FreeText: shape.freeText,
+		Tables: slices.Concat(shape.tables, shape.liveTables), FreeText: shape.freeText,
 		Capability: "view", Path: shape.path, Retention: retention,
 	}
-	if key == DataCategoryUsageRecords || key == DataCategoryUsageRecommendations {
-		category.Retention.Kind = DataRetentionUsagePolicy
+	switch key {
+	case DataCategoryUsageRecords, DataCategoryUsageRecommendations:
+		category.Retention = DataRetention{Kind: DataRetentionUsagePolicy,
+			DailyDays: usage.DailyRetentionDays, WindowDays: usage.WindowRetentionDays, SessionDays: usage.SessionRetentionDays}
+	case DataCategoryDiskClean:
+		category.Retention.Kind = DataRetentionDiskClean
+	case DataCategoryLoops:
+		category.Retention = DataRetention{Kind: DataRetentionLoops, WindowSeconds: loops.WindowSeconds}
 	}
 	category.SourceSentence = DataSourceSentence(category.Source)
 	category.RetentionSentence = DataRetentionSentence(category.Retention)
@@ -406,10 +477,8 @@ func dataCategoryFor(key DataCategoryKey, policy store.RetentionPolicy) (DataCat
 	return category, nil
 }
 
-// dataRetentionFor 問真的在刪東西的那張表，這一類會不會被時間清掉。
-//
-// ⚠ 一個類別裡的表必須全部同一種待遇。半數被清、半數留著的類別，在畫面上只能給
-// 一句保留期，而那一句對其中一半是假的——那種類別要拆開，不是挑一邊講。
+// Only a common retention class can supply a single cutoff. Categories with
+// separate cleanup rules describe their periods individually in dataCategoryFor.
 func dataRetentionFor(shape dataCategoryShape, policy store.RetentionPolicy) (DataRetention, error) {
 	retention := DataRetention{
 		Kind: DataRetentionKept, RingRows: shape.ringRows, RingSubject: shape.ringSubject,
@@ -481,7 +550,7 @@ func (s *Service) MachineData(machineID string, policy store.RetentionPolicy, ev
 	if trimmed == "" || trimmed != machineID {
 		return MachineDataResult{}, fmt.Errorf("%w: machine id must be canonical", ErrInvalidDataDisclosure)
 	}
-	disclosure, err := DataDisclosureFor(policy, evaluatedAt)
+	disclosure, err := s.DataDisclosure(policy, evaluatedAt)
 	if err != nil {
 		return MachineDataResult{}, err
 	}

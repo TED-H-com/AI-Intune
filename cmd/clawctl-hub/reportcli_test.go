@@ -50,7 +50,7 @@ func TestReportListCLIPrintsWhatEachReportAnswers(t *testing.T) {
 	if !strings.Contains(text, "report\t") && !strings.Contains(text, "report  ") {
 		t.Fatalf("沒有表頭：\n%s", text)
 	}
-	index, err := operator.ReportIndexFor(store.DefaultRetention(), hubNow())
+	index, err := operator.ReportIndexFor(store.DefaultRetention(), hubNow(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestReportListCLIEmitsTheSameDocumentAsTheAPI(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &index); err != nil {
 		t.Fatalf("--json 不是合法 JSON：%v\n%s", err, out.String())
 	}
-	if index.Total != len(operator.ReportKinds()) || len(index.Entries) != index.Total {
+	if index.Total != len(operator.ReportKinds(false)) || len(index.Entries) != index.Total {
 		t.Fatalf("index=%+v", index)
 	}
 }
@@ -148,12 +148,81 @@ func TestMachineTimelineCLIWarnsWhenStateHistoryDidNotReadTheWholeWindow(t *test
 	}, &out, &errOut, deps); err != nil {
 		t.Fatalf("執行時間軸失敗：%v；錯誤輸出：%s", err, errOut.String())
 	}
-	if !strings.Contains(out.String(), "did not finish reading this period. Next step:") {
+	if !strings.Contains(out.String(), "Health state incomplete. Choose a shorter period to read every state change.") {
 		t.Fatalf("輸出沒有狀態來源未讀完的警告：\n%s", out.String())
 	}
 }
 
-// 匯出的是這次讀到的全部，一列不多一列不少。
+func TestMachineTimelineCLILastDayAudit(t *testing.T) {
+	f, now := reportFixture(t)
+	for range store.MaxAuditReadPageSize + 1 {
+		if err := f.store.RecordAudit(store.AuditEntry{MachineID: f.machine.id, At: now,
+			Action: store.AuditFindingReopen, Subject: "credential.health / sample", OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// More denials than the default audit view samples: the printed command
+	// must list them all, as the timeline counts them.
+	denials := operator.DefaultAuditOperatorDenialSample + 10
+	for range denials {
+		if err := f.store.RecordAudit(store.AuditEntry{MachineID: f.machine.id, At: now,
+			Action: store.AuditOperatorDenied, Subject: "finding reopen", OK: false}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, deps := reportCLIServer(t, f)
+	var out, errOut bytes.Buffer
+	if err := runMachineCommandWithDeps(t.Context(), []string{
+		"timeline", "--hub-url", base, "--machine", f.machine.id, "--days", "1",
+	}, &out, &errOut, deps); err != nil {
+		t.Fatal(err)
+	}
+	const lead = "Operator actions incomplete. Run "
+	const tail = " to read every operator action for this period."
+	text := out.String()
+	start := strings.Index(text, lead)
+	if !strings.Contains(text, ") last day, ") || start < 0 {
+		t.Fatalf("missing one-day summary or audit command:\n%s", text)
+	}
+	line, _, _ := strings.Cut(text[start+len(lead):], "\n")
+	command, ok := strings.CutSuffix(line, tail)
+	if !ok || !strings.HasPrefix(command, "clawctl-hub audit list ") {
+		t.Fatalf("audit command line = %q", line)
+	}
+	// Run the printed command against the same Hub: it must reach the oldest
+	// action the timeline could not show.
+	args := append(strings.Fields(strings.TrimPrefix(command, "clawctl-hub audit ")),
+		"--hub-url", base, "--json", "--limit", "100")
+	var cursor string
+	total := 0
+	for page := 0; page < 5; page++ {
+		pageArgs := args
+		if cursor != "" {
+			pageArgs = append(append([]string{}, args...), "--cursor", cursor)
+		}
+		var listOut, listErr bytes.Buffer
+		if err := runAuditCommandWithDeps(t.Context(), pageArgs, &listOut, &listErr, deps); err != nil {
+			t.Fatalf("printed audit command %q: %v; stderr=%s", command, err, listErr.String())
+		}
+		var listed struct {
+			Items      []json.RawMessage `json:"items"`
+			NextCursor *string           `json:"next_cursor"`
+		}
+		if err := json.Unmarshal(listOut.Bytes(), &listed); err != nil {
+			t.Fatalf("audit JSON: %v", err)
+		}
+		total += len(listed.Items)
+		if listed.NextCursor == nil {
+			break
+		}
+		cursor = *listed.NextCursor
+	}
+	if want := store.MaxAuditReadPageSize + 1 + denials; total < want {
+		t.Fatalf("printed audit command listed %d actions, want at least %d", total, want)
+	}
+}
+
+// A complete timeline exports exactly the events printed by the CLI.
 func TestMachineTimelineCLIExportsExactlyWhatItPrinted(t *testing.T) {
 	f, _ := reportFixture(t)
 	base, deps := reportCLIServer(t, f)
@@ -259,6 +328,71 @@ func TestMachineTimelineCLIRefusesWhatItCannotRun(t *testing.T) {
 			var out, errOut bytes.Buffer
 			if err := runMachineCommandWithDeps(t.Context(), argv, &out, &errOut, deps); err == nil {
 				t.Fatalf("被接受了：%s", out.String())
+			}
+		})
+	}
+}
+
+func TestOpenSpanHistoryCLIAndExports(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		state        state.State
+		stored, want string
+	}{
+		{"live", state.Online, "Checked in 14s ago; the last task finished 3m ago", "Checking in on schedule"},
+		{"Chinese", state.Unreachable, "失聯 3 分鐘（最後一次回報 15:04）；linger 未啟用，登出會停止 agent", "Check-ins stopped; linger is off, so logging out stops the agent"},
+		{"unknown", state.Degraded, "未分類", "未分類"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f, _ := reportFixture(t)
+			if _, err := f.store.DB().Exec("UPDATE machine_state_history SET state=?, reason=? WHERE machine_id=? AND left_at IS NULL", tt.state, tt.stored, f.machine.id); err != nil {
+				t.Fatal(err)
+			}
+			base, deps := reportCLIServer(t, f)
+			show := func(flags ...string) string {
+				t.Helper()
+				var out, errs bytes.Buffer
+				args := append([]string{"show", "--hub-url", base}, flags...)
+				if err := runMachinesCommandWithDeps(t.Context(), append(args, f.machine.id), &out, &errs, deps); err != nil {
+					t.Fatal(err)
+				}
+				return out.String()
+			}
+			timeline := func(flags ...string) string {
+				t.Helper()
+				var out, errs bytes.Buffer
+				args := []string{"timeline", "--machine", f.machine.id, "--hub-url", base}
+				if err := runMachineCommandWithDeps(t.Context(), append(args, flags...), &out, &errs, deps); err != nil {
+					t.Fatal(err)
+				}
+				return out.String()
+			}
+			if got := show(); !strings.Contains(got, "reason="+terminalSafe(tt.want)) || (tt.stored != tt.want && strings.Contains(got, tt.stored)) {
+				t.Errorf("machines show: want history reason %q", tt.want)
+			}
+			if got := timeline(); !strings.Contains(got, "Detail: "+tt.want) || (tt.stored != tt.want && strings.Contains(got, tt.stored)) {
+				t.Errorf("machine timeline: want history reason %q", tt.want)
+			}
+			var detail operator.MachineDetailResult
+			if err := json.Unmarshal([]byte(show("--json")), &detail); err != nil {
+				t.Fatal(err)
+			}
+			if detail.Disclosure.StateReasonParsedByHub || len(detail.StateHistory.Items) == 0 ||
+				detail.StateHistory.Items[0].LeftAt != nil || detail.StateHistory.Items[0].Reason.Text != tt.stored {
+				t.Error("detail JSON changed the open span or its disclosure")
+			}
+			var result operator.MachineTimelineResult
+			if err := json.Unmarshal([]byte(timeline("--json")), &result); err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, entry := range result.Entries {
+				if entry.Kind == operator.MachineTimelineStateEntered && entry.Detail == tt.stored {
+					found = true
+				}
+			}
+			if !found || !strings.Contains(timeline("--csv"), tt.stored) {
+				t.Error("timeline JSON or CSV lost the stored reason")
 			}
 		})
 	}

@@ -62,14 +62,14 @@ var channelRefusalTexts = map[string]map[string]localizedText{
 func (s *Server) channelRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc("GET /channels", s.channelsPage)
 	mux.HandleFunc("GET /v1/operator/channels", s.channelsPage)
-	mux.Handle("POST /channels/test", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.channelTest)))
-	mux.Handle("POST /channels/{operation}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(s.channelMutation)))
+	mux.Handle("POST /channels/test", s.protectForm("/channels", localized("channels.refusal.origin"), s.channelTest))
+	mux.Handle("POST /channels/{operation}", s.protectForm("/channels", localized("channels.refusal.origin"), s.channelMutation))
 	return []string{"GET /channels", "GET /v1/operator/channels", "POST /channels/test", "POST /channels/{operation}"}
 }
 func (s *Server) channelsPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !accessFromRequest(r).CanView {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("channels.refusal.access"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/channels", localized("channels.refusal.access"))
 		return
 	}
 	configs, e := s.store.Channels()
@@ -157,18 +157,18 @@ func channelFormKeys(v *channelsView) (map[string]string, error) {
 func (s *Server) channelChangeForm(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Cache-Control", "no-store")
 	if !accessFromRequest(r).CanAdmin {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("channels.refusal.access"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/channels", localized("channels.refusal.access"))
 		return false
 	}
 	// Require browser origin evidence as well as CrossOriginProtection.
 	// Requests without either header fail closed.
 	if r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") != "same-origin" {
-		localizedHTTPError(w, r, http.StatusForbidden, localized("channels.refusal.origin"))
+		s.renderRequestRefusal(w, r, http.StatusForbidden, "/channels", localized("channels.refusal.origin"))
 		return false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	if e := r.ParseForm(); e != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("channels.refusal.form"))
+		s.renderRequestRefusal(w, r, http.StatusBadRequest, "/channels", localized("channels.refusal.form"))
 		return false
 	}
 	return true
@@ -224,7 +224,7 @@ func (s *Server) channelTest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	localizedHTTPError(w, r, http.StatusNotFound, localized("channels.refusal.not_found"))
+	s.renderRequestRefusal(w, r, http.StatusNotFound, "/channels", localized("channels.refusal.not_found"))
 }
 
 // ConfigureInbound installs the explicitly enabled provider front ends.

@@ -1,38 +1,111 @@
 package web
 
 import (
-	"net/http"
+	"strings"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
-func init() { funcs["auditWho"] = auditWho }
-
-// historyError answers a history page request with catalog message id in the
-// request's language.
-func historyError(w http.ResponseWriter, r *http.Request, code int, id string, args ...any) {
-	localizedHTTPError(w, r, code, localized(id, args...))
+func init() {
+	funcs["auditWho"] = auditWho
+	funcs["auditIssueText"] = auditIssueText
+	funcs["findingAction"] = findingAction
+	funcs["findingSubject"] = findingSubject
 }
 
-// auditWho is operator.AuditEvent.WhoLabel in the page's language: the
-// transport source the row recorded, never an invented actor.
-func auditWho(e operator.AuditEvent) displayText {
-	source := auditSource(e.SourceAddr)
-	switch {
-	case e.WhoNode != nil && e.WhoUser != nil:
-		return localized("history.audit.who.node_user", *e.WhoNode, *e.WhoUser)
-	case e.WhoNode != nil:
-		return verbatimText(*e.WhoNode)
-	case e.WhoUser != nil:
-		return localized("history.audit.who.node_user", source, *e.WhoUser)
-	case e.SourceAddr != "" && e.WhoUnavailable != nil:
-		return localized("history.audit.who.unavailable", source, *e.WhoUnavailable)
-	case e.SourceAddr != "":
-		return source
+func auditIssueText(issue string) localizedText {
+	switch issue {
+	case "invalid_at":
+		return localized("history.audit.issue.invalid_at")
+	case "unknown_action":
+		return localized("history.audit.issue.unknown_action")
+	case "unknown_outcome":
+		return localized("history.audit.issue.unknown_outcome")
+	case "empty_subject":
+		return localized("history.audit.issue.empty_subject")
+	case "empty_source_addr":
+		return localized("history.audit.issue.empty_source_addr")
 	default:
+		return localized("history.audit.issue.unknown")
+	}
+}
+
+func findingAction(action string) bool {
+	switch store.AuditAction(action) {
+	case store.AuditFindingAcknowledge, store.AuditFindingDefer, store.AuditFindingReopen:
+		return true
+	}
+	return false
+}
+
+func findingSubject(raw string) displayText {
+	code, subject, ok := strings.Cut(raw, " / ")
+	if !ok || code == "" || subject == "" {
+		return verbatimText(raw)
+	}
+	return attentionTarget(attentionTitle(code), subject)
+}
+
+// Authentication identifies Hub sources. A tailnet node can itself be
+// named browser or chat, so never infer its origin from the node name.
+func auditWho(e operator.AuditEvent) displayText {
+	source := auditOrigin(e)
+	if e.WhoUser != nil {
+		if source == nil {
+			source = auditSource(e.SourceAddr)
+		}
+		return localized("history.audit.who.node_user", source, *e.WhoUser)
+	}
+	if source != nil {
+		return source
+	}
+	if e.SourceAddr == "" {
 		return localized("history.audit.who.no_source")
 	}
+	source = auditSource(e.SourceAddr)
+	if e.WhoUnavailable != nil {
+		return localized("history.audit.who.unavailable", source, *e.WhoUnavailable)
+	}
+	return source
+}
+
+func auditOrigin(e operator.AuditEvent) displayText {
+	switch pointerString(e.AuthMethod) {
+	case operatorauth.AuthMethodLocalAccountSession:
+		return localized("history.audit.who.console")
+	case operatorauth.AuthMethodChatAllowlist:
+		return localized("history.audit.who.chat")
+	case operatorauth.AuthMethodServiceToken:
+		return localized("history.audit.who.service")
+	case "machine_checkin":
+		return localized("history.audit.who.checkin")
+	case "host-cli":
+		return localized("history.audit.who.host")
+	case "migration":
+		return localized("history.audit.who.hub")
+	}
+	if pointerString(e.SourceKind) == "chat" {
+		return localized("history.audit.who.chat")
+	}
+	if e.WhoNode != nil {
+		return verbatimText(*e.WhoNode)
+	}
+	if strings.HasPrefix(pointerString(e.AuthSubject), "scheduler:") {
+		return localized("history.audit.who.scheduler")
+	}
+	switch pointerString(e.SourceKind) {
+	case operator.SourceKindDirectDBCLI:
+		return localized("history.audit.who.direct")
+	case operator.SourceKindWeb:
+		return localized("history.audit.who.console")
+	case operator.SourceKindOperatorAPI:
+		return localized("history.audit.who.api")
+	case "operator-boundary", "operator-boundary-summary":
+		return localized("history.audit.who.boundary")
+	}
+	return nil
 }
 
 // auditSource is the recorded source address, the typed state the store

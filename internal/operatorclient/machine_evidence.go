@@ -537,6 +537,7 @@ func validateMachineCredentialPage(page operator.MachineCredentialPage,
 		}
 		if credential.Provider.Text == "" || (i > 0 && credential.Provider.Text <= previousProvider) ||
 			!validMachineCredentialStatus(credential.Status) ||
+			(credential.FailureSource != "" && !model.InvalidSavedSignin(credential.Status, credential.FailureSource)) ||
 			!validMachineCredentialVerifyMethod(credential.VerificationMethod) || credential.AccountCount < 0 ||
 			credential.LifetimeSeconds < 0 || credential.RefreshesSeen < 0 || credential.WatchedForSeconds < 0 ||
 			!validBoundedJobEvidencePageForLimit(credential.PeersTotal, len(credential.Peers),

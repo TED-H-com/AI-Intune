@@ -95,10 +95,10 @@ func absentIn(t *testing.T, catalogue MachineActionCatalogue, kind MachineAction
 }
 
 func TestMachineActionsSchemaVersionIncludesSurface(t *testing.T) {
-	if MachineActionsSchemaVersion != 8 {
-		t.Fatalf("machine actions schema=%d want=8", MachineActionsSchemaVersion)
+	if MachineActionsSchemaVersion != 9 {
+		t.Fatalf("machine actions schema=%d want=9", MachineActionsSchemaVersion)
 	}
-	if kinds := MachineActionKinds(); len(kinds) != 13 || kinds[1] != MachineActionOpenTerminal ||
+	if kinds := MachineActionKinds(); len(kinds) != 14 || kinds[13] != MachineActionIdentityAccept || kinds[1] != MachineActionOpenTerminal ||
 		kinds[3] != MachineActionDeviceSync || kinds[4] != MachineActionCollectDiagnostics ||
 		kinds[5] != MachineActionRename || kinds[6] != MachineActionNotes {
 		t.Fatalf("machine action kinds=%v", kinds)
@@ -188,7 +188,7 @@ func TestEveryBlockerSaysWhatIsTrueNow(t *testing.T) {
 	blockers := []MachineActionBlocker{
 		MachineActionBlockerRetired, MachineActionBlockerNeverReported,
 		MachineActionBlockerExecutionUnknown, MachineActionBlockerExecutionDisabled,
-		MachineActionBlockerActiveJobs, MachineActionBlockerNoPendingToken,
+		MachineActionBlockerActiveJobs, MachineActionBlockerNoPendingToken, MachineActionBlockerTicketExpired,
 		MachineActionBlockerNoConnectAddress, MachineActionBlockerTerminalNotLinked,
 		MachineActionBlockerTerminalLimitReached, MachineActionBlockerDeviceSyncUnsupported,
 		MachineActionBlockerDiagnosticsUnsupported, MachineActionBlockerCredentialUnavailable, MachineActionBlockerCredentialRotationPending,
@@ -331,20 +331,37 @@ func TestRetirementClosesChannelAndDiagnosticsAndSaysWhen(t *testing.T) {
 	}
 }
 
+// An unfinished job holds back the drill and a channel change. Retiring
+// withdraws a queued device action, so Retire stays available until the device
+// claims the job; a claimed job holds Retire back too.
 func TestAnUnfinishedJobHoldsBackBothTheDrillAndRetirement(t *testing.T) {
-	service, _, machineID, now := machineActionsFixture(t, "active-job", enabledCheckin())
+	service, st, machineID, now := machineActionsFixture(t, "active-job", enabledCheckin())
+	recordMachineConnectObservation(t, st, machineID, model.Identity{Hostname: "sample-host-1", OS: "linux", Arch: "amd64"}, model.BAT{}, now, now)
 	startDiagnosticJob(t, service, machineID)
-	catalogue := catalogueOf(t, service, machineID, now, allGrants())
-	for _, kind := range []MachineActionKind{MachineActionDiagnosticNoop, MachineActionRetire} {
-		action := actionIn(t, catalogue, kind)
-		if action.Available || action.Blocker != MachineActionBlockerActiveJobs ||
-			action.Situation != "This device has 1 unfinished job." || action.NextStep == "" {
-			t.Fatalf("%s=%+v", kind, action)
+	blocked := func(catalogue MachineActionCatalogue, kinds ...MachineActionKind) {
+		t.Helper()
+		for _, kind := range kinds {
+			action := actionIn(t, catalogue, kind)
+			if action.Available || action.Blocker != MachineActionBlockerActiveJobs ||
+				action.Situation != "This device has 1 unfinished job." || action.NextStep == "" {
+				t.Fatalf("%s=%+v", kind, action)
+			}
 		}
 	}
-	if channel := actionIn(t, catalogue, MachineActionChannel); !channel.Available {
-		t.Fatalf("未結束的工作單不該擋住改 channel：%+v", channel)
+	catalogue := catalogueOf(t, service, machineID, now, allGrants())
+	blocked(catalogue, MachineActionDiagnosticNoop, MachineActionChannel)
+	if retire := actionIn(t, catalogue, MachineActionRetire); !retire.Available || retire.Blocker != "" {
+		t.Fatalf("retire with a queued diagnostic job=%+v, want available", retire)
 	}
+	var jobID string
+	if err := st.DB().QueryRow(`SELECT job_id FROM jobs WHERE machine_id=?`, machineID).Scan(&jobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ClaimJob(jobID, machineID, now, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	blocked(catalogueOf(t, service, machineID, now, allGrants()),
+		MachineActionDiagnosticNoop, MachineActionRetire, MachineActionChannel)
 }
 
 func TestTheDrillRepeatsItsOwnPreviewsVerdictAtEveryTimeout(t *testing.T) {
@@ -385,18 +402,18 @@ func TestTheDrillRepeatsItsOwnPreviewsVerdictAtEveryTimeout(t *testing.T) {
 	}
 }
 
-func TestAMachineThatNeverReportedCanOnlyHaveItsTicketRevoked(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "hub.db"))
+func TestNeverReportedTicketRevocationUntilExpiry(t *testing.T) {
+	now := time.Date(2026, 1, 2, 12, 30, 0, 0, time.UTC)
+	st, err := store.OpenWithClock(filepath.Join(t.TempDir(), "hub.db"), func() time.Time { return now })
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	machineID, _, err := st.CreateEnrollTokenFor("never-reported", time.Hour)
+	machineID, _, err := st.CreateEnrollTokenFor("never-reported", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	service := New(st)
-	now := time.Now().UTC().Truncate(time.Second)
 	catalogue := catalogueOf(t, service, machineID, now, allGrants())
 	drill := actionIn(t, catalogue, MachineActionDiagnosticNoop)
 	if drill.Available || drill.Blocker != MachineActionBlockerNeverReported ||
@@ -404,8 +421,16 @@ func TestAMachineThatNeverReportedCanOnlyHaveItsTicketRevoked(t *testing.T) {
 		t.Fatalf("drill=%+v", drill)
 	}
 	revoke := actionIn(t, catalogue, MachineActionRevokeEnrollToken)
-	if !revoke.Available || revoke.PreviewPath == "" {
+	if !revoke.Available || revoke.PreviewPath == "" || revoke.Blocker != "" {
 		t.Fatalf("revoke=%+v", revoke)
+	}
+
+	now = now.Add(5 * time.Minute)
+	revoke = actionIn(t, catalogueOf(t, service, machineID, now, allGrants()), MachineActionRevokeEnrollToken)
+	if revoke.Available || revoke.Blocker != MachineActionBlockerTicketExpired ||
+		revoke.Situation != "The enrollment ticket expired at 2026-01-02 12:31 and can no longer be used." ||
+		revoke.NextStep == "" {
+		t.Fatalf("expired ticket: %+v", revoke)
 	}
 }
 
@@ -428,12 +453,13 @@ func TestTheActionCatalogueSaysTheseExactWords(t *testing.T) {
 		{MachineActionConnect, "Connect to this device's BAT", "Gets this device's bat-server address and records the action. The device does not change."},
 		{MachineActionOpenTerminal, "Open terminal", "Opens a terminal on this device for you to type in. Closing or refreshing the terminal page, or losing the connection, ends whatever runs in it."},
 		{MachineActionDiagnosticNoop, "Open a diagnostic job", "Opens a job that changes no settings and runs the whole dispatch and report path."},
-		{MachineActionDeviceSync, "Sync device data", "Asks the agent to send a full, fresh report of this device now. The device's settings do not change."},
+		{MachineActionDeviceSync, "Sync device data", "Creates one sync job. When it finishes, the agent collects a full report of the device and sends it. Device settings do not change."},
 		{MachineActionCollectDiagnostics, "Collect diagnostics", "Asks the agent for a small, redacted bundle of its version, disk space, job progress and recent log lines. The device's settings do not change."},
 		{MachineActionRename, "Rename", "Changes the Hub registry name and name-based expectations. The device ID, the agent, and the device's hostname stay the same."},
 		{MachineActionNotes, "Edit registry notes", "Updates the notes in the Hub registry. The device settings and the agent do not change."},
 		{MachineActionChannel, "Assign deployment channel", "Changes which deployments this device receives. Jobs already running are not affected."},
 		{MachineActionRevokeEnrollToken, "Revoke enrollment ticket", "Invalidates the unused enrollment ticket. The registry entry and issued agent credentials stay unchanged."},
+		{MachineActionIdentityAccept, "Accept identity", "Keeps one identity and clears the conflict. A report from another identity brings the conflict back."},
 		{MachineActionRetire, "Retire", "Removes the device from the device total and rejects its agent. The registry entry, history, channel, and credentials are kept."},
 		{MachineActionRestore, "Restore management", "Returns the device to the device total and accepts its agent again. History from while it was retired is kept."},
 		{MachineActionRotateCredential, "Rotate Agent credential", "The Agent gets a new credential at its next check-in and the current one stops working shortly after. The device keeps reporting."},
@@ -469,6 +495,7 @@ func TestABlockedActionSaysTheseExactNextSteps(t *testing.T) {
 		{MachineActionBlockerExecutionUnknown, "Wait for the next check-in to report the agent's job setting."},
 		{MachineActionBlockerExecutionDisabled, "Turn on job execution in the agent on that device."},
 		{MachineActionBlockerActiveJobs, "Wait for the unfinished jobs to end, or resolve them on the Jobs page."},
+		{MachineActionBlockerTicketExpired, "A new enrollment ticket creates a new registration."},
 		{MachineActionBlockerNoConnectAddress, "Wait for the agent to report the bat-server listening address."},
 		{MachineActionBlockerTerminalNotLinked, "Check that the agent and bat-server are running on this device."},
 		{MachineActionBlockerTerminalLimitReached, "Close one of the terminal tabs first."},

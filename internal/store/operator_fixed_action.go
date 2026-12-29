@@ -182,8 +182,24 @@ func (a *fixedDeviceAction) rejectionAuditDetail(code, detail string) string {
 	return rejectionEvidence(a.rejectPrefix, code, detail)
 }
 
+// previewDigest binds the device, its generation, the action, its timeout and
+// what blocks it. Check-in times and the fleet-wide revision counter move
+// without this device changing, so they stay out of it; a job opened on this
+// device still voids the preview through the active job count.
 func (a *fixedDeviceAction) previewDigest(snapshot fixedActionSnapshot, impact fixedActionImpact) string {
+	return fixedActionPreviewDigest(a.version, snapshot, a.publicImpact(confirmedFixedActionImpact(impact)))
+}
+
+// fullFixedActionPreviewDigest is the digest earlier Hubs stored in receipts:
+// the same facts plus check-in times and revisions.
+func (a *fixedDeviceAction) fullFixedActionPreviewDigest(snapshot fixedActionSnapshot, impact fixedActionImpact) string {
 	return fixedActionPreviewDigest(a.version, snapshot, a.publicImpact(impact))
+}
+
+func confirmedFixedActionImpact(impact fixedActionImpact) fixedActionImpact {
+	impact.LatestCheckinSentAt, impact.LatestCheckinReceivedAt = nil, nil
+	impact.CurrentResourceRevision, impact.PlannedRevision = 0, 0
+	return impact
 }
 
 // fixedActionPreviewDigest hashes the facts an operator confirms. impact is
@@ -232,33 +248,18 @@ type fixedActionQueryer interface {
 }
 
 func loadFixedActionSnapshot(q fixedActionQueryer, a *fixedDeviceAction, machineID string) (fixedActionSnapshot, error) {
+	if err := checkFixedActionHistory(q, a, machineID); err != nil {
+		return fixedActionSnapshot{}, err
+	}
+	return loadFixedActionTarget(q, a, machineID)
+}
+
+func loadFixedActionTarget(q queryRower, a *fixedDeviceAction, machineID string) (fixedActionSnapshot, error) {
 	var snapshot fixedActionSnapshot
 	invalid := errors.New("store: " + a.noun + " target projection is invalid")
-	rows, err := q.Query(`SELECT received_at FROM machine_checkins WHERE machine_id=?`, machineID)
-	if err != nil {
-		return snapshot, fmt.Errorf("store: inspect operator %s check-in times: %w", a.noun, err)
-	}
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			rows.Close()
-			return snapshot, fmt.Errorf("store: inspect operator %s check-in time: %w", a.noun, err)
-		}
-		if _, canonical := parseCanonicalOperatorDeviceSyncStoredTime(raw); !canonical {
-			rows.Close()
-			return snapshot, invalid
-		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return snapshot, fmt.Errorf("store: inspect operator %s check-in times: %w", a.noun, err)
-	}
-	if err := rows.Close(); err != nil {
-		return snapshot, fmt.Errorf("store: close operator %s check-in times: %w", a.noun, err)
-	}
 	var retired, sentAt, receivedAt sql.NullString
 	var jobsEnabled, capability sql.NullBool
-	err = q.QueryRow(`
+	err := q.QueryRow(`
 SELECT m.display_name,m.lifecycle_revision,m.retired_at,c.sent_at,c.received_at,c.jobs_enabled,cap.supported,
        (SELECT COUNT(*) FROM jobs j WHERE j.machine_id=m.machine_id AND j.state NOT IN (?,?,?,?,?)),
        COALESCE((SELECT current_revision FROM revision_counters WHERE resource_scope=?),0)
@@ -654,7 +655,8 @@ func (a *fixedDeviceAction) validateReceipt(receipt fixedActionReceipt, req Oper
 		LatestCheckinReceivedAt: impact.LatestCheckinReceivedAt, ActiveJobCount: impact.ActiveJobCount,
 		CurrentResourceRevision: impact.CurrentResourceRevision,
 	}
-	if a.previewDigest(previewSnapshot, impact) != receipt.PreviewDigest {
+	if a.previewDigest(previewSnapshot, impact) != receipt.PreviewDigest &&
+		a.fullFixedActionPreviewDigest(previewSnapshot, impact) != receipt.PreviewDigest {
 		return errors.New("cached " + a.noun + " receipt preview facts are invalid")
 	}
 	return nil

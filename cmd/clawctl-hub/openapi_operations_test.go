@@ -7,11 +7,13 @@ package main
 // handler decodes and encodes, so the schemas follow the code.
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/certificates"
 	"github.com/TED-H-com/AI-Intune/internal/chat"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
+	"github.com/TED-H-com/AI-Intune/internal/errlog"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 	"github.com/TED-H-com/AI-Intune/internal/state"
@@ -34,6 +36,11 @@ type openAPIItems[T any] struct {
 
 func operatorOpenAPIOperations() []openAPIOperation {
 	window := queryEnum("window", "Summary window.", "24h", "7d")
+	errorSince := queryEnum("since", "Hub receipt window. Defaults to 24h.", "24h", "7d", "30d")
+	errorMachine := queryString("machine", "Exact device ID.", operator.ErrorLabelBytes)
+	errorComponent := queryString("component", "Exact component.", 0)
+	errorFingerprint := queryString("fingerprint", fmt.Sprintf("Exact stored fingerprint, up to %d bytes. Include at least one non-whitespace character.", errlog.MaxFingerprintBytes), errlog.MaxFingerprintBytes)
+	errorFingerprint.Required = true
 	certificateBody := "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected."
 	certificateWrites := "Needs an Idempotency-Key. A change to an existing monitor needs the revision read from GET /v1/operator/certificates/{id}: without it the Hub answers 428 PRECONDITION_REQUIRED, with an older one 409 REVISION_CONFLICT. An unknown monitor is 404 CERTIFICATE_NOT_FOUND, invalid fields 400 CERTIFICATE_INVALID and a Hub at 200 monitors 409 CERTIFICATE_LIMIT. Every outcome is audited, and a retried key repeats its first answer."
 	return []openAPIOperation{
@@ -43,7 +50,7 @@ func operatorOpenAPIOperations() []openAPIOperation {
 				queryMachineID(),
 				queryString("display_name", "Only include machines with this display name.", 256),
 				repeated(queryEnum("state", "Only include machines in these connection states.", state.AllStates...)),
-				queryEnum("lifecycle", "Lifecycle filter. The default lists active machines.", "any", "active", "retired"),
+				queryEnum("lifecycle", "Lifecycle filter. The default lists active and retired machines.", "any", "active", "retired"),
 				queryEnum("reporting", "Filter on whether the machine reports evidence.", "any", "true", "false", "unknown"),
 				queryEnum("channel", "Filter on the update channel.", "any", "none", "canary", "stable"),
 				queryLimit(operator.MaxMachineReadLimit),
@@ -74,6 +81,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 			Description: "scope_type is machine or channel. Each device shows remove, already_absent or refused, with the reason. Only the copy under AI-Intune's own install root is ever removed."},
 		{Pattern: "POST /v1/operator/packages/{id}/removals", Summary: "Remove AI-Intune's copy of an app", Body: packageRemovalOperatorRequest{}, Response: operator.PackageRemovalResult{}, Success: successApply201,
 			Description: "Each device that has AI-Intune's copy gets a removal job. The removal is done only when the device's later measurement no longer finds the copy; the install report shows it as removal_pending until then."},
+		{Pattern: "POST /v1/operator/machines/{id}/identity-preview", Summary: "Preview acceptance of a device identity", Body: operator.MachineIdentityPreviewInput{}, Response: operator.MachineIdentityPreviewResult{}, Success: successPreview},
+		{Pattern: "PUT /v1/operator/machines/{id}/identity", Summary: "Accept a device identity", Body: operator.MachineIdentityInput{}, Response: operator.MachineIdentityResult{}, Success: successApply200},
 		{Pattern: "GET /v1/operator/machines/{id}/lifecycle", Summary: "Get the lifecycle of a machine", Response: operator.MachineLifecycleReadResult{}, ETag: true},
 		{Pattern: "POST /v1/operator/machines/{id}/lifecycle-preview", Summary: "Preview a lifecycle change", Body: machineLifecyclePreviewOperatorRequest{}, Response: operator.MachineLifecyclePreviewResult{}, Success: successPreview},
 		{Pattern: "PUT /v1/operator/machines/{id}/lifecycle", Summary: "Change the lifecycle of a machine", Body: machineLifecycleOperatorRequest{}, Response: operator.MachineLifecycleResult{}, Success: successApply200, ETag: true},
@@ -98,7 +107,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "GET /v1/operator/stale-machines", Summary: "Review stale machines", Response: operator.StaleMachineReview{}, Full: true,
 			Query: []openAPIParam{queryCursor()}},
 		{Pattern: "GET /v1/operator/host-profile", Summary: "Get the fleet host setup profile", Response: store.FleetHostProfile{}, WebErrors: true},
-		{Pattern: "GET /v1/operator/joins", Summary: "List machines waiting to join", Response: operator.JoinRequestsResult{}, WebErrors: true},
+		{Pattern: "GET /v1/operator/joins", Summary: "List machines waiting to join", Response: operator.JoinRequestsResult{}, Full: true, WebErrors: true,
+			Description: "installer_waiting indicates contact within 30 seconds. last_contact_at is omitted until the installer contacts this Hub after startup. Neither field changes preview_digest."},
 		{Pattern: "GET /v1/operator/signins", Summary: "List AI CLI sign-in state by machine group", Response: []store.SigninGroup{}, WebErrors: true},
 
 		// Enrollment.
@@ -134,6 +144,23 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "GET /v1/operator/hub-status", Summary: "Get Hub status", Tag: "supervision", Response: operator.HubStatus{}},
 		{Pattern: "GET /v1/operator/fleet-health", Summary: "Get fleet health", Tag: "supervision", Response: operator.FleetHealthResult{}, Full: true,
 			Description: "Evidence that stopped arriving, machines where more than one Agent reports, and the newest 200 events of the Hub's own log for the last 24 hours. Each section has its own available flag; a section that could not be read has available false and no items. The first two sections list problems only, so an empty list means none was found, not that the evidence is healthy."},
+		{Pattern: "GET /v1/operator/findings", Summary: "List tracked health findings", Full: true, Response: operator.FindingPage{},
+			Description: "Returns open items and items resolved within 14 days, newest item first. The counts field covers the machine and code filters across statuses and pages. The fleet_counts field covers the whole fleet. Both include confirming for findings awaiting their first item without a covering decision. When positive, confirming_at is the earliest time one can join the list if still present. Open items report current, clearing, not-reporting or not-evaluated evidence when known. Clearing items remain counted and can offer only device_sync. When next steps are unavailable for one device, its open items carry actions_unavailable=true and an empty action_kinds list. Other devices keep their actions. On open items last_contact_at is the last check-in receipt time, when known. For an open item, sync_job shows the device's latest sync if it was requested at or after first_seen_at, is still unfinished, or ended at or after first_seen_at. Resolved items omit device_state and last_contact_at and have no actions. Their display_name is current. The last decision and latest device sync are limited to first_seen_at through changed_at, inclusive. For cleared items resolved_at is the first observed absence and changed_at is the time the item left the queue. Retirement closes items immediately and sets both times. A decision leaves the device verdict unchanged and ends at its deadline, on retirement or when the finding worsens.",
+			Query: []openAPIParam{
+				queryEnum("status", "Item status.", "needs-action", "quiet", "resolved"),
+				queryString("machine", "Exact device ID or current display name, including retired registrations. No matching registration returns 404 MACHINE_NOT_FOUND.", 256),
+				queryString("code", "Finding code.", 128),
+				queryLimit(100), queryCursor(),
+			}},
+		{Pattern: "POST /v1/operator/findings/decision-preview", Summary: "Preview acknowledging or deferring findings",
+			BodySchema: findingBodySchema(false, false), Response: store.FindingReceipt{}, Full: true, Success: successPreview},
+		{Pattern: "POST /v1/operator/findings/decisions", Summary: "Acknowledge or defer findings",
+			BodySchema: findingBodySchema(false, true), Response: store.FindingReceipt{}, Full: true, Success: successApply200},
+		{Pattern: "POST /v1/operator/findings/reopen-preview", Summary: "Preview reopening quiet findings",
+			BodySchema: findingBodySchema(true, false), Response: store.FindingReceipt{}, Full: true, Success: successPreview},
+		{Pattern: "POST /v1/operator/findings/reopens", Summary: "Reopen quiet findings",
+			BodySchema: findingBodySchema(true, true), Response: store.FindingReceipt{}, Full: true, Success: successApply200},
+
 		{Pattern: "GET /v1/operator/loops", Summary: "List agent loop episodes", Response: struct {
 			SchemaVersion int                 `json:"schema_version"`
 			Policy        store.LoopPolicy    `json:"policy"`
@@ -221,6 +248,10 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "POST /v1/operator/setting-assignments", Summary: "Assign a setting policy", Body: settingAssignmentOperatorRequest{}, Response: operator.SettingAssignmentResult{}, Success: successApply201},
 
 		// Reports.
+		{Pattern: "GET /v1/operator/error-records/summary", Tag: "reports", Summary: "List the most frequent error fingerprints", Response: operator.ErrorSummary{}, Full: true, Query: []openAPIParam{errorSince, errorMachine, errorComponent}},
+		{Pattern: "GET /v1/operator/error-records/devices", Tag: "reports", Summary: "Count stored errors by device and component", Response: operator.ErrorDevices{}, Full: true, Query: []openAPIParam{errorSince, errorMachine, errorComponent}},
+		{Pattern: "GET /v1/operator/error-records/limits", Tag: "reports", Summary: "Count records and occurrences not stored by device", Response: operator.ErrorLimits{}, Full: true, Query: []openAPIParam{errorSince, errorMachine}},
+		{Pattern: "GET /v1/operator/error-records/records", Tag: "reports", Summary: "Read one page of error records for a fingerprint", Response: operator.ErrorRecords{}, Full: true, Query: []openAPIParam{errorFingerprint, errorSince, errorMachine, errorComponent, queryString("cursor", "Use next_cursor from the preceding page with the same filters within 30 days of the first page. Omit cursor to start again.", operator.ErrorCursorBytes)}},
 		{Pattern: "GET /v1/operator/reports", Summary: "List reports", Response: operator.ReportIndex{}},
 		{Pattern: "GET /v1/operator/software-report", Summary: "Get the software report", Response: operator.SoftwareReport{}, Full: true},
 		{Pattern: "GET /v1/operator/install-report", Summary: "Get the install report", Response: operator.InstallReport{}},
@@ -241,9 +272,10 @@ func operatorOpenAPIOperations() []openAPIOperation {
 			}},
 
 		// Audit and changes.
-		{Pattern: "GET /v1/operator/audit-events", Summary: "List audit events", Tag: "audit", Response: operator.AuditListResult{},
+		{Pattern: "GET /v1/operator/audit-events", Summary: "List audit events", Tag: "audit", Response: operator.AuditListResult{}, Full: true,
 			Query: []openAPIParam{
-				repeated(queryString("action", "Only include these canonical audit actions.", 0)),
+				{Name: "audit_id", Description: "Only include the entry with this audit ID.", Schema: map[string]any{"type": "integer", "format": "int64", "minimum": 1}},
+				repeated(queryEnum("action", "Only include these canonical audit actions.", store.AuditActions()...)),
 				queryEnum("outcome", "Only include events with this outcome.", "ok", "failed"),
 				queryEnum("denials", "How to include boundary denials.", "sampled", "all"),
 				queryMachineID(),
@@ -444,4 +476,38 @@ type openAPISecretStatus struct {
 	Name   string `json:"name"`
 	Ref    string `json:"ref"`
 	Status string `json:"status"`
+}
+
+func findingBodySchema(reopen, apply bool) map[string]any {
+	required := []string{"item_ids", "reason"}
+	properties := map[string]any{
+		"item_ids": map[string]any{
+			"type": "array", "minItems": 1, "maxItems": store.AttentionLimit, "uniqueItems": true,
+			"items":       map[string]any{"type": "integer", "minimum": 1},
+			"description": "IDs of open findings on active devices.",
+		},
+		"reason": map[string]any{"type": "string", "minLength": 1, "maxLength": 200},
+	}
+	if !reopen {
+		required = append(required, "decision")
+		properties["decision"] = map[string]any{"type": "string", "enum": []string{"acknowledged", "deferred"}}
+		properties["until"] = map[string]any{"type": "string", "format": "date-time",
+			"description": "Future Hub deadline within 7 days for acknowledgement or 30 days for deferral. Fractions are truncated to seconds. Apply with the deadline returned by preview."}
+	}
+	if apply {
+		required = append(required, "preview_digest")
+		properties["preview_digest"] = map[string]any{"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+	}
+	schema := map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false}
+	if !reopen {
+		if apply {
+			schema["required"] = append(required, "until")
+		} else {
+			properties["for_seconds"] = map[string]any{"type": "integer", "minimum": 3600, "maximum": 2592000, "description": "Whole seconds from Hub time. Maximum 604800 for acknowledgement or 2592000 for deferral."}
+			schema["oneOf"] = []any{map[string]any{"required": []string{"until"}}, map[string]any{"required": []string{"for_seconds"}}}
+			schema["if"] = map[string]any{"properties": map[string]any{"decision": map[string]any{"const": "acknowledged"}}}
+			schema["then"] = map[string]any{"properties": map[string]any{"for_seconds": map[string]any{"maximum": 604800}}}
+		}
+	}
+	return schema
 }

@@ -121,7 +121,7 @@ func TestConfigurationWebPublishesAssignsAndReportsAppliedState(t *testing.T) {
 	}
 
 	assignBody := assignConfigurationPolicy(t, s, "machine", id, "fast-fleet", 1, reason)
-	for _, want := range []string{"確認 裝置 " + id + " 的設定", "預設值", "fast-fleet", "1 台"} {
+	for _, want := range []string{"確認 裝置 configuration-target 的設定", `configuration-target · <span class="mono">` + id + `</span>`, "預設值", "fast-fleet", "1 台"} {
 		if !strings.Contains(assignBody, want) {
 			t.Errorf("指派預覽缺少 %q", want)
 		}

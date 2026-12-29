@@ -65,9 +65,6 @@ func (c *Client) PreviewMachineNotes(ctx context.Context, machineID string,
 	if err := validateNotesText(out.CurrentNotes); err != nil {
 		return MachineNotesPreviewResponse{}, err
 	}
-	if err := validateRenameText(out.DisplayName); err != nil {
-		return MachineNotesPreviewResponse{}, err
-	}
 	return out, nil
 }
 
@@ -77,7 +74,7 @@ func (c *Client) PutMachineNotes(ctx context.Context, machineID, idempotencyKey 
 	var out MachineNotesResponse
 	if strings.TrimSpace(idempotencyKey) == "" || len(idempotencyKey) > 200 ||
 		validateNotesText(body.Notes) != nil ||
-		validateRenameText(body.ConfirmDisplayName) != nil ||
+		body.ConfirmDisplayName == "" ||
 		!validSHA256Digest(body.PreviewDigest) || strings.TrimSpace(body.Reason) == "" ||
 		body.Reason != strings.TrimSpace(body.Reason) || len(body.Reason) > 500 {
 		return out, errors.New("operator client: machine notes apply request is incomplete or invalid")

@@ -113,6 +113,7 @@ var ErrReconcileEvidenceChanged = errors.New("store: reconcile evidence changed"
 func (s *Store) ReconcileFleet(now time.Time) error {
 	now = now.UTC()
 	completed := map[string]bool{}
+	var judged []MachineRow
 	conflicts := map[string]int{}
 	for round := 0; round < 3; round++ {
 		before, err := s.reconcileRevisions()
@@ -130,6 +131,7 @@ func (s *Store) ReconcileFleet(now time.Time) error {
 			}
 		}
 		if len(pending) == 0 {
+			s.reconcileFindings(judged, now)
 			return nil
 		}
 		if s.afterReconcileOverview != nil {
@@ -168,6 +170,7 @@ func (s *Store) ReconcileFleet(now time.Time) error {
 			if err := tx.Commit(); err != nil {
 				return fmt.Errorf("store: commit fleet reconcile: %w", err)
 			}
+			judged = append(judged, valid...)
 			for _, m := range valid {
 				completed[m.MachineID] = true
 			}
@@ -177,6 +180,7 @@ func (s *Store) ReconcileFleet(now time.Time) error {
 			allCompleted = allCompleted && completed[m.MachineID]
 		}
 		if allCompleted {
+			s.reconcileFindings(judged, now)
 			return nil
 		}
 	}

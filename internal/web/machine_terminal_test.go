@@ -56,7 +56,7 @@ func TestTheAssignedUserOnALinkedMachineGetsAnOpenTerminalForm(t *testing.T) {
 
 	first := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	panel := actionsPanel(first)
-	if !strings.Contains(panel, `href="#action-terminal">開啟終端</a>`) {
+	if !strings.Contains(panel, `href="/machines/`+id+`?section=actions#action-terminal">開啟終端</a>`) {
 		t.Fatalf("動作目錄沒有把開啟終端連到終端段落：\n%s", panel)
 	}
 	form := terminalForm(t, first)
@@ -105,7 +105,7 @@ func assertOpenTerminalBlockedWithoutAForm(t *testing.T, s *Server, id string) {
 	t.Helper()
 	body := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
 	panel := actionsPanel(body)
-	if !strings.Contains(panel, "<td>開啟終端</td>") || strings.Contains(panel, `href="#action-terminal"`) {
+	if !strings.Contains(panel, "<td>開啟終端</td>") || strings.Contains(panel, `#action-terminal"`) {
 		t.Fatalf("被擋的開啟終端不該是連結：\n%s", panel)
 	}
 	if !strings.Contains(panel, "這台的終端連線目前沒有接上 Hub。"+
@@ -127,7 +127,9 @@ func TestAnotherUserSeesNoOpenTerminalRow(t *testing.T) {
 		t.Fatalf("別人的機器列出了開啟終端：\n%s", actionsTable(body))
 	}
 	plainBody := getInLanguage(t, s, "/machines/"+plain, "zh-Hant")
-	if actionsTable(body) != actionsTable(plainBody) {
+	// The same actions on different devices link to their own device paths.
+	expected := strings.ReplaceAll(actionsTable(plainBody), "/machines/"+plain+"?section=actions#", "/machines/"+id+"?section=actions#")
+	if actionsTable(body) != expected {
 		t.Fatalf("其餘動作表變了：\n%s", actionsTable(body))
 	}
 	if !strings.Contains(actionsPanel(body), "現在可用 8 項，被擋 3 項。") ||

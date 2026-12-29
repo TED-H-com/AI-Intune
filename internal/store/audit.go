@@ -35,6 +35,9 @@ const (
 	AuditSigninCancel                  AuditAction = "signin_cancel"
 	AuditSigninResult                  AuditAction = "signin_result"
 	AuditSigninNotifications           AuditAction = "signin_notifications"
+	AuditFindingAcknowledge            AuditAction = "finding-acknowledge"
+	AuditFindingDefer                  AuditAction = "finding-defer"
+	AuditFindingReopen                 AuditAction = "finding-reopen"
 	AuditLoopPolicy                    AuditAction = "loop-policy"
 	AuditLoopAcknowledge               AuditAction = "loop-acknowledge"
 	AuditLoopResolve                   AuditAction = "loop-resolve"
@@ -109,6 +112,7 @@ const (
 	AuditAgentSessionOpen          AuditAction = "agent-session-open"
 	AuditAgentSessionClose         AuditAction = "agent-session-close"
 	AuditMachineLifecycle          AuditAction = "machine-lifecycle"
+	AuditIdentityAccept            AuditAction = "identity-accept"
 	AuditMachineRename             AuditAction = "machine-rename"
 	AuditMachineNotes              AuditAction = "machine-notes"
 	AuditDiagnosticNoop            AuditAction = "diagnostic-noop"
@@ -130,6 +134,39 @@ const (
 	AuditMaintenanceContinue       AuditAction = "maintenance-continue"
 	AuditMaintenanceAbandon        AuditAction = "maintenance-abandon"
 	AuditOperatorDenied            AuditAction = "operator-denied"
+)
+
+const (
+	AuditCertificateCreate               AuditAction = "certificate_create"
+	AuditCertificateUpdate               AuditAction = "certificate_update"
+	AuditCertificateDelete               AuditAction = "certificate_delete"
+	AuditCertificateProbe                AuditAction = "certificate_probe"
+	AuditDiskOwnership                   AuditAction = "disk_ownership"
+	AuditDiskOwnershipHandoff            AuditAction = "disk_ownership_handoff"
+	AuditDiskOwnershipRollback           AuditAction = "disk_ownership_rollback"
+	AuditDiskOwnershipObserved           AuditAction = "disk_ownership_observed"
+	AuditDiskOwnershipRollbackComplete   AuditAction = "disk_ownership_rollback_complete"
+	AuditDiskSetupApprove                AuditAction = "disk_setup_approve"
+	AuditDiskSetupCancel                 AuditAction = "disk_setup_cancel"
+	AuditDiskSetupResult                 AuditAction = "disk_setup_result"
+	AuditDiskReportComplete              AuditAction = "disk_report_complete"
+	AuditDiskPressureTrigger             AuditAction = "disk_pressure_trigger"
+	AuditDiskAlertAck                    AuditAction = "disk_alert_ack"
+	AuditServiceTokenCreate              AuditAction = "service-token-create"
+	AuditServiceTokenCreateDenied        AuditAction = "service-token-create-denied"
+	AuditServiceTokenRevoke              AuditAction = "service-token-revoke"
+	AuditServiceTokenRevokeDenied        AuditAction = "service-token-revoke-denied"
+	AuditServiceTokenRotate              AuditAction = "service-token-rotate"
+	AuditServiceTokenReissue             AuditAction = "service-token-reissue"
+	AuditServiceTokenRoutesEdit          AuditAction = "service-token-routes-edit"
+	AuditServiceTokenRoutesEditDenied    AuditAction = "service-token-routes-edit-denied"
+	AuditServiceTokenList                AuditAction = "service-token-list"
+	AuditServiceTokenRequest             AuditAction = "service-token-request"
+	AuditServiceTokenHermesPresetMigrate AuditAction = "service-token-hermes-preset-migrate"
+	AuditChatCommand                     AuditAction = "chat-command"
+	AuditChatApprovalRequest             AuditAction = "chat-approval-request"
+	AuditChatApprovalApprove             AuditAction = "chat-approval-approve"
+	AuditChatApprovalDeny                AuditAction = "chat-approval-deny"
 )
 
 // These prefixes are persisted classification markers for the legacy audit
@@ -226,7 +263,10 @@ func (e AuditEntry) IsOperatorReplay() bool {
 // That catalog controls filtering and unknown_action; newly added observational
 // actions must not silently become canonical mutations. Do not copy this list.
 func IsCanonicalOperatorAction(action AuditAction) bool {
-	return action == AuditJoinApprove || action == AuditJoinReject || action == AuditUsagePolicyApply || action == AuditDiskPolicyPreview || action == AuditDiskPolicyApply || action == AuditOpsApproval || action == AuditMachineChannel || action == AuditMachineAssignedUser || action == AuditAgentSessionOpen || action == AuditAgentSessionClose || action == AuditMachineLifecycle || action == AuditMachineRename || action == AuditMachineNotes || action == AuditEnrollToken || action == AuditRevokeToken ||
+	return action == AuditJoinApprove || action == AuditJoinReject || action == AuditUsagePolicyApply || action == AuditDiskPolicyPreview || action == AuditDiskPolicyApply || action == AuditOpsApproval || action == AuditMachineChannel || action == AuditMachineAssignedUser || action == AuditAgentSessionOpen || action == AuditAgentSessionClose || action == AuditMachineLifecycle || action == AuditIdentityAccept || action == AuditMachineRename || action == AuditMachineNotes || action == AuditEnrollToken || action == AuditRevokeToken ||
+		action == AuditFindingAcknowledge || action == AuditFindingDefer || action == AuditFindingReopen ||
+		action == AuditDiskOwnership || action == AuditDiskAlertAck || action == AuditDiskSetupApprove || action == AuditDiskSetupCancel ||
+		action == AuditCertificateCreate || action == AuditCertificateUpdate || action == AuditCertificateDelete || action == AuditCertificateProbe ||
 		action == AuditEnrollmentLimit ||
 		action == AuditDeploymentCreate || action == AuditDeploymentRetry ||
 		action == AuditDeploymentContinue || action == AuditDeploymentSkipFailedBatch || action == AuditDeploymentPause || action == AuditDeploymentAbandon ||
@@ -250,6 +290,9 @@ func IsCanonicalOperatorAction(action AuditAction) bool {
 // auditMaxReason 是理由的長度上限。
 // ⚠ 截斷要留下痕跡（見 truncAudit）—— 悄悄消失的內容比截斷更糟。
 const auditMaxReason = 500
+
+// auditMaxIdentityEvidence bounds the identities listed on one acceptance.
+const auditMaxIdentityEvidence = 8192
 
 // OperatorDenialAuditLimit bounds only unauthenticated/request-boundary noise.
 // Successful and domain-level control actions remain permanent. A network
@@ -322,6 +365,18 @@ func (s *Store) recordAudit(exec auditExecer, e AuditEntry) error {
 		// 而後者在 HTTP 上不存在 —— 留空只可能是呼叫端漏傳。
 		e.SourceAddr = AuditMissingSourceAddr
 	}
+	subject := e.Subject
+	// Keep the full finding subject so long artifact paths remain distinguishable.
+	switch e.Action {
+	case AuditFindingAcknowledge, AuditFindingDefer, AuditFindingReopen:
+	default:
+		subject = truncAudit(subject, auditMaxReason)
+	}
+	detail := truncAudit(e.Detail, auditMaxReason)
+	if e.Action == AuditIdentityAccept && e.OK {
+		// A successful identity decision records the identities in preview order.
+		detail = truncAudit(e.Detail, auditMaxIdentityEvidence)
+	}
 	_, err := exec.Exec(`
 INSERT INTO audit_log
   (at, action, machine_id, subject, reason, idempotency_key, request_digest,
@@ -329,14 +384,14 @@ INSERT INTO audit_log
 	   auth_subject, auth_node_id, auth_capability, auth_method, auth_decision,
 	   boundary_decision, source_kind, outcome, detail)
 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		fmtTime(e.At.UTC()), string(e.Action), nullStr(e.MachineID), truncAudit(e.Subject, auditMaxReason),
+		fmtTime(e.At.UTC()), string(e.Action), nullStr(e.MachineID), subject,
 		nullStr(truncReason(e.Reason)),
 		nullStr(auditIdempotencyKey(e.IdempotencyKey)), nullStr(e.RequestDigest),
 		e.SourceAddr, nullStr(e.WhoNode), nullStr(e.WhoUser), nullStr(e.WhoUnavailable),
 		nullStr(truncAudit(e.UserAgent, 200)),
 		nullStr(e.AuthSubject), nullStr(e.AuthNodeID), nullStr(e.AuthCapability),
 		nullStr(e.AuthMethod), nullStr(e.AuthDecision), nullStr(e.BoundaryDecision), nullStr(e.SourceKind),
-		outcomeOf(e.OK), nullStr(truncAudit(e.Detail, auditMaxReason)))
+		outcomeOf(e.OK), nullStr(detail))
 	if err != nil {
 		return fmt.Errorf("store: audit: %w", err)
 	}

@@ -46,6 +46,7 @@ var localizedTemplates = map[string]bool{
 	"enrollment.html":                true,
 	"enrollment_preview.html":        true,
 	"enrollment_limit_review.html":   true,
+	"attention.html":                 true,
 	"loops.html":                     true,
 	"machine.html":                   true,
 	"revoke_token_preview.html":      true,
@@ -73,6 +74,7 @@ var localizedTemplates = map[string]bool{
 	"disk_report.html":          true,
 	"execution_policy.html":     true,
 	"signins.html":              true,
+	"signin_step_up.html":       true,
 	"tickets.html":              true,
 
 	"compliance.html":                      true,
@@ -93,6 +95,7 @@ var localizedTemplates = map[string]bool{
 	"daily_report.html":                        true,
 	"enrollment_report.html":                   true,
 	"install_report.html":                      true,
+	"error_report.html":                        true,
 	"update_report.html":                       true,
 	"software_report.html":                     true,
 	"profile_report.html":                      true,
@@ -116,6 +119,7 @@ var localizedTemplates = map[string]bool{
 	"package_removal_review.html":              true,
 	"disk_setup_review.html":                   true,
 	"machine_notes_review.html":                true,
+	"identity_preview.html":                    true,
 	"machine_rename_review.html":               true,
 	"tailnet.html":                             true,
 	"tailnet_ignore_review.html":               true,
@@ -480,49 +484,47 @@ func englishNavigationText(value string) string {
 
 func (s *Server) setNavigationLanguage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.URL.RawQuery != "" || r.URL.ForceQuery {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_request"))
-		return
-	}
 	r.Body = http.MaxBytesReader(w, r.Body, int64(navigationLanguageFormMaxBytes))
-	if err := r.ParseForm(); err != nil || len(r.PostForm) != 2 ||
-		len(r.PostForm["locale"]) != 1 || len(r.PostForm["return_to"]) != 1 {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_request"))
+	parseErr := r.ParseForm()
+	back := "/"
+	target, err := navigationReturnTarget(r.PostForm.Get("return_to"))
+	validTarget := parseErr == nil && len(r.PostForm["return_to"]) == 1 && err == nil
+	if validTarget {
+		back = target.RequestURI()
+	}
+	if !validTarget || r.URL.RawQuery != "" || r.URL.ForceQuery || len(r.PostForm) != 2 || len(r.PostForm["locale"]) != 1 {
+		s.renderRefusal(w, r, http.StatusBadRequest, "", back, localized("errors.language_unchanged"), localized("errors.language_request"))
 		return
 	}
 	locale, ok := parseNavigationLocale(r.PostForm.Get("locale"))
 	if !ok {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_unsupported"))
-		return
-	}
-	returnTarget, err := navigationReturnTarget(r.PostForm.Get("return_to"))
-	if err != nil {
-		localizedHTTPError(w, r, http.StatusBadRequest, localized("errors.language_request"))
+		s.renderRefusal(w, r, http.StatusBadRequest, "", back, localized("errors.language_unchanged"), localized("errors.language_unsupported"))
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: navigationLocaleCookie, Value: string(locale), Path: "/",
 		MaxAge: navigationLocaleCookieMaxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, returnTarget, http.StatusSeeOther)
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
-func navigationReturnTarget(target string) (string, error) {
+func navigationReturnTarget(target string) (*url.URL, error) {
 	if len(target) == 0 || len(target) > navigationReturnTargetMaxBytes ||
-		strings.HasPrefix(target, "//") ||
+		!strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") ||
 		strings.ContainsAny(target, "\\#\r\n") {
-		return "", errors.New("return target is not a bounded local path")
+		return nil, errors.New("return target is not a bounded local path")
 	}
 	for _, character := range target {
 		if unicode.IsControl(character) || unicode.Is(unicode.Cf, character) {
-			return "", errors.New("return target contains control characters")
+			return nil, errors.New("return target contains control characters")
 		}
 	}
 	parsed, err := url.ParseRequestURI(target)
-	if err != nil || parsed.Host != "" || parsed.Path == "" {
-		return "", errors.New("return target is not a local request URI")
+	// An encoded slash can rebuild into a scheme-relative address.
+	if err != nil || parsed.Host != "" || parsed.Path == "" || strings.HasPrefix(parsed.RequestURI(), "//") {
+		return nil, errors.New("return target is not a local request URI")
 	}
-	return parsed.RequestURI(), nil
+	return parsed, nil
 }
 
 var traditionalNavigationTexts = map[string]string{

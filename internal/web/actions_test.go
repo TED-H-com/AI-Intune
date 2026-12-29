@@ -84,7 +84,7 @@ func hiddenFormValue(t *testing.T, body, name string) string {
 func previewEnrollForm(t *testing.T, s *Server, name, reason string) (*httptest.ResponseRecorder, url.Values) {
 	t.Helper()
 	preview := postForm(t, s, "/enrollments/preview", url.Values{
-		"name": {name}, "reason": {reason},
+		"name": {name}, "reason": {reason}, "monitor_only": {"false"},
 	})
 	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "</html>") {
 		t.Fatalf("enroll preview = %d：%s", preview.Code, preview.Body.String())
@@ -92,6 +92,7 @@ func previewEnrollForm(t *testing.T, s *Server, name, reason string) (*httptest.
 	form := url.Values{
 		"name":            {name},
 		"reason":          {strings.TrimSpace(reason)},
+		"monitor_only":    {hiddenFormValue(t, preview.Body.String(), "monitor_only")},
 		"preview_digest":  {hiddenFormValue(t, preview.Body.String(), "preview_digest")},
 		"idempotency_key": {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
 	}
@@ -480,7 +481,7 @@ func TestRetiredMachineChannelIsReadOnlyInUIAndCraftedPostIsAudited(t *testing.T
 		t.Fatal(err)
 	}
 	page := getInLanguage(t, s, "/machines/"+id, "zh-Hant")
-	if !strings.Contains(page, "已退役") || !strings.Contains(page, "唯讀") ||
+	if !strings.Contains(page, "這台已經退役。先恢復管理，這台才會回到分母裡。") || !strings.Contains(page, "被擋") ||
 		strings.Contains(page, `action="/machines/`+id+`/channel"`) {
 		t.Fatalf("retired machine channel UI is not read-only: %s", page)
 	}
@@ -910,7 +911,7 @@ func TestEnrollPreviewIsNonMutatingAndFreezesOneRequestKey(t *testing.T) {
 	}
 
 	missingPreview := postForm(t, s, "/enrollments", url.Values{
-		"name": {"sampleagent6"}, "idempotency_key": {"web-enroll-token-no-preview"},
+		"name": {"sampleagent6"}, "monitor_only": {"false"}, "idempotency_key": {"web-enroll-token-no-preview"},
 	})
 	if missingPreview.Code != http.StatusPreconditionRequired ||
 		!showsEnglish(t, missingPreview.Body.String(), "action.refusal.incomplete") {
@@ -1215,10 +1216,22 @@ func TestMachinePagePendingEnrollmentUsesSafeOperatorProjection(t *testing.T) {
 		createdAt.Format(time.RFC3339), expiresAt.Format(time.RFC3339), machineID); err != nil {
 		t.Fatal(err)
 	}
-	expiredBody := getInLanguage(t, s, "/machines/"+machineID, "zh-Hant")
-	if !strings.Contains(expiredBody, "開過票，但它過期了") ||
-		strings.Contains(expiredBody, token) || strings.Contains(expiredBody, tokenHash) {
-		t.Fatalf("expired pending enrollment projection is missing or unsafe: %s", expiredBody)
+	for _, tc := range []struct{ lang, situation, next string }{
+		{"en", "The enrollment ticket expired and can no longer be used.", "A new enrollment ticket creates a new registration."},
+		{"zh-Hant", "註冊票已過期，無法再使用。", "新的註冊票會建立一筆新的註冊。"},
+	} {
+		body := getInLanguage(t, s, "/machines/"+machineID+"?section=actions", tc.lang)
+		panel := actionsPanel(body)
+		if !listsAction(panel, operator.MachineActionRevokeEnrollToken) ||
+			!strings.Contains(panel, tc.situation) || !strings.Contains(panel, tc.next) {
+			t.Errorf("%s: missing expired ticket blocker or next step", tc.lang)
+		}
+		if strings.Contains(body, "/revoke-token/preview") || strings.Contains(body, "#action-enrollment") {
+			t.Errorf("%s: expired ticket has a revoke form or link", tc.lang)
+		}
+		if strings.Contains(body, token) || strings.Contains(body, tokenHash) {
+			t.Errorf("%s: machine page exposed expired ticket plaintext or hash", tc.lang)
+		}
 	}
 }
 
@@ -1567,12 +1580,13 @@ func TestEnrollCommandUsesConfiguredHubBaseNotCallerHost(t *testing.T) {
 	}
 
 	host := "attacker-controlled.invalid"
-	preview := post("/enrollments/preview", host, url.Values{"name": {"sampleagent5"}})
+	preview := post("/enrollments/preview", host, url.Values{"name": {"sampleagent5"}, "monitor_only": {"false"}})
 	if preview.Code != http.StatusOK {
 		t.Fatalf("preview = %d：%s", preview.Code, preview.Body.String())
 	}
 	createForm := url.Values{
 		"name":            {"sampleagent5"},
+		"monitor_only":    {hiddenFormValue(t, preview.Body.String(), "monitor_only")},
 		"preview_digest":  {hiddenFormValue(t, preview.Body.String(), "preview_digest")},
 		"idempotency_key": {hiddenFormValue(t, preview.Body.String(), "idempotency_key")},
 	}
@@ -1586,5 +1600,27 @@ func TestEnrollCommandUsesConfiguredHubBaseNotCallerHost(t *testing.T) {
 	}
 	if strings.Contains(body, "attacker-controlled.invalid") {
 		t.Errorf("caller Host 滲入一次性 enroll 指令：\n%s", body)
+	}
+}
+
+func TestExpiredTicketRevocationPreview(t *testing.T) {
+	s, st := newServer(t)
+	id, _, err := st.CreateEnrollTokenFor("sample-host-1", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := time.Now().UTC().Add(-2 * time.Hour)
+	if _, err := st.DB().Exec("UPDATE enrollment_tokens SET created_at=?,expires_at=? WHERE used_by=?",
+		created.Format(time.RFC3339), created.Add(time.Hour).Format(time.RFC3339), id); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range map[string]string{
+		"en":      "This ticket has already expired. Revoking removes it; the device stays on the roster.",
+		"zh-Hant": "這張票已經過期。撤銷會移除它；裝置仍留在名冊上。",
+	} {
+		rec := postFormInLanguage(t, s, "/machines/"+id+"/revoke-token/preview", url.Values{"reason": {"Cancel enrollment"}}, lang)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) || strings.Contains(rec.Body.String(), catalogText(t, lang, "revoke.effect")) {
+			t.Errorf("%s expired ticket preview HTTP %d: incorrect impact", lang, rec.Code)
+		}
 	}
 }

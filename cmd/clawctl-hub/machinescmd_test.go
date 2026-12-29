@@ -18,6 +18,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
 	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -47,6 +48,7 @@ func TestMachinesCLIUsesDiscoveredOperatorAPIAndNeverTouchesDB(t *testing.T) {
 	if err := runMachinesCommandWithDeps(t.Context(), nil, &out, &errOut, deps); err != nil {
 		t.Fatalf("machines list: %v; stderr=%s", err, errOut.String())
 	}
+	assertNoPagingInternals(t, out.String())
 	if !strings.Contains(out.String(), "HTTP operator API") ||
 		!strings.Contains(out.String(), f.machine.id) || !strings.Contains(out.String(), "denominator") {
 		t.Fatalf("list output=%q", out.String())
@@ -78,6 +80,87 @@ func TestMachinesCLIUsesDiscoveredOperatorAPIAndNeverTouchesDB(t *testing.T) {
 	}
 }
 
+func TestMachinesShowTarget(t *testing.T) {
+	for _, mode := range []string{"http", "db"} {
+		t.Run(mode, func(t *testing.T) {
+			path, id := directDBFixture(t)
+			publishMachineReadTestPolicy(t, path)
+			st, err := openExisting(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC()
+			for _, sharedID := range []string{"sample-b", "sample-a"} {
+				if err := st.UpsertMachine(store.Machine{MachineID: sharedID, DisplayName: "Late", OS: "linux", CreatedAt: now}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := st.RetireMachine("sample-a", now); err != nil {
+				t.Fatal(err)
+			}
+			deps := productionMachineCommandDeps()
+			args := []string{"show", "--db", path}
+			if mode == "db" {
+				if err := st.Close(); err != nil {
+					t.Fatal(err)
+				}
+				deps.verifyHubStopped = func(context.Context, string) error { return nil }
+			} else {
+				defer st.Close()
+				mux := http.NewServeMux()
+				(&hub{store: st}).operatorRoutes(mux)
+				const base = "http://100.64.0.1:8787"
+				client, _ := operatorClientForMuxWithoutListener(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					mux.ServeHTTP(w, verifiedOperatorRequest(r, operatorauth.View))
+				}), base)
+				deps.newOperatorClient = func(string) (*operatorclient.Client, error) { return client, nil }
+				args = []string{"show", "--hub-url", base}
+			}
+			for _, target := range []string{id, "direct-machine"} {
+				var out bytes.Buffer
+				if err := runMachinesCommandWithDeps(t.Context(), append(args, target), &out, &out, deps); err != nil {
+					t.Errorf("show %q: %v", target, err)
+					continue
+				}
+				for _, want := range []string{"\n" + terminalSafe("direct-machine") + "  ", "\nmachine_id: " + terminalSafe(id) + "\n", "assigned user: unassigned (revision 0)"} {
+					if !strings.Contains(out.String(), want) {
+						t.Errorf("show %q missing %q", target, want)
+					}
+				}
+			}
+			var out, stderr bytes.Buffer
+			err = runMachinesCommandWithDeps(t.Context(), append(args, "Direct-machine"), &out, &stderr, deps)
+			if err == nil || err.Error() != `Device "Direct-machine" not found. Run clawctl-hub machines list.` || out.Len() != 0 {
+				t.Errorf("unknown device: got %v and %d output bytes", err, out.Len())
+			}
+			commands := [][]string{args}
+			if mode == "http" {
+				commands = append(commands, []string{"timeline", "--hub-url", args[2], "--machine"})
+			}
+			for _, command := range commands {
+				run := runMachinesCommandWithDeps
+				if command[0] == "timeline" {
+					run = runMachineCommandWithDeps
+				}
+				out.Reset()
+				err := run(t.Context(), append(command, "Late"), &out, &stderr, deps)
+				const want = "Multiple devices share the name Late. Run the command again with one of these device IDs in place of the name: sample-a, sample-b."
+				if err == nil || err.Error() != want || out.Len() != 0 {
+					t.Errorf("%s Late: got %v and %d output bytes, want %q and no output", command[0], err, out.Len(), want)
+					continue
+				}
+				_, ids, _ := strings.Cut(err.Error(), ": ")
+				for _, listed := range strings.Split(strings.TrimSuffix(ids, "."), ", ") {
+					out.Reset()
+					if err := run(t.Context(), append(command, listed), &out, &stderr, deps); err != nil || !strings.Contains(out.String(), listed) {
+						t.Errorf("%s did not open listed ID %s: %v", command[0], listed, err)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestMachinesCLIAcceptsRealCrashLoopSeverityFour(t *testing.T) {
 	f := observedOperatorFixture(t)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -89,6 +172,12 @@ func TestMachinesCLIAcceptsRealCrashLoopSeverityFour(t *testing.T) {
 		}, at); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := f.store.RecordObservation(f.machine.id, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: now,
+		Systemd: []model.Unit{{Name: "clawctl-agent.service", Present: true, Measured: true, NRestarts: 2}},
+	}, now); err != nil {
+		t.Fatal(err)
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mux.ServeHTTP(w, r)
@@ -104,6 +193,7 @@ func TestMachinesCLIAcceptsRealCrashLoopSeverityFour(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `"kind": "agent"`) ||
 		!strings.Contains(out.String(), `"severity": 4`) ||
+		!strings.Contains(out.String(), "The agent restarted 3 times in an hour; crash-loop (systemd restarted it 2 times)") ||
 		!strings.Contains(out.String(), `"message"`) || strings.Contains(out.String(), `"facts"`) {
 		t.Fatalf("crash-loop safe detail=%s", out.String())
 	}
@@ -239,7 +329,8 @@ func TestMachinesCLIForwardsCanonicalListFilters(t *testing.T) {
 	if gotQuery.Has("expected") {
 		t.Fatalf("removed expected filter reached HTTP: %v", gotQuery)
 	}
-	if !strings.Contains(out.String(), `"matched_total": 1`) ||
+	if !strings.Contains(out.String(), `"matched_total": 1`) || !strings.Contains(out.String(), `"schema_version": 2`) ||
+		!strings.Contains(out.String(), `"creation_ceiling":`) ||
 		!strings.Contains(out.String(), `"consistency": "`+operator.MachineReadConsistency+`"`) {
 		t.Fatalf("filtered JSON=%s", out.String())
 	}
@@ -325,6 +416,15 @@ func publishMachineReadTestPolicy(t *testing.T, dbPath string) {
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestMachinesListHelp(t *testing.T) {
+	var out, help bytes.Buffer
+	_ = runMachinesCommandWithDeps(t.Context(), []string{"list", "--help"}, &out, &help, machineCommandDeps{})
+	if !strings.Contains(help.String(), "Usage: clawctl-hub machines") {
+		t.Fatal("missing machines help")
+	}
+	assertNoPagingInternals(t, help.String())
 }
 
 func TestMachinesCLIRejectsAmbiguousArgumentsBeforeIO(t *testing.T) {
