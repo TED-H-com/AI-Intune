@@ -232,24 +232,32 @@ The Hub judges each machine by the longer of each interval it answered the machi
 
 Open **Devices → Compliance** to see each machine's verdict beside the rule results it follows from. Publish a rule set and assign it to a machine or a channel. For a machine, the console takes its machine ID or the exact name of one active device; a name that several active devices share needs the machine ID from the device page. The CLI and API take the machine ID. The Hub judges every machine against it on every read. Machine assignments win over channel assignments. A machine with no assignment reads as unevaluated, not compliant. A channel assignment counts for every machine in that channel from the next read, with no Canary wait or batches, so try a rule set that uses `--block-jobs-after` on `canary` first.
 
-Rules use only facts the Hub measures: when it received the last check-in, the version and free disk the Agent reported, whether the Agent takes jobs, and the applied verdict of the settings policy. No rule reads a machine's own claim to be compliant. Each rule reports pass, fail, or no evidence. One rule without evidence keeps a machine out of the compliant count.
+The six rules cover the age of the last check-in, Agent version, applied settings, free disk space, whether the Agent accepts jobs, and software assignments. Each rule passes, fails, or is unmeasured. A failure makes the device noncompliant. With no failures, a missing measurement keeps the device out of the compliant count.
+
+Select **Software assignment** or use `--software-assignment` with no value. Open **Reports → Installation status** to check individual items. The highest revision for each resource wins across device and channel assignments, with the device winning a tie.
+
+- An item passes when its version matches, when it is present and the assignment specifies no version, or when the Agent confirms removal of the managed copy.
+- A missing item, a version difference in either direction, versions that cannot be compared, or a pending removal fails the rule.
+- If nothing fails, the rule is unmeasured when a required version or report is missing or no software is assigned. A device that has never checked in keeps that verdict.
+
+Software differences affect the board and device verdicts. They never withhold jobs or count toward a grace period.
 
 The Hub computes verdicts when you read them and never stores them. A machine can move from compliant to noncompliant with no new check-in, because the Hub measures check-in age against its own clock at the moment of the read.
 
-Add `--block-jobs-after` to make the verdict change what the fleet does. While a machine is held, the noop, device sync and collect diagnostics previews name the policy and each failed rule and say the job waits until the machine complies. The page of a job that has not started says the same while the hold lasts. A machine that stays noncompliant without a break for longer than that grace period gets no new jobs and is left out of new deployments. The Hub proves the length of the run from the check-ins inside the grace window, and one passing check-in restarts the clock. A machine that checks back in compliant gets work again without anyone clearing anything. A machine that never reported, or one with rules that cannot be measured, never triggers the block. The board shows which machines are in grace, when each becomes due, and how many are held back now.
+Use `--block-jobs-after` with at least one rule other than software assignment. When an enforceable rule fails, the Hub checks the device's check-ins during the grace period. A check-in with no failing enforceable rule resets the clock. Once continuous failure reaches the limit, the device receives no new jobs and is excluded from new deployments. Jobs resume automatically when no enforceable rule fails. The board shows which devices are in grace, their deadlines and how many are blocked. Job previews list the policy and the failed rules responsible for the hold.
 
 ```bash
 clawctl-hub compliance list
 clawctl-hub compliance publish --policy fleet-floor \
-	--checkin-max-age 15m --settings-applied --preview
+	--checkin-max-age 15m --settings-applied --software-assignment --preview
 clawctl-hub compliance publish --policy fleet-floor \
-	--checkin-max-age 15m --settings-applied \
+	--checkin-max-age 15m --settings-applied --software-assignment \
 	--block-jobs-after 1h --reason 'fleet floor'
 clawctl-hub compliance assign --scope channel --scope-id canary \
 	--policy fleet-floor --revision 1 --reason 'canary first'
 ```
 
-The same rules in any order are the same rule set and keep the current revision. Check-in age accepts 60s to 168h in whole seconds. Free-disk floors accept 1 to 99 percent. A version rule compares the Agent's reported version with the exact string you published. `--block-jobs-after` accepts 0 to 24h in whole seconds, where 0 blocks as soon as the verdict is noncompliant. Changing it publishes a new revision.
+The same rules in any order are the same rule set and keep the current revision. Check-in age accepts 60s to 168h in whole seconds. Free-disk floors accept 1 to 99 percent. A version rule compares the Agent's reported version with the exact string you published. `--block-jobs-after` accepts 0 to 24h in whole seconds, where 0 blocks as soon as an enforceable rule fails. Changing it publishes a new revision.
 
 ## Read a device's status
 
@@ -354,7 +362,7 @@ clawctl-hub job create --kind collect-diagnostics --machine sample-id --preview
 
 Device sync requests a fresh, full report. Diagnostics requests a small, redacted bundle of the agent version, disk space, job progress and recent log lines. Neither changes device settings.
 
-1. Check the effect, device name, ID and timeout. Both jobs default to 60 seconds. To change the timeout, add `--timeout SECONDS` to the preview. If the job is blocked, follow each next step and preview again. If the device is past its check-in deadline, the preview says when it last checked in: the job starts when the device next asks the Hub for work, and its timeout counts from that start. If a compliance policy is withholding jobs from the device, the preview names the policy and each rule the device fails, and the job waits until the device complies.
+1. Check the effect, device name, ID and timeout. Both jobs default to 60 seconds. To change the timeout, add `--timeout SECONDS` to the preview. If the job is blocked, follow each next step and preview again. If the device is past its check-in deadline, the preview says when it last checked in: the job starts when the device next asks the Hub for work, and its timeout counts from that start. If a compliance policy is withholding jobs from the device, the preview names the policy and each failing rule responsible for the hold. The job waits until the hold ends.
 2. Under **To create exactly this job, run**, replace `REASON` with a quoted reason such as `'Investigate missed reports'`. Run the whole command. It includes the quoted device name, any nondefault timeout and your explicit `--hub-url` or `--db` selection.
 3. Keep `--preview-digest` and `--idempotency-key` together. The digest ties the request to the device you reviewed. A rename, a retire or restore, or a job opened on that device means you preview again; a routine check-in or a job on another device does not. If you lost the response, repeat the exact command with the same reason and key to get the same job.
 
@@ -456,7 +464,7 @@ The worker copies the pinned backup into a private temporary file, validates it 
   issue a new ticket, which creates a new registration. Restore management only to reuse an existing
   valid credential or unexpired ticket.
 - **Reports → Software inventory** shows what is installed across the fleet, at which versions, and where it is missing. Every machine gets a cell for every tool. The summary counts tools with no reported version separately, including installed tools whose versions could not be read. If no tool has a version, the summary says “none with a reported version”. "Never reported" sends you to that machine's Agent, and "not on this machine" sends you to install the tool. "Newest" means the newest version seen in this fleet, because the Hub has no upstream version source. The dashboard says “No tool versions reported yet.” until at least one version appears in the table. When a tool has more than one version, the dashboard, the inventory's table of tools with version differences and the device page's CLI tools row name the devices behind the newest version; each name links to that device's CLI tools.
-- **Reports → Install state** shows what the Hub told each machine to install beside what it sees there. The assigned value is the highest-revision intent across the machine's own scope and its channel's scope, which is the rule the Agent applies. An assignment older than what is running is not called a failure, because software can arrive by a path the Hub cannot see. "Never assigned" is its own state.
+- **Reports → Installation status** shows what the Hub told each machine to install beside what it sees there. The assigned value is the highest-revision intent across the machine's own scope and its channel's scope, which is the rule the Agent applies. The report shows which version is newer. The software assignment rule counts either direction as a difference. "Never assigned" is its own state.
 - **Reports → Update status** shows, for each device, the OpenClaw version its ring asks for, the one it last reported running, where the newest OpenClaw deployment stands for it, and what holds it back: no ring, monitor only, a compliance action, a paused ring, a deployment that paused before its batch, or a plan that left it out. Held devices come first, and **Held back only** and the ring links narrow the list. A device already running the version it was asked for is not held by the deployment.
 - **Reports → Error records** appears when error ingest is on. Choose 24 hours, 7 days or 30 days of Hub receipts. Filter by device ID or component, then open a fingerprint to read its messages and context. **Not stored** shows totals across all components and the latest affected UTC hour for each device. A device page links its 24-hour count to the filtered report. See [Error records](ERROR_API.md#operator-reads) for paging and JSON output.
 - **Reports → Ticket usage** shows data received by the Hub. Choose 7, 14 or 30 days, or open a link such as `/reports/tickets?days=2`. The picker, **Apply** and **Export** keep any requested period from 1 to 30 days. You can also filter by provider.

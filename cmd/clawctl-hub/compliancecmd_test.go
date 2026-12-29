@@ -214,3 +214,32 @@ func TestComplianceCLICarriesTheConsequenceThroughPreviewPublishAndBoard(t *test
 		t.Fatalf("只回報的盤面=%q", board)
 	}
 }
+
+func TestComplianceCLISoftwareAssignment(t *testing.T) {
+	f, deps := complianceCLIFixture(t)
+	var out, help bytes.Buffer
+	_ = runComplianceCommandWithDeps(t.Context(), []string{"--help"}, &out, &help, deps)
+	if !strings.Contains(help.String(), "--software-assignment") {
+		t.Fatalf("help %q", help.String())
+	}
+	preview := runComplianceCLI(t, deps, "publish", "--policy", "apps", "--software-assignment", "--preview")
+	if !strings.Contains(preview, "rules software_assignment, actions report only") {
+		t.Fatalf("preview %q", preview)
+	}
+	runComplianceCLI(t, deps, "publish", "--policy", "apps", "--software-assignment",
+		"--jobs-enabled", "--block-jobs-after", "0", "--reason", "check apps")
+	runComplianceCLI(t, deps, "assign", "--scope", "machine", "--scope-id", f.machine.id,
+		"--policy", "apps", "--revision", "1", "--reason", "check apps")
+	now := time.Now().UTC()
+	enabled := true
+	if err := f.store.RecordCheckin(f.machine.id, model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: now, JobsEnabled: &enabled,
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	board := runComplianceCLI(t, deps, "list")
+	if !strings.Contains(board, "jobs_enabled=pass software_assignment=unmeasured") ||
+		!strings.Contains(board, "Withhold jobs=not triggered") {
+		t.Fatalf("board %q", board)
+	}
+}

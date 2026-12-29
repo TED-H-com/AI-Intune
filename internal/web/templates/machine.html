@@ -91,6 +91,13 @@
   <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.checkin.heading"}}" tabindex="0">
   <table class="detail-table">
   <tbody>
+    {{with .MachineCompliance}}
+    <tr><th><a href="/machines/compliance#devices">{{$.Locale.T "compliance.heading"}}</a></th><td>
+      <span class="st {{.Tone}}"><span class="dot {{.Tone}}" aria-hidden="true"></span>{{$.Locale.Text .Label}}</span>
+      <span class="mono">{{.PolicyID}}</span> <span class="dim">{{$.Locale.T "compliance.rev" .Revision}}</span>
+      {{range .Results}}<div class="small"><span class="dot {{outcomeTone .Outcome}}" aria-hidden="true"></span>{{$.Locale.T "compliance.devices.result" (complianceRuleLabel .Kind) (complianceFinding .)}}</div>{{end}}
+    </td></tr>
+    {{end}}
     <tr><th class="col-190">{{$.Locale.T "machine.checkin.last_received"}}</th><td>
       {{if $mon.EverCheckedIn}}{{$.Locale.Text (relativeTime (deref $mon.LastCheckinReceivedAt))}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.checkin.received_at" ($mon.LastCheckinReceivedAt.Local.Format "2006-01-02 15:04:05")}}</span>
       {{else}}{{$.Locale.T "time.never"}}{{end}}

@@ -146,3 +146,26 @@ func TestCompliancePreviewClientRefusesActionWordsThatDoNotMatchTheAction(t *tes
 		})
 	}
 }
+
+func TestComplianceClientSoftwareAssignment(t *testing.T) {
+	wire, err := json.Marshal(ComplianceRule{Kind: "software_assignment"})
+	if err != nil || string(wire) != `{"kind":"software_assignment"}` {
+		t.Fatalf("rule %s, %v", wire, err)
+	}
+	board := complianceClientBoard(time.Now().UTC())
+	board.Blocked = 0
+	row := &board.Machines[0]
+	row.Actions[0].State, row.Actions[0].StateLabel, row.Actions[0].Since = compliance.ActionStateNotTriggered, "not triggered", nil
+	row.Results = []operator.ComplianceRuleResult{
+		{Kind: compliance.RuleJobsEnabled, Label: "Accepts jobs", Rule: compliance.Rule{Kind: compliance.RuleJobsEnabled},
+			Outcome: compliance.OutcomePass, Finding: compliance.FindingJobsEnabled, Detail: "The device reports that it accepts jobs"},
+		{Kind: compliance.RuleSoftwareAssignment, Label: "Software assignment", Rule: compliance.Rule{Kind: compliance.RuleSoftwareAssignment},
+			Outcome: compliance.OutcomeFail, Finding: compliance.FindingSoftwareDiffers, Observed: 2, Detail: "2 of 5 assigned software items differ"},
+	}
+	got, err := complianceClientServer(t, board).ComplianceBoard(t.Context())
+	if err != nil || got.Blocked != 0 || len(got.Machines) != 1 ||
+		got.Machines[0].Verdict != compliance.VerdictNoncompliant || len(got.Machines[0].Results) != 2 ||
+		got.Machines[0].Results[1] != row.Results[1] {
+		t.Fatalf("board %+v, %v", got, err)
+	}
+}

@@ -68,7 +68,7 @@ Operator auth boundary、Tailscale grant、deterministic CLI discovery 與 write
 | `POST` | `/v1/checkins` | machine bearer | 心跳與 agent instance。啟用錯誤收集時，回應包含 `"error_ingest":true`。 |
 | `POST` | `/v1/observations:batch` | machine bearer | append actual-state observation |
 | `POST` | `/api/v1/machines/{id}/errors` | 機器 Bearer 憑證 | 開啟收集後，欄位無效時會[拒收整批記錄](ERROR_API.zh-TW.md#上傳)，回傳 HTTP 400 `INVALID_RECORD`，列出從 1 起算的記錄位置和欄位規則，例如 `Record 2: ts is required.` |
-| `GET` | `/v1/jobs/next` | machine bearer | 只取自己的下一張單；回應帶 resource kind/ID、revision、spec 與 artifact digest；合規性動作生效中的機器回 `204`，恢復報到後不需要任何人解鎖就再領得到 |
+| `GET` | `/v1/jobs/next` | machine bearer | 只取自己的下一張單；回應帶 resource kind/ID、revision、spec 與 artifact digest；合規性動作生效中的機器回 `204`，停發解除後即可再次領取 |
 | `POST` | `/v1/agent/credential` | machine bearer, current credential only | Exchange the current credential for a new one, only while an operator-requested rotation waits; a replaced credential inside its 10-minute overlap, an unused new one, or no waiting rotation gets `409 CREDENTIAL_ROTATION_NOT_REQUESTED`. Strict `{"schema_version":1}` body; the new credential is returned once with `no-store`, and the Hub keeps only its hash. Asking again before the Agent uses it replaces the unused one |
 | `GET` | `/v1/agent/readiness` | machine bearer | 回傳這個 credential 對應 machine ID 的最新 Hub-owned check-in receipt，以及最新 agent-measured identity evidence 的 `identity_received_at`（Hub 時鐘）、`identity_measured_at`（agent 時鐘）、OS、arch，四欄來自同筆已存證據；macOS bootstrap 用 agent 量測時間與本機啟動時間比較，確認新證據已落帳且解析為執行中 binary 的 darwin/arch、同時 exact process 與 fixed sync executor capability 已回讀後成功；缺少量測時間時仍待證據；舊 agent 的 capability 保持未回報 |
 | `POST` | `/v1/jobs/{id}/claims` | machine bearer + lease rules | 認領工作單 |
@@ -98,7 +98,7 @@ verifier 不是第二個判斷，是一條用單一 bearer 控管的遠端執行
 
 執行 `clawctl-hub job create` 時，請以 `--machine <machine-id>` 指定從 `clawctl-hub machines list` 查到的裝置 ID。使用 `--db` 時也可指定唯一的顯示名稱。
 
-noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規則超過報到期限時，回傳 `not_reporting_since`（裝置最後一次報到時間）。工作單在裝置下次向 Hub 詢問工作時開始，逾時從開始時起算。裝置仍在報到時沒有這個欄位；它不屬於 `preview_digest`。合規性原則正在停發這台裝置的工作單時，同樣的預覽回傳 `compliance_hold`，內含 `policy_id`、`policy_revision` 與未符合的規則結果 `unmet`；工作單等到裝置符合規定才開始。沒有停發時沒有這個欄位，它也不屬於 `preview_digest`。
+noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規則超過報到期限時，回傳 `not_reporting_since`（裝置最後一次報到時間）。工作單在裝置下次向 Hub 詢問工作時開始，逾時從開始時起算。裝置仍在報到時沒有這個欄位；它不屬於 `preview_digest`。合規性原則正在停發這台裝置的工作單時，同樣的預覽回傳 `compliance_hold`，內含 `policy_id`、`policy_revision` 與 `unmet`。`unmet` 只列出未通過且會觸發停發的規則。工作單等到停發解除後才開始。沒有停發時沒有這個欄位，它也不屬於 `preview_digest`。
 
 `clawctl-hub machines show <name-or-id>` 和所有使用 `--machine` 的 `clawctl-hub machine` 子指令都接受裝置 ID 或完全相符的顯示名稱。透過 HTTP 查詢時，ID 或名稱以 UTF-8 編碼計算最多 256 位元組，前後不得有空白，也不得含控制字元或格式字元。ID 優先。透過 HTTP 查名稱需要 `view` 權限。同名時會列出所有相符的 ID（含已退場的裝置）。在原指令中以其中一個 ID 取代名稱，例如 `machines show <id>` 或 `machine timeline --machine <id>`。查無裝置時，請執行 `clawctl-hub machines list`。確認身分時，`machine identity` 先顯示結果，只有可以重試的失敗才會顯示重試指示。
 接受身分後，稽核記錄、事件時間軸及匯出的時間軸 CSV 會列出每個身分首次與最後回報的時間（UTC）、回報次數，並標示保留的身分。
@@ -199,7 +199,7 @@ noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規�
 | `POST` | `/v1/operator/setting-assignments` | typed scope-id confirm | `settings assign --reason ...` | `admin`；scope 只接受 machine（須存在且未退役）或 channel（canary／stable）；指派同一 digest 不產生新 assignment revision；assignment、receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `GET` | `/v1/operator/compliance` | Devices > 合規性 的盤面 | `compliance list` 預設走 discovery HTTP | `view`；一次回已發佈的合規性原則、目前指派、每台的判決與推出那個判決的每一條規則結果（每一條帶型別化的 `finding` 代碼、規則本身與比對值 `observed`／`reported_version`，主控台用它們以瀏覽器語言寫出結果）、原則的不合規動作對每一台做到哪一步（未觸發／寬限中／生效中），以及被停發工作單的台數與判決時間；判決與動作狀態都現算不落表，因為它們是「現在幾點」的函數 |
 | `POST` | `/v1/operator/compliance-policies/preview` | 發佈合規性原則 → review | `compliance publish --preview` | `admin`；純讀；回 current/next revision、canonical rules digest、preview digest、是否 unchanged、不合規動作各自會做什麼與寬限期怎麼算的說明，以及今天由這個原則判決的機器數 |
-| `POST` | `/v1/operator/compliance-policies` | typed policy-id confirm | `compliance publish --reason ...` | `admin`；`expected_revision` 不符回 `409`，preview digest 不符回 `412`；`actions[]` 寫在原則文件裡（目前唯一一種是 `block_jobs`，`grace_seconds` 0–86400），所以換寬限期或拿掉動作都是新的 revision；同一組規則與動作換順序寫仍是同一份，不產生新 revision；policy row、idempotency receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
+| `POST` | `/v1/operator/compliance-policies` | typed policy-id confirm | `compliance publish --reason ...` | `admin`；`expected_revision` 不符回 `409`，preview digest 不符回 `412`；`actions[]` 寫在原則文件裡（目前唯一一種是 `block_jobs`，`grace_seconds` 0–86400），所以換寬限期或拿掉動作都是新的 revision；`block_jobs` 至少需要一條可觸發停發的規則，否則預覽與發佈都會被拒絕。同一組規則與動作換順序寫仍是同一份，不產生新 revision；policy row、idempotency receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `POST` | `/v1/operator/compliance-assignments/preview` | 指派合規性原則 → review | `compliance assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的規則與不合規動作、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404`；`scope=machine` 時，`scope_id` 不是已登記的機器 ID 回 `404 MACHINE_NOT_FOUND`，已退役的機器回 `409 MACHINE_RETIRED`，與指派本身相同 |
 | `POST` | `/v1/operator/compliance-assignments` | typed scope-id confirm | `compliance assign --reason ...` | `admin`；scope 只接受 machine（須存在且未退役）或 channel（canary／stable）；指派同一 digest 不產生新 assignment revision；assignment、receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `GET` | `/v1/operator/disk-clean/summaries` | 維護頁的磁碟清理一節 | `clawctl-operator call disk_clean_summaries` | `view`；不接受 query。回已指派或已回報的機器。每列含 Hub 判決、是否過期、config_digest 是否等於指派的 revision、Hub 自己的 disk_free_min_percent 評估，以及腳本的 attention。摘要裡的 root 物件只讀 |
@@ -545,7 +545,7 @@ machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root 
 | tailnet inventory reconcile | ✅ Tailnet Settings＋Enrollment 摘要 | ✅ `GET /v1/operator/tailnet` | ✅ HTTP／break-glass | Stable-ID reconcile、source observation time 與 unavailable typed state |
 | ignore / unignore peer | ✅ preview/confirm | ✅ preview/PUT | ✅ `tailnet ignore|unignore` HTTP／break-glass | Reason、expiry、revision、typed hostname confirm、idempotency 與 atomic audit |
 | 裝置設定原則（發佈／指派／套用狀態）| ✅ Devices > Configuration＋兩個確認頁 | ✅ board/preview/publish/preview/assign | ✅ `settings list/publish/assign` HTTP | Hub 每次 check-in 下發 effective settings 與其 digest，agent 回送它**實際在跑**的 digest，盤面只用這兩個 digest 的比較判定套用與否；不數心跳間隔、不讀 agent log。同值重發不產生 revision，`expected_revision` 不符明確 `409`。目前設定集合只有 check-in 與 observation 兩個間隔 |
-| 裝置合規性（規則發佈／指派／判決／不合規動作）| ✅ Devices > 合規性＋兩個確認頁 | ✅ board/preview/publish/preview/assign | ✅ `compliance list/publish/assign` HTTP | 規則只建立在 Hub 量得到的事實上：Hub 收到 check-in 的時刻、agent 回報的版本與磁碟、它回報的工作單開關，以及設定平面自己的套用判決。沒有任何一條規則讀機器自己對合規的主張。判決在讀的時候現算不落表，因為同一批證據在一小時後可以合法地變成另一個判決；每一台都連同推出判決的每一條規則結果一起回，操作員看得到「不符合」是哪一條量出來的。量不到的機器永遠不會是符合，沒指派原則的機器是「未指派」而不是符合。原則可以帶一個不合規動作：連續不符合超過寬限期就停發工作單，那台同時被排除在新部署之外，排除理由印「合規性停發工作單」。連續多久由證據決定——Hub 重判寬限期那段窗裡的每一次 check-in，中間有一次過就重新起算。動作不落表，機器一恢復報到就自己領得回工作單；從未報到與量不到都不觸發動作 |
+| 裝置合規性（規則發佈／指派／判決／不合規動作）| ✅ Devices > 合規性＋兩個確認頁 | ✅ board/preview/publish/preview/assign | ✅ `compliance list/publish/assign` HTTP | 六種規則涵蓋報到新鮮度、Agent 版本、設定套用狀態、磁碟剩餘空間、是否接受工作單及軟體指派。Hub 每次讀取時都會計算判決與各項規則結果。未指派原則的裝置不予評估。缺少量測資料時不能判為符合，任何一條規則未通過則判為不符合。可觸發停發的規則持續未通過達寬限期時，`block_jobs` 會停發工作單，並以 `noncompliant` 為由將裝置排除在新部署之外。Hub 只用可觸發停發的規則判斷當下與每次報到時的動作。這些規則都沒有失敗時，寬限期重新起算，裝置可再次領取工作單 |
 | prune | ✅ Maintenance preview/confirm | ✅ status/preview/apply | ✅ HTTP／break-glass | 已共用秒級 policy、evaluation time、revision 與四表 exact counts；typed destructive confirmation、protected-newest evidence、idempotency 與 atomic delete/ledger/receipt/audit 已交付 |
 | restore drill | ✅ Maintenance preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP／break-glass | 固定 standalone backup 身分與 SHA-256；durable async worker/startup fence；私有副本執行 production schema migration 與 SQLite quick check；成功才寫完成章，永不替換 live DB |
 | Changes read | ✅ | ✅ safe projection | ✅ `report changes` HTTP | transition 與 endpoint delta 語意分離；Hub clock window、bounded paging、retention/malformed coverage 與 raw-evidence redaction 已交付；bare `report` 保留 legacy daily preview |
@@ -553,6 +553,19 @@ machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root 
 | 獨立 verifier 註冊／撤銷 | ✅ Tenant administration > Verifiers 清單／詳細／註冊與撤銷確認頁 | ✅ preview/apply/list/detail/revoke-preview/revoke | ✅ `verifier list/show/register/revoke` HTTP／break-glass | 六條 canonical route 已走共同寫入契約（exact capability、純 preview、`preview_digest`、typed confirmation、revision CAS、`Idempotency-Key`、state＋receipt＋audit 同 transaction、一次性 secret）|
 | 派工（指名 verifier 驗某一張工作單）| ✅ `/jobs/{id}` 面板＋確認頁 | ✅ assignment-preview/assignments | ✅ `verifier assign` HTTP／break-glass | `operate`；同 failure domain 在 preview 就以 `409 VERIFICATION_ASSIGNMENT_DOMAIN_CONFLICT` 擋下，不必等證據寫入被 403。「做完」定義為證據存在（同 job＋verifier 且 `received_at >= assigned_at`），沒有 claim／lease／state 欄位。verifier 平面只拿得到指派給它的單，因此被偷走的 verifier bearer 看不到整個機隊的工作單 |
 | 跨故障域證據與 stable promotion gate | ✅ 工作單證據段＋部署／更新 review | ✅ job evidence v6＋deployment preview v4＋updates v5 | ✅ `job evidence` 與 deployment review | 工作單終態仍只採 executor 證據，避免「終態後才派工」形成死鎖；stable promotion 則要求每個 effective successful canary job 都有 active `fleet_peer_agent` 的完整三規則 report，且 `current_release` 的結構化版號與 canary exact version 相同。十一種 gate state 與 exact 下一步由 Hub 計算，Web／JSON／CLI 同步呈現；Hub 不解析 stdout 猜版號 |
+
+### 軟體指派合規性
+
+在 `rules[]` 中加入不帶參數的 `{"kind":"software_assignment"}`，或在 `compliance publish` 加上 `--software-assignment`。Hub 使用每機安裝狀態報告（結構描述第 3 版）。每項資源以裝置與通道指派中修訂號最高者為準，同號時以裝置指派為準。略過 `unassigned` 的項目。從未報到的裝置回傳 `never_reported`。
+
+| 依序採用第一個符合的條件 | 結果 | `finding` | `observed` |
+|---|---|---|---|
+| 有任一項為 `removal_pending`、`assigned_newer`、`assigned_older`、`incomparable` 或 `absent` | `fail` | `software_differs` | 未通過的項目數 |
+| 有任一項為 `observed_no_version`、`unobserved` 或 `unreported` | `unmeasured` | `software_unmeasured` | 量不到的項目數 |
+| 至少指派一項，且全部為 `matches`、`assigned_no_version` 或 `removed` | `pass` | `software_matches` | 指派的項目數 |
+| 未指派軟體 | `unmeasured` | `software_unassigned` | 省略 |
+
+這條規則只影響裝置判決，不會停發工作單，不計入寬限期，也不會列入 `compliance_hold.unmet`。使用 `block_jobs` 時，請至少選用 `checkin_max_age`、`agent_version`、`settings_applied`、`disk_free_min_percent` 或 `jobs_enabled` 其中一種規則。
 
 ## 4. API 或 CLI 的決策
 

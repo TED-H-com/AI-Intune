@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
@@ -57,12 +58,29 @@ func fleetToolName(name string) (string, bool) {
 // 同一個 received_at 再比 measured_at、rowid。三層都要，因為
 // received_at 會撞在一起（同一秒兩批）。
 func (s *Store) FleetTools() ([]FleetToolRow, error) {
-	rows, err := s.rdb.Query(`
+	return s.fleetTools("")
+}
+
+// InstallResourceID identifies the assignment measured by this probe.
+func (row FleetToolRow) InstallResourceID() string {
+	// 登錄表有宣告的探針名稱改記在套件 ID 上。沒有宣告的名稱維持原樣，不猜。
+	if packageID, ok := agentadapter.PackageForProbeTool(row.Name); ok {
+		return packageID
+	}
+	return row.Name
+}
+
+func (s *Store) fleetTools(machineID string) ([]FleetToolRow, error) {
+	query := `
 SELECT o.machine_id, o.subject, o.payload, o.measured_at, o.received_at
   FROM observed_latest o
- WHERE o.kind = ?
- ORDER BY o.machine_id ASC, o.subject ASC`,
-		KindCLITool)
+ WHERE o.kind = ?`
+	args := []any{KindCLITool}
+	if machineID != "" {
+		query += ` AND o.machine_id = ?`
+		args = append(args, machineID)
+	}
+	rows, err := s.rdb.Query(query+` ORDER BY o.machine_id ASC, o.subject ASC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read fleet tools: %w", err)
 	}

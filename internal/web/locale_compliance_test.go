@@ -85,7 +85,8 @@ func complianceLanguagePages(t *testing.T, acceptLanguage string) []complianceLa
 		"rule_agent_version": {"on"}, "agent_version": {"0.1.0"},
 		"rule_disk_free_min_percent": {"on"}, "min_free_percent": {"10"},
 		"rule_settings_applied": {"on"}, "rule_jobs_enabled": {"on"},
-		"action_block_jobs": {"on"}, "grace_block_jobs": {"3600"},
+		"rule_software_assignment": {"on"},
+		"action_block_jobs":        {"on"}, "grace_block_jobs": {"3600"},
 	}
 	publishCompliancePolicyWeb(t, s, "job-floor", rules, "locale")
 	assignCompliancePolicyWeb(t, s, "machine", odd, "job-floor", 1, "locale")
@@ -114,6 +115,9 @@ func complianceLanguagePages(t *testing.T, acceptLanguage string) []complianceLa
 			localized("compliance.finding.version_malformed", "0.1.0"),
 			localized("compliance.finding.disk_missing"),
 			localized("compliance.finding.jobs_missing"),
+			localized("compliance.finding.software_unassigned"),
+			localized("compliance.rule.software_assignment"),
+			localized("compliance.rule.software_assignment.help"),
 			localized("compliance.source.channel"),
 			localized("compliance.rule.checkin_max_age"),
 			localized("compliance.action.block_jobs"),
@@ -170,6 +174,14 @@ func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 		f.EverCheckedIn = true
 		return f
 	}
+	software := compliance.Rule{Kind: compliance.RuleSoftwareAssignment}
+	observed := func(states ...string) compliance.Facts {
+		facts := compliance.Facts{EverCheckedIn: true, SoftwareLoaded: true}
+		for i, state := range states {
+			facts.Software = append(facts.Software, compliance.SoftwareFact{Resource: fmt.Sprint(i), State: state})
+		}
+		return facts
+	}
 	cases := []struct {
 		rule  compliance.Rule
 		facts compliance.Facts
@@ -190,6 +202,15 @@ func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 		{compliance.Rule{Kind: compliance.RuleJobsEnabled}, reported(compliance.Facts{})},
 		{compliance.Rule{Kind: compliance.RuleJobsEnabled}, reported(compliance.Facts{JobsEnabled: &yes})},
 		{compliance.Rule{Kind: compliance.RuleJobsEnabled}, reported(compliance.Facts{JobsEnabled: &no})},
+		{software, reported(compliance.Facts{})},
+		{software, observed()},
+		{software, observed("removed")},
+		{software, observed("matches", "assigned_no_version")},
+		{software, observed("absent")},
+		{software, observed("matches", "incomparable")},
+		{software, observed("absent", "assigned_older", "matches")},
+		{software, observed("unobserved")},
+		{software, observed("unreported", "observed_no_version")},
 		{compliance.Rule{Kind: "rule_from_a_newer_hub"}, reported(compliance.Facts{})},
 	}
 	seen := map[compliance.Finding]bool{}
@@ -199,7 +220,7 @@ func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 			seen[result.Finding] = true
 			shown := operator.ComplianceRuleResult{
 				Finding: result.Finding, Rule: result.Rule, Observed: result.Observed,
-				ReportedVersion: result.ReportedVersion, Detail: result.Detail,
+				SoftwareTotal: result.SoftwareTotal, ReportedVersion: result.ReportedVersion, Detail: result.Detail,
 			}
 			text := complianceFindingText(shown)
 			if got, err := text.render(navigationLocaleEnglish); err != nil || got != result.Detail {
@@ -246,6 +267,7 @@ func TestComplianceAndConfigurationLabelsKeepTheDomainWords(t *testing.T) {
 		{Kind: compliance.RuleDiskFreeMinPercent, MinFreePercent: 15},
 		{Kind: compliance.RuleSettingsApplied},
 		{Kind: compliance.RuleJobsEnabled},
+		{Kind: compliance.RuleSoftwareAssignment},
 	} {
 		want := compliance.RuleBound(rule)
 		bound := complianceRuleBound(rule)

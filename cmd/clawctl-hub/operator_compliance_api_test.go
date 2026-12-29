@@ -303,13 +303,17 @@ func TestOperatorComplianceBoardRefusesQueryParameters(t *testing.T) {
 // 測試盯住那條路上每一段都真的帶著它，而不是只有規則過得去。
 func TestOperatorComplianceActionsRideInsideThePolicyDocument(t *testing.T) {
 	f := settingAPIFixture(t)
-	rules := []complianceRuleWire{{Kind: "checkin_max_age", MaxAgeSeconds: 900}}
+	rules := []complianceRuleWire{{Kind: "checkin_max_age", MaxAgeSeconds: 900}, {Kind: "software_assignment"}}
 	actions := []complianceActionWire{{Kind: "block_jobs", GraceSeconds: 3600}}
 
 	var preview operator.CompliancePolicyPreviewResult
 	decodeSettingJSON(t, settingPost(t, f, "/v1/operator/compliance-policies/preview", "",
 		compliancePolicyPreviewOperatorRequest{PolicyID: "job-floor", Rules: rules, Actions: actions}),
 		http.StatusOK, &preview)
+	if len(preview.Rules) != 2 || preview.Rules[1].Kind != compliance.RuleSoftwareAssignment ||
+		preview.Rules[1].Label != "Software assignment" || preview.Rules[1].Bound != "" {
+		t.Fatalf("software preview %+v", preview.Rules)
+	}
 	if len(preview.Actions) != 1 || preview.Actions[0].Kind != compliance.ActionBlockJobs ||
 		preview.Actions[0].Label != "Withhold jobs" ||
 		preview.Actions[0].Effect != "Gets no new jobs and is left out of new deployments" ||
@@ -377,6 +381,10 @@ func TestOperatorComplianceActionsRideInsideThePolicyDocument(t *testing.T) {
 		t.Fatalf("寫入測試 check-in 失敗：%v", err)
 	}
 	board = complianceBoard(t, f)
+	if got := complianceRuleFor(t, board.Machines[0], compliance.RuleSoftwareAssignment); got.Finding != compliance.FindingSoftwareUnassigned ||
+		got.Outcome != compliance.OutcomeUnmeasured || got.Detail != "No software is assigned" {
+		t.Fatalf("software result %+v", got)
+	}
 	if board.Machines[0].Verdict != compliance.VerdictNoncompliant || board.Blocked != 1 ||
 		board.Machines[0].Actions[0].State != compliance.ActionStateEnforced ||
 		board.Machines[0].Actions[0].StateLabel != "in force" ||
@@ -442,6 +450,20 @@ func TestOperatorAssignmentPreviewRefusesADeviceTheAssignmentRefuses(t *testing.
 				(tc.message != "" && got.Message != tc.message) {
 				t.Errorf("%s %s = %d %+v, want %d %s %q", form.path, tc.target, rec.Code, got, tc.status, tc.code, tc.message)
 			}
+		}
+	}
+}
+
+func TestOperatorComplianceRefusesInvalidSoftwarePolicy(t *testing.T) {
+	f := settingAPIFixture(t)
+	for _, req := range []compliancePolicyPreviewOperatorRequest{
+		{PolicyID: "apps", Rules: []complianceRuleWire{{Kind: "software_assignment", AgentVersion: "1"}}},
+		{PolicyID: "apps", Rules: []complianceRuleWire{{Kind: "software_assignment"}},
+			Actions: []complianceActionWire{{Kind: "block_jobs"}}},
+	} {
+		rec := settingPost(t, f, "/v1/operator/compliance-policies/preview", "", req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("invalid policy %+v returned %d", req, rec.Code)
 		}
 	}
 }

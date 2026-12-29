@@ -12,22 +12,24 @@ import (
 // machine right now. Nothing is written: the effect is a function of the
 // published policy and the reported facts, so it is recomputed on every read.
 func (s *Store) complianceActions(machineID string, p compliance.Policy,
-	verdict compliance.Verdict, applied func(string) *bool, now time.Time,
+	facts compliance.Facts, applied func(string) *bool, now time.Time,
 ) ([]compliance.ActionOutcome, error) {
+	enforceable := compliance.Enforceable(p)
+	verdict := compliance.Judge(true, facts.EverCheckedIn, compliance.Evaluate(enforceable, facts))
 	if verdict != compliance.VerdictNoncompliant {
 		// 不是「確定有一條規則沒過」就沒有連續不符合可以量，證據窗不必讀。
 		// DecideActions 自己也會擋下來，這裡只是不去問那個問不出東西的問題。
-		return compliance.DecideActions(p, verdict, time.Time{}, false, now), nil
+		return compliance.DecideActions(enforceable, verdict, time.Time{}, false, now), nil
 	}
-	since, floor, err := s.complianceRunStart(machineID, p, applied, now)
+	since, floor, err := s.complianceRunStart(machineID, enforceable, applied, now)
 	if err != nil {
 		return nil, err
 	}
-	return compliance.DecideActions(p, verdict, since, floor, now), nil
+	return compliance.DecideActions(enforceable, verdict, since, floor, now), nil
 }
 
 // complianceRunStart proves how long this machine has been noncompliant
-// without interruption, from reported facts alone.
+// without interruption, using the same enforceable rules as the current verdict.
 //
 // ⚠ 這裡沒有「上次判決是什麼」這種欄位可以讀，因為判決不存。要證明「這段期間
 // 一直不符合」，唯一的辦法是把這段期間的每一次 check-in 都重判一次：只要中間
@@ -38,10 +40,10 @@ func (s *Store) complianceActions(machineID string, p compliance.Policy,
 //
 // 回看用的是**現在這一份**原則與**現在這一份**設定指派。問的是「照現在的規則，
 // 那一刻算不算不符合」，不是「當時的規則怎麼判」——當時的規則可能還沒發佈。
-func (s *Store) complianceRunStart(machineID string, p compliance.Policy,
+func (s *Store) complianceRunStart(machineID string, enforceable compliance.Policy,
 	applied func(string) *bool, now time.Time,
 ) (time.Time, bool, error) {
-	windowStart := now.Add(-p.MaxGrace())
+	windowStart := now.Add(-enforceable.MaxGrace())
 	lower := windowStart
 	var boundary sql.NullString
 	if err := s.rdb.QueryRow(`SELECT MAX(received_at) FROM machine_checkins
@@ -83,7 +85,7 @@ SELECT received_at, agent_version, disk_free_bytes, disk_total_bytes, jobs_enabl
 			enabled := jobs.Int64 == 1
 			facts.JobsEnabled = &enabled
 		}
-		if compliance.Judge(true, true, compliance.Evaluate(p, facts)) == compliance.VerdictNoncompliant {
+		if compliance.Judge(true, true, compliance.Evaluate(enforceable, facts)) == compliance.VerdictNoncompliant {
 			newer = received
 			continue
 		}
@@ -93,7 +95,7 @@ SELECT received_at, agent_version, disk_free_bytes, disk_total_bytes, jobs_enabl
 		}
 		// 最新的一列自己就通過了，而現在是不符合 —— 只可能是時間走過去，
 		// 報到新鮮度那一條在 received + 上限 的那一刻開始不過。
-		return received.Add(checkinMaxAge(p)), false, rows.Err()
+		return received.Add(checkinMaxAge(enforceable)), false, rows.Err()
 	}
 	if err := rows.Err(); err != nil {
 		return time.Time{}, false, err
@@ -148,7 +150,7 @@ func (s *Store) ComplianceWithholding(machineID string) (*ComplianceHold, error)
 	if len(effective.Policy.Actions) == 0 {
 		return nil, nil
 	}
-	state, err := s.ResolveMachineCompliance(machineID)
+	state, err := s.resolveMachineCompliance(machineID, assignments, true)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +197,7 @@ func (s *Store) ComplianceBlockedMachines() (map[string]bool, error) {
 	if !withActions {
 		return map[string]bool{}, nil
 	}
-	states, err := s.MachineComplianceStates()
+	states, err := s.machineComplianceStates(assignments, "", true)
 	if err != nil {
 		return nil, err
 	}

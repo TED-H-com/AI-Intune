@@ -498,6 +498,7 @@ type page struct {
 	// Compliance is Devices > Compliance: the conditions an operator set,
 	// beside what each machine actually reported measuring up to.
 	Compliance                 *compliancePageView
+	MachineCompliance          *complianceMachineRow
 	CompliancePolicyReview     *compliancePolicyReviewPage
 	ComplianceAssignmentReview *complianceAssignmentReviewPage
 
@@ -1532,6 +1533,18 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Printf("failed to read sign-ins (device page displays normally): %v", err)
 	}
+	var deviceCompliance *complianceMachineRow
+	if machineView.RetiredAt == nil {
+		state, err := s.operator.MachineCompliance(machine.Item.MachineID)
+		if err != nil {
+			s.fail(w, r, "Read device compliance", err)
+			return
+		}
+		if state.PolicyID != "" {
+			row := complianceRowView(state)
+			deviceCompliance = &row
+		}
+	}
 	toolsBehind := s.machineToolsBehind(machine.Item.MachineID, now)
 	s.render(w, r, "machine.html", page{
 		MachineDisk:     machineDiskNextStep(cleanup, machine, latestMachineCheckin),
@@ -1554,6 +1567,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		AgentCredential: machineCredentialViewFrom(credential),
 		ManagedApps: managedAppsViewFrom(machine.Item.MachineID, machineOSFamily(machine), managed,
 			principal.Has(operatorauth.Admin), monitorOnly, machineView.RetiredAt != nil),
+		MachineCompliance:       deviceCompliance,
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
 		EnrollmentTickets:       tickets,

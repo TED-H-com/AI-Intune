@@ -408,3 +408,40 @@ func TestComplianceBoardStaysQuietWhenEveryPolicyOnlyReports(t *testing.T) {
 		t.Errorf("原則沒有說出它不做任何事：%s", tail(board, 2000))
 	}
 }
+
+func TestSoftwareAssignmentEvidenceOnBoardAndMachine(t *testing.T) {
+	s, st := newServer(t)
+	id := onlineMachine(t, st, "software-target")
+	preview := publishCompliancePolicyWeb(t, s, "software-floor", url.Values{
+		"rule_software_assignment": {"on"}, "rule_jobs_enabled": {"on"},
+		"action_block_jobs": {"on"}, "grace_block_jobs": {"0"},
+	}, "check versions")
+	if !strings.Contains(preview, `name="rule_software_assignment" value="on"`) {
+		t.Fatal("missing software rule on confirmation")
+	}
+	assignCompliancePolicyWeb(t, s, "machine", id, "software-floor", 1, "check versions")
+	if _, err := st.DB().Exec(`INSERT INTO desired_state
+ (desired_id,scope_type,scope_id,resource_kind,resource_id,revision,spec,created_at,created_by)
+ VALUES('software-1','machine',?,'openclaw','openclaw',1,?,?,'tester')`,
+		id, `{"kind":"openclaw","version":"2026.6.2"}`, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "zh-Hant"} {
+		locale := navigationLocale(lang)
+		board := getInLanguage(t, s, "/machines/compliance", lang)
+		device := getInLanguage(t, s, "/machines/"+id, lang)
+		label := mustText(t, locale, "compliance.rule.software_assignment")
+		if !strings.Contains(board, label+"</th>") || !strings.Contains(board, mustText(t, locale, "compliance.action_state.not_triggered")) {
+			t.Errorf("%s board lacks software column or idle action", lang)
+		}
+		for _, want := range []string{
+			label, mustText(t, locale, "compliance.verdict.noncompliant"),
+			mustText(t, locale, "compliance.finding.software_differs.one"),
+			mustText(t, locale, "compliance.finding.jobs_enabled"),
+		} {
+			if !strings.Contains(board, want) || !strings.Contains(device, want) {
+				t.Errorf("%s: missing %q on board or device", lang, want)
+			}
+		}
+	}
+}

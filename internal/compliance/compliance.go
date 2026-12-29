@@ -45,6 +45,8 @@ const (
 	RuleSettingsApplied RuleKind = "settings_applied"
 	// RuleJobsEnabled: the machine reports that it accepts work.
 	RuleJobsEnabled RuleKind = "jobs_enabled"
+	// RuleSoftwareAssignment checks installed software against assignments.
+	RuleSoftwareAssignment RuleKind = "software_assignment"
 )
 
 // Bounds. A check-in window under a minute would mark a healthy fleet
@@ -90,6 +92,7 @@ var ruleOrder = map[RuleKind]int{
 	RuleSettingsApplied:    2,
 	RuleDiskFreeMinPercent: 3,
 	RuleJobsEnabled:        4,
+	RuleSoftwareAssignment: 5,
 }
 
 // RuleKinds returns every kind in canonical order.
@@ -100,6 +103,25 @@ func RuleKinds() []RuleKind {
 	}
 	sort.Slice(out, func(i, j int) bool { return ruleOrder[out[i]] < ruleOrder[out[j]] })
 	return out
+}
+
+// AdvisoryKinds returns the rules that affect verdicts but never drive actions.
+func AdvisoryKinds() map[RuleKind]bool {
+	return map[RuleKind]bool{RuleSoftwareAssignment: true}
+}
+
+// Enforceable returns an independent copy of the policy for action decisions.
+func Enforceable(p Policy) Policy {
+	advisory := AdvisoryKinds()
+	rules := make([]Rule, 0, len(p.Rules))
+	for _, r := range p.Rules {
+		if !advisory[r.Kind] {
+			rules = append(rules, r)
+		}
+	}
+	p.Rules = rules
+	p.Actions = append([]Action(nil), p.Actions...)
+	return p
 }
 
 // Normalize puts the rules and actions in canonical order so two policies that
@@ -120,9 +142,6 @@ func (p Policy) Validate() error {
 	if p.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("%w: schema_version is %d, this Hub only recognizes %d",
 			ErrInvalid, p.SchemaVersion, SchemaVersion)
-	}
-	if len(p.Rules) == 0 {
-		return fmt.Errorf("%w: a compliance policy must have at least one rule", ErrInvalid)
 	}
 	if len(p.Rules) > MaxRules {
 		return fmt.Errorf("%w: has %d rules, limit is %d rules", ErrInvalid, len(p.Rules), MaxRules)
@@ -154,6 +173,20 @@ func (p Policy) Validate() error {
 		if err := action.validate(); err != nil {
 			return err
 		}
+	}
+	if _, block := seenAction[ActionBlockJobs]; block && len(Enforceable(p).Rules) == 0 {
+		advisory := AdvisoryKinds()
+		var kinds []string
+		for _, kind := range RuleKinds() {
+			if !advisory[kind] {
+				kinds = append(kinds, string(kind))
+			}
+		}
+		return fmt.Errorf("%w: %s needs at least one of these rules: %s",
+			ErrInvalid, ActionBlockJobs, strings.Join(kinds, ", "))
+	}
+	if len(p.Rules) == 0 {
+		return fmt.Errorf("%w: a compliance policy must have at least one rule", ErrInvalid)
 	}
 	return nil
 }
@@ -283,6 +316,15 @@ type Facts struct {
 	// SettingsApplied is nil when the settings verdict itself is unmeasurable:
 	// the machine never reported, or it runs an agent too old to echo a digest.
 	SettingsApplied *bool
+	// SoftwareLoaded distinguishes an empty assignment list from missing evidence.
+	SoftwareLoaded bool
+	Software       []SoftwareFact
+}
+
+// SoftwareFact is the install report state of one resource on this device.
+type SoftwareFact struct {
+	Resource string
+	State    string
 }
 
 // Outcome is what one rule concluded.
@@ -302,23 +344,27 @@ const (
 type Finding string
 
 const (
-	FindingNeverReported    Finding = "never_reported"
-	FindingCheckinFresh     Finding = "checkin_fresh"
-	FindingCheckinStale     Finding = "checkin_stale"
-	FindingVersionMatches   Finding = "version_matches"
-	FindingVersionMissing   Finding = "version_missing"
-	FindingVersionMalformed Finding = "version_malformed"
-	FindingVersionDiffers   Finding = "version_differs"
-	FindingDiskMissing      Finding = "disk_missing"
-	FindingDiskEnough       Finding = "disk_enough"
-	FindingDiskLow          Finding = "disk_low"
-	FindingSettingsMissing  Finding = "settings_missing"
-	FindingSettingsMatch    Finding = "settings_match"
-	FindingSettingsDiffer   Finding = "settings_differ"
-	FindingJobsMissing      Finding = "jobs_missing"
-	FindingJobsEnabled      Finding = "jobs_enabled"
-	FindingJobsDisabled     Finding = "jobs_disabled"
-	FindingUnknownRule      Finding = "unknown_rule"
+	FindingNeverReported      Finding = "never_reported"
+	FindingCheckinFresh       Finding = "checkin_fresh"
+	FindingCheckinStale       Finding = "checkin_stale"
+	FindingVersionMatches     Finding = "version_matches"
+	FindingVersionMissing     Finding = "version_missing"
+	FindingVersionMalformed   Finding = "version_malformed"
+	FindingVersionDiffers     Finding = "version_differs"
+	FindingDiskMissing        Finding = "disk_missing"
+	FindingDiskEnough         Finding = "disk_enough"
+	FindingDiskLow            Finding = "disk_low"
+	FindingSettingsMissing    Finding = "settings_missing"
+	FindingSettingsMatch      Finding = "settings_match"
+	FindingSettingsDiffer     Finding = "settings_differ"
+	FindingJobsMissing        Finding = "jobs_missing"
+	FindingJobsEnabled        Finding = "jobs_enabled"
+	FindingJobsDisabled       Finding = "jobs_disabled"
+	FindingSoftwareMatches    Finding = "software_matches"
+	FindingSoftwareDiffers    Finding = "software_differs"
+	FindingSoftwareUnassigned Finding = "software_unassigned"
+	FindingSoftwareUnmeasured Finding = "software_unmeasured"
+	FindingUnknownRule        Finding = "unknown_rule"
 )
 
 // RuleResult is one rule's conclusion with the sentence an operator reads.
@@ -326,10 +372,11 @@ type RuleResult struct {
 	Rule    Rule    `json:"rule"`
 	Outcome Outcome `json:"outcome"`
 	Finding Finding `json:"finding"`
-	// Observed is the number the finding compared with the rule: seconds
-	// since the last check-in, or the free-space percentage. Zero for every
-	// other finding.
+	// Observed counts seconds since check-in, free-space percentage or
+	// software items with the reported outcome.
 	Observed int64 `json:"observed,omitempty"`
+	// SoftwareTotal supplies the denominator for localized difference counts.
+	SoftwareTotal int64 `json:"-"`
 	// ReportedVersion is the version-shaped agent version a machine reported
 	// when it differs from the rule. A value that is not version shaped is
 	// never kept.
@@ -406,6 +453,8 @@ func (r Rule) evaluate(f Facts) RuleResult {
 			return result(OutcomePass, FindingSettingsMatch, "Reported settings are the ones the Hub assigned")
 		}
 		return result(OutcomeFail, FindingSettingsDiffer, "Reported settings are not the ones the Hub assigned")
+	case RuleSoftwareAssignment:
+		return r.evaluateSoftware(f)
 	case RuleJobsEnabled:
 		if f.JobsEnabled == nil {
 			return result(OutcomeUnmeasured, FindingJobsMissing, "The device has not reported whether it accepts jobs")

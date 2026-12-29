@@ -16,6 +16,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/artifact"
 	"github.com/TED-H-com/AI-Intune/internal/boundedtext"
 	appcatalog "github.com/TED-H-com/AI-Intune/internal/catalog"
+	"github.com/TED-H-com/AI-Intune/internal/installstate"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -219,7 +220,7 @@ func (s *Service) newestDefaultProfileArtifacts() (map[string]artifact.Sidecar, 
 			continue
 		}
 		record := *entry.Record
-		if _, ok := softwareVersionParts(record.Version); !ok {
+		if _, ok := installstate.CompareVersions(record.Version, record.Version); !ok {
 			continue
 		}
 		current, ok := selected[record.Name]
@@ -227,7 +228,7 @@ func (s *Service) newestDefaultProfileArtifacts() (map[string]artifact.Sidecar, 
 			selected[record.Name] = record
 			continue
 		}
-		order, _ := compareSoftwareVersions(record.Version, current.Version)
+		order, _ := installstate.CompareVersions(record.Version, current.Version)
 		if order < 0 {
 			continue
 		}

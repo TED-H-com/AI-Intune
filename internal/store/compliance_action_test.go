@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/rollout"
 )
 
@@ -335,6 +336,107 @@ func TestDeploymentPreviewExcludesMachinesBeingWithheldWork(t *testing.T) {
 	for _, target := range plan.Targets {
 		if target.MachineID == blocked && target.ExcludedReason != rollout.ExcludedNoncompliant {
 			t.Fatalf("排除理由 = %q", target.ExcludedReason)
+		}
+	}
+}
+
+func reportJobSwitch(t *testing.T, s *Store, id string, enabled bool, at time.Time) {
+	t.Helper()
+	if err := s.RecordCheckin(id, model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: at, AgentVersion: "test", JobsEnabled: &enabled,
+	}, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func reportAssignedVersion(t *testing.T, s *Store, id, version string, at time.Time) {
+	t.Helper()
+	if err := s.RecordObservation(id, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: at,
+		CLITools: []model.CLITool{{Name: "openclaw", Present: true, VersionReported: version}},
+	}, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSoftwareAssignmentNeverWithholdsJobs(t *testing.T) {
+	s := newTestStore(t)
+	now := time.Date(2026, 9, 12, 8, 0, 0, 0, time.UTC)
+	s.nowFn = func() time.Time { return now }
+	p := withAction(rules(compliance.Rule{Kind: compliance.RuleSoftwareAssignment},
+		compliance.Rule{Kind: compliance.RuleJobsEnabled}), blockJobs(0))
+	id := governed(t, s, "mixed", p, now)
+	mustIntent(t, s, "machine", id, "openclaw", "openclaw", openclawSpec("1"), now.Add(-time.Hour))
+	for i, tc := range []struct {
+		version string
+		enabled bool
+		finding compliance.Finding
+		blocked bool
+	}{
+		{"2", true, compliance.FindingSoftwareDiffers, false},
+		{"1", false, compliance.FindingSoftwareMatches, true},
+		{"2", false, compliance.FindingSoftwareDiffers, true},
+		{"2", true, compliance.FindingSoftwareDiffers, false},
+	} {
+		at := now.Add(time.Duration(i-4) * time.Minute)
+		reportJobSwitch(t, s, id, tc.enabled, at)
+		reportAssignedVersion(t, s, id, tc.version, at)
+		board, err := s.MachineComplianceStates()
+		if err != nil || len(board) != 1 {
+			t.Fatalf("board %v, %v", board, err)
+		}
+		row := board[0]
+		if row.Verdict != compliance.VerdictNoncompliant || len(row.Results) != 2 ||
+			row.Results[1].Finding != tc.finding || row.Results[1].Observed != 1 ||
+			len(row.Actions) != 1 || compliance.Blocks(row.Actions) != tc.blocked ||
+			(!tc.blocked && row.Actions[0].State != compliance.ActionStateNotTriggered) {
+			t.Fatalf("case %+v: board %+v", tc, row)
+		}
+		if blocked, err := s.ComplianceBlocksJobs(id); err != nil || blocked != tc.blocked {
+			t.Fatalf("case %+v: blocked %t, %v", tc, blocked, err)
+		}
+		if blocked, err := s.ComplianceBlockedMachines(); err != nil || blocked[id] != tc.blocked {
+			t.Fatalf("case %+v: blocked devices %v, %v", tc, blocked, err)
+		}
+		hold, err := s.ComplianceWithholding(id)
+		if err != nil || (hold != nil) != tc.blocked {
+			t.Fatalf("case %+v: hold %+v, %v", tc, hold, err)
+		}
+		if hold != nil && (len(hold.Unmet) != 1 || hold.Unmet[0].Rule.Kind != compliance.RuleJobsEnabled ||
+			hold.Unmet[0].Finding != compliance.FindingJobsDisabled) {
+			t.Fatalf("case %+v: unmet %+v", tc, hold.Unmet)
+		}
+	}
+}
+
+func TestSoftwareAssignmentDoesNotChangeBlockStart(t *testing.T) {
+	// Zero grace proves a floor. A longer window also proves the exact start.
+	for _, grace := range []int{0, 3600} {
+		s := newTestStore(t)
+		now := time.Date(2026, 9, 12, 8, 0, 0, 0, time.UTC)
+		s.nowFn = func() time.Time { return now }
+		jobs := compliance.Rule{Kind: compliance.RuleJobsEnabled}
+		software := compliance.Rule{Kind: compliance.RuleSoftwareAssignment}
+		mixed := governed(t, s, "mixed", withAction(rules(jobs, software), blockJobs(grace)), now)
+		control := governed(t, s, "control", withAction(rules(jobs), blockJobs(grace)), now)
+		mustIntent(t, s, "machine", mixed, "openclaw", "openclaw", openclawSpec("1"), now.Add(-time.Hour))
+		reportAssignedVersion(t, s, mixed, "1", now.Add(-50*time.Minute))
+		for _, id := range []string{mixed, control} {
+			reportJobSwitch(t, s, id, true, now.Add(-45*time.Minute))
+			for _, ago := range []time.Duration{30, 20, 10} {
+				reportJobSwitch(t, s, id, false, now.Add(-ago*time.Minute))
+			}
+		}
+		before := actionOf(t, s, mixed)
+		reportAssignedVersion(t, s, mixed, "2", now.Add(-5*time.Minute))
+		after, want := actionOf(t, s, mixed), actionOf(t, s, control)
+		if after.Since == nil || before.Since == nil || want.Since == nil ||
+			!after.Since.Equal(*before.Since) || !after.Since.Equal(*want.Since) ||
+			after.State != want.State || after.SinceIsFloor != want.SinceIsFloor {
+			t.Fatalf("grace %d: before %+v, after %+v, control %+v", grace, before, after, want)
+		}
+		if grace > 0 && (after.SinceIsFloor || !after.Since.Equal(now.Add(-30*time.Minute))) {
+			t.Fatalf("wrong grace start %+v", after)
 		}
 	}
 }

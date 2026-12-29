@@ -119,7 +119,9 @@
 <thead><tr>
   <th>{{$.Locale.T "compliance.devices.device"}}</th><th class="col-120">{{$.Locale.T "compliance.devices.source"}}</th><th class="col-180">{{$.Locale.T "compliance.field.policy"}}</th>
   <th class="col-170">{{$.Locale.T "compliance.devices.verdict"}}</th><th class="col-190">{{$.Locale.T "compliance.devices.actions"}}</th>
-  <th class="col-min-300">{{$.Locale.T "compliance.devices.evidence"}}</th><th class="col-150">{{$.Locale.T "compliance.devices.reported"}}</th>
+  <th class="col-min-300">{{$.Locale.T "compliance.devices.evidence"}}</th>
+  {{if $c.HasSoftware}}<th class="col-min-230">{{$.Locale.T "compliance.rule.software_assignment"}}</th>{{end}}
+  <th class="col-150">{{$.Locale.T "compliance.devices.reported"}}</th>
 </tr></thead>
 <tbody>
 {{range $c.Machines}}
@@ -130,10 +132,13 @@
     <td><span class="st {{.Tone}}"><span class="dot {{.Tone}}" aria-hidden="true"></span>{{$.Locale.Text .Label}}</span></td>
     <td class="small">{{range .Actions}}<div><span class="st {{actionTone .State}}"><span class="dot {{actionTone .State}}" aria-hidden="true"></span>{{$.Locale.T "compliance.devices.action_state" (complianceActionLabel .Kind) (complianceActionState .State)}}</span>{{with .DueAt}}<span class="sub">{{$.Locale.T "compliance.devices.due" (.Local.Format "01-02 15:04")}}</span>{{end}}</div>{{else}}<span class="dim">—</span>{{end}}</td>
     <td class="small">{{range .Results}}<div><span class="dot {{outcomeTone .Outcome}}" aria-hidden="true"></span>{{$.Locale.T "compliance.devices.result" (complianceRuleLabel .Kind) (complianceFinding .)}}</div>{{else}}<span class="dim">—</span>{{end}}</td>
+    {{if $c.HasSoftware}}
+    <td class="small">{{with .Software}}<span class="dot {{outcomeTone .Outcome}}" aria-hidden="true"></span>{{$.Locale.Text (complianceFinding .)}}{{else}}<span class="dim">—</span>{{end}}</td>
+    {{end}}
     <td class="small">{{with .ReportedAt}}{{.Local.Format "2006-01-02 15:04"}}{{else}}<span class="dim">—</span>{{end}}</td>
   </tr>
 {{else}}
-  <tr><td colspan="7" class="empty">{{$.Locale.T "compliance.devices.empty"}}</td></tr>
+  <tr><td colspan="{{if $c.HasSoftware}}8{{else}}7{{end}}" class="empty">{{$.Locale.T "compliance.devices.empty"}}</td></tr>
 {{end}}
 </tbody>
 </table>

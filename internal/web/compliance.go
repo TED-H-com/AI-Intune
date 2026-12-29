@@ -29,6 +29,7 @@ type compliancePageView struct {
 	// consequence at all; without one there is no number worth showing.
 	Blocked       int
 	HasActions    bool
+	HasSoftware   bool
 	NextPolicy    string
 	RuleChoices   []complianceRuleChoice
 	ActionChoices []complianceActionChoice
@@ -64,6 +65,7 @@ type complianceMachineRow struct {
 	Verdict     compliance.Verdict
 	Label       localizedText
 	Results     []operator.ComplianceRuleResult
+	Software    *operator.ComplianceRuleResult
 	Actions     []operator.ComplianceActionOutcome
 	ReportedAt  *time.Time
 	Tone        string
@@ -91,6 +93,7 @@ var complianceRuleTextIDs = map[compliance.RuleKind]struct{ label, help string }
 	compliance.RuleSettingsApplied:    {"compliance.rule.settings_applied", "compliance.rule.settings_applied.help"},
 	compliance.RuleDiskFreeMinPercent: {"compliance.rule.disk_free_min_percent", "compliance.rule.disk_free_min_percent.help"},
 	compliance.RuleJobsEnabled:        {"compliance.rule.jobs_enabled", "compliance.rule.jobs_enabled.help"},
+	compliance.RuleSoftwareAssignment: {"compliance.rule.software_assignment", "compliance.rule.software_assignment.help"},
 }
 
 // complianceActionTextIDs are the catalog name, effect and form help of
@@ -114,23 +117,27 @@ var complianceVerdictTextIDs = map[compliance.Verdict]string{
 }
 
 var complianceFindingTextIDs = map[compliance.Finding]string{
-	compliance.FindingNeverReported:    "compliance.finding.never_reported",
-	compliance.FindingCheckinFresh:     "compliance.finding.checkin_fresh",
-	compliance.FindingCheckinStale:     "compliance.finding.checkin_stale",
-	compliance.FindingVersionMatches:   "compliance.finding.version_matches",
-	compliance.FindingVersionMissing:   "compliance.finding.version_missing",
-	compliance.FindingVersionMalformed: "compliance.finding.version_malformed",
-	compliance.FindingVersionDiffers:   "compliance.finding.version_differs",
-	compliance.FindingDiskMissing:      "compliance.finding.disk_missing",
-	compliance.FindingDiskEnough:       "compliance.finding.disk_enough",
-	compliance.FindingDiskLow:          "compliance.finding.disk_low",
-	compliance.FindingSettingsMissing:  "compliance.finding.settings_missing",
-	compliance.FindingSettingsMatch:    "compliance.finding.settings_match",
-	compliance.FindingSettingsDiffer:   "compliance.finding.settings_differ",
-	compliance.FindingJobsMissing:      "compliance.finding.jobs_missing",
-	compliance.FindingJobsEnabled:      "compliance.finding.jobs_enabled",
-	compliance.FindingJobsDisabled:     "compliance.finding.jobs_disabled",
-	compliance.FindingUnknownRule:      "compliance.finding.unknown_rule",
+	compliance.FindingNeverReported:      "compliance.finding.never_reported",
+	compliance.FindingCheckinFresh:       "compliance.finding.checkin_fresh",
+	compliance.FindingCheckinStale:       "compliance.finding.checkin_stale",
+	compliance.FindingVersionMatches:     "compliance.finding.version_matches",
+	compliance.FindingVersionMissing:     "compliance.finding.version_missing",
+	compliance.FindingVersionMalformed:   "compliance.finding.version_malformed",
+	compliance.FindingVersionDiffers:     "compliance.finding.version_differs",
+	compliance.FindingDiskMissing:        "compliance.finding.disk_missing",
+	compliance.FindingDiskEnough:         "compliance.finding.disk_enough",
+	compliance.FindingDiskLow:            "compliance.finding.disk_low",
+	compliance.FindingSettingsMissing:    "compliance.finding.settings_missing",
+	compliance.FindingSettingsMatch:      "compliance.finding.settings_match",
+	compliance.FindingSettingsDiffer:     "compliance.finding.settings_differ",
+	compliance.FindingJobsMissing:        "compliance.finding.jobs_missing",
+	compliance.FindingJobsEnabled:        "compliance.finding.jobs_enabled",
+	compliance.FindingJobsDisabled:       "compliance.finding.jobs_disabled",
+	compliance.FindingSoftwareMatches:    "compliance.finding.software_matches",
+	compliance.FindingSoftwareDiffers:    "compliance.finding.software_differs",
+	compliance.FindingSoftwareUnassigned: "compliance.finding.software_unassigned",
+	compliance.FindingSoftwareUnmeasured: "compliance.finding.software_unmeasured",
+	compliance.FindingUnknownRule:        "compliance.finding.unknown_rule",
 }
 
 func init() {
@@ -186,6 +193,27 @@ func complianceFindingText(result operator.ComplianceRuleResult) localizedText {
 		return localized(id, rule.AgentVersion)
 	case compliance.FindingVersionDiffers:
 		return localized(id, result.ReportedVersion, rule.AgentVersion)
+	case compliance.FindingSoftwareDiffers:
+		if result.SoftwareTotal == 1 {
+			return localized("compliance.finding.software_differs.one")
+		}
+		if result.Observed == 1 {
+			return localized("compliance.finding.software_differs.part", result.SoftwareTotal)
+		}
+		return localized(id, result.Observed, result.SoftwareTotal)
+	case compliance.FindingSoftwareMatches:
+		if result.Observed == 1 {
+			return localized("compliance.finding.software_matches.one")
+		}
+		return localized(id, result.Observed)
+	case compliance.FindingSoftwareUnmeasured:
+		switch result.Observed {
+		case 0:
+			return localized("compliance.finding.software_unmeasured.none")
+		case 1:
+			return localized("compliance.finding.software_unmeasured.one")
+		}
+		return localized(id, result.Observed)
 	}
 	return localized(id)
 }
@@ -268,20 +296,33 @@ func (s *Server) compliance(w http.ResponseWriter, r *http.Request) {
 		EvaluatedAt:   board.EvaluatedAt,
 	}
 	for _, machine := range board.Machines {
-		view.Machines = append(view.Machines, complianceMachineRow{
-			MachineID: machine.MachineID, DisplayName: machine.DisplayName,
-			Channel: machine.Channel, SourceLabel: complianceSourceText(machine.Source),
-			PolicyID: machine.PolicyID, Revision: machine.Revision,
-			Verdict: machine.Verdict, Label: localized(complianceVerdictTextIDs[machine.Verdict]),
-			Results: machine.Results, Actions: machine.Actions,
-			ReportedAt: machine.ReportedAt,
-			Tone:       complianceVerdictTone(machine.Verdict),
-		})
+		row := complianceRowView(machine)
+		for i, result := range row.Results {
+			if result.Kind == compliance.RuleSoftwareAssignment {
+				view.HasSoftware = true
+				row.Software = &result
+				row.Results = append(row.Results[:i:i], row.Results[i+1:]...)
+				break
+			}
+		}
+		view.Machines = append(view.Machines, row)
 	}
 	s.render(w, r, "compliance.html", page{
 		TitleText: localized("compliance.heading"), Nav: "machines-compliance",
 		Now: now.Local().Format("2006-01-02 15:04"), Compliance: view,
 	})
+}
+
+func complianceRowView(machine operator.ComplianceBoardMachine) complianceMachineRow {
+	return complianceMachineRow{
+		MachineID: machine.MachineID, DisplayName: machine.DisplayName,
+		Channel: machine.Channel, SourceLabel: complianceSourceText(machine.Source),
+		PolicyID: machine.PolicyID, Revision: machine.Revision,
+		Verdict: machine.Verdict, Label: localized(complianceVerdictTextIDs[machine.Verdict]),
+		Results: machine.Results, Actions: machine.Actions,
+		ReportedAt: machine.ReportedAt,
+		Tone:       complianceVerdictTone(machine.Verdict),
+	}
 }
 
 func complianceSourceText(source compliance.Source) localizedText {

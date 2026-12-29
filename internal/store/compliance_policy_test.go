@@ -124,6 +124,9 @@ func TestPublishCompliancePolicyRefusesEveryIncompleteOrStaleRequest(t *testing.
 		"同一種規則兩條": {func(r *OperatorCompliancePolicyRequest) {
 			r.Policy = rules(freshnessRule(300), freshnessRule(600))
 		}, OperatorCodeCompliancePolicyInvalid},
+		"only advisory rules": {func(r *OperatorCompliancePolicyRequest) {
+			r.Policy = withAction(rules(compliance.Rule{Kind: compliance.RuleSoftwareAssignment}), blockJobs(0))
+		}, OperatorCodeCompliancePolicyInvalid},
 		"policy_id 怪": {func(r *OperatorCompliancePolicyRequest) {
 			r.PolicyID, r.ConfirmPolicyID = "Fleet Floor", "Fleet Floor"
 		}, OperatorCodeCompliancePolicyInvalid},
@@ -465,4 +468,41 @@ func complianceCheckin(t *testing.T, s *Store, machineID string, f checkinFacts,
 	if err := s.RecordCheckin(machineID, c, at); err != nil {
 		t.Fatalf("record checkin: %v", err)
 	}
+}
+
+func TestSoftwareFactsFollowTheEffectivePolicy(t *testing.T) {
+	s := newTestStore(t)
+	now := time.Date(2026, 9, 12, 8, 0, 0, 0, time.UTC)
+	s.nowFn = func() time.Time { return now }
+	id := mustEnroll(t, s, "software", now)
+	if _, err := s.DB().Exec(`UPDATE machine_registry SET channel='canary' WHERE machine_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	software := compliance.Rule{Kind: compliance.RuleSoftwareAssignment}
+	publishCompliance(t, s, "apps", 0, rules(software), "apps-publish")
+	assignCompliance(t, s, compliance.ScopeChannel, "canary", "apps", 1, "apps-assign")
+	check := func(want compliance.Finding) {
+		t.Helper()
+		got, err := s.ResolveMachineCompliance(id)
+		if err != nil || len(got.Results) != 1 || got.Results[0].Finding != want {
+			t.Fatalf("want %s, got %+v, %v", want, got, err)
+		}
+	}
+	check(compliance.FindingNeverReported)
+	reportJobSwitch(t, s, id, true, now.Add(-time.Minute))
+	check(compliance.FindingSoftwareUnassigned)
+	mustIntent(t, s, "channel", "canary", "openclaw", "openclaw", openclawSpec("1"), now)
+	check(compliance.FindingSoftwareUnmeasured)
+	reportAssignedVersion(t, s, id, "2", now)
+	check(compliance.FindingSoftwareDiffers)
+
+	// The machine override excludes software. A missing intent table would
+	// fail the read if the channel's software rule still requested evidence.
+	jobs := compliance.Rule{Kind: compliance.RuleJobsEnabled}
+	publishCompliance(t, s, "work", 0, rules(jobs), "work-publish")
+	assignCompliance(t, s, compliance.ScopeMachine, id, "work", 1, "work-assign")
+	if _, err := s.DB().Exec(`ALTER TABLE desired_state RENAME TO unused_desired_state`); err != nil {
+		t.Fatal(err)
+	}
+	check(compliance.FindingJobsEnabled)
 }
