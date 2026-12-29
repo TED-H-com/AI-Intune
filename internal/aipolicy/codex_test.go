@@ -139,7 +139,7 @@ k = { attr.path = "z", list = [{a = 1}, {a = 2}] }
 	}
 	for i, input := range []string{
 		"\xff", "[a", "a..b=true", "a=", "one two", "x=unknown", "x=1__2", "x=1_", "x=1 #ok\n?",
-		"x='", "x=\"\n\"", "x='a\nb'", `x="\q"`, `x="\u123"`, `x="\ud800"`, `x="\U00110000"`,
+		"x='", "x=\"\n\"", "x='a\nb'", `x="\q"`, `x="\u123"`, `x="\ud800"`, `x="\U00110000"`, `x="\U80000000"`, `x="\UFFFFFFFF"`,
 		"x={a=1,}", "x={a=1", "x=['a' 'b']", "x=['a',", "x=1 y=2", "x='a'\x00",
 	} {
 		if _, err := parseTOMLSubset([]byte(input)); !errors.Is(err, errParse) {

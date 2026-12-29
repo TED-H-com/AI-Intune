@@ -264,7 +264,7 @@ func (p *tomlReader) escape() (rune, error) {
 			return 0, errParse
 		}
 		v, err := strconv.ParseUint(p.rest[:n], 16, 32)
-		if err != nil || !utf8.ValidRune(rune(v)) {
+		if err != nil || v > utf8.MaxRune || !utf8.ValidRune(rune(v)) {
 			return 0, errParse
 		}
 		p.rest = p.rest[n:]
