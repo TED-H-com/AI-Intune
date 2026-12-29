@@ -644,6 +644,11 @@ type ObservationBatch struct {
 	// installed under the managed root. Old Agents omit it; the Hub then has
 	// no measurement and must not read omission as "absent".
 	ManagedPackages []ManagedPackage `json:"managed_packages,omitempty"`
+
+	// AIPolicyApply and AIFileCheck are sent when they change and at least
+	// every 6 hours. A batch without them leaves the previous ones in place.
+	AIPolicyApply *AIPolicyApply `json:"ai_policy_apply,omitempty"`
+	AIFileCheck   *AIFileCheck   `json:"ai_file_check,omitempty"`
 }
 
 // BAT 是這台機器上的 bat-server —— 也就是 Phase 3 那個「連上去」的目標。
