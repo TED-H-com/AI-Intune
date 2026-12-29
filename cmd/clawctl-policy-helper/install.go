@@ -102,7 +102,7 @@ func (e *env) installToken(dir *safefile.Dir) error {
 	return nil
 }
 
-func (e *env) install(layout aipolicy.Layout, config *safefile.Dir, cfg helperConfig) error {
+func (e *env) install(layout aipolicy.Layout, config *safefile.Dir, cfg aipolicy.HelperConfig) error {
 	agent, err := e.lookupAgent(cfg.AgentUser)
 	if err != nil {
 		return err

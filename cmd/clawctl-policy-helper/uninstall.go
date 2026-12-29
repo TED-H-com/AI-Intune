@@ -56,7 +56,7 @@ func (r *runner) recoverForPurge(config *safefile.Dir) error {
 		return nil
 	}
 	if !r.configure(f.Data) {
-		if _, _, valid := parseConfig(r.goos, f.Data); !valid {
+		if _, _, valid := aipolicy.ParseHelperConfig(r.goos, f.Data); !valid {
 			return nil
 		}
 		// A missing state directory or token is harmless only if there

@@ -18,6 +18,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy/safefile"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
 const (
@@ -67,7 +68,7 @@ type fixture struct {
 	e      *env
 	root   string
 	layout aipolicy.Layout
-	cfg    helperConfig
+	cfg    aipolicy.HelperConfig
 	priv   ed25519.PrivateKey
 	now    time.Time
 	config string
@@ -149,7 +150,7 @@ func newFixture(t *testing.T, goos string) *fixture {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	must(t, err)
 	f.priv = priv
-	f.cfg = helperConfig{
+	f.cfg = aipolicy.HelperConfig{
 		Schema: "ai-policy-helper/v1", MachineID: "m1", KeyID: aipolicy.KeyID(pub),
 		PublicKey: aipolicy.FormatPublicKey(pub), AgentUser: "agent", Inbox: "/" + strings.Join(inbox, "/"), Enabled: true,
 	}
@@ -203,7 +204,7 @@ func (f *fixture) install() {
 
 func (f *fixture) checkConfig() {
 	f.t.Helper()
-	var cfg helperConfig
+	var cfg aipolicy.HelperConfig
 	must(f.t, aipolicy.DecodeStrict(f.read(f.config), &cfg))
 	same(f.t, cfg, f.cfg)
 	f.check(f.config, append(encode(f.t, f.cfg), '\n'))
@@ -213,7 +214,9 @@ func (f *fixture) checkConfig() {
 func (f *fixture) checkStatus(state string) {
 	f.t.Helper()
 	var status helperStatus
-	must(f.t, aipolicy.DecodeStrict(f.read(f.status), &status))
+	b := f.read(f.status)
+	must(f.t, aipolicy.DecodeStrict(b, &status))
+	f.relayable(b)
 	same(f.t, status.State, state)
 	same(f.t, status.Enabled, f.cfg.Enabled)
 	same(f.t, status.MachineID, f.cfg.MachineID)
@@ -392,6 +395,7 @@ func (f *fixture) run(state string, results ...string) helperStatus {
 	var s helperStatus
 	b := f.read(f.status)
 	must(f.t, aipolicy.DecodeStrict(b, &s))
+	f.relayable(b)
 	if s.Files == nil || !bytes.HasSuffix(b, []byte("\n")) {
 		f.t.Fatal("status must contain a files array and end in a newline")
 	}
@@ -433,4 +437,13 @@ func (f *fixture) initial() assignment {
 	a := f.deliver(1, "old")
 	f.run("applied", "applied", "applied")
 	return a
+}
+
+// relayable checks that the agent can relay this status as written.
+func (f *fixture) relayable(b []byte) {
+	f.t.Helper()
+	var wire model.AIHelperStatus
+	if aipolicy.DecodeStrict(b, &wire) != nil || !wire.Valid() {
+		f.t.Fatal("status is not a valid ai-policy-status/v2 document for the agent relay")
+	}
 }

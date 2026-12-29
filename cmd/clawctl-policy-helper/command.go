@@ -95,19 +95,19 @@ func helperMain(args []string, e *env, stdout, stderr io.Writer) int {
 }
 
 func (e *env) execute(layout aipolicy.Layout, opts commandOptions) error {
-	var cfg helperConfig
+	var cfg aipolicy.HelperConfig
 	var dir *safefile.Dir
 	if opts.name == "install" {
 		pub, err := aipolicy.ParsePublicKey(*opts.key)
-		if !machinePattern.MatchString(*opts.machine) || err != nil {
+		if !aipolicy.ValidMachineID(*opts.machine) || err != nil {
 			return errConfig
 		}
-		cfg = helperConfig{
-			Schema: "ai-policy-helper/v1", MachineID: *opts.machine, KeyID: aipolicy.KeyID(pub),
+		cfg = aipolicy.HelperConfig{
+			Schema: aipolicy.HelperConfigSchema, MachineID: *opts.machine, KeyID: aipolicy.KeyID(pub),
 			PublicKey: aipolicy.FormatPublicKey(pub), Enabled: true,
 		}
 		if opts.agent != nil {
-			if !printable(*opts.agent, 256) {
+			if !aipolicy.Printable(*opts.agent, 256) {
 				return errConfig
 			}
 			cfg.AgentUser = *opts.agent

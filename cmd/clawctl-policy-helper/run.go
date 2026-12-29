@@ -14,7 +14,7 @@ import (
 type runner struct {
 	*env
 	layout    aipolicy.Layout
-	cfg       helperConfig
+	cfg       aipolicy.HelperConfig
 	publicKey ed25519.PublicKey
 	key       []byte
 	inbox     safefile.Path

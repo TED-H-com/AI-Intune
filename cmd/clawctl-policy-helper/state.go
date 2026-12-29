@@ -66,7 +66,7 @@ func (rec fileRecord) valid(allowEmptyIdentity bool) bool {
 	if !ok || !t.Writable() || !digestPattern.MatchString(rec.ProjectionDigest) {
 		return false
 	}
-	if !printable(rec.Identity, 128) && (!allowEmptyIdentity || rec.Identity != "") {
+	if !aipolicy.Printable(rec.Identity, 128) && (!allowEmptyIdentity || rec.Identity != "") {
 		return false
 	}
 	switch rec.Authority {
@@ -89,7 +89,7 @@ func (s *helperState) valid() bool {
 		return false
 	}
 	for i, f := range s.Floors {
-		if !machinePattern.MatchString(f.MachineID) || !keyPattern.MatchString(f.KeyID) ||
+		if !aipolicy.ValidMachineID(f.MachineID) || !keyPattern.MatchString(f.KeyID) ||
 			f.IssueRevision < 1 || !digestPattern.MatchString(f.EnvelopeDigest) {
 			return false
 		}
