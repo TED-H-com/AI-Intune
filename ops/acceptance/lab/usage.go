@@ -86,8 +86,9 @@ func (l *lab) e7() {
 			"usage missing high rate, input tokens or one session")
 	}
 	// The session is counted by its keyed reference. The raw ID is stored
-	// neither by the Hub nor in the agent's usage spool.
-	for _, dir := range []string{"/acceptance/state", "/home/sample-agent/.local/share/clawctl/usage"} {
+	// neither by the Hub nor in the agent's usage queue and upload state
+	// (<cache>/usage, see docs/AI-POLICY.md).
+	for _, dir := range []string{"/acceptance/state", "/home/sample-agent/.cache/clawctl/usage"} {
 		hits := stored(dir, sessionID)
 		l.fact("files under %s with the raw UUID: %d", dir, len(hits))
 		l.check(len(hits) == 0, "raw UUID stored in %s", strings.Join(hits, ", "))
