@@ -5,8 +5,10 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -78,14 +80,35 @@ func (l *lab) e7() {
 		if m.Claude.Counts != nil {
 			l.fact("usage CLI=%t sessions=%d input=%d", cli, m.Claude.Counts.Sessions, m.Claude.Counts.InputUncached)
 		}
-		l.fact("usage CLI=%t state=%s rate=%s session reference=%t raw UUID=%t", cli, m.Claude.State, m.Lights.Rate.State, sessionRef.MatchString(raw), strings.Contains(raw, sessionID))
+		l.fact("usage CLI=%t state=%s rate=%s raw UUID=%t", cli, m.Claude.State, m.Lights.Rate.State, strings.Contains(raw, sessionID))
 		l.check(!strings.Contains(raw, sessionID), "raw UUID in usage report")
-		if !cli {
-			l.check(sessionRef.MatchString(raw), "usage JSON missing session reference")
-		}
-		l.check(m.Lights.Rate.State == "high" && m.Claude.Counts != nil && m.Claude.Counts.InputUncached >= 1000, "usage missing high rate or input tokens")
+		l.check(m.Lights.Rate.State == "high" && m.Claude.Counts != nil && m.Claude.Counts.InputUncached >= 1000 && m.Claude.Counts.Sessions == 1,
+			"usage missing high rate, input tokens or one session")
+	}
+	// The session is counted by its keyed reference. The raw ID is stored
+	// neither by the Hub nor in the agent's usage spool.
+	for _, dir := range []string{"/acceptance/state", "/home/sample-agent/.local/share/clawctl/usage"} {
+		hits := stored(dir, sessionID)
+		l.fact("files under %s with the raw UUID: %d", dir, len(hits))
+		l.check(len(hits) == 0, "raw UUID stored in %s", strings.Join(hits, ", "))
 	}
 	l.visit("/reports/usage", "usage-rate")
+}
+
+// stored lists the regular files under root that contain value.
+func stored(root, value string) []string {
+	var hits []string
+	must(filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err == nil && bytes.Contains(data, []byte(value)) {
+			hits = append(hits, path)
+		}
+		return err
+	}))
+	return hits
 }
 
 func (l *lab) recoverRate() {

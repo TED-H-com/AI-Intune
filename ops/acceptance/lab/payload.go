@@ -47,7 +47,6 @@ var (
 	rateRecovery  = regexp.MustCompile(` AI token rate stayed below 80% of 1000 for 30 minutes\.$`)
 	stallRaise    = regexp.MustCompile(` OpenClaw job [^ ]+: the last 3 runs used tokens and the last 3 failed, with no successful run in 6 hours\.$`)
 	stallRecovery = regexp.MustCompile(` OpenClaw job [^ ]+ succeeded again\.$`)
-	sessionRef    = regexp.MustCompile(`"hmac:[0-9a-f]{32}"`)
 )
 
 func jobRef(machine, job string) string {
