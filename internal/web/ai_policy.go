@@ -11,6 +11,8 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/phrase"
+	"github.com/TED-H-com/AI-Intune/internal/state"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -29,43 +31,102 @@ const (
 }`
 )
 
-type aiDeliveredCell struct {
+type aiReceiptCell struct {
 	Tone   string
 	Label  localizedText
 	Detail displayText
 }
 
-var aiRejectMessages = map[string]string{
-	"bundle_invalid":    "ai_policy.reject.bundle_invalid",
-	"signature_invalid": "ai_policy.reject.signature_invalid",
-	"key_mismatch":      "ai_policy.reject.key_mismatch",
-	"machine_mismatch":  "ai_policy.reject.machine_mismatch",
-	"revision_rollback": "ai_policy.reject.revision_rollback",
-	"not_yet_valid":     "ai_policy.reject.not_yet_valid",
-	"expired":           "ai_policy.reject.expired",
-	"role_invalid":      "ai_policy.reject.role_invalid",
+func aiUnknownReceipt() aiReceiptCell {
+	return aiReceiptCell{"grey", localized("ai_policy.delivered.unknown"), nil}
 }
 
-func aiDeliveredView(receipt store.AIReceipt) aiDeliveredCell {
+func aiDeliveredView(receipt store.AIReceipt) aiReceiptCell {
 	switch receipt.State {
 	case "delivered":
-		return aiDeliveredCell{"green", localized("ai_policy.delivered.delivered"), nil}
+		return aiReceiptCell{"green", localized("ai_policy.delivered.delivered"), nil}
 	case "pending":
-		return aiDeliveredCell{"grey", localized("ai_policy.delivered.pending"), localized("ai_policy.delivered.pending.detail")}
+		return aiReceiptCell{"grey", localized("ai_policy.delivered.pending"), localized("ai_policy.delivered.pending.detail")}
 	case "rejected":
-		cell := aiDeliveredCell{"red", localized("ai_policy.delivered.rejected"), nil}
-		if id, ok := aiRejectMessages[receipt.Error]; ok {
-			cell.Detail = localized(id)
+		cell := aiReceiptCell{"red", localized("ai_policy.delivered.rejected"), nil}
+		if code := state.AIRejectionSentence(false, receipt.Error); code != "" {
+			cell.Detail = judgeParts{phrase.P(code)}
 		}
 		return cell
 	case "agent_update_required":
-		return aiDeliveredCell{"amber", localized("ai_policy.delivered.agent_update_required"), localized("ai_policy.delivered.agent_update_required.detail")}
+		return aiReceiptCell{"amber", localized("ai_policy.delivered.agent_update_required"), localized("ai_policy.delivered.agent_update_required.detail")}
 	case "monitor_only":
-		return aiDeliveredCell{"grey", localized("ai_policy.delivered.monitor_only"), localized("ai_policy.delivered.monitor_only.detail")}
+		return aiReceiptCell{"grey", localized("ai_policy.delivered.monitor_only"), localized("ai_policy.delivered.monitor_only.detail")}
 	case "none":
-		return aiDeliveredCell{"grey", localized("ai_policy.delivered.none"), nil}
+		return aiReceiptCell{"grey", localized("ai_policy.delivered.none"), nil}
 	default:
-		return aiDeliveredCell{"grey", localized("ai_policy.delivered.unknown"), nil}
+		return aiUnknownReceipt()
+	}
+}
+
+func aiAppliedView(r store.AIReceipt) aiReceiptCell {
+	switch r.State {
+	case "applied":
+		return aiReceiptCell{"green", localized("ai_policy.applied.applied"), nil}
+	case "pending":
+		return aiReceiptCell{"grey", localized("ai_policy.applied.pending"), localized("ai_policy.applied.pending.detail")}
+	case "monitor_only":
+		return aiReceiptCell{"grey", localized("ai_policy.applied.monitor_only"), localized("ai_policy.delivered.monitor_only.detail")}
+	case "helper_not_installed":
+		return aiReceiptCell{"amber", localized("ai_policy.applied.helper_not_installed"), localized("ai_policy.applied.helper_not_installed.detail")}
+	case "disabled":
+		return aiReceiptCell{"amber", localized("ai_policy.applied.disabled"), localized("ai_policy.applied.disabled.detail")}
+	case "expired":
+		return aiReceiptCell{"amber", localized("ai_policy.applied.expired"), localized("ai_policy.applied.expired.detail")}
+	case "rejected":
+		cell := aiReceiptCell{"red", localized("ai_policy.applied.rejected"), nil}
+		if code := state.AIRejectionSentence(true, r.Error); code != "" {
+			cell.Detail = judgeParts{phrase.P(code)}
+		}
+		return cell
+	case "problem":
+		switch r.Error {
+		case "partial":
+			return aiReceiptCell{"amber", localized("ai_policy.applied.partial"), localized("ai_policy.applied.partial.detail")}
+		case "status_unreadable":
+			return aiReceiptCell{"amber", localized("ai_policy.applied.status_unreadable"), localized("ai_policy.applied.status_unreadable.detail")}
+		}
+	case "none":
+		return aiReceiptCell{"grey", localized("ai_policy.applied.none"), nil}
+	}
+	return aiUnknownReceipt()
+}
+
+func aiCheckedView(r store.AIReceipt) aiReceiptCell {
+	switch r.State {
+	case "matches":
+		return aiReceiptCell{"green", localized("ai_policy.checked.matches"), nil}
+	case "pending":
+		return aiReceiptCell{"grey", localized("ai_policy.checked.pending"), localized("ai_policy.checked.pending.detail")}
+	case "problem":
+		return aiReceiptCell{"amber", localized("ai_policy.checked.problem"), localized("ai_policy.checked.problem.detail")}
+	case "none":
+		return aiReceiptCell{"grey", localized("ai_policy.checked.none"), nil}
+	default:
+		return aiUnknownReceipt()
+	}
+}
+
+func aiInEffectView(m store.AIMachineReport) aiReceiptCell {
+	delivered, applied := m.Delivered.State, m.Applied.State
+	switch {
+	case m.InEffect:
+		return aiReceiptCell{"green", localized("ai_policy.effect.in_effect"), nil}
+	case delivered == "none":
+		return aiReceiptCell{"grey", localized("ai_policy.effect.no_role"), nil}
+	case delivered == "monitor_only" || applied == "monitor_only":
+		return aiReceiptCell{"grey", localized("ai_policy.effect.monitor_only"), nil}
+	case delivered == "rejected", delivered == "agent_update_required", applied == "rejected",
+		applied == "problem", applied == "helper_not_installed", applied == "disabled", applied == "expired",
+		m.Checked.State == "problem":
+		return aiReceiptCell{"amber", localized("ai_policy.effect.not_in_effect"), nil}
+	default:
+		return aiReceiptCell{"grey", localized("ai_policy.effect.not_in_effect"), nil}
 	}
 }
 
@@ -96,8 +157,8 @@ type aiLocalizedCell[T any] struct {
 	Cell   T
 }
 
-func (c aiDeliveredCell) In(l navigationLocaleView) aiLocalizedCell[aiDeliveredCell] {
-	return aiLocalizedCell[aiDeliveredCell]{l, c}
+func (c aiReceiptCell) In(l navigationLocaleView) aiLocalizedCell[aiReceiptCell] {
+	return aiLocalizedCell[aiReceiptCell]{l, c}
 }
 
 func (c aiRoleCell) In(l navigationLocaleView) aiLocalizedCell[aiRoleCell] {
@@ -142,11 +203,14 @@ func aiChoices(roles []store.AIRoleSummary) []aiChoice {
 }
 
 type aiPolicyMachineView struct {
-	MachineID, DisplayName string
-	Effective              aiRoleCell
-	Delivered              aiDeliveredCell
-	Latest                 *aiIssueView
-	Choices                []aiChoice
+	MachineID, DisplayName     string
+	Effective                  aiRoleCell
+	Delivered                  aiReceiptCell
+	Applied, Checked, InEffect aiReceiptCell
+	Helper                     aiHelperView
+	Files                      []aiFileStatusRow
+	Latest                     *aiIssueView
+	Choices                    []aiChoice
 }
 
 type aiIssueView struct {
@@ -156,7 +220,9 @@ type aiIssueView struct {
 
 func aiMachineView(m store.AIMachineReport) aiPolicyMachineView {
 	v := aiPolicyMachineView{MachineID: m.MachineID, DisplayName: m.DisplayName,
-		Effective: aiEffectiveView(m.Effective), Delivered: aiDeliveredView(m.Delivered)}
+		Effective: aiEffectiveView(m.Effective), Delivered: aiDeliveredView(m.Delivered),
+		Applied: aiAppliedView(m.Applied), Checked: aiCheckedView(m.Checked), InEffect: aiInEffectView(m),
+		Helper: aiHelperStatusView(m.Helper), Files: aiFileStatusRows(m)}
 	if issue := m.Latest; issue != nil {
 		mode := localized("ai_policy.delivered.unknown")
 		switch issue.Execution {
@@ -168,6 +234,191 @@ func aiMachineView(m store.AIMachineReport) aiPolicyMachineView {
 		v.Latest = &aiIssueView{aiTime(issue.IssuedAt), aiTime(issue.ExpiresAt), mode}
 	}
 	return v
+}
+
+type aiHelperView struct {
+	Cell     aiReceiptCell
+	Version  string
+	Reported *aiTimestamp
+}
+
+func aiHelperStatusView(h store.AIHelperReport) aiHelperView {
+	v := aiHelperView{Version: h.Version}
+	if h.ObservedAt != "" {
+		reported := aiTime(h.ObservedAt)
+		v.Reported = &reported
+	}
+	switch h.State {
+	case "unreported":
+		v.Cell = aiReceiptCell{"grey", localized("machine.ai_policy.helper.unreported"), nil}
+	case "not_installed":
+		v.Cell = aiReceiptCell{"grey", localized("machine.ai_policy.helper.not_installed"), nil}
+	case "config_unusable":
+		v.Cell = aiReceiptCell{"red", localized("machine.ai_policy.helper.config_unusable"), nil}
+	case "status_unavailable":
+		v.Cell = aiReceiptCell{"amber", localized("machine.ai_policy.helper.status_unavailable"), nil}
+	case "disabled":
+		v.Cell = aiReceiptCell{"amber", localized("machine.ai_policy.helper.disabled"), nil}
+	case "applied", "partial", "expired", "monitor_only", "rejected", "no_bundle":
+		v.Cell = aiReceiptCell{"green", localized("machine.ai_policy.helper.installed"), nil}
+	default:
+		v.Cell = aiUnknownReceipt()
+	}
+	return v
+}
+
+type aiFileStatusRow struct {
+	FileID string
+	Label  localizedText
+	Helper aiReceiptCell
+	Check  aiReceiptCell
+	Secret aiReceiptCell
+	Next   []displayText
+}
+
+func aiFileStatusRows(m store.AIMachineReport) []aiFileStatusRow {
+	managed := m.Latest != nil && m.Latest.Execution == "managed"
+	var rows []aiFileStatusRow
+	for _, f := range m.Files {
+		label, _ := aiFileLabel(f.FileID)
+		row := aiFileStatusRow{FileID: f.FileID, Label: label,
+			Helper: aiFileHelperView(f), Check: aiFileCheckView(f), Secret: aiFileSecretView(f)}
+		facts := state.AIFileFacts{FileID: f.FileID, PathState: f.PathState, Content: f.Content, Secret: f.Secret, Result: f.Result}
+		for _, code := range state.AIFileSentences(managed, facts) {
+			row.Next = append(row.Next, judgeParts{phrase.P(code, f.FileID)})
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// The helper and the agent report the same path problems.
+func aiFilePathView(path string) aiReceiptCell {
+	switch path {
+	case "":
+		return aiReceiptCell{"grey", localized("machine.ai_policy.file.not_reported"), nil}
+	case "symlink":
+		return aiReceiptCell{"red", localized("machine.ai_policy.file.symlink"), nil}
+	case "alias":
+		return aiReceiptCell{"red", localized("machine.ai_policy.file.alias"), nil}
+	case "not_regular":
+		return aiReceiptCell{"red", localized("machine.ai_policy.file.not_regular"), nil}
+	case "too_large":
+		return aiReceiptCell{"red", localized("machine.ai_policy.file.too_large"), nil}
+	case "unsafe_permissions":
+		return aiReceiptCell{"red", localized("machine.ai_policy.file.unsafe_permissions"), nil}
+	case "unreadable":
+		return aiReceiptCell{"red", localized("machine.ai_policy.file.unreadable"), nil}
+	default:
+		return aiUnknownReceipt()
+	}
+}
+
+func aiFileHelperView(f store.AIFileReport) aiReceiptCell {
+	if f.FileID == "codex/requirements" {
+		return aiReceiptCell{"grey", localized("machine.ai_policy.file.not_written"), nil}
+	}
+	switch f.Result {
+	case "applied":
+		return aiReceiptCell{"green", localized("machine.ai_policy.file.applied"), nil}
+	case "adopted":
+		return aiReceiptCell{"green", localized("machine.ai_policy.file.adopted"), nil}
+	case "out_of_date":
+		return aiReceiptCell{"amber", localized("machine.ai_policy.file.out_of_date"), nil}
+	case "takeover_required":
+		return aiReceiptCell{"amber", localized("machine.ai_policy.file.takeover_required"), nil}
+	case "drifted":
+		return aiReceiptCell{"amber", localized("machine.ai_policy.file.drifted"), nil}
+	case "concurrent_change":
+		return aiReceiptCell{"amber", localized("machine.ai_policy.file.concurrent_change"), nil}
+	case "removed":
+		return aiReceiptCell{"grey", localized("machine.ai_policy.file.removed"), nil}
+	case "clear":
+		return aiReceiptCell{"grey", localized("machine.ai_policy.file.clear"), nil}
+	case "parse_failed":
+		return aiReceiptCell{"red", localized("machine.ai_policy.file.parse_failed"), nil}
+	case "write_failed":
+		return aiReceiptCell{"red", localized("machine.ai_policy.file.write_failed"), nil}
+	default:
+		return aiFilePathView(f.Result)
+	}
+}
+
+var aiDriftLabels = map[string]string{
+	"mcp_added":         "machine.ai_policy.drift.mcp_added",
+	"mcp_removed":       "machine.ai_policy.drift.mcp_removed",
+	"order_changed":     "machine.ai_policy.drift.order_changed",
+	"telemetry_changed": "machine.ai_policy.drift.telemetry_changed",
+	"key_missing":       "machine.ai_policy.drift.key_missing",
+	"value_invalid":     "machine.ai_policy.drift.value_invalid",
+}
+
+var aiSecretLabels = map[string]string{
+	"private_key":  "machine.ai_policy.secret.private_key",
+	"token_prefix": "machine.ai_policy.secret.token_prefix",
+	"bearer":       "machine.ai_policy.secret.bearer",
+	"jwt":          "machine.ai_policy.secret.jwt",
+	"aws_key":      "machine.ai_policy.secret.aws_key",
+}
+
+func aiCategoryDetail(categories []string, labels map[string]string) displayText {
+	var list localizedList
+	for _, category := range categories {
+		if id, ok := labels[category]; ok {
+			list = append(list, localized(id))
+		}
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	return list
+}
+
+func aiFileCheckView(f store.AIFileReport) aiReceiptCell {
+	switch f.PathState {
+	case "regular", "absent":
+		switch f.Content {
+		case "matches":
+			return aiReceiptCell{"green", localized("machine.ai_policy.file.matches"), nil}
+		case "drifted":
+			return aiReceiptCell{"amber", localized("machine.ai_policy.file.drifted"), aiCategoryDetail(f.Drift, aiDriftLabels)}
+		case "format_only":
+			return aiReceiptCell{"amber", localized("machine.ai_policy.file.format_only"), nil}
+		case "absent":
+			return aiReceiptCell{"amber", localized("machine.ai_policy.file.absent"), nil}
+		case "parse_failed":
+			return aiReceiptCell{"red", localized("machine.ai_policy.file.parse_failed"), nil}
+		case "not_checked":
+			return aiReceiptCell{"grey", localized("machine.ai_policy.file.not_checked"), nil}
+		case "not_enforced":
+			return aiReceiptCell{"grey", localized("machine.ai_policy.file.not_enforced"), nil}
+		case "unsupported_syntax":
+			return aiReceiptCell{"grey", localized("machine.ai_policy.file.unsupported_syntax"), nil}
+		case "unsupported":
+			return aiReceiptCell{"grey", localized("machine.ai_policy.file.unsupported"), nil}
+		default:
+			return aiUnknownReceipt()
+		}
+	default:
+		return aiFilePathView(f.PathState)
+	}
+}
+
+func aiFileSecretView(f store.AIFileReport) aiReceiptCell {
+	switch f.Secret {
+	case "":
+		return aiReceiptCell{"grey", localized("machine.ai_policy.file.not_reported"), nil}
+	case "none":
+		return aiReceiptCell{"green", localized("machine.ai_policy.secret.none"), nil}
+	case "found":
+		return aiReceiptCell{"red", localized("machine.ai_policy.secret.found"), aiCategoryDetail(f.SecretCategories, aiSecretLabels)}
+	case "not_checked":
+		return aiReceiptCell{"grey", localized("machine.ai_policy.file.not_checked"), nil}
+	case "failed":
+		return aiReceiptCell{"amber", localized("machine.ai_policy.secret.failed"), nil}
+	default:
+		return aiUnknownReceipt()
+	}
 }
 
 type aiRevisionRow struct {
@@ -226,7 +477,7 @@ func aiAssignments(list store.AIRoleList, report store.AIPolicyReport, role stri
 }
 
 type aiMetric struct {
-	Status aiDeliveredCell
+	Status aiReceiptCell
 	Count  int
 	Note   localizedText
 }
@@ -288,10 +539,15 @@ func (s *Server) aiPolicy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	counts := map[string]int{}
+	inEffect := 0
 	for _, m := range report.Machines {
 		v.Devices = append(v.Devices, aiMachineView(m))
 		counts[m.Delivered.State]++
+		if m.InEffect {
+			inEffect++
+		}
 	}
+	v.Metrics = append(v.Metrics, aiMetric{aiInEffectView(store.AIMachineReport{InEffect: true}), inEffect, localized("ai_policy.metric.in_effect.note")})
 	for _, metric := range []struct{ state, note string }{
 		{"delivered", "ai_policy.metric.delivered.note"},
 		{"pending", "ai_policy.metric.pending.note"},

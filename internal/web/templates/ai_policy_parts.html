@@ -1,4 +1,4 @@
-{{define "ai_delivered"}}{{with .Cell}}<span class="st {{.Tone}}"><span class="dot {{.Tone}}" aria-hidden="true"></span>{{$.Locale.Text .Label}}</span>{{with .Detail}}<span class="sub">{{$.Locale.Text .}}</span>{{end}}{{end}}{{end}}
+{{define "ai_receipt"}}{{with .Cell}}<span class="st {{.Tone}}"><span class="dot {{.Tone}}" aria-hidden="true"></span>{{$.Locale.Text .Label}}</span>{{with .Detail}}<span class="sub">{{$.Locale.Text .}}</span>{{end}}{{end}}{{end}}
 
 {{define "ai_role_link"}}{{with .Cell}}{{if .Role}}<a href="/ai-policy/roles/{{.Role}}?revision={{.Revision}}">{{.Role}}</a> {{$.Locale.T "ai_policy.revision" .Revision}}{{else if .Inherit}}{{$.Locale.T "ai_policy.assignment.inherit"}}{{else}}{{$.Locale.T "ai_policy.no_role"}}{{end}}{{end}}{{end}}
 

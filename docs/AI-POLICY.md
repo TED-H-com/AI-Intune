@@ -79,7 +79,9 @@ Open **Devices > AI policy** to check the signing key, published roles, assignme
 - **Publish a role.** As an administrator, paste the `ai-role/v1` document and select **Preview publish**. Review the changes and files. Type the role name exactly and publish the revision. Existing assignments keep their revision.
 - **Assign a role.** With signing configured, choose a device or channel and enter the device name or ID, or the channel name. Choose a role revision or **No role**. For a device, you can also choose **Use the channel assignment**. Select **Preview assignment**, review the affected devices and type the scope ID shown on the page. Select **Assign**.
 
-Select a device to open its **AI policy** section. It shows the effective role, assignment source and delivery receipt. The latest issue includes its issue time, expiry and mode. Administrators can use **Change role** here when signing is configured.
+The **Devices** table on **AI policy** shows **Delivered**, **Applied**, **Checked** and **In effect** for each active device, and the first metric counts devices where the role is in effect.
+
+Select a device to open its **AI policy** section. It shows the effective role, assignment source, **Delivered**, **Applied**, **Checked**, **In effect** and **Policy helper** (state, version and report time). The latest issue follows with its issue time, expiry and mode. **Managed files** then shows the policy helper result, file check, credential scan and next step for each file. The next step uses the same sentence as its Attention finding. Administrators can use **Change role** here when signing is configured.
 
 ## Read the policy report
 

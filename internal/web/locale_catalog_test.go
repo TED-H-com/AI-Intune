@@ -211,6 +211,7 @@ var chineseCatalogEnglishWords = map[string]bool{
 	"noop": true, "oomd": true, "root": true, "socket": true, "stderr": true, "stdout": true, "sudo": true,
 	"sudoers": true, "systemd": true, "systemctl": true, "daemon-reload": true, "true": true, "user": true, "local": true,
 	"LaunchAgent": true, "launchd": true,
+	"clawctl-policy-helper": true, "enable": true, "status": true,
 	"Bitwarden": true, "Secrets": true, "Manager": true, "bws": true, "Wi-Fi": true, "unattended-upgrades": true, "service": true,
 	"Docker": true, "Cargo": true, "uv": true, "MiB": true, "inode": true, "Discord": true, "Webhook": true, "env": true,
 	"direct-db-cli": true, "fast-fleet": true, "fleet-floor": true, "operator-api": true,

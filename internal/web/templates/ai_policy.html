@@ -63,6 +63,8 @@
 <thead><tr>
   <th>{{$l.T "ai_policy.devices.device"}}</th><th>{{$l.T "ai_policy.devices.role"}}</th>
   <th>{{$l.T "ai_policy.devices.source"}}</th><th>{{$l.T "ai_policy.devices.delivered"}}</th>
+  <th>{{$l.T "ai_policy.devices.applied"}}</th><th>{{$l.T "ai_policy.devices.checked"}}</th>
+  <th>{{$l.T "ai_policy.devices.in_effect"}}</th>
 </tr></thead>
 <tbody>
 {{range $v.Devices}}
@@ -70,10 +72,13 @@
     <td class="name"><a href="/machines/{{.MachineID}}#ai-policy">{{.DisplayName}}</a><span class="sub mono">{{.MachineID}}</span></td>
     <td>{{template "ai_role_link" (.Effective.In $l)}}</td>
     <td>{{$l.Text .Effective.Source}}</td>
-    <td>{{template "ai_delivered" (.Delivered.In $l)}}</td>
+    <td>{{template "ai_receipt" (.Delivered.In $l)}}</td>
+    <td>{{template "ai_receipt" (.Applied.In $l)}}</td>
+    <td>{{template "ai_receipt" (.Checked.In $l)}}</td>
+    <td>{{template "ai_receipt" (.InEffect.In $l)}}</td>
   </tr>
 {{else}}
-  <tr><td colspan="4" class="empty">{{$l.T "ai_policy.devices.empty"}}</td></tr>
+  <tr><td colspan="7" class="empty">{{$l.T "ai_policy.devices.empty"}}</td></tr>
 {{end}}
 </tbody>
 </table>

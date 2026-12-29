@@ -471,7 +471,7 @@ func TestAIDeliveredView(t *testing.T) {
 		{"other", "", "grey", "unknown", ""},
 	}
 	for _, code := range model.AIPolicyRejectCodes {
-		cases = append(cases, example{"rejected", code, "red", "rejected", "ai_policy.reject." + code})
+		cases = append(cases, example{"rejected", code, "red", "rejected", "judge.ai_agent_rejected_" + code})
 	}
 	for _, tc := range cases {
 		t.Run(tc.state+"/"+tc.code, func(t *testing.T) {
@@ -534,7 +534,7 @@ func TestAIPolicyCheckinDelivery(t *testing.T) {
 	aiWebCheckin(t, st, id, now.Add(3*time.Second), true, &model.AIPolicyReport{
 		State: model.AIPolicyStateRejected, RejectedDigest: issue.Digest, Error: "key_mismatch",
 	})
-	check("rejected", "red", "ai_policy.reject.key_mismatch", true)
+	check("rejected", "red", "judge.ai_agent_rejected_key_mismatch", true)
 }
 
 func TestAIPolicyDeviceSection(t *testing.T) {

@@ -641,7 +641,15 @@
   <tbody>
     <tr><th class="col-190">{{$.Locale.T "machine.ai_policy.role"}}</th><td>{{template "ai_role_link" (.Effective.In $.Locale)}}</td></tr>
     <tr><th>{{$.Locale.T "machine.ai_policy.source"}}</th><td>{{$.Locale.Text .Effective.Source}}</td></tr>
-    <tr><th>{{$.Locale.T "machine.ai_policy.delivered"}}</th><td>{{template "ai_delivered" (.Delivered.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.delivered"}}</th><td>{{template "ai_receipt" (.Delivered.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.applied"}}</th><td>{{template "ai_receipt" (.Applied.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.checked"}}</th><td>{{template "ai_receipt" (.Checked.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.in_effect"}}</th><td>{{template "ai_receipt" (.InEffect.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.helper"}}</th><td>
+      {{template "ai_receipt" (.Helper.Cell.In $.Locale)}}
+      {{with .Helper.Version}}<span class="sub">{{$.Locale.T "machine.ai_policy.helper.version" .}}</span>{{end}}
+      {{with .Helper.Reported}}<span class="sub">{{$.Locale.T "machine.ai_policy.helper.reported"}} {{template "ai_time" .}}</span>{{end}}
+    </td></tr>
     {{with .Latest}}
     <tr><th>{{$.Locale.T "machine.ai_policy.issued"}}</th><td>{{template "ai_time" .Issued}}</td></tr>
     <tr><th>{{$.Locale.T "machine.ai_policy.expires"}}</th><td>{{template "ai_time" .Expires}}</td></tr>
@@ -650,6 +658,30 @@
   </tbody>
   </table>
   </div>
+  {{if .Files}}
+  <h3 id="ai-policy-files">{{$.Locale.T "machine.ai_policy.files"}}</h3>
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.ai_policy.files"}}" tabindex="0">
+  <table>
+  <caption class="sr-only">{{$.Locale.T "machine.ai_policy.files.caption"}}</caption>
+  <thead><tr>
+    <th>{{$.Locale.T "machine.ai_policy.files.file"}}</th><th>{{$.Locale.T "machine.ai_policy.files.helper"}}</th>
+    <th>{{$.Locale.T "machine.ai_policy.files.check"}}</th><th>{{$.Locale.T "machine.ai_policy.files.secret"}}</th>
+    <th>{{$.Locale.T "machine.ai_policy.files.next"}}</th>
+  </tr></thead>
+  <tbody>
+  {{range .Files}}
+    <tr>
+      <td class="name">{{$.Locale.Text .Label}}<span class="sub mono">{{.FileID}}</span></td>
+      <td>{{template "ai_receipt" (.Helper.In $.Locale)}}</td>
+      <td>{{template "ai_receipt" (.Check.In $.Locale)}}</td>
+      <td>{{template "ai_receipt" (.Secret.In $.Locale)}}</td>
+      <td>{{range .Next}}<div>{{$.Locale.Text .}}</div>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+  </table>
+  </div>
+  {{end}}
   {{if and $.Access.CanAdmin .Choices}}
   <form class="form-grid" method="post" action="/ai-policy/assignment-preview">
     <input type="hidden" name="scope" value="machine">

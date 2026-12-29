@@ -34,41 +34,77 @@ var aiRejectionSentences = map[string]struct{ agent, helper phrase.Code }{
 	"config_invalid":    {helper: sayAIHelperRejectedConfigInvalid},
 }
 
+// AIRejectionSentence returns the sentence for a rejection code reported by
+// the agent (helper false) or the policy helper (helper true), or "" when
+// the code has none.
+func AIRejectionSentence(helper bool, code string) phrase.Code {
+	sentences := aiRejectionSentences[code]
+	if helper {
+		return sentences.helper
+	}
+	return sentences.agent
+}
+
+// AIFileSentences returns the sentence of each Attention finding for one
+// file: the path or read problem first, then the credential. managed is the
+// current issue's execution mode.
+func AIFileSentences(managed bool, f AIFileFacts) []phrase.Code {
+	var sentences []phrase.Code
+	if _, sentence := f.pathOrReadSentence(managed); sentence != "" {
+		sentences = append(sentences, sentence)
+	}
+	if f.Secret == "found" {
+		sentences = append(sentences, sayAIFileSecret)
+	}
+	return sentences
+}
+
+func (f AIFileFacts) pathOrReadSentence(managed bool) (string, phrase.Code) {
+	if !managed || (f.FileID != "claude-code/managed-settings" && f.FileID != "clawctl/ai-role") {
+		return "", ""
+	}
+	if sentence := f.unsafeSentence(); sentence != "" {
+		return "config.ai-file-unsafe", sentence
+	}
+	if sentence := f.unreadableSentence(); sentence != "" {
+		return "config.ai-file-unreadable", sentence
+	}
+	return "", ""
+}
+
 func aiPolicyFindings(a *AIPolicyFacts) []Finding {
 	if a == nil {
 		return nil
 	}
 	var found []Finding
-	if code := aiRejectionSentences[a.EnvelopeRejected].agent; code != "" {
+	if code := AIRejectionSentence(false, a.EnvelopeRejected); code != "" {
 		found = append(found, Finding{
 			Kind: "config", Code: "config.ai-policy-rejected", Subject: "envelope",
 			Severity: 2, Message: say(phrase.P(code)),
 		})
 	}
-	if code := aiRejectionSentences[a.HelperRejected].helper; code != "" {
+	if code := AIRejectionSentence(true, a.HelperRejected); code != "" {
 		found = append(found, Finding{
 			Kind: "config", Code: "config.ai-policy-rejected", Subject: "helper",
 			Severity: 2, Message: say(phrase.P(code)),
 		})
 	}
 	for _, file := range a.Files {
-		if a.Managed && (file.FileID == "claude-code/managed-settings" || file.FileID == "clawctl/ai-role") {
-			if code := file.unsafeSentence(); code != "" {
-				found = append(found, Finding{
-					Kind: "config", Code: "config.ai-file-unsafe", Subject: file.FileID,
-					Severity: 2, Message: say(phrase.P(code, file.FileID)),
-				})
-			} else if code := file.unreadableSentence(); code != "" {
-				found = append(found, Finding{
-					Kind: "config", Code: "config.ai-file-unreadable", Subject: file.FileID,
-					Severity: 2, Message: say(phrase.P(code, file.FileID)),
-				})
+		for _, sentence := range AIFileSentences(a.Managed, file) {
+			var code string
+			subject := file.FileID
+			if sentence == sayAIFileSecret {
+				if file.Token == "" {
+					continue
+				}
+				code = "config.ai-file-secret"
+				subject += "@" + file.Token
+			} else {
+				code, _ = file.pathOrReadSentence(a.Managed)
 			}
-		}
-		if file.Secret == "found" && file.Token != "" {
 			found = append(found, Finding{
-				Kind: "config", Code: "config.ai-file-secret", Subject: file.FileID + "@" + file.Token,
-				Severity: 2, Message: say(phrase.P(sayAIFileSecret, file.FileID)),
+				Kind: "config", Code: code, Subject: subject,
+				Severity: 2, Message: say(phrase.P(sentence, file.FileID)),
 			})
 		}
 	}

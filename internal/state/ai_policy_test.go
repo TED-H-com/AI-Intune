@@ -1,12 +1,105 @@
 package state
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"reflect"
 	"testing"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/phrase"
 )
+
+func TestAIFileSentencesMatchFindings(t *testing.T) {
+	check := func(managed bool, f AIFileFacts) {
+		if f.Secret == "found" {
+			f.Token = "0123456789ab"
+		}
+		findings := aiPolicyFindings(&AIPolicyFacts{Managed: managed, Files: []AIFileFacts{f}})
+		codes := AIFileSentences(managed, f)
+		if len(findings) != len(codes) {
+			t.Fatalf("managed=%t file=%+v: findings=%+v sentences=%v", managed, f, findings, codes)
+		}
+		for i, code := range codes {
+			if want := say(phrase.P(code, f.FileID)); findings[i].Message != want {
+				t.Fatalf("managed=%t file=%+v: finding %d = %q, want %q", managed, f, i, findings[i].Message, want)
+			}
+		}
+	}
+	for _, managed := range []bool{false, true} {
+		for _, id := range model.AIFileIDs {
+			for _, path := range append([]string{""}, model.AIPathStates...) {
+				for _, content := range []string{"", "matches", "drifted", "parse_failed"} {
+					for _, result := range []string{"", "applied", "symlink", "unreadable", "parse_failed", "write_failed", "concurrent_change"} {
+						for _, secret := range []string{"", "none", "found"} {
+							check(managed, AIFileFacts{FileID: id, PathState: path, Content: content, Result: result, Secret: secret})
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestAIFileSentencesWithoutToken(t *testing.T) {
+	file := AIFileFacts{FileID: "claude-code/managed-settings", PathState: "symlink", Secret: "found"}
+	if got := AIFileSentences(true, file); !reflect.DeepEqual(got, []phrase.Code{sayAIFileSymlink, sayAIFileSecret}) {
+		t.Errorf("managed sentences = %v, want path then credential", got)
+	}
+	if got := AIFileSentences(false, file); !reflect.DeepEqual(got, []phrase.Code{sayAIFileSecret}) {
+		t.Errorf("monitor-only sentences = %v, want credential only", got)
+	}
+}
+
+// Equal outputs alone would also pass with two copies of the path rule.
+func TestAIFileSentencesSharedRule(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "ai_policy.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || (fn.Name.Name != "aiPolicyFindings" && fn.Name.Name != "AIFileSentences") {
+			continue
+		}
+		shared := false
+		for node := range ast.Preorder(fn.Body) {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				continue
+			}
+			if method, ok := call.Fun.(*ast.SelectorExpr); ok {
+				switch method.Sel.Name {
+				case "pathOrReadSentence":
+					shared = true
+				case "unsafeSentence", "unreadableSentence":
+					t.Errorf("%s bypasses the shared path rule", fn.Name)
+				}
+			}
+		}
+		if !shared {
+			t.Errorf("%s does not call the shared path rule", fn.Name)
+		}
+	}
+}
+
+func TestAIFileSentencesRejection(t *testing.T) {
+	for code, sentences := range aiRejectionSentences {
+		if got := AIRejectionSentence(false, code); got != sentences.agent {
+			t.Errorf("agent %s = %q, want %q", code, got, sentences.agent)
+		}
+		if got := AIRejectionSentence(true, code); got != sentences.helper {
+			t.Errorf("helper %s = %q, want %q", code, got, sentences.helper)
+		}
+	}
+	if AIRejectionSentence(false, "config_invalid") != "" || AIRejectionSentence(true, "config_invalid") != sayAIHelperRejectedConfigInvalid {
+		t.Error("config_invalid must have only the helper sentence")
+	}
+	if AIRejectionSentence(false, "unknown") != "" || AIRejectionSentence(true, "unknown") != "" {
+		t.Error("unknown rejection code has a sentence")
+	}
+}
 
 func TestAIPolicyFindingRules(t *testing.T) {
 	const (
