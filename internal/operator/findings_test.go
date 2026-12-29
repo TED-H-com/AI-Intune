@@ -60,6 +60,10 @@ func TestFindingActionKinds(t *testing.T) {
 		"workload.artifact":           {"open_terminal", "device_sync"},
 		"workload.events":             {"open_terminal", "device_sync"},
 		"credential.health":           {"open_terminal", "device_sync"},
+		"config.ai-file-unsafe":       {"open_terminal", "device_sync"},
+		"config.ai-file-unreadable":   {"open_terminal", "device_sync"},
+		"config.ai-file-secret":       {"open_terminal", "device_sync"},
+		"config.ai-policy-rejected":   {"open_terminal", "device_sync", "collect_diagnostics"},
 	} {
 		t.Run(code, func(t *testing.T) {
 			for _, grant := range []MachineActionGrant{{}, {Admin: true}, {Operate: true}, allGrants()} {

@@ -42,6 +42,9 @@ func findingAction(action string) bool {
 
 func findingSubject(raw string) displayText {
 	code, subject, ok := strings.Cut(raw, " / ")
+	if label, ai := aiFindingTarget(code, subject); ai {
+		return aiFindingTitle(attentionTitle(code), label)
+	}
 	if !ok || code == "" || subject == "" {
 		return verbatimText(raw)
 	}

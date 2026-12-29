@@ -91,6 +91,10 @@ var findingActions = map[string][]MachineActionKind{
 	"workload.artifact":           {MachineActionOpenTerminal, MachineActionDeviceSync},
 	"workload.events":             {MachineActionOpenTerminal, MachineActionDeviceSync},
 	"credential.health":           {MachineActionOpenTerminal, MachineActionDeviceSync},
+	"config.ai-file-unsafe":       {MachineActionOpenTerminal, MachineActionDeviceSync},
+	"config.ai-file-unreadable":   {MachineActionOpenTerminal, MachineActionDeviceSync},
+	"config.ai-file-secret":       {MachineActionOpenTerminal, MachineActionDeviceSync},
+	"config.ai-policy-rejected":   {MachineActionOpenTerminal, MachineActionDeviceSync, MachineActionCollectDiagnostics},
 	"memory.oom":                  {MachineActionDeviceSync, MachineActionCollectDiagnostics},
 }
 

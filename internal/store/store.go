@@ -3604,6 +3604,9 @@ SELECT COUNT(DISTINCT agent_started_at), COUNT(agent_started_at) FROM machine_ch
 	sort.Slice(f.Credentials, func(i, j int) bool {
 		return f.Credentials[i].Provider < f.Credentials[j].Provider
 	})
+	if f.AIPolicy, err = s.aiPolicyFacts(machineID); err != nil {
+		return state.Facts{}, fmt.Errorf("store: ai policy facts: %w", err)
+	}
 	return f, nil
 }
 

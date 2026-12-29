@@ -126,6 +126,15 @@ func TestFindingCodesAndSubjects(t *testing.T) {
 		f.Credentials = []CredFact{{Provider: "sample", Status: status, Source: "agy"}}
 		check(f, "credential|credential.health|sample")
 	}
+	f = healthy()
+	f.AIPolicy = &AIPolicyFacts{EnvelopeRejected: "key_mismatch"}
+	check(f, "config|config.ai-policy-rejected|envelope")
+	f.AIPolicy = &AIPolicyFacts{Managed: true, Files: []AIFileFacts{{FileID: "claude-code/managed-settings", PathState: "symlink"}}}
+	check(f, "config|config.ai-file-unsafe|claude-code/managed-settings")
+	f.AIPolicy = &AIPolicyFacts{Managed: true, Files: []AIFileFacts{{FileID: "clawctl/ai-role", Result: "write_failed"}}}
+	check(f, "config|config.ai-file-unreadable|clawctl/ai-role")
+	f.AIPolicy = &AIPolicyFacts{Files: []AIFileFacts{{FileID: "codex/requirements", Secret: "found", Token: "0123456789ab"}}}
+	check(f, "config|config.ai-file-secret|codex/requirements@0123456789ab")
 }
 
 func TestFindingRestartFamily(t *testing.T) {

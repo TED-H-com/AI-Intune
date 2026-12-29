@@ -402,18 +402,23 @@ type aiFileRow struct {
 	Label, Handling, Enforcement localizedText
 }
 
+func aiFileLabel(id string) (localizedText, bool) {
+	switch aipolicy.FileID(id) {
+	case aipolicy.FileClaudeSettings:
+		return localized("ai_role.file.claude_settings"), true
+	case aipolicy.FileCodexRequirements:
+		return localized("ai_role.file.codex_requirements"), true
+	case aipolicy.FileRole:
+		return localized("ai_role.file.role_file"), true
+	}
+	return localizedText{}, false
+}
+
 func aiFilesView(targets []store.AIRoleTarget) []aiFileRow {
 	var rows []aiFileRow
 	for _, target := range targets {
 		row := aiFileRow{AIRoleTarget: target}
-		switch target.FileID {
-		case aipolicy.FileClaudeSettings:
-			row.Label = localized("ai_role.file.claude_settings")
-		case aipolicy.FileCodexRequirements:
-			row.Label = localized("ai_role.file.codex_requirements")
-		case aipolicy.FileRole:
-			row.Label = localized("ai_role.file.role_file")
-		}
+		row.Label, _ = aiFileLabel(string(target.FileID))
 		switch target.Mode {
 		case aipolicy.ModeOwnedKeys:
 			row.Handling = localized("ai_role.mode.owned_keys")

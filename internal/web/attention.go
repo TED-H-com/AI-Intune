@@ -135,8 +135,41 @@ func attentionTarget(what displayText, subject string) displayText {
 	return localized("attention.target", what, strings.ReplaceAll(subject, "\x1f", " / "))
 }
 
+func aiFindingTarget(code, subject string) (label displayText, ok bool) {
+	switch code {
+	case "config.ai-file-unsafe", "config.ai-file-unreadable", "config.ai-file-secret":
+		id, _, _ := strings.Cut(subject, "@")
+		if file, known := aiFileLabel(id); known {
+			return file, true
+		}
+	case "config.ai-policy-rejected":
+		switch subject {
+		case "envelope":
+			return localized("attention.ai_side.envelope"), true
+		case "helper":
+			return localized("attention.ai_side.helper"), true
+		}
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+func aiFindingTitle(title, label displayText) displayText {
+	if label == nil {
+		return title
+	}
+	return localized("attention.target", title, label)
+}
+
 func attentionFinding(item store.FindingItem) displayText {
 	title := attentionTitle(item.Code)
+	if label, ok := aiFindingTarget(item.Code, item.Subject); ok {
+		if parts, parsed := state.ParseSentence(item.Message); parsed {
+			return judgeParts(parts)
+		}
+		return aiFindingTitle(title, label)
+	}
 	if item.Message == "" {
 		return attentionTarget(title, item.Subject)
 	}
@@ -770,6 +803,14 @@ func attentionTitle(code string) localizedText {
 		return localized("attention.title_workload_events")
 	case "credential.health":
 		return localized("attention.title_credential_health")
+	case "config.ai-file-unsafe":
+		return localized("attention.title_ai_file_unsafe")
+	case "config.ai-file-unreadable":
+		return localized("attention.title_ai_file_unreadable")
+	case "config.ai-file-secret":
+		return localized("attention.title_ai_file_secret")
+	case "config.ai-policy-rejected":
+		return localized("attention.title_ai_policy_rejected")
 	case "memory.oom":
 		return localized("attention.title_memory_oom")
 	}

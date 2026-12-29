@@ -355,6 +355,7 @@ func TestFindingNameEnglish(t *testing.T) {
 		"identity.conflict", "reachability.never-reported", "reachability.unreachable",
 		"agent.restart-loop", "machine.reboot-loop", "agent.observation-stale", operator.DiskSpaceFinding,
 		"workload.openclaw", "workload.task-signal", "workload.artifact", "workload.events", "credential.health", "memory.oom",
+		"config.ai-file-unsafe", "config.ai-file-unreadable", "config.ai-file-secret", "config.ai-policy-rejected",
 	}
 	for _, code := range codes {
 		for _, subject := range []string{"", "worker.service\x1f/var/lib/output"} {

@@ -411,6 +411,10 @@ type Facts struct {
 	// Credentials：每個 provider 的狀態與過期時間。
 	AgyPresent  bool
 	Credentials []CredFact
+
+	// AIPolicy is the endpoint's evidence about the AI policy of the current
+	// role. Nil when the machine has no current issue.
+	AIPolicy *AIPolicyFacts
 }
 
 type CredFact struct {
@@ -897,6 +901,11 @@ func Derive(f Facts) Judgement {
 		default:
 			add("credential", "credential.unrecognized", c.Provider, 2, true, say(phrase.P(sayCredentialUnrecognized, c.Provider, c.Status)))
 		}
+	}
+
+	for _, finding := range aiPolicyFindings(f.AIPolicy) {
+		found = append(found, finding)
+		promote(finding.Severity, finding.Message)
 	}
 
 	// 3f. 時鐘
