@@ -26,6 +26,14 @@ done
 
 start() {
   /bin/sh /usr/local/bin/hub-data-init.sh >/dev/null 2>/warnings
+  for os in linux windows darwin; do
+    suffix=''
+    if [ "$os" = windows ]; then suffix=.exe; fi
+    for arch in amd64 arm64; do
+      helper="$own/clawctl-policy-helper-$os-$arch$suffix"
+      [ -f "$helper" ] && [ ! -L "$helper" ] && [ -s "$helper" ] && [ "$(stat -c %a "$helper")" = 644 ] || exit 1
+    done
+  done
   (cd "$own" && sha256sum -c SHA256SUMS >/dev/null)
   printf '%s warnings=%s' "$1" "$(wc -l </warnings)"
   for name in .seed.* *; do
@@ -72,7 +80,7 @@ dir=$(cd -- "$1" && pwd -P)
 version=${dir##*/}
 [[ $version =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$ ]] || fail 'invalid version directory name'
 
-# Require exactly the six canonical checksum lines, including their order.
+# Require exactly the twelve canonical checksum lines, including their order.
 for os in linux windows darwin; do
   for arch in amd64 arm64; do
     name="clawctl-agent-bootstrap-$os-$arch.tar.gz"
@@ -80,7 +88,17 @@ for os in linux windows darwin; do
     (cd -- "$dir" && sha256sum "$name") >> "$work/SHA256SUMS"
   done
 done
-cmp "$work/SHA256SUMS" "$dir/SHA256SUMS" || fail 'SHA256SUMS does not match all six archives'
+for os in linux windows darwin; do
+  suffix=''
+  if [[ $os == windows ]]; then suffix=.exe; fi
+  for arch in amd64 arm64; do
+    name="clawctl-policy-helper-$os-$arch$suffix"
+    [[ -f $dir/$name && ! -L $dir/$name && -s $dir/$name && $(stat -c %a "$dir/$name") == 644 ]] || fail "missing or invalid helper: $name"
+    (cd -- "$dir" && sha256sum "$name") >> "$work/SHA256SUMS"
+  done
+done
+[[ -f $dir/SHA256SUMS && ! -L $dir/SHA256SUMS ]] || fail 'missing checksum manifest'
+cmp "$work/SHA256SUMS" "$dir/SHA256SUMS" || fail 'SHA256SUMS does not match the archives and helpers'
 (cd -- "$dir" && sha256sum -c SHA256SUMS)
 
 layout=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)/agent-bundle-layout.txt
@@ -107,4 +125,4 @@ for arch in amd64 arm64; do
     fail "Darwin $arch installer contains chmod mode --"
   fi
 done
-printf 'Verified all six agent bootstrap archives for %s\n' "$version"
+printf 'Verified all six agent bootstrap archives and policy helpers for %s\n' "$version"

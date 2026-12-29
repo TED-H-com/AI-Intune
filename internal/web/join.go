@@ -37,12 +37,15 @@ func (s *Server) ConfigureJoinFromEnv() error {
 }
 func (s *Server) SetJoinClientIP(resolver clientip.Resolver) { s.joinClientIP = resolver }
 func (s *Server) JoinPublicRoutes(mux *http.ServeMux) []string {
-	patterns := []string{"GET /join.sh", "POST /v1/join/start", "POST /v1/join/poll", "GET /v1/join/bundle/{arch}", "GET /join.ps1"}
+	patterns := []string{"GET /join.sh", "POST /v1/join/start", "POST /v1/join/poll", "GET /v1/join/bundle/{arch}", "GET /join.ps1", "GET /v1/ai-policy/helper/{target}"}
 	mux.HandleFunc(patterns[4], s.joinPowerShell)
 	mux.HandleFunc(patterns[0], s.joinScript)
 	mux.HandleFunc(patterns[1], s.joinStart)
 	mux.HandleFunc(patterns[2], s.joinPoll)
 	mux.HandleFunc(patterns[3], s.joinBundle)
+	mux.HandleFunc(patterns[5], func(w http.ResponseWriter, r *http.Request) {
+		s.helpers.Download(w, r, time.Now())
+	})
 	return patterns
 }
 func (s *Server) joinRoutes(mux *http.ServeMux) []string {

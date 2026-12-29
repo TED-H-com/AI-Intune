@@ -5,7 +5,7 @@
 > 這是控制面 parity 的帳本，不是行銷功能表。只要正常操作仍只有 CLI，
 > 就留在「缺口」欄；高風險不是把入口藏起來，而是補 RBAC、preview、確認、
 > 冪等與 audit。共同成功語意見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
-> 逐一對照 484 個 HTTP operations（42 non-operator＋442 operator；210 條 operator JSON）、
+> 逐一對照 486 個 HTTP operations（43 non-operator＋443 operator；211 條 operator JSON）、
 > native Store、UI／CLI 與 Intune-style submenu 的完整清單，
 > 見 [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md)。
 
@@ -25,7 +25,7 @@ is off by default and uses its own signature/secret boundary. See [CHANNELS.md](
 
 ## Public local-account routes (Autopilot)
 
-這六項操作已計入上方的 484 項操作（42 項 non-operator、442 項 operator）。功能清單與控制面合約排除這六項公開帳號操作，共計 478 項。在 `tailscale` 模式下，帳號路由回傳 404。在 `local` 或 `both` 模式下，這些路由將 Host 限定為 `CLAWCTL_PUBLIC_URL`，使用鎖定的安全標頭和 Go CrossOriginProtection，無須既有的操作人員工作階段。
+這六項操作已計入上方的 486 項操作（43 項 non-operator、443 項 operator）。功能清單與控制面合約排除這六項公開帳號操作，共計 480 項。在 `tailscale` 模式下，帳號路由回傳 404。在 `local` 或 `both` 模式下，這些路由將 Host 限定為 `CLAWCTL_PUBLIC_URL`，使用鎖定的安全標頭和 Go CrossOriginProtection，無須既有的操作人員工作階段。
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -68,6 +68,7 @@ Operator auth boundary、Tailscale grant、deterministic CLI discovery 與 write
 | `POST` | `/v1/checkins` | machine bearer | 心跳與 agent instance。啟用錯誤收集時，回應包含 `"error_ingest":true`。 |
 | `POST` | `/v1/observations:batch` | machine bearer | append actual-state observation |
 | `POST` | `/v1/usage/batches` | machine bearer | 追加 Claude Code 用量時段 |
+| `GET` | `/v1/ai-policy/helper/{target}` | `expires`, `sig` | 下載指定平台的政策輔助程式。簽署連結有效一小時，Hub 重新啟動後失效。 |
 | `POST` | `/api/v1/machines/{id}/errors` | 機器 Bearer 憑證 | 開啟收集後，欄位無效時會[拒收整批記錄](ERROR_API.zh-TW.md#上傳)，回傳 HTTP 400 `INVALID_RECORD`，列出從 1 起算的記錄位置和欄位規則，例如 `Record 2: ts is required.` |
 | `GET` | `/v1/jobs/next` | machine bearer | 只取自己的下一張單；回應帶 resource kind/ID、revision、spec 與 artifact digest；合規性動作生效中的機器回 `204`，停發解除後即可再次領取 |
 | `POST` | `/v1/agent/credential` | machine bearer, current credential only | Exchange the current credential for a new one, only while an operator-requested rotation waits; a replaced credential inside its 10-minute overlap, an unused new one, or no waiting rotation gets `409 CREDENTIAL_ROTATION_NOT_REQUESTED`. Strict `{"schema_version":1}` body; the new credential is returned once with `no-store`, and the Hub keeps only its hash. Asking again before the Agent uses it replaces the unused one |
@@ -207,6 +208,7 @@ noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規�
 | `POST` | `/v1/operator/ai-role-assignments/preview` | `/ai-policy/assignment-preview` | `ai-role assign` | `admin` · 逐台檢視生效角色與傳遞資格。 |
 | `POST` | `/v1/operator/ai-role-assignments` | `/ai-policy/assignments` | `ai-role assign` | `admin` · 以 `expected_assignment_revision`、預覽摘要和 Idempotency-Key 指派裝置或通道。 |
 | `GET` | `/v1/operator/ai-policy` | `/ai-policy`, `/machines/{id}` | `ai-policy report` | `view` · 生效角色與傳遞回條。以 `?machine=ID` 取得最新簽發記錄。 |
+| `GET` | `/v1/operator/ai-policy/helper-install` | `/machines/{id}` | `ai-policy helper-install --machine ID` | `admin` 以 `?machine=ID` 取得安裝指令、SHA-256 與簽署下載連結。不接受服務權杖。 |
 | `POST` | `/v1/operator/compliance-policies/preview` | 發佈合規性原則 → review | `compliance publish --preview` | `admin`；純讀；回 current/next revision、canonical rules digest、preview digest、是否 unchanged、不合規動作各自會做什麼與寬限期怎麼算的說明，以及今天由這個原則判決的機器數 |
 | `POST` | `/v1/operator/compliance-policies` | typed policy-id confirm | `compliance publish --reason ...` | `admin`；`expected_revision` 不符回 `409`，preview digest 不符回 `412`；`actions[]` 寫在原則文件裡（目前唯一一種是 `block_jobs`，`grace_seconds` 0–86400），所以換寬限期或拿掉動作都是新的 revision；`block_jobs` 至少需要一條可觸發停發的規則，否則預覽與發佈都會被拒絕。同一組規則與動作換順序寫仍是同一份，不產生新 revision；policy row、idempotency receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `POST` | `/v1/operator/compliance-assignments/preview` | 指派合規性原則 → review | `compliance assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的規則與不合規動作、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404`；`scope=machine` 時，`scope_id` 不是已登記的機器 ID 回 `404 MACHINE_NOT_FOUND`，已退役的機器回 `409 MACHINE_RETIRED`，與指派本身相同 |

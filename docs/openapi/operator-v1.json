@@ -215,6 +215,53 @@
         ],
         "type": "object"
       },
+      "AIHelperInstall": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "schema_version": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "shell": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "machine_id",
+          "platform",
+          "file_name",
+          "sha256",
+          "size_bytes",
+          "url",
+          "expires_at",
+          "shell",
+          "command"
+        ],
+        "type": "object"
+      },
       "AIHelperReport": {
         "properties": {
           "error": {
@@ -12401,6 +12448,21 @@
         ],
         "type": "object"
       },
+      "Platform": {
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "os",
+          "arch"
+        ],
+        "type": "object"
+      },
       "Policy": {
         "properties": {
           "actions": {
@@ -15107,6 +15169,51 @@
         "x-clawctl-permission": "view",
         "x-clawctl-response-schema": "full",
         "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/ai-policy/helper-install": {
+      "get": {
+        "operationId": "getPolicyHelperInstallCommand",
+        "parameters": [
+          {
+            "description": "Active machine ID.",
+            "in": "query",
+            "name": "machine",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIHelperInstall"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Get the policy helper install command",
+        "tags": [
+          "ai-policy"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
       }
     },
     "/v1/operator/ai-role-assignments": {

@@ -30,6 +30,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/channels"
 	"github.com/TED-H-com/AI-Intune/internal/clientip"
 	"github.com/TED-H-com/AI-Intune/internal/expect"
+	"github.com/TED-H-com/AI-Intune/internal/helperdist"
 	"github.com/TED-H-com/AI-Intune/internal/ledgerlock"
 	"github.com/TED-H-com/AI-Intune/internal/objectref"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
@@ -49,6 +50,7 @@ var commit = "unknown"
 var buildTime = "unknown"
 
 type hub struct {
+	helpers             *helperdist.Catalog
 	pprofEnabled        bool
 	diskUploadLimiter   diskReportUploadLimiter
 	diskManifestLimiter diskManifestGrantLimiter
@@ -487,7 +489,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"verifier", "register, assign, or revoke verifiers"},
 	{"settings", "publish and assign check-in settings"},
 	{"ai-role", "list, inspect, publish and assign AI roles"},
-	{"ai-policy", "generate a signing key or report AI policy delivery"},
+	{"ai-policy", "generate a signing key, report AI policy delivery or get a helper install command"},
 	{"compliance", "publish and assign compliance policies"},
 	{"offline-alerts", "show or set how long a machine is unreachable before an alert"},
 	{"report", "show the daily report and fleet reports, including AI usage with report usage"},
@@ -891,6 +893,11 @@ func serve(argv []string) {
 	} else if err != nil {
 		log.Fatalf("failed to load agent bootstrap bundles: %v", err)
 	}
+	h.helpers, err = helperdist.Load(bundleDir)
+	if err != nil {
+		log.Fatalf("failed to load policy helpers from %s: %v", bundleDir, err)
+	}
+	ui.SetPolicyHelpers(h.helpers)
 
 	if mode != authModeTailscale {
 		operatorAuthorizer, err = withSessionAuthorizer(h.store, mode, cloud[0].public.Scheme() == "https", *operatorCapabilityPrefix, operatorAuthorizer)

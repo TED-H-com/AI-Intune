@@ -104,16 +104,10 @@ path_present() {
 }
 
 selected_checksum_manifest() {
-  printf '%s  %s\n' "${SOURCE_SHA[$LINUX_AMD64]}" "$LINUX_AMD64"
-  printf '%s  %s\n' "${SOURCE_SHA[$LINUX_ARM64]}" "$LINUX_ARM64"
-  if [[ "$source_has_darwin" -eq 1 ]]; then
-    printf '%s  %s\n' "${SOURCE_SHA[$DARWIN_AMD64]}" "$DARWIN_AMD64"
-    printf '%s  %s\n' "${SOURCE_SHA[$DARWIN_ARM64]}" "$DARWIN_ARM64"
-  fi
-  if [[ "$source_has_windows" -eq 1 ]]; then
-    printf '%s  %s\n' "${SOURCE_SHA[$WINDOWS_AMD64]}" "$WINDOWS_AMD64"
-    printf '%s  %s\n' "${SOURCE_SHA[$WINDOWS_ARM64]}" "$WINDOWS_ARM64"
-  fi
+  local filename
+  for filename in "${selected[@]}"; do
+    printf '%s  %s\n' "${SOURCE_SHA[$filename]}" "$filename"
+  done
 }
 
 validate_source_bundle() {
@@ -276,6 +270,50 @@ if path_present "$SOURCE_DIR/$WINDOWS_AMD64" || path_present "$SOURCE_DIR/$WINDO
   validate_source_bundle windows arm64 "$WINDOWS_ARM64"
 fi
 
+selected=("$LINUX_AMD64" "$LINUX_ARM64")
+if [[ "$source_has_darwin" -eq 1 ]]; then
+  selected+=("$DARWIN_AMD64" "$DARWIN_ARM64")
+fi
+if [[ "$source_has_windows" -eq 1 ]]; then
+  selected+=("$WINDOWS_AMD64" "$WINDOWS_ARM64")
+fi
+
+# Make outputs have no suffix. Windows downloads and image seeds use .exe.
+helper_names=()
+for os in linux windows darwin; do
+  prefix=clawctl-policy-helper-$os
+  suffix=''
+  if [[ $os == windows ]]; then suffix=.exe; fi
+  pair=()
+  for arch in amd64 arm64; do
+    filename="$prefix-$arch$suffix"
+    helper_names+=("$filename")
+    src="$SOURCE_DIR/$filename"
+    if [[ $os == windows ]] && path_present "$SOURCE_DIR/$prefix-$arch"; then
+      if path_present "$src"; then
+        echo "Duplicate Windows policy helper for $arch." >&2
+        exit 1
+      fi
+      src="$SOURCE_DIR/$prefix-$arch"
+    fi
+    path_present "$src" || continue
+    [[ -f "$src" && ! -L "$src" && "$(stat -c '%h' -- "$src")" == 1 ]] || {
+      echo "Missing or linked $filename." >&2
+      exit 1
+    }
+    size=$(stat -c '%s' -- "$src")
+    (( size > 0 && size <= 64 * 1024 * 1024 )) || { echo "Invalid size for $filename." >&2; exit 1; }
+    SOURCE_FILE["$filename"]=$src
+    SOURCE_SHA["$filename"]=$(sha256sum "$src" | awk '{print $1}')
+    pair+=("$filename")
+  done
+  if (( ${#pair[@]} == 1 )); then
+    echo "Incomplete $os policy helper pair." >&2
+    exit 1
+  fi
+  selected+=("${pair[@]}")
+done
+
 RELEASE_ROOT="$STATE_DIR/agent-bootstrap"
 if [[ -e "$RELEASE_ROOT" || -L "$RELEASE_ROOT" ]]; then
   if [[ -L "$RELEASE_ROOT" || ! -d "$RELEASE_ROOT" || ! -O "$RELEASE_ROOT" ||
@@ -312,16 +350,15 @@ if [[ -e "$TARGET_DIR" || -L "$TARGET_DIR" ]]; then
     echo "Agent bootstrap version already contains a different platform set." >&2
     exit 1
   fi
-  validate_existing_release_file "$LINUX_AMD64"
-  validate_existing_release_file "$LINUX_ARM64"
-  if [[ "$existing_has_darwin" -eq 1 ]]; then
-    validate_existing_release_file "$DARWIN_AMD64"
-    validate_existing_release_file "$DARWIN_ARM64"
-  fi
-  if [[ "$existing_has_windows" -eq 1 ]]; then
-    validate_existing_release_file "$WINDOWS_AMD64"
-    validate_existing_release_file "$WINDOWS_ARM64"
-  fi
+  for filename in "${helper_names[@]}"; do
+    if path_present "$TARGET_DIR/$filename" && [[ -z ${SOURCE_FILE[$filename]:-} ]]; then
+      echo "Agent bootstrap version already contains a different helper set." >&2
+      exit 1
+    fi
+  done
+  for filename in "${selected[@]}"; do
+    validate_existing_release_file "$filename"
+  done
   expected_sums="$(selected_checksum_manifest)"
   [[ -f "$TARGET_DIR/SHA256SUMS" && ! -L "$TARGET_DIR/SHA256SUMS" &&
      "$(stat -c '%h' -- "$TARGET_DIR/SHA256SUMS")" == 1 &&
@@ -335,13 +372,6 @@ fi
 
 STAGE_DIR="$(mktemp -d "$RELEASE_ROOT/.publish.$VERSION.XXXXXX")"
 chmod 0700 -- "$STAGE_DIR"
-selected=("$LINUX_AMD64" "$LINUX_ARM64")
-if [[ "$source_has_darwin" -eq 1 ]]; then
-  selected+=("$DARWIN_AMD64" "$DARWIN_ARM64")
-fi
-if [[ "$source_has_windows" -eq 1 ]]; then
-  selected+=("$WINDOWS_AMD64" "$WINDOWS_ARM64")
-fi
 for filename in "${selected[@]}"; do
   install -m 0644 -- "${SOURCE_FILE[$filename]}" "$STAGE_DIR/$filename"
   copied_sha="$(sha256sum "$STAGE_DIR/$filename" | awk '{print $1}')"

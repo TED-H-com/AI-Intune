@@ -34,7 +34,7 @@ func HTTPError(err error) (status int, code, detail string) {
 		store.OperatorCodeCertificateNotFound, store.OperatorCodePackageNotFound:
 		status = http.StatusNotFound
 	case "revision_conflict", "signing_key_unavailable", "REVISION_CONFLICT", store.OperatorCodeIdempotencyConflict, store.OperatorCodeNeverObserved,
-		store.OperatorCodeMachinePlatformUnknown, store.OperatorCodeMachinePlatformUnsupported,
+		store.OperatorCodeMachinePlatformUnknown, store.OperatorCodeMachinePlatformUnsupported, store.OperatorCodeHelperDownloadUnavailable,
 		store.OperatorCodeOpenClawLaunchdUnconfirmed, store.OperatorCodeOpenClawScheduledTaskUnconfirmed,
 		store.OperatorCodeMachineActiveJob, store.OperatorCodeMachineRetired, store.OperatorCodeIdentityNoConflict,
 		store.OperatorCodeAgentExecutionUnknown, store.OperatorCodeAgentExecutionDisabled,

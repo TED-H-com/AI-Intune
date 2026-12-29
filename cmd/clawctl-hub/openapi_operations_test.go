@@ -41,6 +41,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 	errorComponent := queryString("component", "Exact component.", 0)
 	errorFingerprint := queryString("fingerprint", fmt.Sprintf("Exact stored fingerprint, up to %d bytes. Include at least one non-whitespace character.", errlog.MaxFingerprintBytes), errlog.MaxFingerprintBytes)
 	errorFingerprint.Required = true
+	helperMachine := queryString("machine", "Active machine ID.", 64)
+	helperMachine.Required = true
 	certificateBody := "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected."
 	certificateWrites := "Needs an Idempotency-Key. A change to an existing monitor needs the revision read from GET /v1/operator/certificates/{id}: without it the Hub answers 428 PRECONDITION_REQUIRED, with an older one 409 REVISION_CONFLICT. An unknown monitor is 404 CERTIFICATE_NOT_FOUND, invalid fields 400 CERTIFICATE_INVALID and a Hub at 200 monitors 409 CERTIFICATE_LIMIT. Every outcome is audited, and a retried key repeats its first answer."
 	return []openAPIOperation{
@@ -245,6 +247,7 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "GET /v1/operator/ai-policy", Summary: "Read AI policy delivery receipts", Full: true, Response: store.AIPolicyReport{}, Success: successRead, Query: []openAPIParam{queryString("machine", "Machine ID. Includes the latest issue.", 64)}},
 		{Pattern: "GET /v1/operator/usage", Summary: "Read Claude Code and OpenClaw usage by machine", Full: true, Response: store.UsageReport{}, Success: successRead,
 			Query: []openAPIParam{queryInt("days", "UTC calendar days including today. Defaults to 7.", 1, operator.MaxUsageReportDays), queryString("machine", "Active machine ID. Includes daily counts.", 256)}},
+		{Pattern: "GET /v1/operator/ai-policy/helper-install", Summary: "Get the policy helper install command", Full: true, Response: operator.AIHelperInstall{}, Success: successRead, Query: []openAPIParam{helperMachine}},
 		{Pattern: "GET /v1/operator/compliance", Summary: "Get the compliance board", Response: operator.ComplianceBoardResult{}, Full: true},
 		{Pattern: "POST /v1/operator/compliance-policies/preview", Summary: "Preview a compliance policy", Body: compliancePolicyPreviewOperatorRequest{}, Response: operator.CompliancePolicyPreviewResult{}, Success: successPreview},
 		{Pattern: "POST /v1/operator/compliance-policies", Summary: "Publish a compliance policy", Body: compliancePolicyPublishOperatorRequest{}, Response: operator.CompliancePolicyPublishResult{}, Success: successApply201},

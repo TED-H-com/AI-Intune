@@ -62,6 +62,9 @@ func TestServiceTokenBoundary(t *testing.T) {
 		policies[route] = policy
 		mux.HandleFunc(route, handler)
 	}
+	const installRoute = "GET /v1/operator/ai-policy/helper-install"
+	policies[installRoute] = operatorRoutePolicies[installRoute]
+	mux.HandleFunc(installRoute, handler)
 	human := &boundaryAuthorizer{}
 	b := newOperatorBoundary(mux, human, st, policies, testOperatorAuthority)
 	request := func(method, path, peer, origin string) int {
@@ -82,6 +85,9 @@ func TestServiceTokenBoundary(t *testing.T) {
 		if got := request(c.method, c.path, c.peer, c.origin); got != c.status {
 			t.Fatalf("%s %s: %d", c.method, c.path, got)
 		}
+	}
+	if got := request("GET", "/v1/operator/ai-policy/helper-install?machine=node", "192.0.2.1:1234", ""); got != 401 {
+		t.Fatalf("helper install with service token: %d", got)
 	}
 	if calls != 1 {
 		t.Fatalf("unauthorized handler calls: %d", calls)
@@ -1001,7 +1007,7 @@ func TestServiceTokenManagementScriptAllowlistScope(t *testing.T) {
 // delegated. Self/rotate are the token lifecycle exception; the exact job
 // evidence route requires its dedicated runtime-checked script evidence class.
 func TestServiceTokenForbiddenManifestPatterns(t *testing.T) {
-	forbidden := []string{"enrollment-token", "installer-key", "password", "totp", "session", "/credential", "/key", "/token", "/mfa", "/evidence", "GET /v1/operator/machines/{id}", "/audit-events", "/tickets", "/maintenance/restore-drills", "/artifact-fetches", "/timeline", "/daily-report", "/tailnet", "/disk-clean/summaries"}
+	forbidden := []string{"/ai-policy/helper-install", "enrollment-token", "installer-key", "password", "totp", "session", "/credential", "/key", "/token", "/mfa", "/evidence", "GET /v1/operator/machines/{id}", "/audit-events", "/tickets", "/maintenance/restore-drills", "/artifact-fetches", "/timeline", "/daily-report", "/tailnet", "/disk-clean/summaries"}
 	for route, policy := range operatorRoutePolicies {
 		if policy.ServiceTokenEligible == serviceEligibleOperatorAdmin {
 			if !operatorauth.OperatorAdminRoute(route) || !operatorPolicyAdmissible(route, policy) {

@@ -44,8 +44,8 @@ ARG CLAWCTL_COMMIT=unknown
 ARG CLAWCTL_BUILD_TIME=unknown
 ENV CGO_ENABLED=0
 # Bundles are packed by ops/build-agent-bundles.sh (same archive layout the
-# Hub checks). SHA256SUMS matches ops/publish-agent-bundles.sh for the
-# required Linux pair, then Windows and Darwin pairs (amd64 then arm64):
+# Hub checks). SHA256SUMS lists bundles then standalone helpers in
+# Linux, Windows and Darwin pairs (amd64 then arm64):
 # "<sha256><two spaces><filename>".
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
@@ -121,6 +121,23 @@ done
 for os in windows darwin; do
   for arch in amd64 arm64; do
     name="clawctl-agent-bootstrap-$os-$arch.tar.gz"
+    install -m 0644 "/src/build/$name" "$dest/$name"
+    digest=$(sha256sum "$dest/$name") || exit 1
+    printf '%s  %s\n' "${digest%% *}" "$name" >> "$dest/SHA256SUMS"
+  done
+done
+for os in linux windows darwin; do
+  for arch in amd64 arm64; do
+    name="clawctl-policy-helper-$os-$arch"
+    if [ "$os" = windows ]; then name="$name.exe"; fi
+    CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -buildvcs=false -trimpath \
+      -ldflags "$ldflags" -o "/src/build/$name" ./cmd/clawctl-policy-helper
+    if [ "$os" = windows ]; then
+      # IMAGE_SUBSYSTEM_WINDOWS_CUI in the PE optional header.
+      pe_offset=$(od -An -tu4 -j60 -N4 "/src/build/$name")
+      subsystem=$(od -An -tx1 -j "$((pe_offset + 24 + 68))" -N2 "/src/build/$name" | tr -d ' \n')
+      [ "$subsystem" = 0300 ] || { echo "$name: expected a Windows console executable" >&2; exit 1; }
+    fi
     install -m 0644 "/src/build/$name" "$dest/$name"
     digest=$(sha256sum "$dest/$name") || exit 1
     printf '%s  %s\n' "${digest%% *}" "$name" >> "$dest/SHA256SUMS"

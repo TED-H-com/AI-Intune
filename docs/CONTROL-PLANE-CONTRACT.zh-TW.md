@@ -505,8 +505,12 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
 
 目前 production surface 固定為
-478（36 non-operator＋442 operator；210 operator JSON＋232 HTML/BFF/CSV/download），exact auth tally 是
-`view=170`／`operate=54`／`admin=218`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+480（37 non-operator＋443 operator；211 operator JSON＋232 HTML/BFF/CSV/download），exact auth tally 是
+`view=170`／`operate=54`／`admin=219`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+
+`GET /v1/operator/ai-policy/helper-install?machine=ID` 是僅限管理員的唯讀操作，回應使用 `Cache-Control: no-store`。查詢只接受一個非空白的 `machine` 值。回應包含平台、檔名、大小、SHA-256、簽署網址、到期時間及安裝指令。
+
+`GET /v1/ai-policy/helper/{target}` 只接受各一個 `expires` 和 `sig`。Hub 會驗證平台、期限和簽章，並再次核對檔案大小和 SHA-256。拒絕下載時回傳 HTTP 404。
 
 管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、

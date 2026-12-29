@@ -658,6 +658,12 @@
   </tbody>
   </table>
   </div>
+  {{with .Install}}
+  <h3>{{$.Locale.T "machine.ai_policy.install"}}</h3>
+  <p>{{if eq .Platform.OS "windows"}}{{$.Locale.T "machine.ai_policy.install.windows"}}{{else if eq .Platform.OS "darwin"}}{{$.Locale.T "machine.ai_policy.install.darwin"}}{{else}}{{$.Locale.T "machine.ai_policy.install.linux"}}{{end}}</p>
+  <pre><code>{{.Command}}</code></pre>
+  <p class="dim">{{$.Locale.T "machine.ai_policy.install.expires" .ExpiresAt}}</p>
+  {{end}}
   {{if .Files}}
   <h3 id="ai-policy-files">{{$.Locale.T "machine.ai_policy.files"}}</h3>
   <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.ai_policy.files"}}" tabindex="0">

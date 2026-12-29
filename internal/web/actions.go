@@ -1410,13 +1410,14 @@ func actionBackText(back string) localizedText {
 // operatorRefusalTexts says, for each refusal the enrollment and verifier
 // handlers can get from the operator service, what happened and the next step.
 var operatorRefusalTexts = map[string]localizedText{
-	"role_invalid":              localized("ai_policy.refusal.role_invalid"),
-	"role_not_found":            localized("ai_policy.refusal.role_not_found"),
-	"scope_not_found":           localized("ai_policy.refusal.scope_not_found"),
-	"signing_key_unavailable":   localized("ai_policy.refusal.signing"),
-	"stale_preview":             localized("action.refusal.preview_stale"),
-	"revision_conflict":         localized("action.refusal.preview_stale"),
-	"missing_expected_revision": localized("action.refusal.incomplete"),
+	"role_invalid":                              localized("ai_policy.refusal.role_invalid"),
+	"role_not_found":                            localized("ai_policy.refusal.role_not_found"),
+	"scope_not_found":                           localized("ai_policy.refusal.scope_not_found"),
+	"signing_key_unavailable":                   localized("ai_policy.refusal.signing"),
+	store.OperatorCodeHelperDownloadUnavailable: localized("ai_policy.refusal.helper"),
+	"stale_preview":                             localized("action.refusal.preview_stale"),
+	"revision_conflict":                         localized("action.refusal.preview_stale"),
+	"missing_expected_revision":                 localized("action.refusal.incomplete"),
 
 	store.OperatorCodeIdentityNoConflict:             localized("machine.identity.no_conflict"),
 	store.OperatorCodeIdentityHintInvalid:            localized("machine.identity.invalid_choice"),

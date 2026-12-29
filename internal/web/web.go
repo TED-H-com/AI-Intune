@@ -33,6 +33,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/clientip"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/diskreport"
+	"github.com/TED-H-com/AI-Intune/internal/helperdist"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
@@ -90,6 +91,7 @@ type Server struct {
 	// agentBundles is the immutable bootstrap release owned by the running Hub
 	// version: required Linux amd64/arm64, plus a complete Darwin pair when published.
 	agentBundles *agentBundleCatalog
+	helpers      *helperdist.Catalog
 	// tailnet 是名冊的**獨立證人**。名冊是我們自己寫進去的，
 	// 所以它答不出「有沒有一台機器存在、而我忘了把它放進名冊」。
 	tailnet *tailnet.Cache
@@ -166,6 +168,8 @@ func (s *Server) SetOperatorService(service *operator.Service) {
 	}
 	s.operator, s.artifactOperator, s.catalogOperator = service, service, service
 }
+
+func (s *Server) SetPolicyHelpers(c *helperdist.Catalog) { s.helpers = c }
 
 // SetHubBase sets the configured address agents should use to reach this Hub.
 // The serve path supplies the same publicBase used by reports.
@@ -1580,6 +1584,11 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 				}
 				if list.Signing.State == "configured" {
 					row.Choices = aiChoices(list.Roles)
+					if needsHelperInstall(report.Machines[0]) {
+						if d, err := s.operator.AIHelperInstall(row.MachineID, s.hubBase, s.helpers, now); err == nil {
+							row.Install = &d
+						}
+					}
 				}
 			}
 			deviceAI = &row

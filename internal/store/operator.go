@@ -96,6 +96,7 @@ const (
 	OperatorCodeCatalogDependencyInvalid                = "CATALOG_DEPENDENCY_INVALID"
 	OperatorCodeMachineProfileInvalid                   = "MACHINE_PROFILE_INVALID"
 	OperatorCodeMachineProfileUnresolvable              = "MACHINE_PROFILE_UNRESOLVABLE"
+	OperatorCodeHelperDownloadUnavailable               = "HELPER_DOWNLOAD_UNAVAILABLE"
 	OperatorCodeMachinePlatformUnknown                  = "MACHINE_PLATFORM_UNKNOWN"
 	OperatorCodeMachinePlatformUnsupported              = "MACHINE_PLATFORM_UNSUPPORTED"
 	OperatorCodeOpenClawLaunchdUnconfirmed              = "OPENCLAW_LAUNCHD_CAPABILITY_UNCONFIRMED"

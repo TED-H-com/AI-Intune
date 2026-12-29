@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/phrase"
 	"github.com/TED-H-com/AI-Intune/internal/state"
@@ -208,6 +209,7 @@ type aiPolicyMachineView struct {
 	Delivered                  aiReceiptCell
 	Applied, Checked, InEffect aiReceiptCell
 	Helper                     aiHelperView
+	Install                    *operator.AIHelperInstall
 	Files                      []aiFileStatusRow
 	Latest                     *aiIssueView
 	Choices                    []aiChoice
@@ -216,6 +218,19 @@ type aiPolicyMachineView struct {
 type aiIssueView struct {
 	Issued, Expires aiTimestamp
 	Execution       localizedText
+}
+
+func needsHelperInstall(m store.AIMachineReport) bool {
+	if m.Effective.Role == "" {
+		return false
+	}
+	switch m.Helper.State {
+	case model.AIHelperNotInstalled, model.AIHelperConfigUnusable:
+		return true
+	case "rejected":
+		return m.Helper.Error == "machine_mismatch" || m.Helper.Error == "key_mismatch"
+	}
+	return false
 }
 
 func aiMachineView(m store.AIMachineReport) aiPolicyMachineView {

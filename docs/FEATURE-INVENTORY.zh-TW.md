@@ -51,17 +51,17 @@ Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.o
 
 [AI 角色與傳遞](AI-POLICY.md) 支援發佈不可變更的版本、按裝置或通道指派，以及查詢傳遞回條。
 
-## 478 個 production operations 基線
+## 480 個 production operations 基線
 
-此數字按 HTTP method + route 計數：36 個 non-operator operations、442 個 operator
-operations；其中 210 個為 operator JSON、232 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=170`、`operate=54`、`admin=218`。這組數字由 route/API/service/Web/CLI
-合約測試固定；478-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、AI 用量報表、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
+此數字按 HTTP method + route 計數：37 個 non-operator operations、443 個 operator
+operations；其中 211 個為 operator JSON、232 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=170`、`operate=54`、`admin=219`。這組數字由 route/API/service/Web/CLI
+合約測試固定；480-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、AI 用量報表、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
 
-### Machine 與 verifier transport、telemetry（36）
+### Machine 與 verifier transport、telemetry（37）
 
 | # | Method / route | Native source | 人工 action | Operator 呈現方向 |
 |---:|---|---|---|---|
@@ -102,6 +102,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 27 | `POST /v1/join/start` | Join service | 否 | 回傳有效秒數 `expires_in`，限制請求頻率 |
 | 28 | `POST /v1/join/poll` | Join service | 否 | Device secret body; single-use approval delivery |
 | 29 | `GET /v1/join/bundle/{arch}` | Join service | 否 | Pending/approved device bearer; expires with request |
+| 479 | `GET /v1/ai-policy/helper/{target}` | `internal/helperdist` | 否 | 政策輔助程式的簽署下載連結有效一小時，Hub 重新啟動後失效。 |
 | 30 | `POST /v1/agent/signins` | Agent transport | No | Machine bearer; sanitized sign-in updates only |
 | 31 | `GET /join.ps1` | Embedded public script | No | Secret-free Windows join; monitor-only by default |
 
@@ -111,7 +112,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 442 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | 否 | 查詢各裝置每小時的錯誤記錄限制。 |
 | 384 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF 與 JSON（442）
+### Operator HTML/BFF 與 JSON（443）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -573,6 +574,7 @@ domain service 見 `internal/operator/`。
 | 467 | `POST /v1/operator/ai-role-assignments/preview` | JSON | 是，預覽 | `admin` · 逐台檢視生效角色與傳遞資格。 |
 | 468 | `POST /v1/operator/ai-role-assignments` | JSON | 是 | `admin` · 以 `expected_assignment_revision`、預覽摘要和 Idempotency-Key 指派裝置或通道。 |
 | 469 | `GET /v1/operator/ai-policy` | JSON | 讀取 | `view` · 生效角色與傳遞回條。以 `?machine=ID` 取得最新簽發記錄。 |
+| 480 | `GET /v1/operator/ai-policy/helper-install` | JSON | 讀取 | `admin` · 以 `?machine=ID` 取得該裝置的安裝指令。 |
 | 470 | `GET /ai-policy` | HTML | 讀取 | `view` · 簽章狀態、角色、指派與裝置傳遞狀態。 |
 | 471 | `GET /ai-policy/roles/{role}` | HTML | 讀取 | `view` · 角色文件、檔案、修訂與指派。 |
 | 472 | `POST /ai-policy/role-preview` | HTML form | 是，預覽 | `admin` · 檢閱修訂、變更與檔案。 |

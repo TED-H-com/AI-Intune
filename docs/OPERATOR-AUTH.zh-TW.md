@@ -178,19 +178,21 @@ example.com/cap/clawctl-admin
 
 另外一條 non-operator route 是 opt-in signed chat webhook `POST /v1/channels/{id}/inbound`，有獨立 provider authentication；見 [CHANNELS.md](CHANNELS.md)。
 
-目前 code route manifest 固定為 478 operations：36 條 non-operator，加上 442 條 operator
-routes；operator manifest 的 exact capability tally 是 `view=170`、`operate=54`、`admin=218`，
-其中 `/v1/operator/*` JSON routes 共 210 條、HTML/BFF/CSV/download 共 232 條。這些數字由 route manifest 測試固定，不能靠
+目前 code route manifest 固定為 480 operations：37 條 non-operator，加上 443 條 operator
+routes；operator manifest 的 exact capability tally 是 `view=170`、`operate=54`、`admin=219`，
+其中 `/v1/operator/*` JSON routes 共 211 條、HTML/BFF/CSV/download 共 232 條。這些數字由 route manifest 測試固定，不能靠
 較高 capability 的隱含繼承湊數。
-478-operation boundary 包含 machine-bearer bootstrap readiness receipt 與 Agent credential exchange、operator-only bundle download、Tailnet Settings、Retention Maintenance、AI 用量報表、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、Agent credential 輪替與撤銷、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布、預覽執行、金絲雀、繼續與放棄。
+480-operation boundary 包含 machine-bearer bootstrap readiness receipt 與 Agent credential exchange、operator-only bundle download、Tailnet Settings、Retention Maintenance、AI 用量報表、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、Agent credential 輪替與撤銷、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布、預覽執行、金絲雀、繼續與放棄。
+
+`GET /v1/operator/ai-policy/helper-install?machine=ID` 僅限管理員使用，不接受服務權杖。裝置頁面也只向管理員顯示安裝指令。`GET /v1/ai-policy/helper/{target}` 以簽署連結授權下載，連結有效一小時，Hub 重新啟動後失效。
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before
 idempotency replay. Expired local sessions use the Hub UI step-up flow.
 
 operator route manifest 與實際註冊清單在 Hub 啟動時做雙向比對。繞過 operator
-boundary 的 36 條 route 也有另一份完整 manifest；兩份不能
-重疊。那 36 條是 31 條 machine transport、2 條 verifier transport、`/healthz`、`/version` 與一條 signed chat webhook；其中
+boundary 的 37 條 route 也有另一份完整 manifest；兩份不能
+重疊。那 37 條是 32 條 machine transport、2 條 verifier transport、`/healthz`、`/version` 與一條 signed chat webhook；其中
 `POST /v1/verifications`（write schema v2）與 `GET /v1/verification-assignments` 走的是 verifier bearer 而不是 machine
 bearer，manifest 仍把它們歸在 non-operator，因為它們同樣不經 operator boundary。
 Machine plane 的 `/v1/` 第二段必須是 literal 且不能是 `operator`，所以

@@ -131,16 +131,16 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		operatorRegistered, operatorRoutePolicies); err != nil {
 		t.Fatal(err)
 	}
-	if len(nonOperatorRegistered) != 42 || len(nonOperatorRoutePolicies) != 42 {
-		t.Fatalf("non-operator registered=%d policies=%d, want 42/42",
+	if len(nonOperatorRegistered) != 43 || len(nonOperatorRoutePolicies) != 43 {
+		t.Fatalf("non-operator registered=%d policies=%d, want 43/43",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 442 || len(operatorRoutePolicies) != 442 {
-		t.Fatalf("operator registered=%d policies=%d, want 442/442",
+	if len(operatorRegistered) != 443 || len(operatorRoutePolicies) != 443 {
+		t.Fatalf("operator registered=%d policies=%d, want 443/443",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 484 {
-		t.Fatalf("all registered routes=%d, want 484", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 486 {
+		t.Fatalf("all registered routes=%d, want 486", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -150,14 +150,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 170 || counts[operatorauth.Operate] != 54 || counts[operatorauth.Admin] != 218 {
-		t.Fatalf("permission counts=%v, want view=170 operate=54 admin=218", counts)
+	if counts[operatorauth.View] != 170 || counts[operatorauth.Operate] != 54 || counts[operatorauth.Admin] != 219 {
+		t.Fatalf("permission counts=%v, want view=170 operate=54 admin=219", counts)
 	}
-	if representations[operatorJSON] != 210 || representations[operatorHTML] != 231 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=210 HTML=231 plain=1", representations)
+	if representations[operatorJSON] != 211 || representations[operatorHTML] != 231 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=211 HTML=231 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 441 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=441 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 442 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=442 terminal=1", profiles)
 	}
 }
 
@@ -592,6 +592,7 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /v1/operator/ai-role-assignments", "/v1/operator/ai-role-assignments", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"GET /v1/operator/ai-policy", "/v1/operator/ai-policy", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/usage", "/v1/operator/usage", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
+		{"GET /v1/operator/ai-policy/helper-install", "/v1/operator/ai-policy/helper-install?machine=machine", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"GET /v1/operator/compliance", "/v1/operator/compliance", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"POST /v1/operator/compliance-policies/preview", "/v1/operator/compliance-policies/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/compliance-policies", "/v1/operator/compliance-policies", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
@@ -804,6 +805,7 @@ func TestMachineAndPublicRoutesNeverCallOperatorAuthorizer(t *testing.T) {
 		{http.MethodPost, "/v1/enrollments"},
 		{http.MethodPost, "/v1/checkins"},
 		{http.MethodPost, "/v1/usage/batches"},
+		{http.MethodGet, "/v1/ai-policy/helper/linux-amd64"},
 		{http.MethodGet, "/v1/jobs/next"},
 		{http.MethodGet, "/v1/agent/readiness"},
 		{http.MethodGet, "/v1/capabilities"},

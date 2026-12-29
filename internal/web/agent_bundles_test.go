@@ -36,13 +36,13 @@ func linuxAgentBinary(arch string) []byte {
 
 func darwinAgentBinary(arch string) []byte {
 	macho := make([]byte, 64)
-	binary.LittleEndian.PutUint32(macho[0:4], machoMagic64)
-	cpu := uint32(machoCPUTypeX86_64)
+	binary.LittleEndian.PutUint32(macho[0:4], 0xfeedfacf)
+	cpu := uint32(0x01000007)
 	if arch == "arm64" {
-		cpu = machoCPUTypeARM64
+		cpu = 0x0100000c
 	}
 	binary.LittleEndian.PutUint32(macho[4:8], cpu)
-	binary.LittleEndian.PutUint32(macho[12:16], machoFileExecute)
+	binary.LittleEndian.PutUint32(macho[12:16], 2)
 	return macho
 }
 
@@ -73,12 +73,12 @@ func windowsAgentBinary(arch string) []byte {
 	pe[0], pe[1] = 'M', 'Z'
 	binary.LittleEndian.PutUint32(pe[0x3C:], 0x80)
 	copy(pe[0x80:], "PE\x00\x00")
-	machine := uint16(peMachineAMD64)
+	machine := uint16(0x8664)
 	if arch == "arm64" {
-		machine = peMachineARM64
+		machine = 0xaa64
 	}
 	binary.LittleEndian.PutUint16(pe[0x84:], machine)
-	binary.LittleEndian.PutUint16(pe[0x80+22:], peFileExecutableImage)
+	binary.LittleEndian.PutUint16(pe[0x80+22:], 0x0002)
 	return pe
 }
 
@@ -706,7 +706,7 @@ func checkSetAgentBundlesRejectsInvalidWindowsRelease(t *testing.T) {
 			t.Helper()
 			writeWindowsAgentBundleFixture(t, dir, "amd64")
 			library := windowsAgentBinary("arm64")
-			binary.LittleEndian.PutUint16(library[0x80+22:], peFileExecutableImage|peFileDLL)
+			binary.LittleEndian.PutUint16(library[0x80+22:], 0x0002|0x2000)
 			writeAgentBundleArchive(t, dir, "clawctl-agent-bootstrap-windows-arm64.tar.gz", []struct {
 				name string
 				mode int64

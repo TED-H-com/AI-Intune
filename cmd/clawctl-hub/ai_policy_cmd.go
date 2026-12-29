@@ -31,6 +31,7 @@ func runAIWithDeps(ctx context.Context, argv []string, out, errOut io.Writer, de
        clawctl-hub ai-role publish --file DRAFT --confirm ROLE
        clawctl-hub ai-role assign (--machine ID | --channel CHANNEL) (--role ROLE --revision N | --inherit | --none) --confirm SCOPE
        clawctl-hub ai-policy report [--machine ID]
+       clawctl-hub ai-policy helper-install --machine ID
        clawctl-hub ai-policy keygen --out PATH
 Hub commands accept --hub-url URL and --json.`)
 		if len(argv) < 2 {
@@ -71,7 +72,7 @@ Hub commands accept --hub-url URL and --json.`)
 		fs.BoolVar(&none, "none", false, "clear the role")
 		fs.BoolVar(&inherit, "inherit", false, "use the channel assignment")
 		fs.StringVar(&confirm, "confirm", "", "scope ID")
-	case "ai-policy report":
+	case "ai-policy report", "ai-policy helper-install":
 		fs.StringVar(&machine, "machine", "", "machine ID")
 	default:
 		return errors.New("select a command with --help")
@@ -82,6 +83,9 @@ Hub commands accept --hub-url URL and --json.`)
 	}
 	if fs.NArg() != 0 {
 		return errors.New("unexpected positional arguments")
+	}
+	if command == "ai-policy helper-install" && machine == "" {
+		return errors.New("supply --machine ID")
 	}
 	client, err := settingsHTTPClient(flags, fs, deps)
 	if err != nil {
@@ -201,6 +205,23 @@ Hub commands accept --hub-url URL and --json.`)
 			return writeSettingsJSON(out, r)
 		}
 		fmt.Fprintf(out, "%s %s assignment %d (%s)\n", req.ScopeType, terminalSafe(req.ScopeID), r.Assignment.AssignmentRevision, req.Mode)
+	case "ai-policy helper-install":
+		d, err := client.AIHelperInstall(ctx, machine)
+		if err != nil {
+			return err
+		}
+		if *flags.json {
+			return writeSettingsJSON(out, d)
+		}
+		line := "Run as root:"
+		switch d.Platform.OS {
+		case "darwin":
+			line = "Run in Terminal:"
+		case "windows":
+			line = "Run in PowerShell as administrator:"
+		}
+		_, err = fmt.Fprintf(out, "%s\n%sThe download link expires at %s.\n", line, d.Command, d.ExpiresAt)
+		return err
 	case "ai-policy report":
 		report, err := client.AIPolicyReport(ctx, machine)
 		if err != nil {

@@ -66,6 +66,10 @@ If the approval expires first, check for recent contact before approving again.
 Each approval creates a new registration. Retire the earlier registration
 to remove it from the active roster.
 
+## Install the policy helper
+
+Joining a device leaves policy helper installation to an administrator. As Admin, open the device's **AI policy** section and copy the **Install the policy helper** command, or run `clawctl-hub ai-policy helper-install --machine ID`. Run the entire block on that device as root on Linux, in Terminal on macOS or in PowerShell as administrator on Windows. The signed link expires after one hour or on Hub restart. See [Install the policy helper](AI-POLICY.md#install-the-policy-helper) for offline installation and helper commands.
+
 ## Upgrade a Windows agent and identify a console window
 
 Extract the current Windows bundle into a new folder. Sign in as the account that installed the agent.

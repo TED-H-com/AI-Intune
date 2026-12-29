@@ -526,8 +526,12 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-478 operations (36 non-operator + 442 operator; 210 operator JSON + 232 HTML/BFF/CSV/download), and the exact auth tally is
-`view=170`/`operate=54`/`admin=218`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+480 operations (37 non-operator + 443 operator; 211 operator JSON + 232 HTML/BFF/CSV/download), and the exact auth tally is
+`view=170`/`operate=54`/`admin=219`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+
+`GET /v1/operator/ai-policy/helper-install?machine=ID` is an Admin read with `Cache-Control: no-store`. Supply only `machine`, once, with a nonempty ID and no surrounding whitespace. The response includes the platform, file name, size, SHA-256, signed URL, expiry, shell and install command.
+
+`GET /v1/ai-policy/helper/{target}` accepts only `expires` and `sig`, once each. The Hub checks the target, expiry and signature, then verifies the file size and SHA-256 again. Refusals return HTTP 404.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,

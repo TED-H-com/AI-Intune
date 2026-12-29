@@ -83,10 +83,12 @@ var parityAIRolePublish = []string{"ai-role", "publish", "--file", "{ai-draft}",
 var parityAIRoleAssign = []string{"ai-role", "assign", "--machine", "{machine}", "--none", "--confirm", "{machine}"}
 
 var operatorOperationPlanes = map[string]operationPlanes{
-	"GET /v1/operator/ai-roles":                     {console: []string{"GET /ai-policy"}, cli: []string{"ai-role", "list"}},
-	"GET /v1/operator/ai-roles/{role}":              {console: []string{"GET /ai-policy/roles/{role}"}, cli: []string{"ai-role", "show", "client"}, setup: [][]string{parityAIRolePublish}},
-	"GET /v1/operator/ai-policy":                    {console: []string{"GET /ai-policy", "GET /machines/{id}"}, cli: []string{"ai-policy", "report"}},
-	"GET /v1/operator/usage":                        {console: []string{"GET /reports/usage", "GET /reports/usage.csv", "GET /machines/{id}"}, cli: []string{"report", "usage"}},
+	"GET /v1/operator/ai-roles":        {console: []string{"GET /ai-policy"}, cli: []string{"ai-role", "list"}},
+	"GET /v1/operator/ai-roles/{role}": {console: []string{"GET /ai-policy/roles/{role}"}, cli: []string{"ai-role", "show", "client"}, setup: [][]string{parityAIRolePublish}},
+	"GET /v1/operator/ai-policy":       {console: []string{"GET /ai-policy", "GET /machines/{id}"}, cli: []string{"ai-policy", "report"}},
+	"GET /v1/operator/usage":           {console: []string{"GET /reports/usage", "GET /reports/usage.csv", "GET /machines/{id}"}, cli: []string{"report", "usage"}},
+	"GET /v1/operator/ai-policy/helper-install": {cli: []string{"ai-policy", "helper-install", "--machine", "{machine}"},
+		gap: "the Admin-only install command is a section of GET /machines/{id}, a View route"},
 	"POST /v1/operator/ai-roles/preview":            {console: []string{"POST /ai-policy/role-preview"}, cli: parityAIRolePublish},
 	"POST /v1/operator/ai-roles":                    {console: []string{"POST /ai-policy/roles"}, cli: parityAIRolePublish},
 	"POST /v1/operator/ai-role-assignments/preview": {console: []string{"POST /ai-policy/assignment-preview"}, cli: parityAIRoleAssign},

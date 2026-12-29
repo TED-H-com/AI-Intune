@@ -26,6 +26,8 @@ var forbiddenInterfaceCopy = []string{
 	"no lights yet",
 	"\u5373\u5c07\u63a8\u51fa",
 	"helper not yet",
+	"helper is not installed yet",
+	"download the helper manually",
 	"helper \u5c1a\u672a\u63d0\u4f9b",
 	"receipt 3",
 	"Applied and Checked",

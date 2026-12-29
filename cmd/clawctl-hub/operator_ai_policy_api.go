@@ -73,6 +73,19 @@ func (h *hub) handleAIPolicyReport(w http.ResponseWriter, r *http.Request) {
 	writeAIResult(w, result, err, false, false)
 }
 
+func (h *hub) handleAIHelperInstall(w http.ResponseWriter, r *http.Request) {
+	machine, ok := aiQuery(w, r, "machine")
+	if !ok {
+		return
+	}
+	if machine == "" {
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "Check the query parameters.")
+		return
+	}
+	result, err := operator.New(h.store).AIHelperInstall(machine, h.publicURL, h.helpers, hubNow())
+	writeAIResult(w, result, err, false, false)
+}
+
 func (h *hub) handlePreviewAIRole(w http.ResponseWriter, r *http.Request) {
 	if !requireJSON(w, r) {
 		return

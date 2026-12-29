@@ -940,6 +940,7 @@ agent_installer_complete_fixture() (
 	[[ -f "$home/.config/systemd/user/clawctl-hermes.service" ]] || return 96
 	[[ -f "$home/.config/systemd/user/openclaw-gateway.service" ]] || return 97
 	[[ -x "$fixture/system-bin/clawctl-agent" ]] || return 92
+	[[ -z $(find "$fixture" -name 'clawctl-policy-helper*' -print -quit) ]] || return 92
 	[[ -d "$home/.local/share/clawctl/hermes/data" && -d "$home/.local/share/containers" ]] || return 97
 	grep -Fq 'enroll --hub http://100.64.0.1:8787 --token-file' "$log" || return 93
 	grep -Fq 'verify --hub http://100.64.0.1:8787 --since ' "$log" || return 94
@@ -1625,6 +1626,77 @@ built_bundles_publish_fixture() {
 	[[ -z "$(ls -A "$temp_dir")" ]] || return 94
 }
 
+# Check helper files separately from the unchanged agent archives. Exercise
+# the smoke check on a local image tree, without a container runtime.
+helper_release_fixture() (
+	local mode=$1 fixture="$TMP/helpers-$1" version=helpers
+	local build="$fixture/root/build" state="$fixture/state" seed="$fixture/seed"
+	local dir="$seed/agent-bootstrap/$version" name os arch suffix
+	local image_test="$ROOT/ops/docker/test-agent-bootstrap-image.sh"
+	local -a publish=("$PUBLISH_AGENT_BUNDLES" --version "$version" --source-dir "$build" --state-dir "$state")
+	mkdir -p "$dir" "$state" "$fixture/bin"
+	chmod 0700 "$state"
+	printf '#!/bin/sh\nexit 0\n' >"$fixture/bin/chown"
+	chmod 0755 "$fixture/bin/chown"
+	local -a init=(env PATH="$fixture/bin:$PATH" CLAWCTL_DATA="$fixture/data" CLAWCTL_SEED="$seed"
+		CLAWCTL_VERSION="$version" sh "$ROOT/ops/docker/hub-data-init.sh")
+	# shellcheck disable=SC1090
+	source <(sed -n '/^check_bundle_tree() ($/,/^)/p' "$ROOT/ops/docker/smoke-build.sh")
+	build_fixture_bundles "$fixture/root" "$version" || return
+	cp "$build"/clawctl-agent-bootstrap-* "$dir/"
+	(cd "$dir" && sha256sum -- clawctl-agent-bootstrap-{linux,windows,darwin}-{amd64,arm64}.tar.gz >SHA256SUMS) || return
+	if [[ $mode == absent ]]; then
+		"${publish[@]}" && "${init[@]}" && check_bundle_tree "$dir" || return 91
+		if bash "$image_test" "$dir"; then return 92; fi
+		return 0
+	fi
+	for os in linux windows darwin; do
+		suffix=''
+		if [[ $os == windows ]]; then suffix=.exe; fi
+		for arch in amd64 arm64; do
+			name="clawctl-policy-helper-$os-$arch"
+			write_agent_stub "$os" "$arch" "$build/$name" || return
+			chmod 0755 "$build/$name"
+			install -m 0644 "$build/$name" "$dir/$name$suffix"
+			(cd "$dir" && sha256sum "$name$suffix" >>SHA256SUMS) || return
+		done
+	done
+	case $mode in
+		partial|symlink|directory)
+			for name in "$build/clawctl-policy-helper-windows-arm64" "$dir/clawctl-policy-helper-windows-arm64.exe"; do
+				mv "$name" "$name.saved"
+				case $mode in
+					symlink) ln -s "$name.saved" "$name" ;;
+					directory) mkdir "$name" ;;
+				esac
+			done
+			if "${publish[@]}"; then return 93; fi
+			if "${init[@]}"; then return 94; fi
+			if check_bundle_tree "$dir"; then return 95; fi
+			if bash "$image_test" "$dir"; then return 96; fi
+			;;
+		valid|independent)
+			if [[ $mode == independent ]]; then
+				rm "$build"/clawctl-agent-bootstrap-darwin-* "$dir"/clawctl-agent-bootstrap-darwin-*
+				rm "$build"/clawctl-policy-helper-linux-* "$dir"/clawctl-policy-helper-linux-*
+				sed -i '/bootstrap-darwin-/d; /helper-linux-/d' "$dir/SHA256SUMS"
+				check_bundle_tree "$dir" || return 97
+			else
+				check_bundle_tree "$dir" && bash "$image_test" "$dir" || return 97
+			fi
+			"${publish[@]}" && "${publish[@]}" && "${init[@]}" && "${init[@]}" || return 98
+			for name in "$state/agent-bootstrap/$version" "$fixture/data/agent-bootstrap/$version"; do
+				(cd "$name" && sha256sum --quiet -c SHA256SUMS) || return 99
+				for helper in "$dir"/clawctl-policy-helper-*; do
+					cmp "$helper" "$name/${helper##*/}" || return 100
+					[[ $(stat -c %a "$name/${helper##*/}") == 644 ]] || return 101
+					grep -Fq "  ${helper##*/}" "$name/SHA256SUMS" || return 102
+				done
+			done
+			;;
+	esac
+)
+
 # Repack the real Linux amd64 bundle with one bad entry; nothing may publish.
 bad_entry_bundle_publish_fixture() {
 	local mode=$1 fixture="$TMP/bad-entry-bundle-$1" version=bad-entry
@@ -1792,8 +1864,29 @@ expect 'install-agent shell syntax valid' 0 is_silent
 run bash -n "$BUILD_AGENT_BUNDLES"
 expect 'agent bundle builder shell syntax valid' 0 is_silent
 
+for os in linux darwin windows; do
+	entry=clawctl-policy-helper
+	if [[ $os == windows ]]; then entry+=.exe; fi
+	for arch in amd64 arm64; do
+		file="clawctl-policy-helper-$os-$arch"
+		run awk -v file="$file" -v entry="$entry" '
+			$1 == file ".tar.gz" && $2 == file && $3 == entry && NF == 3 { count++ }
+			END { exit count != 1 }
+		' "$ROOT/ops/build-release-assets.sh"
+		expect "release asset table lists $file.tar.gz with $entry" 0 is_silent
+	done
+done
+
 run bash -n "$PUBLISH_AGENT_BUNDLES"
 expect 'agent bundle publisher shell syntax valid' 0 is_silent
+
+for helper_case in absent valid independent partial symlink directory; do
+	run helper_release_fixture "$helper_case"
+	expect "helper pairs in published releases, seeds and images: $helper_case" 0 true
+done
+
+run grep -F 'clawctl-policy-helper' "$ROOT/ops/join/join.sh" "$INSTALL_AGENT" "$UPGRADE_AGENT" "$AGENT_BUNDLE_LAYOUT"
+expect 'Linux join, install, upgrade and bundle layout leave policy helper installation to an administrator' 1 is_silent
 
 run agent_bundle_publisher_fixture
 expect 'agent bundle publisher atomically admits one immutable complete release' 0 has 'different bytes'

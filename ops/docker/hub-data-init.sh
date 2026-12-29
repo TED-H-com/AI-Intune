@@ -103,19 +103,27 @@ for name in "$amd64" "$arm64" "$sums"; do
   fi
 done
 
-optional_bundles=''
-for os in darwin windows; do
-  first="clawctl-agent-bootstrap-$os-amd64.tar.gz"
-  second="clawctl-agent-bootstrap-$os-arm64.tar.gz"
+optional_files=''
+select_pair() {
+  first="$1-amd64$2"
+  second="$1-arm64$2"
   if [ -e "$seed/$first" ] || [ -L "$seed/$first" ] || [ -e "$seed/$second" ] || [ -L "$seed/$second" ]; then
     for name in "$first" "$second"; do
       if [ -L "$seed/$name" ] || [ ! -f "$seed/$name" ]; then
-        echo "hub-data-init: incomplete $os image seed" >&2
+        echo "hub-data-init: incomplete $1 image seed" >&2
         exit 1
       fi
-      optional_bundles="$optional_bundles $name"
+      optional_files="$optional_files $name"
     done
   fi
+}
+for os in darwin windows; do
+  select_pair "clawctl-agent-bootstrap-$os" .tar.gz
+done
+for os in linux windows darwin; do
+  suffix=''
+  if [ "$os" = windows ]; then suffix=.exe; fi
+  select_pair "clawctl-policy-helper-$os" "$suffix"
 done
 
 if [ -L "$dest_root" ] || [ -L "$dest" ]; then
@@ -125,7 +133,7 @@ fi
 mkdir -p "$dest_root"
 
 if [ -d "$dest" ]; then
-  for name in "$amd64" "$arm64" "$sums" $optional_bundles; do
+  for name in "$amd64" "$arm64" "$sums" $optional_files; do
     if [ -L "$dest/$name" ] || [ ! -f "$dest/$name" ]; then
       echo "hub-data-init: $dest is incomplete; remove that directory and start again" >&2
       exit 1
@@ -143,7 +151,7 @@ else
   }
   trap cleanup EXIT
   cp -p "$seed/$amd64" "$seed/$arm64" "$seed/$sums" "$stage/"
-  for name in $optional_bundles; do
+  for name in $optional_files; do
     cp -p "$seed/$name" "$stage/$name"
     chmod 0644 "$stage/$name"
     chown "$hub_uid:$hub_gid" "$stage/$name"
@@ -175,6 +183,9 @@ else
 fi
 chmod 0700 "$data" "$dest_root" "$dest"
 chmod 0644 "$dest/$amd64" "$dest/$arm64" "$dest/$sums"
+for name in $optional_files; do
+  chmod 0644 "$dest/$name"
+done
 
 db=$data/clawctl.sqlite
 for path in \

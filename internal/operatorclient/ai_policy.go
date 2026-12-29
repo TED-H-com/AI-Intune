@@ -2,6 +2,7 @@ package operatorclient
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -384,4 +386,72 @@ func (c *Client) AIPolicyReport(ctx context.Context, machine string) (store.AIPo
 		}
 	}
 	return out, nil
+}
+
+func (c *Client) AIHelperInstall(ctx context.Context, machine string) (operator.AIHelperInstall, error) {
+	var out operator.AIHelperInstall
+	if err := c.aiRead(ctx, "ai-policy/helper-install?machine="+url.QueryEscape(machine), nil, &out); err != nil {
+		return operator.AIHelperInstall{}, err
+	}
+	if !validAIHelperInstall(out, machine) {
+		return operator.AIHelperInstall{}, errAIResponse
+	}
+	return out, nil
+}
+
+// The Hub signs download links with its public URL, which can differ from
+// the API address this client uses.
+func validAIHelperInstall(d operator.AIHelperInstall, machine string) bool {
+	if d.SchemaVersion != 1 || d.MachineID != machine || !aipolicy.ValidMachineID(machine) ||
+		!validArtifactFetchSHA256(d.SHA256) || d.SizeBytes <= 0 || d.SizeBytes > 64<<20 ||
+		(d.Platform.Arch != "amd64" && d.Platform.Arch != "arm64") {
+		return false
+	}
+	switch d.Platform.OS {
+	case "windows":
+		if d.Shell != "powershell" || d.FileName != "clawctl-policy-helper.exe" {
+			return false
+		}
+	case "linux", "darwin":
+		if d.Shell != "sh" || d.FileName != "clawctl-policy-helper" {
+			return false
+		}
+	default:
+		return false
+	}
+	expires, err := time.Parse(time.RFC3339, d.ExpiresAt)
+	if err != nil || d.ExpiresAt != expires.UTC().Format(time.RFC3339) {
+		return false
+	}
+	u, err := url.Parse(d.URL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || !validHelperHost(u.Host) {
+		return false
+	}
+	prefix := u.Scheme + "://" + u.Host + "/v1/ai-policy/helper/" + d.Platform.OS + "-" + d.Platform.Arch + "?expires=" + strconv.FormatInt(expires.Unix(), 10) + "&sig="
+	sig, ok := strings.CutPrefix(d.URL, prefix)
+	if !ok || len(sig) != 43 {
+		return false
+	}
+	if mac, err := base64.RawURLEncoding.Strict().DecodeString(sig); err != nil || len(mac) != 32 {
+		return false
+	}
+	_, tail, ok := strings.Cut(d.Command, " --key '")
+	key, _, closed := strings.Cut(tail, "'")
+	if !ok || !closed {
+		return false
+	}
+	_, err = aipolicy.ParsePublicKey(key)
+	return err == nil && d.Command == d.CommandForKey(key)
+}
+
+// validHelperHost admits host names, IP literals and ports, so the link stays
+// inside the single-quoted strings of the install command.
+func validHelperHost(host string) bool {
+	for i := 0; i < len(host); i++ {
+		c := host[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune(".-:[]", rune(c)) {
+			return false
+		}
+	}
+	return host != ""
 }

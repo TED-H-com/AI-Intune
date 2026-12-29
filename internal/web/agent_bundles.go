@@ -4,19 +4,16 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/TED-H-com/AI-Intune/internal/agenthub"
+	"github.com/TED-H-com/AI-Intune/internal/helperdist"
 )
 
 const (
@@ -141,31 +138,7 @@ var windowsAgentBundleArchiveEntries = []agentBundleArchiveEntry{
 	{name: "install-agent-windows.ps1", mode: 0o755},
 }
 
-var errAgentBundleMissing = errors.New("bundle file is missing")
-
-// Mach-O constants from Apple XNU:
-// EXTERNAL_HEADERS/mach-o/loader.h (MH_MAGIC_64, MH_EXECUTE, mach_header_64)
-// osfmk/mach/machine.h (CPU_TYPE_X86_64, CPU_TYPE_ARM64)
-const (
-	machoMagic64       = 0xfeedfacf
-	machoFileExecute   = 2
-	machoCPUTypeX86_64 = 0x01000007
-	machoCPUTypeARM64  = 0x0100000c
-	machoHeaderSize    = 32
-)
-
-// PE constants from Microsoft PE/COFF:
-// IMAGE_DOS_SIGNATURE, IMAGE_NT_SIGNATURE, IMAGE_FILE_MACHINE_AMD64,
-// IMAGE_FILE_MACHINE_ARM64, IMAGE_FILE_EXECUTABLE_IMAGE, IMAGE_FILE_DLL.
-const (
-	peDOSMagic            = 0x5A4D
-	peNTSignature         = 0x00004550
-	peMachineAMD64        = 0x8664
-	peMachineARM64        = 0xaa64
-	peFileExecutableImage = 0x0002
-	peFileDLL             = 0x2000
-	peMaxNTHeaderOffset   = 1024
-)
+var errAgentBundleMissing = os.ErrNotExist
 
 // ErrAgentBundlesMissing means the required Linux agent bundles are not
 // published in the directory SetAgentBundles reads.
@@ -362,7 +335,7 @@ func inspectAgentBundle(dir, version string, spec agentBundleSpec) (*os.File, ag
 	if spec.Filename == "" || spec.Key == "" {
 		return nil, agentBundleView{}, errors.New("unsupported architecture")
 	}
-	file, err := openAgentBundleNoFollow(dir, spec.Filename)
+	file, err := helperdist.OpenNoFollow(dir, spec.Filename)
 	if err != nil {
 		return nil, agentBundleView{}, err
 	}
@@ -376,10 +349,6 @@ func inspectAgentBundle(dir, version string, spec agentBundleSpec) (*os.File, ag
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxAgentBundleBytes {
 		return nil, agentBundleView{}, errors.New("bundle is not a bounded regular file")
-	}
-	var stat unix.Stat_t
-	if err := unix.Fstat(int(file.Fd()), &stat); err != nil || stat.Nlink != 1 || stat.Uid != uint32(unix.Geteuid()) {
-		return nil, agentBundleView{}, errors.New("bundle file ownership is invalid")
 	}
 	hash := sha256.New()
 	n, err := io.Copy(hash, io.LimitReader(file, maxAgentBundleBytes+1))
@@ -406,40 +375,6 @@ func inspectAgentBundle(dir, version string, spec agentBundleSpec) (*os.File, ag
 		Filename: spec.Filename, URL: "/downloads/agent/" + spec.Key, Version: version, SHA256: digest,
 		SizeBytes: info.Size(),
 	}, nil
-}
-
-func openAgentBundleNoFollow(dir, filename string) (*os.File, error) {
-	if strings.TrimSpace(dir) == "" || filepath.Base(filename) != filename {
-		return nil, errors.New("bundle directory is invalid")
-	}
-	dirFD, err := unix.Open(dir, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
-	if err != nil {
-		return nil, errors.New("bundle directory cannot be opened")
-	}
-	defer unix.Close(dirFD)
-	var dirStat unix.Stat_t
-	if err := unix.Fstat(dirFD, &dirStat); err != nil {
-		return nil, errors.New("bundle directory cannot be inspected")
-	}
-	if dirStat.Uid != uint32(unix.Geteuid()) {
-		return nil, errors.New("bundle directory owner is invalid")
-	}
-	if dirStat.Mode&0o022 != 0 {
-		return nil, errors.New("bundle directory permissions are invalid")
-	}
-	fd, err := unix.Openat(dirFD, filename, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
-	if err != nil {
-		if errors.Is(err, unix.ENOENT) {
-			return nil, errAgentBundleMissing
-		}
-		return nil, errors.New("bundle file cannot be opened")
-	}
-	file := os.NewFile(uintptr(fd), filename)
-	if file == nil {
-		_ = unix.Close(fd)
-		return nil, errors.New("bundle descriptor cannot be opened")
-	}
-	return file, nil
 }
 
 func validateAgentBundleArchive(file *os.File, spec agentBundleSpec, version string) error {
@@ -482,14 +417,14 @@ func validateAgentBundleArchive(file *os.File, spec agentBundleSpec, version str
 			}
 		case "clawctl-agent":
 			if spec.OS == "darwin" {
-				if err := validateAgentMachO(tarReader, header.Size, spec.Arch); err != nil {
+				if err := helperdist.ValidateAgentMachO(tarReader, header.Size, spec.Arch); err != nil {
 					return err
 				}
-			} else if err := validateAgentELF(tarReader, header.Size, spec.Arch); err != nil {
+			} else if err := helperdist.ValidateAgentELF(tarReader, header.Size, spec.Arch); err != nil {
 				return err
 			}
 		case "clawctl-agent.exe":
-			if err := validateAgentPE(tarReader, header.Size, spec.Arch); err != nil {
+			if err := helperdist.ValidateAgentPE(tarReader, header.Size, spec.Arch); err != nil {
 				return err
 			}
 		case "install-agent-macos.sh":
@@ -540,57 +475,6 @@ func validateAgentBundleArchive(file *os.File, spec agentBundleSpec, version str
 	return nil
 }
 
-func validateAgentELF(reader io.Reader, size int64, arch string) error {
-	var prefix [20]byte
-	if size < int64(len(prefix)) {
-		return errors.New("agent binary is truncated")
-	}
-	if _, err := io.ReadFull(reader, prefix[:]); err != nil {
-		return errors.New("agent binary is truncated")
-	}
-	if string(prefix[0:4]) != "\x7fELF" || prefix[4] != 2 || prefix[5] != 1 {
-		return errors.New("agent binary is not a 64-bit little-endian ELF")
-	}
-	wantMachine := uint16(62)
-	if arch == "arm64" {
-		wantMachine = 183
-	}
-	if binary.LittleEndian.Uint16(prefix[18:20]) != wantMachine {
-		return errors.New("agent binary architecture does not match bundle")
-	}
-	if copied, err := io.Copy(io.Discard, reader); err != nil || copied != size-int64(len(prefix)) {
-		return errors.New("agent binary is truncated")
-	}
-	return nil
-}
-
-func validateAgentMachO(reader io.Reader, size int64, arch string) error {
-	if size < machoHeaderSize {
-		return errors.New("agent binary is truncated")
-	}
-	var prefix [16]byte
-	if _, err := io.ReadFull(reader, prefix[:]); err != nil {
-		return errors.New("agent binary is truncated")
-	}
-	if binary.LittleEndian.Uint32(prefix[0:4]) != machoMagic64 {
-		return errors.New("agent binary is not a 64-bit Mach-O executable")
-	}
-	wantCPU := uint32(machoCPUTypeX86_64)
-	if arch == "arm64" {
-		wantCPU = machoCPUTypeARM64
-	}
-	if binary.LittleEndian.Uint32(prefix[4:8]) != wantCPU {
-		return errors.New("agent binary architecture does not match bundle")
-	}
-	if binary.LittleEndian.Uint32(prefix[12:16]) != machoFileExecute {
-		return errors.New("agent binary is not a 64-bit Mach-O executable")
-	}
-	if copied, err := io.Copy(io.Discard, reader); err != nil || copied != size-int64(len(prefix)) {
-		return errors.New("agent binary is truncated")
-	}
-	return nil
-}
-
 func validateDarwinInstaller(reader io.Reader, size int64) error {
 	body, err := io.ReadAll(io.LimitReader(reader, size))
 	if err != nil || int64(len(body)) != size {
@@ -619,45 +503,6 @@ func validateDarwinPlist(reader io.Reader, size int64) error {
 		!strings.Contains(text, "<key>KeepAlive</key>") ||
 		strings.Contains(text, "[Unit]") {
 		return errors.New("bundle plist is not the macOS LaunchAgent template")
-	}
-	return nil
-}
-
-func validateAgentPE(reader io.Reader, size int64, arch string) error {
-	if size < 64 {
-		return errors.New("agent binary is truncated")
-	}
-	prefixLen := int(size)
-	if prefixLen > peMaxNTHeaderOffset+24 {
-		prefixLen = peMaxNTHeaderOffset + 24
-	}
-	prefix := make([]byte, prefixLen)
-	if _, err := io.ReadFull(reader, prefix); err != nil {
-		return errors.New("agent binary is truncated")
-	}
-	if binary.LittleEndian.Uint16(prefix[0:2]) != peDOSMagic {
-		return errors.New("agent binary is not a Windows PE executable")
-	}
-	ntOffset := int(binary.LittleEndian.Uint32(prefix[0x3C:0x40]))
-	if ntOffset < 64 || ntOffset > peMaxNTHeaderOffset || ntOffset+24 > len(prefix) || int64(ntOffset)+24 > size {
-		return errors.New("agent binary is not a Windows PE executable")
-	}
-	if binary.LittleEndian.Uint32(prefix[ntOffset:ntOffset+4]) != peNTSignature {
-		return errors.New("agent binary is not a Windows PE executable")
-	}
-	wantMachine := uint16(peMachineAMD64)
-	if arch == "arm64" {
-		wantMachine = peMachineARM64
-	}
-	if binary.LittleEndian.Uint16(prefix[ntOffset+4:ntOffset+6]) != wantMachine {
-		return errors.New("agent binary architecture does not match bundle")
-	}
-	characteristics := binary.LittleEndian.Uint16(prefix[ntOffset+22 : ntOffset+24])
-	if characteristics&peFileExecutableImage == 0 || characteristics&peFileDLL != 0 {
-		return errors.New("agent binary is not a Windows PE executable")
-	}
-	if copied, err := io.Copy(io.Discard, reader); err != nil || copied != size-int64(len(prefix)) {
-		return errors.New("agent binary is truncated")
 	}
 	return nil
 }

@@ -205,7 +205,7 @@ var chineseCatalogEnglishWords = map[string]bool{
 	"bat-server": true, "clawctl": true, "clawctl-agent": true, "hub": true, "openclaw": true, "openclaw-gateway": true,
 	"Canary": true, "canary": true, "Stable": true, "stable": true,
 	"Cloudflare": true, "OAuth": true, "SQLite": true, "Tunnel": true, "Tailscale": true, "Tailnet": true, "tailnet": true, "Telegram": true,
-	"Linux": true, "macOS": true, "Windows": true, "Node": true, "node": true, "npm": true,
+	"Linux": true, "macOS": true, "Windows": true, "PowerShell": true, "Node": true, "node": true, "npm": true,
 	"Cron": true, "KillMode": true, "User-Agent": true, "active": true, "cgroup": true, "crash-loop": true,
 	"current": true, "drop-in": true, "linger": true, "machine-id": true, "memcg": true, "none": true,
 	"noop": true, "oomd": true, "root": true, "socket": true, "stderr": true, "stdout": true, "sudo": true,

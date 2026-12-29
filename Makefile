@@ -57,10 +57,20 @@ cross-darwin:
 	GOOS=darwin GOARCH=amd64 $(BUILD) -o build/clawctl-agent-darwin-amd64 ./cmd/clawctl-agent
 	@ls -la build/clawctl-agent-darwin-*
 
-agent-bundles: cross
+.PHONY: policy-helpers policy-helpers-linux policy-helpers-darwin policy-helpers-windows
+
+policy-helpers: policy-helpers-linux policy-helpers-darwin policy-helpers-windows
+
+# All helpers run in a console, including the Windows build.
+policy-helpers-linux policy-helpers-darwin policy-helpers-windows: policy-helpers-%:
+	@mkdir -p build
+	GOOS=$* GOARCH=amd64 $(BUILD) -o build/clawctl-policy-helper-$*-amd64 ./cmd/clawctl-policy-helper
+	GOOS=$* GOARCH=arm64 $(BUILD) -o build/clawctl-policy-helper-$*-arm64 ./cmd/clawctl-policy-helper
+
+agent-bundles: cross policy-helpers-linux
 	./ops/build-agent-bundles.sh "$(VERSION)"
 
-agent-bundles-darwin: cross-darwin
+agent-bundles-darwin: cross-darwin policy-helpers-darwin
 	./ops/build-agent-bundles.sh "$(VERSION)" darwin
 
 # Windows bundle uses independent architecture binaries, installer, and a
@@ -71,7 +81,7 @@ cross-windows:
 	GOOS=windows GOARCH=arm64 CGO_ENABLED=0 $(GO) build -buildvcs=false -trimpath -ldflags "$(LDFLAGS) -H=windowsgui" -o build/clawctl-agent-windows-arm64 ./cmd/clawctl-agent
 	@ls -la build/clawctl-agent-windows-*
 
-agent-bundles-windows: cross-windows
+agent-bundles-windows: cross-windows policy-helpers-windows
 	./ops/build-agent-bundles.sh "$(VERSION)" windows
 
 # ⚠ test 一定要同時跑 Go 跟 ops/。

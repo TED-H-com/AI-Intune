@@ -6,7 +6,7 @@ A Traditional Chinese original from 2026-12-12 is kept in [API-SURFACE.zh-TW.md]
 > operation is still CLI-only, it stays in the "gap" column. High risk does not mean hiding the
 > entry point. It means adding RBAC, preview, confirmation, idempotency, and audit. The shared
 > success semantics are in [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md).
-> The complete list that maps all 484 HTTP operations (42 non-operator + 442 operator; 210 operator JSON)
+> The complete list that maps all 486 HTTP operations (43 non-operator + 443 operator; 211 operator JSON)
 > one by one to the native Store, the UI and CLI, and the Intune-style submenus
 > is in [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md).
 
@@ -27,7 +27,7 @@ is off by default and uses its own signature/secret boundary. See [CHANNELS.md](
 
 ## Public local-account routes (Autopilot)
 
-These six operations are included in the 484-operation tally above (42 non-operator + 442 operator). The inventory/contract excludes these six public account operations and totals 478. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
+These six operations are included in the 486-operation tally above (43 non-operator + 443 operator). The inventory/contract excludes these six public account operations and totals 480. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -70,6 +70,7 @@ The operator auth boundary, the Tailscale grant, deterministic CLI discovery, an
 | `POST` | `/v1/checkins` | machine bearer | Heartbeat and agent instance. The response includes `"error_ingest":true` when error collection is on. |
 | `POST` | `/v1/observations:batch` | machine bearer | append actual-state observation |
 | `POST` | `/v1/usage/batches` | machine bearer | append Claude Code usage windows |
+| `GET` | `/v1/ai-policy/helper/{target}` | `expires`, `sig` | Download the policy helper for the named platform. The signed link expires after one hour or when the Hub restarts. |
 | `POST` | `/api/v1/machines/{id}/errors` | machine bearer | With ingest enabled, an invalid field rejects the [batch](ERROR_API.md#upload) with HTTP 400 `INVALID_RECORD`. The message gives the one-based position and field rule, e.g. `Record 2: ts is required.` |
 | `GET` | `/v1/jobs/next` | machine bearer | takes only its own next job; the response carries the resource kind/ID, revision, spec, and artifact digest. A machine under an active compliance action gets `204`. It can claim jobs again when the hold ends |
 | `POST` | `/v1/agent/credential` | machine bearer, current credential only | Exchange the current credential for a new one, only while an operator-requested rotation waits; a replaced credential inside its 10-minute overlap, an unused new one, or no waiting rotation gets `409 CREDENTIAL_ROTATION_NOT_REQUESTED`. Strict `{"schema_version":1}` body; the new credential is returned once with `no-store`, and the Hub keeps only its hash. Asking again before the Agent uses it replaces the unused one |
@@ -241,6 +242,7 @@ When there is no conflict, both identity endpoints return HTTP 409 `IDENTITY_NO_
 | `POST` | `/v1/operator/ai-role-assignments/preview` | `/ai-policy/assignment-preview` | `ai-role assign` | `admin` · Review effective roles and delivery eligibility by device. |
 | `POST` | `/v1/operator/ai-role-assignments` | `/ai-policy/assignments` | `ai-role assign` | `admin` · Set a machine or channel assignment with `expected_assignment_revision`, preview digest and Idempotency-Key. |
 | `GET` | `/v1/operator/ai-policy` | `/ai-policy`, `/machines/{id}` | `ai-policy report` | `view` · Effective roles and Delivered receipts. Use `?machine=ID` for latest issue details. |
+| `GET` | `/v1/operator/ai-policy/helper-install` | `/machines/{id}` | `ai-policy helper-install --machine ID` | `admin` Use `?machine=ID` for the install command, SHA-256 and signed download link. Service tokens are refused. |
 | `POST` | `/v1/operator/compliance-policies/preview` | Publish compliance policy, then review | `compliance publish --preview` | `admin`; read-only; returns the current/next revision, canonical rules digest, preview digest, whether it is unchanged, an explanation of what each noncompliance action will do and how the grace period is counted, and the number of devices this policy judges today |
 | `POST` | `/v1/operator/compliance-policies` | typed policy-id confirm | `compliance publish --reason ...` | `admin`; a mismatched `expected_revision` returns `409`, and a mismatched preview digest `412`. `actions[]` is part of the policy document (the only kind today is `block_jobs`, with `grace_seconds` 0–86400), so changing the grace period or removing an action is a new revision. Preview and publish refuse `block_jobs` without at least one enforceable rule. The same rules and actions written in another order are the same document and create no new revision. Policy row, idempotency receipt, and audit in the same transaction; fresh `201`, replay/unchanged `200` |
 | `POST` | `/v1/operator/compliance-assignments/preview` | Assign compliance policy, then review | `compliance assign --preview` | `admin`; read-only; returns the policy and revision in effect now, the rules and noncompliance actions after assignment, the preview digest, and the number of devices this scope covers. A missing policy or revision returns `404`. For `scope=machine`, a `scope_id` that is not a registered machine ID returns `404 MACHINE_NOT_FOUND` and a retired machine returns `409 MACHINE_RETIRED`, as the assignment does |

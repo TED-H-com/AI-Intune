@@ -49,7 +49,7 @@ The preview lists paths on Linux, macOS and Windows. Claude Code enforces manage
 
 ## Publish and roll out
 
-Use an admin identity for changes and View for reads. The HTTP commands accept `--hub-url URL` and `--json`. Each write previews the change, checks the exact confirmation, and applies the preview digest with the expected revision and an idempotency key.
+Use Admin for changes and the helper install command. View can list roles, inspect revisions and read the delivery report. The HTTP commands accept `--hub-url URL` and `--json`. Each write previews the change, checks the exact confirmation, and applies the preview digest with the expected revision and an idempotency key.
 
 ```sh
 clawctl-hub ai-role publish --file draft.json --confirm client
@@ -70,7 +70,7 @@ clawctl-hub ai-role assign --machine box1 --none --confirm box1
 clawctl-hub ai-role assign --machine box1 --inherit --confirm box1
 ```
 
-The [operator API](API-SURFACE.md) previews the canonical document, digest, differences, targets and count of older pins. Assignment previews list affected machines, effective roles before and after, and delivery eligibility. Only the three reads accept eligible service tokens. The `ai_policy` operator tool reads the report with an optional `machine_id`.
+The [operator API](API-SURFACE.md) previews the canonical document, digest, differences, targets and count of older pins. Assignment previews list affected machines, effective roles before and after, and delivery eligibility. Eligible service tokens can use `ai-role list`, `ai-role show` and `ai-policy report`. The `ai_policy` operator tool reads the report with an optional `machine_id`.
 
 ## Use the console
 
@@ -82,6 +82,52 @@ Open **Devices > AI policy** to check the signing key, published roles, assignme
 The **Devices** table on **AI policy** shows **Delivered**, **Applied**, **Checked** and **In effect** for each active device, and the first metric counts devices where the role is in effect.
 
 Select a device to open its **AI policy** section. It shows the effective role, assignment source, **Delivered**, **Applied**, **Checked**, **In effect** and **Policy helper** (state, version and report time). The latest issue follows with its issue time, expiry and mode. **Managed files** then shows the policy helper result, file check, credential scan and next step for each file. The next step uses the same sentence as its Attention finding. Administrators can use **Change role** here when signing is configured.
+
+## Install the policy helper
+
+Agent join, install and upgrade scripts never install, enable or run the policy helper. An administrator installs it separately on each device. It pins the machine ID and the Hub's public signing key and runs as root or Windows SYSTEM.
+
+As Admin, open the device's **AI policy** section. **Install the policy helper** appears for a device with an effective role when the helper reports `not_installed`, `config_unusable` or a rejection with `machine_mismatch` or `key_mismatch`. The Hub needs a public URL, a signing key and a helper for the device's reported platform.
+
+To request the same command for an active device from the CLI, use its machine ID.
+
+```sh
+clawctl-hub ai-policy helper-install --machine ID [--json] [--hub-url URL]
+```
+
+Copy the entire command block to the device. The link lasts one hour and expires on Hub restart. Request a fresh command if the link expires. The command downloads the helper into a temporary directory, checks its SHA-256 before installation and removes the directory on exit.
+
+| Device | Where to run the command | Verification and installation |
+|---|---|---|
+| Linux | A root shell | `sha256sum -c -` verifies the file before `clawctl-policy-helper install`. |
+| macOS | Terminal | `shasum -a 256 -c -` verifies the file before `sudo` runs the installer. |
+| Windows | PowerShell as administrator | `Get-FileHash -Algorithm SHA256` verifies the file before `clawctl-policy-helper.exe install`. |
+
+If installation prints `agent_user_ambiguous`, add `--agent-user <name>` to the `install` line inside the block. Replace `<name>` with the account running the agent and run the whole block again.
+
+### Offline installation
+
+From the Hub's [release](RELEASE.md), obtain `clawctl-policy-helper-<os>-<arch>.tar.gz` and the signed `SHA256SUMS`. Choose `linux`, `darwin` or `windows` and `amd64` or `arm64`. Verify the manifest signature and compare the archive's SHA-256 with its entry before extraction. Each archive contains one executable.
+
+Get the machine ID from `clawctl-hub machines list` and the public key from `clawctl-hub ai-role list`. Transfer the verified archive and these values to the device. Extract it and run the following command as root from the extraction directory. On Windows, use `.\clawctl-policy-helper.exe` in elevated PowerShell.
+
+```sh
+./clawctl-policy-helper install --machine '<machine_id>' --key 'ed25519:<base64url>'
+```
+
+### Check and manage the installation
+
+Installation registers a recurring trigger and runs the helper once. Reinstall to pin a new key. Reinstallation preserves the enabled setting. The installed executable is `/usr/local/libexec/clawctl/clawctl-policy-helper` on Linux and macOS or `%ProgramFiles%\clawctl\clawctl-policy-helper.exe` on Windows. Run it with one of the following commands. All except `status` require root or an elevated administrator.
+
+| Command | Effect |
+|---|---|
+| `status` | Read the current helper status. |
+| `disable` | Stop applying changes and keep the current managed files. |
+| `enable` | Resume applying policy and run once. |
+| `run` | Run one policy check immediately. |
+| `uninstall [--purge]` | Remove the trigger and executable. Add `--purge` to remove configuration, state, status and the helper-created inbox. This resets rollback protection for the next installation. |
+
+Uninstall leaves managed files in place. To release the role's settings, assign **No role** on the Hub and wait for the enabled helper to apply the revocation before uninstalling.
 
 ## Read the policy report
 
