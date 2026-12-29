@@ -9,6 +9,8 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-29
+
 ### Added
 
 - **Attention** tracks persistent health findings by device, in the console, `clawctl-hub findings` and the operator API. An open item shows its evidence: current, clearing with the earliest clearing time, device not reporting, or not evaluated while an identity conflict lasts. It also shows the device's last check-in receipt, the latest device sync and the next steps available to the operator, both for items that need action and for acknowledged or deferred items. When a device's next steps cannot be read, its items say so and link to the device. Administrators can acknowledge a finding for up to 7 days or defer it for up to 30, replace a decision, or reopen it, for up to 200 items at once. Each decision is previewed with what it replaces, audited per item and confirmed with a receipt. A confirmation that went stale shows each item's current state and previews the remaining items again. A decision ends at its deadline, when the finding becomes more severe, or when the device is retired. The page can be scoped to one device by ID or exact name. A finding opens or clears after five minutes, and the Hub keeps those timers across restarts. The dashboard, Attention and `clawctl-hub findings list` show how many findings are being confirmed and when the first joins the list. `findings list` shows each item's device sync, next steps and, for resolved items, the outcome. The dashboard counts items needing action, and the daily summary keeps the count of decided devices and names a cause for every device it lists. Health verdicts and fleet counts stay unchanged.
@@ -400,6 +402,7 @@ An Agent whose Hub does not answer writes less: in a test, 124 unanswered calls 
 - The **Upstream AI CLI releases** workflow now installs with `npm ci --strict-allow-scripts` and runs only the install scripts that `ops/upstream/package.json` names under `allowScripts`: Claude Code's, which puts its binary in place, and Grok's. A release that brings an install script from any other package stops the install and turns the pull request red. A test keeps that list equal to the install scripts the lockfile records. The Claude Code pin moves to 2.1.356. See [Fleet AI CLIs](docs/FLEET-AI-CLIS.md#new-upstream-releases).
 - Console and account pages no longer use inline `style` attributes, so the Hub's Content-Security-Policy now allows only the console's own stylesheet, by its sha256 hash, instead of `style-src 'unsafe-inline'`; the terminal page keeps `'unsafe-inline'` because xterm.js styles itself at run time. Pages look the same, except that the language switch is now a full 36px touch target, the danger red is a shared token, and phone layouts follow the 760px breakpoint only.
 
-[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.2.0...HEAD
+[v0.2.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.2.0
 [v0.1.1]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.1
 [v0.1.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.0
