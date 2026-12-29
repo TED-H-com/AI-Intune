@@ -3,6 +3,7 @@ package operator
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -95,8 +96,8 @@ func TestWhatIsNeverPrunedSaysSo(t *testing.T) {
 			t.Errorf("%s 的文案給了一個天數：%q", key, category.RetentionSentence)
 		}
 	}
-	if disclosure.Timed != 9 {
-		t.Errorf("got %d timed categories, want nine including AI policy issues, disk cleanup and loops", disclosure.Timed)
+	if disclosure.Timed != 10 {
+		t.Errorf("got %d timed categories, want ten including AI usage, AI policy issues, disk cleanup and loops", disclosure.Timed)
 	}
 }
 
@@ -139,6 +140,30 @@ func TestEveryCategorySaysWhetherItHoldsFreeText(t *testing.T) {
 	observations := categoryOf(t, disclosure, DataCategoryObservations)
 	if !strings.Contains(observations.FreeText, "payload") {
 		t.Errorf("觀測沒有講 payload 是機器的原文：%q", observations.FreeText)
+	}
+}
+
+// The Web page, the CLI and the CSV export all list categories in this one
+// order. Usage sits directly after tickets.
+func TestTheDisclosureListsCategoriesInCanonicalOrder(t *testing.T) {
+	want := []DataCategoryKey{
+		DataCategoryRegistry, DataCategoryIdentity,
+		DataCategoryCheckins, DataCategoryObservations, DataCategoryObservedLatest, DataCategoryTickets, DataCategoryUsage,
+		DataCategoryCredentials, DataCategoryVerifications, DataCategoryErrorRecords,
+		DataCategoryState, DataCategoryWorkload, DataCategoryCanary, DataCategoryFindings, DataCategoryAIPolicy,
+		DataCategoryLoops, DataCategoryJobs, DataCategoryDiskClean, DataCategoryAssignments,
+		DataCategoryAudit,
+	}
+	disclosure := disclosureAt(t, store.DefaultRetention())
+	var got []DataCategoryKey
+	for _, category := range disclosure.Categories {
+		got = append(got, category.Key)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("category order = %v, want %v", got, want)
+	}
+	if keys := DataCategoryKeys(); !slices.Equal(keys, want) {
+		t.Fatalf("DataCategoryKeys() = %v, want %v", keys, want)
 	}
 }
 

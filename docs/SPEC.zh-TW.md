@@ -559,6 +559,7 @@ authority=`dependency_graph` 的 `DEPENDENCY_FAILED` 事件。相同 resource �
 | `GET`  | `/v1/capabilities` | Hub 支援哪些 resource kind / adapter 版本 |
 | `POST` | `/v1/checkins` | 心跳（2 分鐘）。**UPSERT-only**；同一筆帶 nullable executor capability，舊 agent 的 `device_sync_v1` 維持未回報 |
 | `POST` | `/v1/observations:batch` | observed state（10 分鐘）批次。一批超過 64 筆憑證、任一筆憑證的 JSON 超過 16 KiB（16384 bytes）、同一個 provider 出現兩次，或新的 provider 會讓這台裝置超過 64 個，整批拒收（400 `invalid credential evidence`），不寫入任何內容 |
+| `POST` | `/v1/usage/batches` | 以機器 Bearer 憑證上傳 Claude Code 用量，每批上限 256 KiB。正文含 `schema`（`usage-batch/v1`）、`source`（`claude-code-otel`）、正整數 `batch_seq` 與 1 至 500 筆 `records`。每筆含 UTC 分鐘起點 `window_start`、`model`、`session_ref` 和四種權杖數 `input_uncached`、`cache_read`、`cache_write`、`output`。新批次回傳 201 和收據（`batch_seq`、`records` 筆數、`received_at`）。重送相同批次回傳 200、原收據與 `Idempotency-Replayed: true`。同一序號的摘要不同時回傳 409 `DIGEST_CONFLICT`。超過任一上限回傳 413 `BATCH_TOO_LARGE`。JSON 或序號無效時回傳 400 `BAD_REQUEST`，不支援的結構或來源回傳 400 `SCHEMA_UNSUPPORTED`，記錄為空或無效時回傳 400 `WINDOW_INVALID`。 |
 | `GET`  | `/v1/jobs/next` | 拉工作單（pull-based） |
 | `POST` | `/v1/jobs/{id}/claims` | 取得 lease + fencing token |
 | `POST` | `/v1/jobs/{id}/lease:renew` | 續租 |

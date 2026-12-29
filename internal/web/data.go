@@ -146,6 +146,7 @@ var dataCategoryIDs = map[operator.DataCategoryKey]struct{ title, holds, freeTex
 	operator.DataCategoryObservations:   {"timeline.category.observations", "timeline.category.observations.holds", "timeline.category.observations.free_text", ""},
 	operator.DataCategoryObservedLatest: {"timeline.category.observed_latest", "timeline.category.observed_latest.holds", "timeline.category.observed_latest.free_text", ""},
 	operator.DataCategoryTickets:        {"timeline.category.tickets", "timeline.category.tickets.holds", "timeline.category.tickets.free_text", ""},
+	operator.DataCategoryUsage:          {"timeline.category.ai_usage", "timeline.category.ai_usage.holds", "", ""},
 	operator.DataCategoryCredentials:    {"timeline.category.credentials", "timeline.category.credentials.holds", "timeline.category.credentials.free_text", ""},
 	operator.DataCategoryVerifications:  {"timeline.category.verifications", "timeline.category.verifications.holds", "timeline.category.verifications.free_text", ""},
 	operator.DataCategoryErrorRecords:   {"timeline.category.error_records", "timeline.category.error_records.holds", "timeline.category.error_records.free_text", ""},

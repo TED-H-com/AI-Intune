@@ -26,6 +26,8 @@ func retentionClientPreview(now time.Time) operator.RetentionPrunePreview {
 			{Table: "finding_items", Older: now.Add(-90 * 24 * time.Hour)},
 			{Table: "finding_decisions", Older: now.Add(-90 * 24 * time.Hour)},
 			{Table: "ai_policy_issues", Older: now.Add(-90 * 24 * time.Hour)},
+			{Table: "ai_usage_windows", Older: now.Add(-90 * 24 * time.Hour)},
+			{Table: "ai_usage_batches", Older: now.Add(-90 * 24 * time.Hour)},
 		},
 		TotalDeleted: 8, KeptNewest: 3, Confirmation: "DELETE 8 ROWS",
 	}

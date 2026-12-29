@@ -2220,3 +2220,33 @@ CREATE TRIGGER IF NOT EXISTS ai_assignment_immutable BEFORE UPDATE OF
 BEGIN SELECT RAISE(ABORT, 'immutable AI assignment'); END;
 CREATE TRIGGER IF NOT EXISTS ai_assignment_machine_delete AFTER DELETE ON machine_registry
 BEGIN DELETE FROM ai_role_assignments WHERE scope_type='machine' AND scope_id=OLD.machine_id; END;
+
+-- One receipt per machine, source and batch sequence. received_at is the Hub clock.
+CREATE TABLE IF NOT EXISTS ai_usage_batches (
+  machine_id   TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  source       TEXT NOT NULL CHECK (source IN ('claude-code-otel')),
+  batch_seq    INTEGER NOT NULL CHECK (batch_seq > 0),
+  batch_digest TEXT NOT NULL,
+  received_at  TEXT NOT NULL,
+  record_count INTEGER NOT NULL CHECK (record_count BETWEEN 1 AND 500),
+  PRIMARY KEY (machine_id, source, batch_seq)
+);
+CREATE INDEX IF NOT EXISTS ix_ai_usage_batches_prune ON ai_usage_batches(machine_id, received_at);
+
+-- One minute of model and session counts in a batch. received_at is the Hub clock.
+-- batch_seq has no foreign key so each table can age out on its own.
+CREATE TABLE IF NOT EXISTS ai_usage_windows (
+  machine_id     TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  source         TEXT NOT NULL CHECK (source IN ('claude-code-otel')),
+  batch_seq      INTEGER NOT NULL,
+  received_at    TEXT NOT NULL,
+  window_start   TEXT NOT NULL,
+  model          TEXT NOT NULL,
+  session_ref    TEXT NOT NULL,
+  input_uncached INTEGER NOT NULL CHECK (input_uncached >= 0),
+  cache_read     INTEGER NOT NULL CHECK (cache_read >= 0),
+  cache_write    INTEGER NOT NULL CHECK (cache_write >= 0),
+  output         INTEGER NOT NULL CHECK (output >= 0)
+);
+CREATE INDEX IF NOT EXISTS ix_ai_usage_windows_recent ON ai_usage_windows(machine_id, window_start);
+CREATE INDEX IF NOT EXISTS ix_ai_usage_windows_prune ON ai_usage_windows(machine_id, received_at);

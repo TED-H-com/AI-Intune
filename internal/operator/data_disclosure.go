@@ -150,6 +150,7 @@ const (
 	DataCategoryObservations   DataCategoryKey = "observations"
 	DataCategoryObservedLatest DataCategoryKey = "observed_latest"
 	DataCategoryTickets        DataCategoryKey = "tickets"
+	DataCategoryUsage          DataCategoryKey = "ai_usage"
 	DataCategoryCredentials    DataCategoryKey = "credentials"
 	DataCategoryVerifications  DataCategoryKey = "verifications"
 	DataCategoryErrorRecords   DataCategoryKey = "error_records"
@@ -209,7 +210,7 @@ type dataCategoryShape struct {
 // 依「先名冊、再機器自己送的、再 Hub 推出來的、最後人留下的」排。
 var dataCategoryOrder = []DataCategoryKey{
 	DataCategoryRegistry, DataCategoryIdentity,
-	DataCategoryCheckins, DataCategoryObservations, DataCategoryObservedLatest, DataCategoryTickets,
+	DataCategoryCheckins, DataCategoryObservations, DataCategoryObservedLatest, DataCategoryTickets, DataCategoryUsage,
 	DataCategoryCredentials, DataCategoryVerifications, DataCategoryErrorRecords,
 	DataCategoryState, DataCategoryWorkload, DataCategoryCanary, DataCategoryFindings, DataCategoryAIPolicy,
 	DataCategoryLoops, DataCategoryJobs, DataCategoryDiskClean, DataCategoryAssignments,
@@ -269,6 +270,13 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 		tables:   []string{"ticket_occupancy_observation"},
 		freeText: "Usage evidence, the last error as written, and model names.",
 		path:     "/reports/tickets",
+	},
+	DataCategoryUsage: {
+		title:  "AI usage",
+		holds:  "Claude Code token counts per minute for each device: model, a pseudonymous session reference and four token counts, with the receipt of each upload.",
+		source: DataSourceMachine,
+		tables: []string{"ai_usage_windows", "ai_usage_batches"},
+		path:   "/machines",
 	},
 	DataCategoryCredentials: {
 		title:    "Credential status",

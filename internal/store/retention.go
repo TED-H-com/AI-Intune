@@ -146,6 +146,7 @@ const (
 	RetentionCheckins     RetentionClass = "checkins"
 	RetentionOccupancy    RetentionClass = "occupancy"
 	RetentionAIPolicy     RetentionClass = "ai_policy_issues"
+	RetentionUsage        RetentionClass = "ai_usage"
 	RetentionFindings     RetentionClass = "findings"
 	RetentionErrorRecords RetentionClass = "error_records"
 )
@@ -156,7 +157,7 @@ func (c RetentionClass) horizon(p RetentionPolicy) time.Duration {
 		return p.Observations
 	case RetentionCheckins:
 		return p.Checkins
-	case RetentionFindings, RetentionAIPolicy:
+	case RetentionFindings, RetentionAIPolicy, RetentionUsage:
 		return 90 * 24 * time.Hour
 	case RetentionErrorRecords:
 		return ErrorRetention
@@ -191,7 +192,7 @@ func RetentionClassOf(table string) (RetentionClass, bool) {
 // RetentionHorizon 是一個類別在這份政策下的保留長度。
 func RetentionHorizon(class RetentionClass, policy RetentionPolicy) (time.Duration, bool) {
 	switch class {
-	case RetentionObservations, RetentionCheckins, RetentionOccupancy, RetentionFindings, RetentionAIPolicy, RetentionErrorRecords:
+	case RetentionObservations, RetentionCheckins, RetentionOccupancy, RetentionFindings, RetentionAIPolicy, RetentionUsage, RetentionErrorRecords:
 		return class.horizon(policy), true
 	default:
 		return 0, false
@@ -259,6 +260,12 @@ var pruneJobs = []pruneJob{{
 }, {
 	table: "ai_policy_issues", cutCol: "issued_at", newestCols: []string{"issue_revision"},
 	groupBy: "o2.machine_id = ai_policy_issues.machine_id", class: RetentionAIPolicy,
+}, {
+	table: "ai_usage_windows", cutCol: "received_at", newestCols: []string{"received_at"},
+	groupBy: "o2.machine_id = ai_usage_windows.machine_id", class: RetentionUsage,
+}, {
+	table: "ai_usage_batches", cutCol: "received_at", newestCols: []string{"received_at"},
+	groupBy: "o2.machine_id = ai_usage_batches.machine_id", class: RetentionUsage,
 }}
 
 // where 生出「該刪的」與「過界但留下來的」兩條 WHERE。

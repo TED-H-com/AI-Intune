@@ -131,16 +131,16 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		operatorRegistered, operatorRoutePolicies); err != nil {
 		t.Fatal(err)
 	}
-	if len(nonOperatorRegistered) != 41 || len(nonOperatorRoutePolicies) != 41 {
-		t.Fatalf("non-operator registered=%d policies=%d, want 41/41",
+	if len(nonOperatorRegistered) != 42 || len(nonOperatorRoutePolicies) != 42 {
+		t.Fatalf("non-operator registered=%d policies=%d, want 42/42",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
 	if len(operatorRegistered) != 439 || len(operatorRoutePolicies) != 439 {
 		t.Fatalf("operator registered=%d policies=%d, want 439/439",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 480 {
-		t.Fatalf("all registered routes=%d, want 480", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 481 {
+		t.Fatalf("all registered routes=%d, want 481", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -800,6 +800,7 @@ func TestMachineAndPublicRoutesNeverCallOperatorAuthorizer(t *testing.T) {
 		{http.MethodGet, "/healthz"},
 		{http.MethodPost, "/v1/enrollments"},
 		{http.MethodPost, "/v1/checkins"},
+		{http.MethodPost, "/v1/usage/batches"},
 		{http.MethodGet, "/v1/jobs/next"},
 		{http.MethodGet, "/v1/agent/readiness"},
 		{http.MethodGet, "/v1/capabilities"},

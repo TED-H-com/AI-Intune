@@ -148,6 +148,7 @@ var nonOperatorRoutePolicies = map[string]nonOperatorRoutePolicy{
 	"POST /v1/enrollments":                    {nonOperatorAgent},
 	"POST /v1/checkins":                       {nonOperatorAgent},
 	"POST /v1/observations:batch":             {nonOperatorAgent},
+	"POST /v1/usage/batches":                  {nonOperatorAgent},
 	"POST /v1/disk-actions/{job_id}/results":  {nonOperatorAgent},
 	"GET /v1/ops-manifests/{id}":              {nonOperatorAgent},
 	"POST /v1/disk-reports/{job_id}/chunks":   {nonOperatorAgent},

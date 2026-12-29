@@ -542,7 +542,7 @@ If an apply or a run fails partway, the command prints the idempotency key, revi
 
 ## See what the Hub keeps about a machine
 
-Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. 19 data categories cover 65 tables with device data. In 9 categories, some or all rows expire by age. Each entry describes the records, who produced them, any free text and what survives retirement. A machine’s **Data** page includes the row count and oldest and newest times. It shows a cutoff when a single period applies.
+Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. 20 data categories cover 67 tables with device data. In 10 categories, some or all rows expire by age. Each entry describes the records, who produced them, any free text and what survives retirement. A machine’s **Data** page includes the row count and oldest and newest times. It shows a cutoff when a single period applies.
 
 The Hub keeps observation text as each device sends it. Follow the **Observations** link to **Changes** to see differences between observations.
 

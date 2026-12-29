@@ -76,6 +76,8 @@ func (h *hub) agentRoutes(mux *http.ServeMux) []string {
 		"POST /v1/verifications",
 		"GET /v1/verification-assignments",
 	}
+	patterns = append(patterns, "POST /v1/usage/batches")
+	mux.HandleFunc("POST /v1/usage/batches", h.authed(h.handleUsageBatches))
 	patterns = append(patterns, "POST /v1/agent/credential")
 	mux.HandleFunc("POST /v1/agent/credential", h.authed(h.handleAgentCredential))
 	patterns = append(patterns, "POST /v1/agent/signins")

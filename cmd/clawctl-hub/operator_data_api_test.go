@@ -117,7 +117,7 @@ func TestOperatorDataAPIsReportMixedRetention(t *testing.T) {
 		operator.DataCategoryDiskClean: {fmt.Sprintf("%d days from creation", store.DiskReportRetentionDays), fmt.Sprintf("incomplete uploads %d hours", store.DiskUploadRetentionHours), "latest mount rates are not removed by age"},
 		operator.DataCategoryLoops:     {fmt.Sprintf("%d seconds", loops.WindowSeconds), fmt.Sprintf("%d hours", store.LoopStreamRetentionHours), "Episode history is not removed by age"},
 	}
-	if len(machine.Categories) != len(d.Categories) || d.Timed != 9 {
+	if len(machine.Categories) != len(d.Categories) || d.Timed != 10 {
 		t.Fatalf("categories: %d machine, %d fleet, %d expiring", len(machine.Categories), len(d.Categories), d.Timed)
 	}
 	for i, c := range d.Categories {
