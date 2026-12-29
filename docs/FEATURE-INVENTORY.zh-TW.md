@@ -210,7 +210,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 130 | `POST /v1/operator/tailnet/peer-ignore-preview` | JSON | 是，preview | `admin`；stable node ID identity、1..366 天 expiry 與 current rule revision |
 | 131 | `PUT /v1/operator/tailnet/peer-ignores/{id}` | JSON | 是 | `admin`；fresh/replay 均為 `200`，replay header/body 一致；domain state、receipt、audit 原子提交 |
 | 132 | `GET /tenant/maintenance` | HTML | 讀取 | `view`；顯示目前 retention policy、revision、上次清理與還原演練狀態 |
-| 133 | `POST /tenant/maintenance/retention/prune-preview` | HTML form | 是，preview | `admin`；以目前 Hub policy 固定 evaluation time、revision、五張表的刪除／保留數與 protected newest evidence |
+| 133 | `POST /tenant/maintenance/retention/prune-preview` | HTML form | 是，preview | `admin`；以目前 Hub policy 固定 evaluation time、revision、七張表的刪除／保留數與 protected newest evidence |
 | 134 | `POST /tenant/maintenance/retention/prunes` | HTML form | 是 | `admin`；逐字 `DELETE N ROWS`、reason、revision、preview digest 與 idempotency；刪除、retention ledger、receipt、audit 原子提交 |
 | 135 | `GET /v1/operator/maintenance/retention` | JSON | 讀取 | `view`；canonical policy、revision 與 never-run／zero-row-run 可區分的最新狀態 |
 | 136 | `POST /v1/operator/maintenance/retention/prune-preview` | JSON | 是，preview | `admin`；可明示秒級 policy 與 evaluation time，回 exact boundaries/counts/confirmation/digest |
@@ -259,7 +259,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 179 | `GET /machines/{id}/timeline` | HTML | 讀取 | `view`；單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自那一頁自己在用的讀取器；每個來源各自交代讀到幾列與有沒有讀完。期間選單與套用都保留指定的 1 至 30 天（預設 7 天）。一天的摘要以「1 天內共」開頭。操作員動作未讀完時可連至同一裝置、同一期間的稽核記錄
 | 180 | `GET /machines/{id}/timeline.csv` | CSV | 讀取／下載 | `view`；匯出所選期間的事件，每個未讀完的來源在檔尾各加一列 `incomplete` 與英文提示，操作員動作另附稽核記錄路徑。檔名包含裝置 ID。沿用票證匯出的 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）
 | 181 | `GET /v1/operator/machines/{id}/timeline` | JSON | 讀取 | `view`；同一條時間軸的 canonical DTO；窗的兩端取整秒以對齊稽核的時間篩選，只接受 `days`
-| 182 | `GET /tenant/data` | HTML | 讀取 | `view`；20 類資料涵蓋 71 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。各類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。磁碟清理、迴圈和 AI 用量會分別列出不同紀錄的保留期。
+| 182 | `GET /tenant/data` | HTML | 讀取 | `view`；18 類資料涵蓋 62 張存有裝置資料的表，其中 8 類會按時間清除部分或全部資料。各類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。磁碟清理和迴圈會分別列出不同紀錄的保留期。
 | 183 | `GET /machines/{id}/data` | HTML | 讀取 | `view` 可查看單機列數，包含錯誤紀錄與每小時的超額統計。只有單一保留期的類別才列出清除界線。沒有時間的列照樣計數，不影響最舊與最新時間。
 | 184 | `GET /machines/{id}/data.csv` | CSV | 讀取／下載 | `view`；匯出的就是畫面上那些類，一類不多一類不少；走與票證、時間軸同一份 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）
 | 185 | `GET /v1/operator/data-disclosure` | JSON | 讀取 | `view`；`schema_version=1` 的揭露面 canonical DTO；不接受任何 query parameter
@@ -793,7 +793,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|
 | Retention status | `operator.Service.RetentionStatus`; `internal/store/operator_retention.go` | ✅ Maintenance＋Dashboard evidence | ✅ | ✅ preview | 讀取 | Policy、revision、never-run/zero-row-run 與上次刪除數共用 typed contract |
-| Prune preview/apply | `PreviewRetentionPrune`／`ApplyRetentionPrune` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是，破壞性 | Evaluation time、policy、四表 counts、protected newest、typed `DELETE N ROWS`、revision、idempotency、atomic retention ledger/audit |
+| Prune preview/apply | `PreviewRetentionPrune`／`ApplyRetentionPrune` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是，破壞性 | Evaluation time、policy、七張表 counts、protected newest、typed `DELETE N ROWS`、revision、idempotency、atomic retention ledger/audit |
 | Restore drill preview/run/status | `operator.Service`；`internal/restoredrill`；`internal/store/restore_drill.go` | ✅ preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP／break-glass | 是，高風險 | 固定 standalone backup 身分與 SHA-256；durable async worker/startup fence；私有副本執行 schema migration 與 SQLite quick check；只有成功才寫 completion stamp；不替換 live DB |
 | Disk-clean rollout | `operator.Service` disk-clean；`internal/store/maintenance.go`；`internal/store/maintenance_board.go` | ✅ Disk cleanup board；publish、dry run、canary、continue、abandon 各有 preview/confirm | ✅ | ✅ `disk_clean_*` | 是；dry run 可逆，canary 與 continue 會刪檔（依 profile） | 五步都走同一個 operator service、preview digest 與 idempotency key；動作只在 rollout 允許時出現 |
 
@@ -968,8 +968,8 @@ status API and path-digested MCP disk status expose the same evidence.
 | Threshold and window | Admin form on Attention / Loops | Human UI only | Generic default >50 calls / 10 minutes; bounded sliding window |
 | Acknowledge / resolve | Admin episode buttons | Human UI only | Ack preserves evidence; progress or manual resolution closes an episode; continued calls may reopen |
 
-Legacy agents and uninstrumented tools have unknown coverage. Usage uploads and
-job-event prose are not treated as identical-call evidence. Empty states link to
+Legacy agents and uninstrumented tools have unknown coverage. The detector
+excludes job-event prose from identical-call evidence. Empty states link to
 machines and explain the reporting prerequisite. No process control or deployment
 is performed by loop detection. See [API surface](API-SURFACE.md#loop-episodes-ui-first).
 

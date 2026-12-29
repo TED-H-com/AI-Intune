@@ -249,7 +249,7 @@ func (s *Store) ReconcileDiskAlerts(now time.Time) error {
 			}
 		}
 		var pending int
-		if e = s.rdb.QueryRow(`SELECT COUNT(*) FROM ops_approvals WHERE machine_id=? AND state='pending' AND created_at<?`, id, fmtTime(now.Add(-24*time.Hour))).Scan(&pending); e != nil {
+		if e = s.rdb.QueryRow(`SELECT COUNT(*) FROM ops_approvals WHERE `+registeredOpsPredicate+` AND machine_id=? AND state='pending' AND created_at<?`, id, fmtTime(now.Add(-24*time.Hour))).Scan(&pending); e != nil {
 			return e
 		}
 		value := 0

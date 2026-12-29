@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 // DataDisclosure reads what this Hub keeps about a machine: what each kind
@@ -79,7 +80,7 @@ func validateDataDisclosure(disclosure operator.DataDisclosure) error {
 		return fmt.Errorf("operator client: data disclosure has %d categories, this version recognizes %d categories",
 			len(disclosure.Categories), len(keys))
 	}
-	tables, timed := 0, 0
+	timed := 0
 	seen := map[string]operator.DataCategoryKey{}
 	for index, category := range disclosure.Categories {
 		if category.Key != keys[index] {
@@ -90,20 +91,22 @@ func validateDataDisclosure(disclosure operator.DataDisclosure) error {
 			return err
 		}
 		for _, table := range category.Tables {
-			if previous, repeated := seen[table]; repeated && !(table == "ops_approvals" && previous == operator.DataCategoryDiskClean && category.Key == operator.DataCategoryUsageRecommendations) {
+			if previous, repeated := seen[table]; repeated {
 				return fmt.Errorf("operator client: %q is covered by both %q and %q",
 					table, previous, category.Key)
 			}
 			seen[table] = category.Key
 		}
-		tables = len(seen)
 		if category.Retention.Kind.PrunesByAge() {
 			timed++
 		}
 	}
-	if disclosure.Tables != tables || disclosure.Timed != timed {
+	if want := len(store.MachineDataTables()); len(seen) != want {
+		return fmt.Errorf("operator client: data disclosure covers %d tables, want %d", len(seen), want)
+	}
+	if disclosure.Tables != len(seen) || disclosure.Timed != timed {
 		return fmt.Errorf("operator client: data disclosure reports %d tables, %d categories timed, category totals sum to %d/%d",
-			disclosure.Tables, disclosure.Timed, tables, timed)
+			disclosure.Tables, disclosure.Timed, len(seen), timed)
 	}
 	return nil
 }
@@ -153,13 +156,6 @@ func validateDataCategory(category operator.DataCategory) error {
 func validateDataRetention(key operator.DataCategoryKey, retention operator.DataRetention) error {
 	// Mixed periods never supply a single class, cutoff or fixed row limit.
 	switch key {
-	case operator.DataCategoryUsageRecords, operator.DataCategoryUsageRecommendations:
-		want := operator.DataRetention{Kind: operator.DataRetentionUsagePolicy,
-			DailyDays: retention.DailyDays, WindowDays: retention.WindowDays, SessionDays: retention.SessionDays}
-		if retention != want || want.DailyDays < 1 || want.WindowDays < 1 || want.SessionDays < 1 {
-			return fmt.Errorf("operator client: data category %q has invalid usage retention", key)
-		}
-		return nil
 	case operator.DataCategoryDiskClean:
 		if retention != (operator.DataRetention{Kind: operator.DataRetentionDiskClean}) {
 			return errors.New("operator client: invalid disk cleanup retention")
@@ -172,7 +168,7 @@ func validateDataRetention(key operator.DataCategoryKey, retention operator.Data
 		}
 		return nil
 	}
-	if retention.DailyDays != 0 || retention.WindowDays != 0 || retention.SessionDays != 0 || retention.WindowSeconds != 0 {
+	if retention.WindowSeconds != 0 {
 		return fmt.Errorf("operator client: data category %q has unexpected retention periods", key)
 	}
 	switch retention.Kind {

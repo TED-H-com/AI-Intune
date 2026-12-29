@@ -37,11 +37,6 @@ func TestEveryMachineScopedTableIsDisclosed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Lifecycle rows inherit machine scope through their recommendation FK.
-	if cols := tableColumns(t, s.rdb, "usage_recommendation_cycles"); len(cols) == 0 {
-		t.Fatal("missing lifecycle table")
-	}
-	scoped["usage_recommendation_cycles"] = s.rdb
 	// The fleet singleton is shared desired data for each Linux machine.
 	if cols := tableColumns(t, s.rdb, "fleet_host_profile"); len(cols) == 0 {
 		t.Fatal("missing fleet profile table")

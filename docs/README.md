@@ -60,7 +60,6 @@ Every document under `docs/`, grouped by purpose. The [README](../README.md) nam
 - [Hub Phase 2: Standard Operations](design/HUB-PHASE2-STANDARD-OPS.md)
 - [Onboarding v2: add a machine in one action](design/ONBOARDING-V2.md)
 - [Hub-Controlled Stable-Release Updates](design/stable-release-updates.md)
-- [Token and Model Usage Monitoring for AI Coding CLIs](design/token-usage-monitoring.md)
 
 ## Runbooks
 

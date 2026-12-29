@@ -271,7 +271,7 @@ func (s *Store) DiskPolicyUpsert(req DiskPolicyRequest, apply bool, key string, 
 
 		// Revoke queued work as well as unconsumed grants. Running work requires
 		// adapter safe-boundary cancellation and is not implemented by this foundation.
-		if _, err = tx.Exec(`UPDATE jobs SET state='rejected',terminal_at=?,lease_token=NULL,lease_expires_at=NULL WHERE job_id IN (SELECT job_id FROM ops_approvals WHERE policy_id=? AND state='consumed') AND state IN ('not_started','claimed')`, fmtTime(now), req.ID); err != nil {
+		if _, err = tx.Exec(`UPDATE jobs SET state='rejected',terminal_at=?,lease_token=NULL,lease_expires_at=NULL WHERE job_id IN (SELECT job_id FROM ops_approvals WHERE `+registeredOpsPredicate+` AND policy_id=? AND state='consumed') AND state IN ('not_started','claimed')`, fmtTime(now), req.ID); err != nil {
 			return out, err
 		}
 		// Safe-tier catalog jobs bind policy identity in closed args rather than
@@ -279,7 +279,7 @@ func (s *Store) DiskPolicyUpsert(req DiskPolicyRequest, apply bool, key string, 
 		if _, err = tx.Exec(`UPDATE jobs SET state='rejected',terminal_at=?,lease_token=NULL,lease_expires_at=NULL WHERE state IN ('not_started','claimed') AND desired_id IN (SELECT desired_id FROM desired_state WHERE resource_kind='script_v1' AND resource_id IN ('disk-safe-preview-v2','disk-safe-clean-v2') AND CASE WHEN json_valid(spec) THEN json_extract(spec,'$.args.policy_id') ELSE NULL END=?)`, fmtTime(now), req.ID); err != nil {
 			return out, err
 		}
-		if _, err = tx.Exec(`UPDATE ops_approvals SET state='rejected',decided_at=?,decision_actor=? WHERE policy_id=? AND state IN ('pending','approved')`, fmtTime(now), audit.AuthSubject, req.ID); err != nil {
+		if _, err = tx.Exec(`UPDATE ops_approvals SET state='rejected',decided_at=?,decision_actor=? WHERE `+registeredOpsPredicate+` AND policy_id=? AND state IN ('pending','approved')`, fmtTime(now), audit.AuthSubject, req.ID); err != nil {
 			return out, err
 		}
 		if _, err = tx.Exec(`INSERT INTO ops_policies(id,kind,revision,body,digest,created_by,created_at) VALUES (?,'disk',?,?,?,?,?)`, req.ID, revision+1, string(body), bodyDigest, audit.AuthSubject, fmtTime(now)); err != nil {

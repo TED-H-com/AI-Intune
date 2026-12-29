@@ -35,7 +35,7 @@ type OpsApprovalDecisionResult struct {
 
 func (s *Store) DiskOpsWritesEnabled() bool { return s.diskOpsV2Writes.Load() }
 func (s *Store) OpsApproval(id string, now time.Time) (OpsApproval, error) {
-	a, err := scanOpsApproval(s.rdb.QueryRow(`SELECT `+opsApprovalColumns+` FROM ops_approvals WHERE id=?`, id))
+	a, err := scanOpsApproval(s.rdb.QueryRow(`SELECT `+opsApprovalColumns+` FROM ops_approvals WHERE `+registeredOpsPredicate+` AND id=?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, operatorError(OperatorCodeMaintenanceNotFound, "approval not found")
 	}
@@ -174,7 +174,7 @@ func (s *Store) opsApprovalDecision(req OpsApprovalDecisionRequest, apply bool, 
 		return out, err
 	}
 	defer tx.Rollback()
-	a, err := scanOpsApproval(tx.QueryRow(`SELECT `+opsApprovalColumns+` FROM ops_approvals WHERE id=?`, req.ID))
+	a, err := scanOpsApproval(tx.QueryRow(`SELECT `+opsApprovalColumns+` FROM ops_approvals WHERE `+registeredOpsPredicate+` AND id=?`, req.ID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, operatorError(OperatorCodeMaintenanceNotFound, "approval not found")
 	}

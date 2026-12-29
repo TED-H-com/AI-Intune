@@ -394,7 +394,6 @@ type Store struct {
 	errorReadSlots     chan struct{}
 	unchangedInterval  atomic.Int64
 	signins            signinMemory
-	usageToolCallLimit atomic.Int64
 	diskGrowthDefaults atomic.Pointer[DiskGrowthPolicy]
 	diskOpsV2Writes    atomic.Bool
 	diskManifestSigner atomic.Pointer[rsa.PrivateKey]
@@ -629,10 +628,6 @@ func OpenWithClock(path string, clock func() time.Time) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: migrate disk timer evidence: %w", err)
 	}
-	if err := migrateUsagePolicyKind(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("store: migrate usage policy kind: %w", err)
-	}
 	if err := migrateArtifactSizeCeiling(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: migrate artifact size ceiling: %w", err)
@@ -651,9 +646,9 @@ func OpenWithClock(path string, clock func() time.Time) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: migrate: %w", err)
 	}
-	if err := migrateUsageSnapshotTimes(db); err != nil {
+	if err := dropUnusedUsageTables(db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("store: migrate usage snapshot times: %w", err)
+		return nil, fmt.Errorf("store: drop unused usage tables: %w", err)
 	}
 	if err := addMissingColumns(db); err != nil {
 		db.Close()

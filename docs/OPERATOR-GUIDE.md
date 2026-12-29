@@ -542,11 +542,11 @@ If an apply or a run fails partway, the command prints the idempotency key, revi
 
 ## See what the Hub keeps about a machine
 
-Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. 20 data categories cover 71 tables with device data. In 10 categories, some or all rows expire by age. Each entry describes the records, who produced them, any free text and what survives retirement. A machine’s **Data** page includes the row count and oldest and newest times. It shows a cutoff when a single period applies.
+Open **Tenant administration → Data disclosure** to read every kind of data the Hub keeps about machines. 18 data categories cover 62 tables with device data. In 8 categories, some or all rows expire by age. Each entry describes the records, who produced them, any free text and what survives retirement. A machine’s **Data** page includes the row count and oldest and newest times. It shows a cutoff when a single period applies.
 
 The Hub keeps observation text as each device sends it. Follow the **Observations** link to **Changes** to see differences between observations.
 
-The **Error records** category counts stored warnings and errors plus one row for each hour when the device exceeded the limit. The Hub keeps both for 30 days, including the newest record. **Disk cleanup** and **No-progress loop evidence** list the records that expire and those that stay. Both AI usage entries show the effective periods in days. Retirement leaves these rules in effect.
+The **Error records** category counts stored warnings and errors plus one row for each hour when the device exceeded the limit. The Hub keeps both for 30 days, including the newest record. **Disk cleanup** and **No-progress loop evidence** list the records that expire and those that stay. Retirement leaves these rules in effect.
 
 ```bash
 clawctl-hub data

@@ -14473,7 +14473,6 @@
                   "agent-credential-switch",
                   "package-removal",
                   "operator-denied",
-                  "usage-policy-apply",
                   "disk-policy-preview",
                   "disk-policy-apply",
                   "ops-approval",

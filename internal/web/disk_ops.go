@@ -54,14 +54,12 @@ var approvalStateLabelIDs = []struct{ state, id string }{
 	{"consumed", "approvals.state.consumed"},
 }
 
-// approvalOperationIDs name the operations an approval can bind. The ledger
-// filters by the first four, the disk operations a person approves.
+// approvalOperationIDs names the disk operations a person approves.
 var approvalOperationIDs = []struct{ operation, id string }{
 	{"quarantine", "approvals.operation.quarantine"},
 	{"delete", "approvals.operation.delete"},
 	{"restore", "approvals.operation.restore"},
 	{"safe-clean", "approvals.operation.safe_clean"},
-	{"usage-recommendation-v1", "approvals.operation.usage_advice"},
 }
 
 func approvalStates() []string {
@@ -73,8 +71,8 @@ func approvalStates() []string {
 }
 
 func approvalOperations() []string {
-	out := make([]string, 0, 4)
-	for _, o := range approvalOperationIDs[:4] {
+	out := make([]string, 0, len(approvalOperationIDs))
+	for _, o := range approvalOperationIDs {
 		out = append(out, o.operation)
 	}
 	return out

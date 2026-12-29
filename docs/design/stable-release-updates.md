@@ -10,11 +10,11 @@ Existing OpenClaw deployment records keep their current meaning; generic product
 explicit adapter into the rollout driver, not a reinterpretation of existing records.
 Builds on: `docs/SPEC.md` rollout/canary rules (M4 canary pause), `docs/CONTROL-PLANE-CONTRACT.md`
 (`jobs_enabled` creation gate), `docs/design/HUB-PHASE2-STANDARD-OPS.md` (`ops_approvals` ledger),
-`docs/design/token-usage-monitoring.md` (operating principle), `docs/RELEASE.md` (signed releases).
+and `docs/RELEASE.md` (signed releases).
 
 ## 1. Operating principle
 
-Same rules as Phase 2 §1A and the token-usage design:
+The operating rules follow Phase 2 §1A.
 
 - **Human Hub UI first.** Every capability here (drift view, policy, approve, rollout, rollback)
   is complete in the Hub web UI with no AI agent and no chat notifier.

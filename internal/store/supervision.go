@@ -297,7 +297,7 @@ func (s *Store) ApprovalsSummaryContext(ctx context.Context, window string, now 
 	r := ApprovalsSummary{SchemaVersion: 1, EvaluatedAt: now.UTC(), ScanLimit: SupervisionScanLimit,
 		Definition:        "applied = successful canonical preview-gated audit mutation with idempotency key and request digest; excludes replays and transport rejections",
 		UnavailableReason: "successful previews and pending approvals are not persisted; created, expired, abandoned, pending age and preview-to-apply timing are unobservable", Windows: []ApprovalSummaryWindow{}}
-	diskRows, err := s.rdb.QueryContext(ctx, `SELECT CASE WHEN state IN ('pending','approved') AND deadline<=? THEN 'expired' ELSE state END,COUNT(*),MIN(created_at) FROM ops_approvals GROUP BY 1`, fmtTime(now))
+	diskRows, err := s.rdb.QueryContext(ctx, `SELECT CASE WHEN state IN ('pending','approved') AND deadline<=? THEN 'expired' ELSE state END,COUNT(*),MIN(created_at) FROM ops_approvals WHERE `+registeredOpsPredicate+` GROUP BY 1`, fmtTime(now))
 	if err != nil {
 		return r, err
 	}

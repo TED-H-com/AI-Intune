@@ -74,7 +74,7 @@ func ticketLanguagePages(t *testing.T, acceptLanguage string) []machineFlowLangu
 	return []machineFlowLanguagePage{
 		{"approvals", http.StatusOK, admin(approvals, http.MethodGet, "/tenant/approvals", nil), []localizedText{
 			localized("approvals.summary"), localized("approvals.state.expired"),
-			localized("approvals.operation.usage_advice"), localized("approvals.item.policy_revision", policy.ID, policy.Revision),
+			localized("approvals.operation.restore"), localized("approvals.item.policy_revision", policy.ID, policy.Revision),
 			localized("approvals.approve"), localized("approvals.monitor_only"),
 		}},
 		{"approvals, disk changes off", http.StatusOK, admin(frozen, http.MethodGet, "/tenant/approvals", nil), []localizedText{
@@ -165,7 +165,7 @@ func signinLanguageFleet(t *testing.T) *Server {
 }
 
 // approvalLanguageLedger has pending, approved, rejected and expired
-// approvals, one of them for usage advice and one on a monitor-only device,
+// approvals, including one on a monitor-only device,
 // with disk changes on or off.
 func approvalLanguageLedger(t *testing.T, writes bool) (*Server, store.OpsPolicy) {
 	t.Helper()
@@ -185,7 +185,7 @@ func approvalLanguageLedger(t *testing.T, writes bool) (*Server, store.OpsPolicy
 	}{
 		{"approval-pending", "pending", "approval-host", "quarantine", now},
 		{"approval-expired", "pending", "approval-host", "safe-clean", now.Add(-time.Hour)},
-		{"approval-advice", "approved", "approval-host", "usage-recommendation-v1", now},
+		{"approval-restore", "approved", "approval-host", "restore", now},
 		{"approval-monitor", "rejected", "approval-monitor", "delete", now},
 	} {
 		var decider, decided any

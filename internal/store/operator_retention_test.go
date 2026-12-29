@@ -22,7 +22,7 @@ func retentionFixture(t *testing.T) (*Store, time.Time, OperatorPrunePreview) {
 		t.Fatal(err)
 	}
 	if preview.TotalDeleted != 1 || preview.ExpectedRevision != 0 ||
-		preview.Confirmation != "DELETE 1 ROWS" || len(preview.Counts) != (len(pruneJobs)+8) {
+		preview.Confirmation != "DELETE 1 ROWS" || len(preview.Counts) != len(pruneJobs) {
 		t.Fatalf("preview=%+v", preview)
 	}
 	return st, now, preview
@@ -58,7 +58,7 @@ func TestOperatorRetentionPreviewApplyAndReplayAreAtomic(t *testing.T) {
 	req := retentionApplyRequest(preview)
 
 	first, err := st.ApplyOperatorPrune(req)
-	if err != nil || first.TotalDeleted != 1 || first.Revision != int64((len(pruneJobs)+8)) ||
+	if err != nil || first.TotalDeleted != 1 || first.Revision != int64(len(pruneJobs)) ||
 		first.Replayed || !first.Audited || first.KeptNewest != preview.KeptNewest {
 		t.Fatalf("first=%+v err=%v", first, err)
 	}
@@ -77,7 +77,7 @@ func TestOperatorRetentionPreviewApplyAndReplayAreAtomic(t *testing.T) {
 		AuditRetentionPrune, req.IdempotencyKey).Scan(&auditRows)
 	_ = st.db.QueryRow(`SELECT COUNT(*) FROM retention_log WHERE at=?`,
 		fmtTime(preview.EvaluatedAt)).Scan(&retentionRows)
-	if oldRows != 0 || receipts != 1 || auditRows != 2 || retentionRows != (len(pruneJobs)+8) {
+	if oldRows != 0 || receipts != 1 || auditRows != 2 || retentionRows != len(pruneJobs) {
 		t.Fatalf("old=%d receipts=%d audits=%d retention=%d", oldRows, receipts, auditRows, retentionRows)
 	}
 }
@@ -132,7 +132,7 @@ func TestOperatorRetentionStatusDistinguishesNeverRunFromZeroRowRun(t *testing.T
 	}
 	after, err := st.OperatorRetentionStatus(now, DefaultRetention())
 	if err != nil || !after.HasRun || after.LastPruneAt == nil || after.LastPruneRows != 0 ||
-		after.Revision != int64((len(pruneJobs)+8)) {
+		after.Revision != int64(len(pruneJobs)) {
 		t.Fatalf("after=%+v err=%v", after, err)
 	}
 }
@@ -156,7 +156,7 @@ func TestRetentionReplayRefusesAReceiptThatDropsATable(t *testing.T) {
 	}
 
 	honest, err := st.ApplyOperatorPrune(req)
-	if err != nil || !honest.Replayed || len(honest.Counts) != (len(pruneJobs)+8) {
+	if err != nil || !honest.Replayed || len(honest.Counts) != len(pruneJobs) {
 		t.Fatalf("沒有一次會交回每一張表的誠實重放，下面的拒絕就無法歸因於少掉的那一列: "+
 			"honest=%+v err=%v", honest, err)
 	}

@@ -548,7 +548,7 @@ templates and fail when a page template is left out of `localizedTemplates`.
 
 Retention maintenance shares one operator service across the web console, operator JSON, the strict client, and the HTTP-first CLI.
 Status lists the active policy, the revision, and the latest cleanup. The preview fixes the Hub
-evaluation time, the policy to the second, the revision, the exact boundary/deleted/protected-newest counts for five tables,
+evaluation time, the policy to the second, the revision, the exact boundary/deleted/protected-newest counts for seven tables,
 and `DELETE N ROWS`. The apply recomputes the same preview, fails closed on a stale scope/revision, and commits the deletion, the per-table retention ledger, the immutable idempotency receipt, and the structured
 audit in one transaction. A zero-row preview creates no apply action. An explicit direct DB still has to pass the stopped-service writer fence.
 
@@ -610,14 +610,13 @@ scheduling eligibility is false. The web console, JSON, terminal, and spreadshee
 Data disclosure is shared by `/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`,
 `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and
 `clawctl-hub machine data` through one catalog. It answers "what does this Hub hold about this device".
-20 data categories cover 71 tables with device data. In 10 categories, some or all rows expire by age.
+18 data categories cover 62 tables with device data. In 8 categories, some or all rows expire by age.
 The catalogue lists source, contents, free text, retention, effect of retirement and a page for each category.
-It covers both databases, including dependent and shared data. Each table counts once. Usage approvals and disk approvals count only in their own category.
+It covers both databases, including dependent and shared data. Each table counts once.
 
 - The **Error records** category includes device warnings and errors after Hub redaction, one row per fingerprint and device timestamp. The Hub stores up to 240 records per device in a rolling hour. It counts excess records and occurrences in one row per device and UTC hour. Records expire after 30 days from receipt and totals after 30 days from the start of the receipt hour, including the newest row.
 - **Disk cleanup** keeps completed reports and pressure records for 30 days from creation and incomplete uploads for 24 hours. Each device and scope keeps up to 10 timer entries for 14 days, always retaining the latest. Cleared alerts expire 90 days after clearing. Canary results cover 90 UTC calendar days including today. A new notification reservation clears budget entries older than 48 hours. Growth samples expire 25 hours after receipt. Approvals, manifests, quarantine and restore records, expiry jobs, summaries, assignments, ownership, the last timer receipt, open alerts and latest mount rates have no age limit.
 - **No-progress loop evidence** uses the current sampling window. When any device reports activity, the Hub clears samples at least one window old and stream baselines idle for more than 24 hours. Progress and resolution clear the corresponding samples. Episode history has no age limit.
-- **AI usage** shows the longest current policy period for each group. With no published policy, daily totals, accounts and upload receipts last 400 days from the day, last sighting or receipt. Hourly windows last 30 days from the hour. Sessions, jobs, recommendations and approvals last 90 days from the last update, day or creation. While a recommendation is snoozed, its period and its current approval’s period run from the scheduled reopening time if later. Reopening clears that time. File replay checkpoints stay. The Hub stores no task labels.
 - The **Assignments** category includes device readiness settings, the fleet readiness profile and the setup profile shared by Linux hosts.
 
 The per-device view counts all rows. Only rows with a Hub time contribute to the oldest and newest times.
@@ -829,7 +828,7 @@ file is running must state it, and the four states that cannot must stay blank.
 ⚠ Version comparison shares the same dot-separated numeric comparator as the software inventory, for the same reason: a string comparison would say that 1.0.3 is newer than 1.0.13. The observed
 version can be what the tool says about itself or can be read from `package.json`, and every surface marks the latter's source. The denominator
 is the number of unretired devices in the registry, sharing the same projection as the enrollment report and the software inventory. Beyond 2,000 devices or 200 resources,
-the report refuses to return an undercounted report. `desired_state` is not among the five pruned tables, so the assignment side has no retention problem. The observation
+the report refuses to return an undercounted report. `desired_state` is not among the seven pruned tables, so the assignment side has no retention problem. The observation
 side is `newest_kept`, like the software inventory.
 
 Published and assigned is shared by `/reports/profile`, `/reports/profile.csv`, `GET /v1/operator/profile-report`, and

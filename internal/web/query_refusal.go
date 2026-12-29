@@ -154,7 +154,7 @@ func queryFilterText(id string, args ...any) localizedText {
 	case "link.categories":
 		return localized(id, localizedList{"app-update-backups", "installer-leftovers", "release-build-directories", "unused-docker-images", "caches-models", "orphaned-processes", "agent-session-stores", "duplicate-archives"})
 	case "link.operations":
-		return localized(id, localizedList{"quarantine", "delete", "restore", "safe-clean", "reject", "usage-recommendation-v1"})
+		return localized(id, localizedList{"quarantine", "delete", "restore", "safe-clean", "reject"})
 	case "link.views.apps":
 		return localized(id, localizedList{"overview", "openclaw", "store", "profiles", "assignments", "artifacts", "fetch", "operations"})
 	case "link.views.deployments":

@@ -573,7 +573,6 @@ func serve(argv []string) {
 	pprofEnabled := fs.Bool("pprof", os.Getenv("CLAWCTL_HUB_PPROF") == "1", "enable admin-only /debug/pprof/")
 	unchangedRaw := fs.String("obs-unchanged-interval", os.Getenv("CLAWCTL_OBS_UNCHANGED_INTERVAL"), "identical cli_tool/systemd storage interval (default 30m; 0 disables)")
 	diskManifestSigningKey := fs.String("disk-manifest-signing-key", "", "private RSA PEM key for exact disk action grants; local helper public key must be independently pinned")
-	usageToolCallLimitStr := fs.String("usage-tool-call-limit", os.Getenv("CLAWCTL_USAGE_TOOL_CALL_LIMIT"), "maximum tool-call map entries per usage upload (default 1000)")
 	growthRate := fs.String("disk-growth-gb-per-hour", os.Getenv("CLAWCTL_DISK_GROWTH_GB_PER_HOUR"), "disk growth threshold in GB/hour (default 10)")
 	growthWindow := fs.String("disk-growth-window-minutes", os.Getenv("CLAWCTL_DISK_GROWTH_WINDOW_MINUTES"), "disk growth window minutes (default 30)")
 	diskOpsV2Writes := fs.Bool("disk-ops-v2-writes", false, "enable human-admin disk policy changes and safe cleanup jobs; targets require disk_ops_v2")
@@ -618,10 +617,6 @@ func serve(argv []string) {
 		log.Fatal(err)
 	}
 
-	usageToolCallLimit, err := parseUsageToolCallLimit(*usageToolCallLimitStr)
-	if err != nil {
-		log.Fatalf("invalid usage upload limit: %v", err)
-	}
 	terminalIdleTimeout, terminalMaxLifetime, err := parseTerminalLimits(*terminalIdleTimeoutStr, *terminalMaxLifetimeStr)
 	if err != nil {
 		log.Fatalf("invalid terminal limit configuration: %v", err)
@@ -763,9 +758,6 @@ func serve(argv []string) {
 	if objectBlobs != nil {
 		operatorService.SetArtifactBlobPublisher(objectref.Publisher{Backend: objectBlobs, Store: st})
 		log.Printf("object storage: %s", objectBlobSummary)
-	}
-	if err := st.ConfigureUsageToolCallLimit(usageToolCallLimit); err != nil {
-		log.Fatal(err)
 	}
 	growthDefaults := store.DiskGrowthPolicy{GBPerHour: 10, WindowMinutes: 30}
 	if *growthRate != "" {

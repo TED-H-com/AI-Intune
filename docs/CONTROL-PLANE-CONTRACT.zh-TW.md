@@ -528,7 +528,7 @@ product bar、workload/resource navigation、breadcrumb 與 document title。主
 
 Retention Maintenance 由 Web、operator JSON、strict client 與 HTTP-first CLI 共用同一個
 operator service。Status 明列 active policy、revision 與最近一次清理；preview 固定 Hub
-evaluation time、秒級 policy、revision、五張表的 exact boundary/deleted/protected-newest counts
+evaluation time、秒級 policy、revision、七張表的 exact boundary/deleted/protected-newest counts
 與 `DELETE N ROWS`。Apply 重新計算同一份 preview，stale scope/revision fail closed，並在一個
 transaction 提交 deletion、每表 retention ledger、immutable idempotency receipt 與 structured
 audit。Zero-row preview 不建立 apply action；明示 direct DB 仍須通過 stopped-service writer fence。
@@ -591,14 +591,13 @@ error text。所有文字使用共用 scrub/truncation metadata，完成回合�
 資料揭露由 `/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
 `GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
 `clawctl-hub machine data` 共用同一份目錄。它回答的是「這個 Hub 手上有這台機器的什麼」：
-20 類資料涵蓋 71 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。
+18 類資料涵蓋 62 張存有裝置資料的表，其中 8 類會按時間清除部分或全部資料。
 每類列出來源、內容、自由文字、保留期、退役後的影響和查看頁面。
-目錄涵蓋兩個資料庫，包含從屬與共用資料。每張表只計一次，用量核准和磁碟核准只計入各自的類別。
+目錄涵蓋兩個資料庫，包含從屬與共用資料。每張表只計一次。
 
 - **錯誤紀錄**包含經 Hub 遮蔽敏感內容的裝置警告與錯誤，依指紋和裝置時間各存一筆。每台裝置在任一小時內最多儲存 240 筆，超出上限而未儲存的紀錄筆數和發生次數，以世界協調時間按裝置逐小時統計。紀錄自收到起保留 30 天，統計自收到當小時的整點起保留 30 天，最新一筆也會到期。
 - **磁碟清理**的已完成報告和磁碟壓力紀錄自建立起保留 30 天，未完成的上傳保留 24 小時。每台裝置每個範圍的計時器歷史最多 10 筆，保留 14 天，最新一筆永遠保留。告警清除後保留 90 天。金絲雀測試結果按世界協調時間保留 90 個日曆日，包含今天。預留新通知名額時，清除超過 48 小時的通知預算紀錄。成長樣本自收到起保留 25 小時。核准、清單、隔離與還原紀錄、到期工作、摘要、指派、權責、最後收到計時器回報的時間、未清除的告警和最新掛載點速率不按時間清除。
 - **無進展迴圈證據**依目前的取樣視窗清除。Hub 收到任一裝置的活動回報時，會清除已滿一個視窗的樣本與閒置超過 24 小時的串流基準。有進展或事件解決時會清除對應樣本。事件歷史不按時間清除。
-- **AI 用量**依各組現行原則中最長的保留期計算。沒有已發佈的原則時，每日總計、帳號和上傳收據分別自當日、最後出現或收到時起保留 400 天。每小時的用量自該小時起保留 30 天。工作階段、工作單、建議和相關核准分別自最後更新、當日或建立時起保留 90 天。建議延後處理期間，若預定重新開啟時間較晚，建議和目前的核准改從該時間起算。重新開啟後就清除該時間。保留檔案重送檢查點，不儲存任務標籤。
 - **指派**包含裝置就緒設定、機隊就緒設定檔和各台 Linux 主機共用的設定檔。
 
 單機頁計入所有列，只有帶有 Hub 時間的列才列入最舊與最新時間。
@@ -808,7 +807,7 @@ hub-01 就是那一格——版號量在 login copy 上，在跑的是 `releases
 ⚠ 版號比大小與軟體清查共用同一個點分數字比較器，理由一樣：字串比會說 1.0.3 比 1.0.13 新。觀
 測到的版號可以是它自己講的，也可以是從 `package.json` 讀的，後者在每一個平面都標示出處。分母
 是名冊上沒有退役的台數，跟註冊報告與軟體清查共用同一份投影；超過 2,000 台或超過 200 個資源時
-拒絕回一份少算的報告。`desired_state` 不在 prune 的五張表裡，所以指派那一側沒有保留期問題；觀
+拒絕回一份少算的報告。`desired_state` 不在 prune 的七張表裡，所以指派那一側沒有保留期問題；觀
 測那一側跟軟體清查一樣是 `newest_kept`。
 
 發佈與指派由 `/reports/profile`、`/reports/profile.csv`、`GET /v1/operator/profile-report` 與

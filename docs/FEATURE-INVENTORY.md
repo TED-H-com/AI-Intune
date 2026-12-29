@@ -211,7 +211,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 130 | `POST /v1/operator/tailnet/peer-ignore-preview` | JSON | Yes, preview | `admin`; stable node ID identity, 1..366-day expiry and the current rule revision |
 | 131 | `PUT /v1/operator/tailnet/peer-ignores/{id}` | JSON | Yes | `admin`; fresh and replay both return `200`, and the replay header and body match; domain state, receipt and audit commit atomically |
 | 132 | `GET /tenant/maintenance` | HTML | Read | `view`; shows the current retention policy, revision, last cleanup and restore drill state |
-| 133 | `POST /tenant/maintenance/retention/prune-preview` | HTML form | Yes, preview | `admin`; uses the current Hub policy to pin the evaluation time, revision, the delete and keep counts of five tables, and the protected newest evidence |
+| 133 | `POST /tenant/maintenance/retention/prune-preview` | HTML form | Yes, preview | `admin`; uses the current Hub policy to pin the evaluation time, revision, the delete and keep counts of seven tables, and the protected newest evidence |
 | 134 | `POST /tenant/maintenance/retention/prunes` | HTML form | Yes | `admin`; literal `DELETE N ROWS`, reason, revision, preview digest and idempotency; deletion, retention ledger, receipt and audit commit atomically |
 | 135 | `GET /v1/operator/maintenance/retention` | JSON | Read | `view`; canonical policy, revision, and a latest state that tells never-run apart from zero-row-run |
 | 136 | `POST /v1/operator/maintenance/retention/prune-preview` | JSON | Yes, preview | `admin`; may state the policy and evaluation time explicitly to the second; returns the exact boundaries/counts/confirmation/digest |
@@ -260,7 +260,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 179 | `GET /machines/{id}/timeline` | HTML | Read | `view`; the event timeline of one device. Registry, health judgement, jobs and operator actions form one line from newest to oldest, and each row comes from the reader that its own page uses; each source states how many rows it read and whether it read them all. The picker and Apply keep the requested 1–30 days (default 7). The one-day summary starts with **Last day:**. Incomplete operator actions link to Audit for the same device and period
 | 180 | `GET /machines/{id}/timeline.csv` | CSV | Read / download | `view`; exports the selected period’s events, then one `incomplete` row per affected source with English guidance and, for operator actions, the Audit path. The file name includes the machine ID. The ticket CSV rules apply (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
 | 181 | `GET /v1/operator/machines/{id}/timeline` | JSON | Read | `view`; the canonical DTO of the same timeline; both ends of the window round to whole seconds to match the audit time filter, and only `days` is accepted
-| 182 | `GET /tenant/data` | HTML | Read | `view`; 20 data categories cover 71 tables with device data. In 10 categories, some or all rows expire by age. Each entry lists contents, source, free text, retention, effect of retirement and where to view it. Disk cleanup, loops and AI usage list their separate periods.
+| 182 | `GET /tenant/data` | HTML | Read | `view`; 18 data categories cover 62 tables with device data. In 8 categories, some or all rows expire by age. Each entry lists contents, source, free text, retention, effect of retirement and where to view it. Disk cleanup and loops list their separate periods.
 | 183 | `GET /machines/{id}/data` | HTML | Read | `view` shows per-device counts including error records and hourly totals above the limit. Only categories with one period have a cutoff. Undated rows count without affecting the oldest and newest times.
 | 184 | `GET /machines/{id}/data.csv` | CSV | Read / download | `view`; exports exactly the categories on screen, no more and no fewer; follows the same CSV contract as tickets and the timeline (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
 | 185 | `GET /v1/operator/data-disclosure` | JSON | Read | `view`; the `schema_version=1` canonical DTO of the disclosure page; accepts no query parameter
@@ -869,7 +869,7 @@ is also captured by the append-only event ledger; the migration backfills only s
 | Feature | Native source / API | UI | Operator API | CLI | Manual action | Next step / dependencies |
 |---|---|---:|---:|---:|---|---|
 | Retention status | `operator.Service.RetentionStatus`; `internal/store/operator_retention.go` | ✅ Maintenance + Dashboard evidence | ✅ | ✅ preview | Read | Policy, revision, never-run/zero-row-run and the last deletion count share a typed contract |
-| Prune preview/apply | `PreviewRetentionPrune` / `ApplyRetentionPrune` | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes, destructive | Evaluation time, policy, counts for four tables, protected newest, typed `DELETE N ROWS`, revision, idempotency, atomic retention ledger/audit |
+| Prune preview/apply | `PreviewRetentionPrune` / `ApplyRetentionPrune` | ✅ preview/confirm | ✅ | ✅ HTTP / break-glass | Yes, destructive | Evaluation time, policy, counts for seven tables, protected newest, typed `DELETE N ROWS`, revision, idempotency, atomic retention ledger/audit |
 | Restore drill preview/run/status | `operator.Service`; `internal/restoredrill`; `internal/store/restore_drill.go` | ✅ preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP / break-glass | Yes, high risk | Fixed standalone backup identity and SHA-256; durable async worker/startup fence; the schema migration and SQLite quick check run on a private copy; the completion stamp is written only on success; the live DB is not replaced |
 | Disk-clean rollout | `operator.Service` disk-clean; `internal/store/maintenance.go`; `internal/store/maintenance_board.go` | ✅ Disk cleanup board; publish, dry run, canary, continue and abandon each have a preview/confirm | ✅ | ✅ `disk_clean_*` | Yes; dry run is reversible, canary and continue delete files (per the profile) | All five steps go through the same operator service, preview digest and idempotency key; an action appears only when the rollout allows it |
 
@@ -1020,8 +1020,8 @@ status API and path-digested MCP disk status expose the same evidence.
 | Threshold and window | Admin form on Attention / Loops | Human UI only | Generic default >50 calls / 10 minutes; bounded sliding window |
 | Acknowledge / resolve | Admin episode buttons | Human UI only | Ack preserves evidence; progress or manual resolution closes an episode; continued calls may reopen |
 
-Legacy agents and uninstrumented tools have unknown coverage. Usage uploads and
-job-event prose are not treated as identical-call evidence. Empty states link to
+Legacy agents and uninstrumented tools have unknown coverage. The detector
+excludes job-event prose from identical-call evidence. Empty states link to
 machines and explain the reporting prerequisite. No process control or deployment
 is performed by loop detection. See [API surface](API-SURFACE.md#loop-episodes-ui-first).
 

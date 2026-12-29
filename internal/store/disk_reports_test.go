@@ -495,32 +495,25 @@ func TestDiskReportUploadRechecksAuthorityInsideWriter(t *testing.T) {
 	}
 }
 
-func TestDiskPressureFallbackIgnoresUsagePolicy(t *testing.T) {
+func TestDiskPressureFallbackIgnoresNonDiskPolicy(t *testing.T) {
 	s, req, now := deepFixture(t)
-	policy := DefaultUsagePolicy()
-	preview, err := UsagePolicyPreviewDigest("usage-default", 0, policy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.PublishUsagePolicy("usage-default", 0, policy, preview, diskAdmin()); err != nil {
-		t.Fatal(err)
-	}
+	insertNonDiskPolicy(t, s)
 	c := healthyCheckin(now.Add(time.Second))
 	c.ScriptV1 = true
 	c.DiskOpsV2 = true
 	c.DiskTotalBytes = 1000
 	c.DiskFreeBytes = 199
-	if err = s.RecordCheckin(req.Targets[0], c, now.Add(time.Second)); err != nil {
+	if err := s.RecordCheckin(req.Targets[0], c, now.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.ReconcileDiskPressure(now.Add(time.Second)); err != nil {
+	if err := s.ReconcileDiskPressure(now.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	var count int
-	if err = s.rdb.QueryRow(`SELECT COUNT(*) FROM jobs`).Scan(&count); err != nil {
+	if err := s.rdb.QueryRow(`SELECT COUNT(*) FROM jobs`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 1 {
-		t.Fatalf("jobs=%d want 1 with one disk policy and one usage policy", count)
+		t.Fatalf("jobs=%d want 1 with one disk policy and one non-disk policy", count)
 	}
 }

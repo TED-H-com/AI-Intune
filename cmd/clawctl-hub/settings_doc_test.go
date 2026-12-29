@@ -76,7 +76,7 @@ func TestHubSettingsDocumentListsEveryServeFlag(t *testing.T) {
 		t.Error(problem)
 	}
 	rows := readHubSettingsRows(t)
-	if len(flags) < 21 {
+	if len(flags) < 20 {
 		t.Fatalf("found %d serve flags", len(flags))
 	}
 	t.Logf("checked %d serve flags", len(flags))

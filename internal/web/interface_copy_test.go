@@ -20,6 +20,7 @@ import (
 )
 
 var forbiddenInterfaceCopy = []string{
+	"U-01",
 	"Suggested names capitalize",
 	"以連字號分隔的單字首字母大寫",
 	"preview kind=device-sync machine=",

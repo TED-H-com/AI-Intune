@@ -40,7 +40,7 @@ func TestEveryMeasuredTableLandsInExactlyOneCategory(t *testing.T) {
 	placed := map[string]DataCategoryKey{}
 	for _, category := range disclosure.Categories {
 		for _, table := range category.Tables {
-			if previous, seen := placed[table]; seen && table != "ops_approvals" {
+			if previous, seen := placed[table]; seen {
 				t.Errorf("%s 同時被 %s 與 %s 講了", table, previous, category.Key)
 			}
 			placed[table] = category.Key
@@ -95,8 +95,8 @@ func TestWhatIsNeverPrunedSaysSo(t *testing.T) {
 			t.Errorf("%s 的文案給了一個天數：%q", key, category.RetentionSentence)
 		}
 	}
-	if disclosure.Timed != 10 {
-		t.Errorf("got %d timed categories, want ten including both usage categories, disk cleanup and loops", disclosure.Timed)
+	if disclosure.Timed != 8 {
+		t.Errorf("got %d timed categories, want eight including disk cleanup and loops", disclosure.Timed)
 	}
 }
 
@@ -464,21 +464,19 @@ func TestEveryDisclosedCategoryCarriesThePinnedSentences(t *testing.T) {
 		DataSourceOperator: "Entered or triggered by operators.",
 	}
 	retentionHeads := map[DataRetentionKind]string{
-		DataRetentionTimed:       "Kept %d days; the newest row of each group is always kept.",
-		DataRetentionKept:        "Not removed by age.",
-		DataRetentionUsagePolicy: fmt.Sprintf("Daily totals, accounts and upload receipts: %d days after the day, last seen or receipt. Hourly windows: %d days after the hour. Sessions, jobs, recommendations and their approvals: %d days after the last update, the day or creation. While snoozed, recommendations and their current approvals expire %d days after the scheduled reopening time. File replay checkpoints are kept. Task labels are not stored.", 400, 30, 90, 90),
-		DataRetentionLoops:       fmt.Sprintf("When the Hub receives activity from any device, it removes samples at least %d seconds old and stream baselines inactive for more than %d hours. Progress or resolution clears the matching samples. Episode history is not removed by age.", categoryOf(t, disclosure, DataCategoryLoops).Retention.WindowSeconds, store.LoopStreamRetentionHours),
+		DataRetentionTimed: "Kept %d days; the newest row of each group is always kept.",
+		DataRetentionKept:  "Not removed by age.",
+		DataRetentionLoops: fmt.Sprintf("When the Hub receives activity from any device, it removes samples at least %d seconds old and stream baselines inactive for more than %d hours. Progress or resolution clears the matching samples. Episode history is not removed by age.", categoryOf(t, disclosure, DataCategoryLoops).Retention.WindowSeconds, store.LoopStreamRetentionHours),
 		DataRetentionDiskClean: fmt.Sprintf("Reports and pressure records last %d days from creation, incomplete uploads %d hours. Timer history per device and scope keeps up to %d entries for %d days, always the latest. Cleared alerts last %d days, canary results %d days including today. New reservations clear notification budgets over %d hours old. Growth samples last %d hours from receipt. Approvals, manifests, quarantine and restore records, expiry jobs, summaries, assignments, ownership, open alerts and latest mount rates are not removed by age.",
 			store.DiskReportRetentionDays, store.DiskUploadRetentionHours, store.DiskTimerHistoryLimit,
 			store.DiskTimerHistoryDays, store.DiskAlertClearedRetentionDays, store.DiskCanaryRetentionDays,
 			store.DiskAlertBudgetRetentionHours, store.DiskGrowthRetentionHours),
 	}
 	retirementSentences := map[DataRetentionKind]string{
-		DataRetentionTimed:       "Retirement deletes no rows, but no new rows arrive; existing rows expire after the period above.",
-		DataRetentionKept:        "Retirement deletes no rows and no new rows arrive; existing rows are kept.",
-		DataRetentionUsagePolicy: "Expired usage rows continue to be pruned after retirement; file replay checkpoints remain.",
-		DataRetentionLoops:       "Retirement deletes no rows. Activity from other devices still clears expired samples and baselines. Episode history stays.",
-		DataRetentionDiskClean:   "Retirement deletes no rows. The periods above keep running and other records stay, including rollout targets, the last timer receipt and alert delivery status.",
+		DataRetentionTimed:     "Retirement deletes no rows, but no new rows arrive; existing rows expire after the period above.",
+		DataRetentionKept:      "Retirement deletes no rows and no new rows arrive; existing rows are kept.",
+		DataRetentionLoops:     "Retirement deletes no rows. Activity from other devices still clears expired samples and baselines. Episode history stays.",
+		DataRetentionDiskClean: "Retirement deletes no rows. The periods above keep running and other records stay, including rollout targets, the last timer receipt and alert delivery status.",
 	}
 
 	for _, category := range disclosure.Categories {
@@ -552,54 +550,20 @@ func TestMixedRetentionUsesCurrentPeriods(t *testing.T) {
 	if _, err := st.DB().Exec("UPDATE loop_policy SET window_seconds=?", seconds); err != nil {
 		t.Fatal(err)
 	}
-	audit := store.AuditEntry{AuthSubject: "human-admin", AuthMethod: "local-account-session", AuthCapability: "admin", AuthDecision: "AUTHORIZED"}
-	publish := func(name string, revision int64, daily, window, session int) {
-		t.Helper()
-		p := store.DefaultUsagePolicy()
-		p.DailyRetentionDays, p.WindowRetentionDays, p.SessionRetentionDays = daily, window, session
-		digest, err := store.UsagePolicyPreviewDigest(name, revision, p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := st.PublishUsagePolicy(name, revision, p, digest, audit); err != nil {
-			t.Fatal(err)
-		}
+	result, err := service.MachineData(id, store.DefaultRetention(), now)
+	if err != nil {
+		t.Fatal(err)
 	}
-	check := func(daily, window, session int) {
-		t.Helper()
-		result, err := service.MachineData(id, store.DefaultRetention(), now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, key := range []DataCategoryKey{DataCategoryUsageRecords, DataCategoryUsageRecommendations} {
-			c := measuredCategory(t, result, key)
-			r := c.Category.Retention
-			if c.CutoffAt != nil || r.Kind != DataRetentionUsagePolicy || r.DailyDays != daily || r.WindowDays != window || r.SessionDays != session {
-				t.Fatalf("%s periods: %+v", key, c)
-			}
-			for _, want := range []string{fmt.Sprintf("receipts: %d days", daily), fmt.Sprintf("windows: %d days", window), fmt.Sprintf("approvals: %d days", session), fmt.Sprintf("expire %d days after the scheduled reopening time", session)} {
-				if !strings.Contains(c.Category.RetentionSentence, want) {
-					t.Errorf("%s missing %q in %q", key, want, c.Category.RetentionSentence)
-				}
-			}
-		}
-		loops := measuredCategory(t, result, DataCategoryLoops)
-		if loops.CutoffAt != nil || loops.Category.Retention.Kind != DataRetentionLoops ||
-			!strings.Contains(loops.Category.RetentionSentence, fmt.Sprintf("at least %d seconds", seconds)) ||
-			!strings.Contains(loops.Category.RetentionSentence, fmt.Sprintf("more than %d hours", store.LoopStreamRetentionHours)) {
-			t.Errorf("loop retention: %+v", loops)
-		}
-		disk := measuredCategory(t, result, DataCategoryDiskClean)
-		if disk.CutoffAt != nil || disk.Category.Retention.Kind != DataRetentionDiskClean {
-			t.Errorf("disk retention: %+v", disk)
-		}
+	loops := measuredCategory(t, result, DataCategoryLoops)
+	if loops.CutoffAt != nil || loops.Category.Retention.Kind != DataRetentionLoops ||
+		!strings.Contains(loops.Category.RetentionSentence, fmt.Sprintf("at least %d seconds", seconds)) ||
+		!strings.Contains(loops.Category.RetentionSentence, fmt.Sprintf("more than %d hours", store.LoopStreamRetentionHours)) {
+		t.Errorf("loop retention: %+v", loops)
 	}
-	check(400, 30, 90)
-	publish("first", 0, 120, 12, 42)
-	check(120, 12, 42)
-	publish("first", 1, 72, 15, 29)
-	publish("second", 0, 85, 10, 33)
-	check(85, 15, 33)
+	disk := measuredCategory(t, result, DataCategoryDiskClean)
+	if disk.CutoffAt != nil || disk.Category.Retention.Kind != DataRetentionDiskClean {
+		t.Errorf("disk retention: %+v", disk)
+	}
 }
 
 func TestDataDisclosureCategoryTextFitsClientLimit(t *testing.T) {
@@ -613,55 +577,24 @@ func TestDataDisclosureCategoryTextFitsClientLimit(t *testing.T) {
 	}
 }
 
-func TestUsageLifecycleDisclosure(t *testing.T) {
-	category := categoryOf(t, disclosureAt(t, store.DefaultRetention()), DataCategoryUsageRecommendations)
-	for _, want := range []string{"usage_recommendations", "usage_recommendation_cycles"} {
-		found := false
-		for _, table := range category.Tables {
-			if table == want {
-				found = true
-			}
-		}
-		if !found {
-			t.Errorf("recommendation category omits %s", want)
-		}
-	}
-}
-
-func TestUsageApprovalDisclosurePartitionsSharedLedger(t *testing.T) {
-	service, st, machine, now := machineActionsFixture(t, "usage-disclosure", enabledCheckin())
-	audit := store.AuditEntry{AuthSubject: "human-admin", AuthMethod: "local-account-session", AuthCapability: "admin", AuthDecision: "AUTHORIZED"}
-	p := store.DefaultUsagePolicy()
-	digest, err := store.UsagePolicyPreviewDigest("usage", 0, p)
-	if err != nil {
+func TestDiskApprovalDisclosure(t *testing.T) {
+	service, st, machine, now := machineActionsFixture(t, "disk-disclosure", enabledCheckin())
+	if _, err := st.DB().Exec(`INSERT INTO ops_policies(id,kind,revision,body,digest,created_by,created_at)
+		VALUES ('disk','disk',1,'{}','digest','admin',?)`, fmtStoreTime(now)); err != nil {
 		t.Fatal(err)
 	}
-	policy, err := st.PublishUsagePolicy("usage", 0, p, digest, audit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := store.UsageRecommendation{ID: "advice", RuleID: "rule", RuleVersion: 1, MachineID: machine, Scope: "machine", EvidenceDigest: "sha256:" + strings.Repeat("a", 64), EvidenceStart: now.Add(-time.Hour), EvidenceEnd: now, Confidence: "high", Proposer: "rule"}
-	if err = st.CreateUsageRecommendation(r); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = st.CreateOpsApproval(store.OpsApproval{ID: r.ID, MachineID: machine, Operation: "usage-recommendation-v1", PolicyID: policy.ID, PolicyRevision: policy.Revision, PolicyDigest: policy.Digest, ItemDigest: store.UsageRecommendationItemDigest(r)}, audit); err != nil {
+	if _, err := st.DB().Exec(`INSERT INTO ops_approvals(id,state,actor,machine_id,operation,policy_id,policy_revision,policy_digest,item_digest,created_at,deadline)
+		VALUES ('approval','pending','admin',?,'quarantine','disk',1,'digest','items',?,?)`,
+		machine, fmtStoreTime(now), fmtStoreTime(now.Add(30*time.Minute))); err != nil {
 		t.Fatal(err)
 	}
 	result, err := service.MachineData(machine, store.DefaultRetention(), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range result.Categories {
-		switch c.Category.Key {
-		case DataCategoryUsageRecommendations:
-			if c.Rows != 2 || !strings.Contains(c.Category.FreeText, "snooze") || !strings.Contains(strings.Join(c.Category.Tables, ","), "ops_approvals") {
-				t.Fatal(c)
-			}
-		case DataCategoryDiskClean:
-			if c.Rows != 0 {
-				t.Fatal("usage approval counted as disk", c)
-			}
-		}
+	c := measuredCategory(t, result, DataCategoryDiskClean)
+	if c.Rows != 1 || !strings.Contains(strings.Join(c.Category.Tables, ","), "ops_approvals") {
+		t.Fatal("expected one disk approval", c)
 	}
 }
 
