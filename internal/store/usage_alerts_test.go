@@ -89,6 +89,15 @@ func TestUsageAlertRate(t *testing.T) {
 
 func TestUsageAlertStall(t *testing.T) {
 	f := newUsageFixture(t)
+	checkClosed := func(job, reason string) {
+		t.Helper()
+		ref := UsageJobRef("m1", job)
+		var n int
+		err := f.s.db.QueryRow("SELECT count(*) FROM ai_usage_alert_episodes WHERE machine_id='m1' AND light='stall' AND subject=? AND closed_reason=?", ref, reason).Scan(&n)
+		if err != nil || n != 1 {
+			t.Fatalf("%s closed %s: count=%d err=%v", ref, reason, n, err)
+		}
+	}
 	for _, job := range []string{"old", "recover", "retire", ""} {
 		for i := range 3 {
 			f.run("m1", "cron_run_logs", fmtTime(f.now.Add(-time.Duration(i)*time.Minute)), job, "error", 10)
@@ -103,15 +112,15 @@ func TestUsageAlertStall(t *testing.T) {
 	f.count("SELECT count(*) FROM ai_usage_alert_episodes WHERE closed_at IS NULL", 3)
 	f.run("m1", "cron_run_logs", fmtTime(f.now.Add(3*time.Minute)), "recover", "ok", nil)
 	f.sweep(f.now.Add(3 * time.Minute))
-	f.count("SELECT count(*) FROM ai_usage_alert_episodes WHERE subject='recover' AND closed_reason='recovered'", 1)
+	checkClosed("recover", "recovered")
 	f.run("m1", "cron_run_logs", fmtTime(f.now.Add(7*24*time.Hour)), "retire", "other", 0)
 	f.sweep(f.now.Add(8 * 24 * time.Hour))
 	f.count("SELECT count(*) FROM ai_usage_alert_episodes WHERE closed_at IS NULL", 2)
 	f.sweep(f.now.Add(8*24*time.Hour + time.Second))
-	f.count("SELECT count(*) FROM ai_usage_alert_episodes WHERE subject='old' AND closed_reason='no_data'", 1)
+	checkClosed("old", "no_data")
 	if err := f.s.RetireMachine("m1", f.now.Add(9*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	f.sweep(f.now.Add(9 * 24 * time.Hour))
-	f.count("SELECT count(*) FROM ai_usage_alert_episodes WHERE subject='retire' AND closed_reason='machine_retired'", 1)
+	checkClosed("retire", "machine_retired")
 }

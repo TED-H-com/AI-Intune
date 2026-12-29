@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -8,10 +9,14 @@ import (
 )
 
 func TestUsageAlertBodies(t *testing.T) {
+	const jobID = "alpha-nightly"
+	ref := store.UsageJobRef("box/1", jobID)
 	for _, tc := range []struct{ light, lane, subject, kind, line string }{
 		{"budget", "raise", "2026-12-29", "usage-budget:id", "used 125 AI tokens on 2026-12-29 (Asia/Taipei). Daily budget: 100."},
 		{"rate", "raise", "", "usage-rate:id", "used 125 AI tokens in the last 15 minutes. Rate threshold: 100."},
 		{"rate", "recovery", "", "usage-rate:id:recovery", "AI token rate stayed below 80% of 100 for 30 minutes."},
+		{"stall", "raise", ref, "usage-stall:id", "OpenClaw job " + ref + ": the last 5 runs used tokens and the last 3 failed, with no successful run in 100 hours."},
+		{"stall", "recovery", ref, "usage-stall:id:recovery", "OpenClaw job " + ref + " succeeded again."},
 		{"stall", "raise", "job\nname", "usage-stall:id", "OpenClaw job job name: the last 5 runs used tokens and the last 3 failed, with no successful run in 100 hours."},
 		{"stall", "recovery", "job\nname", "usage-stall:id:recovery", "OpenClaw job job name succeeded again."},
 	} {
@@ -19,13 +24,45 @@ func TestUsageAlertBodies(t *testing.T) {
 		if usageAlertKind(d) != tc.kind {
 			t.Error(usageAlertKind(d))
 		}
-		if body := usageAlertBody(d, "Asia/Taipei", ""); body != "box/1 "+tc.line+"\n" {
+		if body := usageAlertBody(d, "Asia/Taipei", ""); body != "box/1 "+tc.line+"\n" || strings.Contains(body, jobID) {
 			t.Error(body)
 		}
 		d.DisplayName = "My\tbox"
-		if body := usageAlertBody(d, "Asia/Taipei", "https://example.test"); body != "My box (box/1) "+tc.line+"\n\u2192 https://example.test/machines/box%2F1\n" {
+		if body := usageAlertBody(d, "Asia/Taipei", "https://example.test"); body != "My box (box/1) "+tc.line+"\n\u2192 https://example.test/machines/box%2F1\n" || strings.Contains(body, jobID) {
 			t.Error(body)
 		}
+	}
+}
+
+func TestUsageAlertSenderStallJobRef(t *testing.T) {
+	f := usageReportFixture(t)
+	fake := &offlineFakeNotifier{}
+	h := hub{store: f.store, notifierOverride: fake}
+	const jobID = "alpha-nightly"
+	ref := store.UsageJobRef(f.machine.id, jobID)
+	now := f.store.Now()
+	run := func(at time.Time, status string) {
+		t.Helper()
+		stamp := at.Format(time.RFC3339)
+		_, err := f.store.DB().Exec(`INSERT INTO ticket_occupancy_observation
+ (observation_id,machine_id,provider,measured_at,received_at,occupant_evidence,job_id,run_status,total_tokens,source)
+ VALUES (?,?,'provider',?,?,'',?,?,10,'cron_run_logs')`, stamp, f.machine.id, stamp, stamp, jobID, status)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 3 {
+		run(now.Add(-time.Duration(i)*time.Minute), "error")
+	}
+	h.sweepUsageAlerts(now)
+	if len(fake.bodies) != 1 || !strings.Contains(fake.bodies[0], "OpenClaw job "+ref+":") || strings.Contains(fake.bodies[0], jobID) {
+		t.Fatalf("stall notifications = %q", fake.bodies)
+	}
+	later := now.Add(time.Minute)
+	run(later, "ok")
+	h.sweepUsageAlerts(later)
+	if len(fake.bodies) != 2 || !strings.Contains(fake.bodies[1], "OpenClaw job "+ref+" succeeded again.") || strings.Contains(fake.bodies[1], jobID) {
+		t.Fatalf("recovery notifications = %q", fake.bodies)
 	}
 }
 

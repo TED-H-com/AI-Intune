@@ -1,9 +1,11 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +152,44 @@ func TestUsageReportOpenClaw(t *testing.T) {
 	if c := total.OpenClaw.Counts; c.Runs != 6 || c.OK != 3 || c.Failed != 1 || c.UnknownTokens != 1 || *total.TotalTokens != 312 || *c.LastOK != f.now || !total.Partial {
 		t.Fatalf("%+v", c)
 	}
+}
+
+func TestUsageReportJobRefs(t *testing.T) {
+	f := newUsageFixture(t)
+	const stalled, healthy = "alpha-nightly", "beta-nightly"
+	for i := range 3 {
+		at := fmtTime(f.now.Add(-time.Duration(i) * time.Minute))
+		f.run(f.id, "cron_run_logs", at, stalled, "error", 10)
+		f.run(f.id, "cron_run_logs", at, healthy, "ok", 20)
+	}
+	ref := UsageJobRef(f.id, stalled)
+	checkReport := func() {
+		t.Helper()
+		r := f.read(f.id, 1)
+		if len(r.Machines) != 1 || r.Machines[0].MachineID != f.id {
+			t.Fatalf("machines = %+v", r.Machines)
+		}
+		if light := r.Machines[0].Lights.Stall; light.State != "suspected" || !slices.Equal(light.Jobs, []string{ref}) {
+			t.Fatalf("stall light = %+v, want only %s", light, ref)
+		}
+		body, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(body), ref) || strings.Contains(string(body), stalled) || strings.Contains(string(body), healthy) {
+			t.Fatalf("unexpected job identifiers in report: %s", body)
+		}
+	}
+	checkReport()
+	f.sweep(f.now)
+	open, err := openUsageEpisodes(f.s.rdb, f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if episodes := open[f.id]; len(episodes) != 1 || episodes[0].light != "stall" || episodes[0].subject != ref {
+		t.Fatalf("open episodes = %+v, want one stall for %s", episodes, ref)
+	}
+	checkReport()
 }
 
 func TestUsageReportStates(t *testing.T) {

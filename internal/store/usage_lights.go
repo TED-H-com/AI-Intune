@@ -1,6 +1,9 @@
 package store
 
 import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
 	"slices"
 	"time"
 )
@@ -31,7 +34,13 @@ type UsageRateLight struct {
 
 type UsageStallLight struct {
 	State string   `json:"state"`
-	Jobs  []string `json:"jobs"`
+	Jobs  []string `json:"jobs"` // machine-scoped job references
+}
+
+// UsageJobRef identifies an OpenClaw job in usage reports and alerts.
+func UsageJobRef(machineID, jobID string) string {
+	sum := sha256.Sum256([]byte(machineID + "\x00" + jobID))
+	return "job-" + hex.EncodeToString(sum[:4])
 }
 
 type usageReading struct {
@@ -113,23 +122,39 @@ func (s *Store) usageReadings(machine string, now time.Time, zone *time.Location
 		return nil, err
 	}
 	defer runs.Close()
-	for runs.Next() {
-		var id, job, at, lastOK string
-		var run usageRun
-		if err := runs.Scan(&id, &job, &at, &run.status, &run.tokens, &lastOK); err != nil {
-			return nil, err
-		}
-		jobs := readings[id].jobs
-		if jobs == nil {
-			continue
-		}
-		if jobs[job] == nil {
-			jobs[job] = &usageJob{lastOK: parseTime(lastOK)}
-		}
-		run.at = parseTime(at)
-		jobs[job].runs = append(jobs[job].runs, run)
+	if err := groupUsageStallRuns(runs, readings, UsageJobRef); err != nil {
+		return nil, err
 	}
-	return readings, runs.Err()
+	return readings, nil
+}
+
+func groupUsageStallRuns(runs *sql.Rows, readings map[string]usageReading, jobRef func(string, string) string) error {
+	var prevMachine, prevJob string
+	var current *usageJob
+	for runs.Next() {
+		var id, jobID, at, lastOK string
+		var run usageRun
+		if err := runs.Scan(&id, &jobID, &at, &run.status, &run.tokens, &lastOK); err != nil {
+			return err
+		}
+		// SQL orders each machine's runs by job ID. Only the first group
+		// for a reference contributes runs or a last success.
+		if id != prevMachine || jobID != prevJob {
+			prevMachine, prevJob = id, jobID
+			current = nil
+			jobs := readings[id].jobs
+			ref := jobRef(id, jobID)
+			if jobs != nil && jobs[ref] == nil {
+				current = &usageJob{lastOK: parseTime(lastOK)}
+				jobs[ref] = current
+			}
+		}
+		if current != nil {
+			run.at = parseTime(at)
+			current.runs = append(current.runs, run)
+		}
+	}
+	return runs.Err()
 }
 
 func usageBudgetState(b *int64, today int64, open bool) string {
@@ -158,9 +183,9 @@ func usageRateState(r *int64, recent int64, minutes int, open bool) string {
 	}
 }
 
-func usageStalled(v UsageAlertValues, name string, job *usageJob, now time.Time) bool {
+func usageStalled(v UsageAlertValues, ref string, job *usageJob, now time.Time) bool {
 	cutoff := now.Add(-time.Duration(v.StallHours) * time.Hour)
-	if name == "" || len(job.runs) < max(v.StallRuns, v.StallFailures) || !job.runs[0].at.After(cutoff) || job.lastOK.After(cutoff) {
+	if ref == "" || len(job.runs) < max(v.StallRuns, v.StallFailures) || !job.runs[0].at.After(cutoff) || job.lastOK.After(cutoff) {
 		return false
 	}
 	for _, run := range job.runs[:v.StallRuns] {
@@ -189,9 +214,9 @@ func usageLights(v UsageAlertValues, r usageReading, open []usageEpisode, day st
 			jobs = append(jobs, e.subject)
 		}
 	}
-	for name, job := range r.jobs {
-		if usageStalled(v, name, job, now) {
-			jobs = append(jobs, name)
+	for ref, job := range r.jobs {
+		if usageStalled(v, ref, job, now) {
+			jobs = append(jobs, ref)
 		}
 	}
 	stall := "none"

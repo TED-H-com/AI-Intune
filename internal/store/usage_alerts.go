@@ -88,15 +88,15 @@ func usageRaises(v UsageAlertValues, r usageReading, day string, now time.Time) 
 	if usageRateState(v.Rate15mTokens, r.recent, r.minutes, false) == "high" {
 		raises = append(raises, usageRaise{light: "rate", value: r.recent, threshold: *v.Rate15mTokens})
 	}
-	for name, job := range r.jobs {
-		if !usageStalled(v, name, job, now) {
+	for ref, job := range r.jobs {
+		if !usageStalled(v, ref, job, now) {
 			continue
 		}
 		var tokens int64
 		for _, run := range job.runs[:v.StallRuns] {
 			tokens = usageSum(tokens, run.tokens)
 		}
-		raises = append(raises, usageRaise{light: "stall", subject: name, value: tokens, threshold: int64(v.StallHours),
+		raises = append(raises, usageRaise{light: "stall", subject: ref, value: tokens, threshold: int64(v.StallHours),
 			runs: v.StallRuns, failures: v.StallFailures, anchor: fmtTime(job.runs[0].at)})
 	}
 	return raises

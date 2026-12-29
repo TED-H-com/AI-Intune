@@ -7,6 +7,46 @@ import (
 	"time"
 )
 
+func TestUsageJobRef(t *testing.T) {
+	const want = "job-6c011ee8"
+	if got := UsageJobRef("m-1", "nightly"); got != want {
+		t.Fatalf("job reference = %q, want %q", got, want)
+	}
+	if UsageJobRef("m-2", "nightly") == want {
+		t.Fatal("same reference on both machines")
+	}
+}
+
+func TestUsageJobRefCollision(t *testing.T) {
+	f := newUsageFixture(t)
+	// Insert the successful job first. Query order gives alpha the reference.
+	f.run("m1", "cron_run_logs", fmtTime(f.now), "beta", "ok", 10)
+	earlier := f.now.Add(-time.Minute)
+	f.run("m1", "cron_run_logs", fmtTime(earlier), "alpha", "error", 20)
+	f.run("m2", "cron_run_logs", fmtTime(f.now), "beta", "ok", 30)
+	rows, err := f.s.rdb.Query(usageStallQuery, "", fmtTime(earlier), fmtTime(f.now.Add(time.Second)), 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	readings := map[string]usageReading{
+		"m1": {jobs: map[string]*usageJob{}},
+		"m2": {jobs: map[string]*usageJob{}},
+	}
+	const ref = "job-12345678"
+	if err := groupUsageStallRuns(rows, readings, func(string, string) string { return ref }); err != nil {
+		t.Fatal(err)
+	}
+	a := readings["m1"].jobs[ref]
+	if len(readings["m1"].jobs) != 1 || a == nil || !a.lastOK.IsZero() || !slices.Equal(a.runs, []usageRun{{earlier, "error", 20}}) {
+		t.Fatalf("first job on m1 = %+v", a)
+	}
+	b := readings["m2"].jobs[ref]
+	if len(readings["m2"].jobs) != 1 || b == nil || !b.lastOK.Equal(f.now) || !slices.Equal(b.runs, []usageRun{{f.now, "ok", 30}}) {
+		t.Fatalf("independent job on m2 = %+v", b)
+	}
+}
+
 func TestUsageReadings(t *testing.T) {
 	f := newUsageFixture(t)
 	f.now = time.Date(2026, 12, 29, 5, 20, 0, 0, time.UTC)
@@ -47,8 +87,9 @@ func TestUsageReadings(t *testing.T) {
 		r.today != *report.Machines[0].TotalTokens || r.recent != 9+12+13+14+15 || r.minutes != 6 {
 		t.Fatalf("readings %+v report %+v", data, report)
 	}
-	if r.jobs[""] != nil || r.jobs["end"] == nil || len(r.jobs["a"].runs) != 2 || r.jobs["a"].runs[0].tokens != 13 ||
-		r.jobs["a"].runs[1].tokens != 12 || fmtTime(r.jobs["a"].lastOK) != at(-60) {
+	a := r.jobs[UsageJobRef("m1", "a")]
+	if r.jobs[""] != nil || r.jobs[UsageJobRef("m1", "")] != nil || r.jobs[UsageJobRef("m1", "end")] == nil ||
+		a == nil || len(a.runs) != 2 || a.runs[0].tokens != 13 || a.runs[1].tokens != 12 || fmtTime(a.lastOK) != at(-60) {
 		t.Fatal(r.jobs)
 	}
 }
@@ -146,10 +187,13 @@ func TestUsageLightRules(t *testing.T) {
 	v.Rate15mTokens = &n
 	v.StallRuns, v.StallFailures = 1, 1
 	job := &usageJob{runs: []usageRun{good}}
-	r := usageReading{jobs: map[string]*usageJob{"c": job, "a": job}}
-	open := []usageEpisode{{light: "budget", subject: "today"}, {light: "rate"}, {light: "stall", subject: "b"}, {light: "stall", subject: "c"}}
+	a, b, c := UsageJobRef("m1", "a"), UsageJobRef("m1", "b"), UsageJobRef("m1", "c")
+	r := usageReading{jobs: map[string]*usageJob{c: job, a: job}}
+	open := []usageEpisode{{light: "budget", subject: "today"}, {light: "rate"}, {light: "stall", subject: b}, {light: "stall", subject: c}}
 	lights := usageLights(v, r, open, "today", now)
-	if lights.Budget.State != "over" || lights.Rate.State != "high" || lights.Stall.State != "suspected" || !slices.Equal(lights.Stall.Jobs, []string{"a", "b", "c"}) {
+	want := []string{a, b, c}
+	slices.Sort(want)
+	if lights.Budget.State != "over" || lights.Rate.State != "high" || lights.Stall.State != "suspected" || !slices.Equal(lights.Stall.Jobs, want) {
 		t.Fatal(lights)
 	}
 	if usageLights(v, r, open, "tomorrow", now).Budget.State != "within" {

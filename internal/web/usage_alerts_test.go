@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
 func usageForm() url.Values {
@@ -141,7 +143,10 @@ func TestUsageLightsWeb(t *testing.T) {
 			return mustText(t, navigationLocale(lang), "usage.light."+key, args...)
 		}
 		body := html.UnescapeString(getInLanguage(t, s, "/machines/"+id, lang))
-		usageContains(t, body, text("high")+" \u00b7 "+text("rate_detail", 30), text("suspected"), "<li>"+text("job", "nightly")+"</li>")
+		usageContains(t, body, text("high")+" \u00b7 "+text("rate_detail", 30), text("suspected"), "<li>"+text("job", store.UsageJobRef(id, "nightly"))+"</li>")
+		if strings.Contains(body, "nightly") {
+			t.Error("machine page contains the raw job ID")
+		}
 		fleet := getInLanguage(t, s, "/reports/usage", lang)
 		usageContains(t, fleet, "Asia/Taipei", text("budget"), text("rate"), text("stall"), "<td>"+text("over")+"</td>", "<td>"+text("high")+"</td>", "<td>"+text("suspected")+"</td>", "<td></td><td></td><td></td>")
 	}
