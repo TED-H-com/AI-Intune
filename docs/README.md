@@ -56,6 +56,7 @@ Every document under `docs/`, grouped by purpose. The [README](../README.md) nam
 
 ## Design notes
 
+- [AI Group Policy v1: roles, policy helper, receipts and usage](design/ai-group-policy.md)
 - [Design: Fleet error logging, Hub upload, and automatic GitHub Issues](design/fleet-error-logging.md)
 - [Hub as hands: moving bot procedures onto the Hub](design/HUB-AS-HANDS.md)
 - [Hub Phase 2: Standard Operations](design/HUB-PHASE2-STANDARD-OPS.md)

@@ -71,6 +71,7 @@ clawctl-hub ai-role assign --machine box1 --inherit --confirm box1
 ```
 
 The [operator API](API-SURFACE.md) previews the canonical document, digest, differences, targets and count of older pins. Assignment previews list affected machines, effective roles before and after, and delivery eligibility. Eligible service tokens can use `ai-role list`, `ai-role show` and `ai-policy report`. The `ai_policy` operator tool reads the report with an optional `machine_id`.
+See the [AI Group Policy v1 design](design/ai-group-policy.md) for the protocol, file ownership rules and trust boundaries.
 
 ## Use the console
 
