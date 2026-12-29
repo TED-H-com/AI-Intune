@@ -3572,7 +3572,7 @@ for suite in "$ROOT"/ops/test-*.sh "$ROOT"/ops/*/test-*.sh; do
 	[ -f "$suite" ] || continue
 	suite=${suite#"$ROOT"/}
 	[ "$suite" = ops/test-ops.sh ] && continue
-	grep -q -F "$suite" "$ROOT/ops/test-ops.sh" "$ROOT/.github/workflows/ci.yml" || unwired="$unwired $suite"
+	grep -q -F "$suite" "$ROOT/ops/test-ops.sh" "$ROOT/.github/workflows/ci.yml" "$ROOT/.github/workflows/ai-policy-lab.yml" || unwired="$unwired $suite"
 done
 if [ -z "$unwired" ]; then
 	passed=$((passed + 1))
