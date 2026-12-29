@@ -102,6 +102,7 @@ var consoleQuerySamples = map[string]map[string]string{
 	"GET /machines/enrollment":       {"name": ""},
 	"GET /machines/host-profile":     {"saved": ""},
 	"GET /machines/join":             {"rejected": ""},
+	"GET /ai-policy/roles/{role}":    {"revision": "0"},
 	"GET /readiness":                 {"machine": "missing"},
 	"GET /machines/lifecycle":        {"cursor": "bad"},
 	"GET /updates":                   {"section": "bad", "cursor": "bad"},
@@ -170,7 +171,9 @@ func TestConsoleQueryCoverage(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := verifiedWebRequest(httptest.NewRequest("GET", u.Path+"?"+q.Encode(), nil), "example.com/cap/clawctl-admin")
 			mux.ServeHTTP(rec, req)
-			if rec.Code >= 400 && rec.Code < 500 {
+			if pattern == "GET /ai-policy/roles/{role}" {
+				checkAIRoleQueryRefusal(t, rec, q.Encode())
+			} else if rec.Code >= 400 && rec.Code < 500 {
 				if u.Path == errorRecordsPath {
 					if key == "cursor" {
 						checkErrorRecordRefusal(t, rec, path, "Open the first page", "")

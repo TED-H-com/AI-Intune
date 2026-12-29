@@ -1,0 +1,55 @@
+{{define "ai_assignment_review.html"}}{{template "head" .}}
+{{$l := $.Locale}}{{$r := .AIAssignmentReview}}{{$p := $r.Preview}}
+<div class="page-heading"><div>
+  <h1>{{$l.Title}}</h1>
+  <p>{{$l.T "ai_assignment.review.revision" $p.CurrentRevision $p.AssignmentRevision}}</p>
+  <p>{{$l.T "ai_assignment.review.changes" $r.Changed}}</p>
+</div></div>
+
+<div class="panel">
+<div class="table-scroll" role="region" aria-label="{{$l.T "ai_assignment.review.assignment"}}" tabindex="0">
+<table class="detail-table">
+<caption class="sr-only">{{$l.T "ai_assignment.review.assignment"}}</caption>
+<tbody>
+  <tr><th class="col-230">{{$l.T "ai_assignment.review.target"}}</th><td>{{$l.Text $r.ScopeLabel}} {{with $r.DeviceName}}{{.}} {{end}}<span class="mono">{{$r.ScopeID}}</span></td></tr>
+  <tr><th>{{$l.T "ai_assignment.review.assignment"}}</th><td>{{template "ai_role_link" ($r.Assignment.In $l)}}{{with $r.Digest}} <span class="mono">{{.}}</span>{{end}}</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="devices" class="section-anchor" tabindex="-1">{{$l.T "ai_assignment.review.devices"}}</h2>
+<div class="table-scroll" role="region" aria-label="{{$l.T "ai_assignment.review.devices"}}" tabindex="0">
+<table>
+<caption class="sr-only">{{$l.T "ai_assignment.review.devices"}}</caption>
+<thead><tr>
+  <th>{{$l.T "ai_policy.devices.device"}}</th><th>{{$l.T "ai_assignment.review.before"}}</th>
+  <th>{{$l.T "ai_assignment.review.after"}}</th><th>{{$l.T "ai_assignment.review.delivery"}}</th>
+</tr></thead>
+<tbody>
+{{range $r.Devices}}
+  <tr>
+    <td class="name">{{.DisplayName}}<span class="sub mono">{{.MachineID}}</span></td>
+    <td>{{template "ai_role_link" (.Before.In $l)}}<span class="sub">{{$l.Text .Before.Source}}</span></td>
+    <td>{{template "ai_role_link" (.After.In $l)}}<span class="sub">{{$l.Text .After.Source}}</span></td>
+    <td>{{$l.Text .Eligibility}}</td>
+  </tr>
+{{else}}
+  <tr><td colspan="4" class="empty">{{$l.T "ai_assignment.review.no_devices"}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+<form method="post" action="/ai-policy/assignments" class="review-form">
+  <input type="hidden" name="scope" value="{{$r.Scope}}">
+  <input type="hidden" name="scope_id" value="{{$r.ScopeID}}">
+  <input type="hidden" name="choice" value="{{$r.Choice}}">
+  <input type="hidden" name="expected_assignment_revision" value="{{$p.CurrentRevision}}">
+  <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
+  <input type="hidden" name="idempotency_key" value="{{$r.IdempotencyKey}}">
+  <label><span class="field-label">{{$l.T "ai_policy.review.confirm" $r.ScopeID}}</span><input name="confirm_scope_id" required autocomplete="off"></label>
+  <div class="command-bar form-actions">
+    <button type="submit">{{$l.T "ai_assignment.review.submit"}}</button>
+    <a class="button secondary" href="/ai-policy#assign">{{$l.T "compliance.review.cancel"}}</a>
+  </div>
+</form>
+</div>
+{{template "foot" .}}{{end}}

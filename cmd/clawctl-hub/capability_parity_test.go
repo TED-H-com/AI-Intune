@@ -60,7 +60,6 @@ const (
 )
 
 const (
-	gapAIRoles     = "AI role management and delivery reports are available through the CLI and API only"
 	gapDiskOps     = "disk operations have no clawctl-hub command yet; automation uses clawctl-operator"
 	gapDiskClean   = "disk cleanup has no clawctl-hub command yet; automation uses clawctl-operator"
 	gapCertificate = "certificate monitors have no clawctl-hub command yet; automation uses the operator API"
@@ -84,13 +83,13 @@ var parityAIRolePublish = []string{"ai-role", "publish", "--file", "{ai-draft}",
 var parityAIRoleAssign = []string{"ai-role", "assign", "--machine", "{machine}", "--none", "--confirm", "{machine}"}
 
 var operatorOperationPlanes = map[string]operationPlanes{
-	"GET /v1/operator/ai-roles":                     {gap: gapAIRoles, cli: []string{"ai-role", "list"}},
-	"GET /v1/operator/ai-roles/{role}":              {gap: gapAIRoles, cli: []string{"ai-role", "show", "client"}, setup: [][]string{parityAIRolePublish}},
-	"GET /v1/operator/ai-policy":                    {gap: gapAIRoles, cli: []string{"ai-policy", "report"}},
-	"POST /v1/operator/ai-roles/preview":            {gap: gapAIRoles, cli: parityAIRolePublish},
-	"POST /v1/operator/ai-roles":                    {gap: gapAIRoles, cli: parityAIRolePublish},
-	"POST /v1/operator/ai-role-assignments/preview": {gap: gapAIRoles, cli: parityAIRoleAssign},
-	"POST /v1/operator/ai-role-assignments":         {gap: gapAIRoles, cli: parityAIRoleAssign},
+	"GET /v1/operator/ai-roles":                     {console: []string{"GET /ai-policy"}, cli: []string{"ai-role", "list"}},
+	"GET /v1/operator/ai-roles/{role}":              {console: []string{"GET /ai-policy/roles/{role}"}, cli: []string{"ai-role", "show", "client"}, setup: [][]string{parityAIRolePublish}},
+	"GET /v1/operator/ai-policy":                    {console: []string{"GET /ai-policy", "GET /machines/{id}"}, cli: []string{"ai-policy", "report"}},
+	"POST /v1/operator/ai-roles/preview":            {console: []string{"POST /ai-policy/role-preview"}, cli: parityAIRolePublish},
+	"POST /v1/operator/ai-roles":                    {console: []string{"POST /ai-policy/roles"}, cli: parityAIRolePublish},
+	"POST /v1/operator/ai-role-assignments/preview": {console: []string{"POST /ai-policy/assignment-preview"}, cli: parityAIRoleAssign},
+	"POST /v1/operator/ai-role-assignments":         {console: []string{"POST /ai-policy/assignments"}, cli: parityAIRoleAssign},
 	// Machines
 	"GET /v1/operator/machines": {console: []string{"GET /machines"}, cli: []string{"machines", "list"}},
 	"GET /v1/operator/stale-machines": {console: []string{"GET /machines/lifecycle"},

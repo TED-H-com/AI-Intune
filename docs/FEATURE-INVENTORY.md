@@ -51,12 +51,12 @@ The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_reg
 
 [AI roles and delivery](AI-POLICY.md) covers immutable publication, machine and channel assignments, signed check-in bundles and delivery receipts.
 
-## Baseline of 468 production operations
+## Baseline of 474 production operations
 
-This count is by HTTP method and route: 35 non-operator operations and 433 operator
-operations. Of the operator operations, 209 are operator JSON and 224 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=165`, `operate=54` and `admin=214`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 468-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the error records report, the Attention queue with its acknowledge, defer and reopen decisions, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+This count is by HTTP method and route: 35 non-operator operations and 439 operator
+operations. Of the operator operations, 209 are operator JSON and 230 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=167`, `operate=54` and `admin=218`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 474-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the error records report, the Attention queue with its acknowledge, defer and reopen decisions, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -110,7 +110,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 441 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | No | The `errors:read` token grants access to limited record and occurrence totals by machine and UTC hour when ingest is enabled. Accepts only `since`, once. |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF and JSON (433)
+### Operator HTML/BFF and JSON (439)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
@@ -572,6 +572,12 @@ domain service is in `internal/operator/`.
 | 466 | `POST /v1/operator/ai-role-assignments/preview` | JSON | Yes, preview | `admin` · Review effective roles and delivery eligibility by device. |
 | 467 | `POST /v1/operator/ai-role-assignments` | JSON | Yes | `admin` · Set a machine or channel assignment with `expected_assignment_revision`, preview digest and Idempotency-Key. |
 | 468 | `GET /v1/operator/ai-policy` | JSON | Read | `view` · Effective roles and Delivered receipts. Use `?machine=ID` for latest issue details. |
+| 469 | `GET /ai-policy` | HTML | Read | `view` · Signing state, roles, assignments and delivery by device. |
+| 470 | `GET /ai-policy/roles/{role}` | HTML | Read | `view` · Role document, files, revisions and assignments. |
+| 471 | `POST /ai-policy/role-preview` | HTML form | Yes, preview | `admin` · Review the revision, changes and files. |
+| 472 | `POST /ai-policy/roles` | HTML form | Yes | `admin` · Type the role name to publish the revision. |
+| 473 | `POST /ai-policy/assignment-preview` | HTML form | Yes, preview | `admin` · Review roles before and after assignment and delivery eligibility. |
+| 474 | `POST /ai-policy/assignments` | HTML form | Yes | `admin` · Type the scope ID to confirm the assignment. |
 
 When registrations on the same page share a name, the dashboard, Checks (including the Target menu) and the enrollment report show the first eight characters of each device ID beside the name, even across sections. The device list uses the same labels in findings and tool version headings. The software inventory and the text output of `clawctl-hub report software` also distinguish shared names, for example `Fir · abcd1234`.
 

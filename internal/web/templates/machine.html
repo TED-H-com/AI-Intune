@@ -632,6 +632,37 @@
 {{end}}
 </div>
 
+{{with .MachineAIPolicy}}
+<h2 id="ai-policy" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.ai_policy.heading"}}</h2>
+<div class="panel">
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.ai_policy.heading"}}" tabindex="0">
+  <table class="detail-table">
+  <caption class="sr-only">{{$.Locale.T "machine.ai_policy.heading"}}</caption>
+  <tbody>
+    <tr><th class="col-190">{{$.Locale.T "machine.ai_policy.role"}}</th><td>{{template "ai_role_link" (.Effective.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.source"}}</th><td>{{$.Locale.Text .Effective.Source}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.delivered"}}</th><td>{{template "ai_delivered" (.Delivered.In $.Locale)}}</td></tr>
+    {{with .Latest}}
+    <tr><th>{{$.Locale.T "machine.ai_policy.issued"}}</th><td>{{template "ai_time" .Issued}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.expires"}}</th><td>{{template "ai_time" .Expires}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.execution"}}</th><td>{{$.Locale.Text .Execution}}</td></tr>
+    {{end}}
+  </tbody>
+  </table>
+  </div>
+  {{if and $.Access.CanAdmin .Choices}}
+  <form class="form-grid" method="post" action="/ai-policy/assignment-preview">
+    <input type="hidden" name="scope" value="machine">
+    <input type="hidden" name="target" value="{{.MachineID}}">
+    <label><span class="field-label">{{$.Locale.T "machine.ai_policy.change"}}</span>
+      <select name="choice">{{range .Choices}}<option value="{{.Value}}">{{$.Locale.Text .Label}}</option>{{end}}</select>
+    </label>
+    <div class="command-bar form-actions"><button type="submit">{{$.Locale.T "ai_policy.assign.submit"}}</button></div>
+  </form>
+  {{end}}
+</div>
+{{end}}
+
 {{template "machine_checks" .}}
 <h2 id="jobs" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.jobs.heading"}}</h2>
 <div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.jobs.heading"}}" tabindex="0">

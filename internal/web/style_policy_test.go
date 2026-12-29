@@ -108,6 +108,9 @@ func TestRenderedPagesEmbedOnlyTheHashedStylesheet(t *testing.T) {
 		"schedules":      get(t, s, "/tenant/schedules"),
 		"account layout": renderAccountPage(t),
 	}
+	for name, page := range aiPolicyPreviewPages(t, "en") {
+		pages[name] = page.Body.String()
+	}
 	for name, body := range pages {
 		styles := styleElement.FindAllStringSubmatch(body, -1)
 		if len(styles) != 1 {

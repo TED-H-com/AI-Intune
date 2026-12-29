@@ -20,6 +20,12 @@ import (
 )
 
 var forbiddenInterfaceCopy = []string{
+	"\u5373\u5c07\u63a8\u51fa",
+	"helper not yet",
+	"helper \u5c1a\u672a\u63d0\u4f9b",
+	"receipt 3",
+	"Applied and Checked",
+	"\u5957\u7528\u8207\u6aa2\u67e5\u5373\u5c07",
 	"U-01",
 	"Suggested names capitalize",
 	"以連字號分隔的單字首字母大寫",
@@ -341,6 +347,9 @@ func TestRenderedInterfaceCopy(t *testing.T) {
 	for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
 		for name, path := range pages {
 			assertRenderedInterfaceCopy(t, string(locale)+" "+name, getInLanguage(t, s, path, string(locale)))
+		}
+		for name, page := range aiPolicyPreviewPages(t, string(locale)) {
+			assertRenderedInterfaceCopy(t, string(locale)+" "+name, page.Body.String())
 		}
 		path, filters, devices := enrollmentPathPages(t, string(locale), locale, "copy-review-node")
 		for _, page := range path {

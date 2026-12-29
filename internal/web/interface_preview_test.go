@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,7 +37,7 @@ func TestInterfacePreview(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"dashboard", "enrollment", "devices", "device", "verifiers", "verifier", "compliance", "configuration", "deployments", "reports", "software", "install", "profile", "errors", "error-records", "audit", "changes"} {
+	for _, name := range []string{"dashboard", "enrollment", "devices", "device", "verifiers", "verifier", "compliance", "ai-policy", "ai-role", "configuration", "deployments", "reports", "software", "install", "profile", "errors", "error-records", "audit", "changes"} {
 		if err := os.WriteFile(filepath.Join(dir, name+"-en.html"), []byte(getInLanguage(t, s, pages[name], "en")), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -76,6 +77,10 @@ func interfacePreviewServer(t *testing.T) (*Server, map[string]string) {
 	s, st := newServer(t)
 	s.SetTailnetStatus(tailnet.Status{Available: true, Peers: []tailnet.Peer{{Hostname: "review-candidate", StableID: "review-peer", IP: "100.64.0.2", Online: true}}})
 	id := onlineMachine(t, st, "design-review-device")
+	aiWebSigner(t, st)
+	publishAIWebFixture(t, s, aiWebDraft("client"))
+	assignAIWebFixture(t, s, "machine", id, "role:client:1")
+	assignAIWebFixture(t, s, "channel", "canary", "role:client:1")
 	verifier, _, err := st.RegisterVerifier(store.VerifierKindFleetPeerAgent, "design-review-peer", id, "")
 	if err != nil {
 		t.Fatal(err)
@@ -89,6 +94,7 @@ func interfacePreviewServer(t *testing.T) (*Server, map[string]string) {
 		"readiness": "/readiness", "signins": "/signins", "channels": "/channels",
 		"schedules": "/tenant/schedules", "audit": "/audit", "configuration": "/machines/configuration",
 		"compliance": "/machines/compliance", "diagnostics": "/machines/diagnostics",
+		"ai-policy": "/ai-policy", "ai-role": "/ai-policy/roles/client",
 		"schedule-form": "/tenant/schedules/new", "software": "/reports/software", "install": "/reports/install", "update-report": "/reports/updates",
 		"profile": "/reports/profile", "changes": "/reports/changes", "tickets": "/reports/tickets",
 		"disk-alerts": "/tenant/disk-alerts", "disk-policies": "/tenant/disk-policies", "disk-clean": "/tenant/disk-clean", "approvals": "/tenant/approvals",
@@ -184,6 +190,9 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 		exportInterfaceFixture(t, dir, f.name, renderDiskActionFixture(s, f))
 	}
 	for _, locale := range []string{"en", "zh-Hant"} {
+		for name, page := range aiPolicyPreviewPages(t, locale) {
+			exportInterfaceFixture(t, dir, name+"-"+locale, page)
+		}
 		for _, page := range diskCleanPages(t, locale) {
 			exportInterfaceFixture(t, dir, "disk-clean-"+locale+"-"+page.name, page.response)
 		}
@@ -203,6 +212,51 @@ func TestInterfacePopulatedPreview(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "verifiers-viewer.html"), []byte(viewer), 0600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Keep one device on the first revision while the two canary devices move
+// to the second. Capture each review before applying the change it describes.
+func aiPolicyPreviewPages(t *testing.T, lang string) map[string]*httptest.ResponseRecorder {
+	t.Helper()
+	const role = "engineering-review-and-test-role"
+	const device = "engineering-workstation-with-a-long-display-name"
+	const release = "engineering-workstation-stable-build-and-release"
+	s, st := newServer(t)
+	aiWebSigner(t, st)
+	pinned := aiWebDevice(t, st, release, "stable", "managed")
+	aiWebDevice(t, st, device, "canary", "managed")
+	aiWebDevice(t, st, "monitor-workstation", "canary", "monitor_only")
+	publishAIWebFixture(t, s, aiWebDraft(role))
+	assignAIWebFixture(t, s, "machine", pinned, aiRoleChoice(role, 1))
+	assignAIWebFixture(t, s, "channel", "canary", aiRoleChoice(role, 1))
+
+	next := aiWebRevision(role)
+	draft := url.Values{"draft": {aiRoleDraftText(next)}}
+	pages := map[string]*httptest.ResponseRecorder{
+		"ai-role-review": postFormInLanguage(t, s, "/ai-policy/role-preview", draft, lang),
+	}
+	publish := aiWebReviewFields(t, pages["ai-role-review"], "draft", "expected_revision")
+	publish.Set("confirm_role", role)
+	aiWebRedirect(t, postFormInLanguage(t, s, "/ai-policy/roles", publish, lang), "/ai-policy/roles/"+role, false)
+	pages["ai-role-review-unchanged"] = postFormInLanguage(t, s, "/ai-policy/role-preview", draft, lang)
+	choice := aiRoleChoice(role, 2)
+	pages["ai-assignment-review"] = postFormInLanguage(t, s, "/ai-policy/assignment-preview", aiWebTarget("channel", "canary", choice), lang)
+	assign := aiWebReviewFields(t, pages["ai-assignment-review"], "scope", "scope_id", "choice", "expected_assignment_revision")
+	assign.Set("confirm_scope_id", "canary")
+	aiWebRedirect(t, postFormInLanguage(t, s, "/ai-policy/assignments", assign, lang), "/ai-policy#devices", false)
+	pages["ai-policy-populated"] = getWithLanguage(t, s, "/ai-policy", nil, lang)
+	pages["ai-role-populated"] = getWithLanguage(t, s, "/ai-policy/roles/"+role, nil, lang)
+	for _, name := range []string{"ai-policy-populated", "ai-role-populated"} {
+		aiWebContains(t, pages[name].Body.String(), release, role, `action="/ai-policy/role-preview"`, `action="/ai-policy/assignment-preview"`)
+	}
+	aiWebContains(t, pages["ai-assignment-review"].Body.String(), device, "monitor-workstation")
+	for name, page := range pages {
+		body := aiWebPage(t, page, http.StatusOK)
+		if got := submatch(mainLangRE, body); got != lang {
+			t.Errorf("%s main language = %q, want %q", name, got, lang)
+		}
+	}
+	return pages
 }
 
 func exportInterfaceFixture(t *testing.T, dir, name string, rec *httptest.ResponseRecorder) {

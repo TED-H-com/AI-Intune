@@ -51,12 +51,12 @@ Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.o
 
 [AI 角色與傳遞](AI-POLICY.md) 支援發佈不可變更的版本、按裝置或通道指派，以及查詢傳遞回條。
 
-## 468 個 production operations 基線
+## 474 個 production operations 基線
 
-此數字按 HTTP method + route 計數：35 個 non-operator operations、433 個 operator
-operations；其中 209 個為 operator JSON、224 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=165`、`operate=54`、`admin=214`。這組數字由 route/API/service/Web/CLI
-合約測試固定；468-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
+此數字按 HTTP method + route 計數：35 個 non-operator operations、439 個 operator
+operations；其中 209 個為 operator JSON、230 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=167`、`operate=54`、`admin=218`。這組數字由 route/API/service/Web/CLI
+合約測試固定；474-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
@@ -110,7 +110,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 441 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | 否 | 查詢各裝置每小時的錯誤記錄限制。 |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF 與 JSON（433）
+### Operator HTML/BFF 與 JSON（439）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -572,6 +572,12 @@ domain service 見 `internal/operator/`。
 | 466 | `POST /v1/operator/ai-role-assignments/preview` | JSON | 是，預覽 | `admin` · 逐台檢視生效角色與傳遞資格。 |
 | 467 | `POST /v1/operator/ai-role-assignments` | JSON | 是 | `admin` · 以 `expected_assignment_revision`、預覽摘要和 Idempotency-Key 指派裝置或通道。 |
 | 468 | `GET /v1/operator/ai-policy` | JSON | 讀取 | `view` · 生效角色與傳遞回條。以 `?machine=ID` 取得最新簽發記錄。 |
+| 469 | `GET /ai-policy` | HTML | 讀取 | `view` · 簽章狀態、角色、指派與裝置傳遞狀態。 |
+| 470 | `GET /ai-policy/roles/{role}` | HTML | 讀取 | `view` · 角色文件、檔案、修訂與指派。 |
+| 471 | `POST /ai-policy/role-preview` | HTML form | 是，預覽 | `admin` · 檢閱修訂、變更與檔案。 |
+| 472 | `POST /ai-policy/roles` | HTML form | 是 | `admin` · 輸入角色名稱以發佈修訂。 |
+| 473 | `POST /ai-policy/assignment-preview` | HTML form | 是，預覽 | `admin` · 檢閱指派前後的角色與傳遞資格。 |
+| 474 | `POST /ai-policy/assignments` | HTML form | 是 | `admin` · 輸入範圍 ID 以確認指派。 |
 
 ## Workload / submenu parity matrix
 

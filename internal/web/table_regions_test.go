@@ -29,6 +29,21 @@ func TestTemplateTableRegions(t *testing.T) {
 
 func TestRenderedTableRegions(t *testing.T) {
 	s := enrollmentPathServer(t)
+	checkLabels := func(path, body string, locale navigationLocale, headings []string) {
+		t.Helper()
+		got := checkTableRegions(t, path, body)
+		var want []string
+		for _, key := range headings {
+			label := mustText(t, locale, key)
+			if locale == navigationLocaleTraditionalChinese && label == mustText(t, navigationLocaleEnglish, key) {
+				t.Errorf("%s: %s has no Traditional Chinese translation", path, key)
+			}
+			want = append(want, label)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s (%s) table labels = %q, want %q", path, locale, got, want)
+		}
+	}
 	for _, page := range []struct {
 		path     string
 		headings []string
@@ -40,18 +55,19 @@ func TestRenderedTableRegions(t *testing.T) {
 	} {
 		for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
 			body := getInLanguage(t, s, page.path, string(locale))
-			got := checkTableRegions(t, page.path, body)
-			var want []string
-			for _, key := range page.headings {
-				label := mustText(t, locale, key)
-				if locale == navigationLocaleTraditionalChinese && label == mustText(t, navigationLocaleEnglish, key) {
-					t.Errorf("%s: %s has no Traditional Chinese translation", page.path, key)
-				}
-				want = append(want, label)
-			}
-			if !slices.Equal(got, want) {
-				t.Errorf("%s (%s) table labels = %q, want %q", page.path, locale, got, want)
-			}
+			checkLabels(page.path, body, locale, page.headings)
+		}
+	}
+	for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+		pages := aiPolicyPreviewPages(t, string(locale))
+		for name, headings := range map[string][]string{
+			"ai-policy-populated":      {"ai_policy.roles.heading", "ai_policy.assignments.heading", "ai_policy.devices.heading"},
+			"ai-role-populated":        {"ai_role.document.heading", "ai_role.files.heading", "ai_role.revisions.heading", "ai_role.assignments.heading"},
+			"ai-role-review":           {"ai_role.review.changes.heading", "ai_role.document.heading", "ai_role.files.heading"},
+			"ai-role-review-unchanged": {"ai_role.document.heading", "ai_role.files.heading"},
+			"ai-assignment-review":     {"ai_assignment.review.assignment", "ai_assignment.review.devices"},
+		} {
+			checkLabels(name, pages[name].Body.String(), locale, headings)
 		}
 	}
 }

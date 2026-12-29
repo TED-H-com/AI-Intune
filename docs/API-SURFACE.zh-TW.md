@@ -5,7 +5,7 @@
 > 這是控制面 parity 的帳本，不是行銷功能表。只要正常操作仍只有 CLI，
 > 就留在「缺口」欄；高風險不是把入口藏起來，而是補 RBAC、preview、確認、
 > 冪等與 audit。共同成功語意見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
-> 逐一對照 474 個 HTTP operations（41 non-operator＋433 operator；209 條 operator JSON）、
+> 逐一對照 480 個 HTTP operations（41 non-operator＋439 operator；209 條 operator JSON）、
 > native Store、UI／CLI 與 Intune-style submenu 的完整清單，
 > 見 [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md)。
 
@@ -25,7 +25,7 @@ is off by default and uses its own signature/secret boundary. See [CHANNELS.md](
 
 ## Public local-account routes (Autopilot)
 
-These six operations are included in the 474-operation tally above (41 non-operator + 433 operator). The inventory/contract excludes these six public account operations and totals 468. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
+這六項操作已計入上方的 480 項操作（41 項 non-operator、439 項 operator）。功能清單與控制面合約排除這六項公開帳號操作，共計 474 項。在 `tailscale` 模式下，帳號路由回傳 404。在 `local` 或 `both` 模式下，這些路由將 Host 限定為 `CLAWCTL_PUBLIC_URL`，使用鎖定的安全標頭和 Go CrossOriginProtection，無須既有的操作人員工作階段。
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -36,7 +36,7 @@ These six operations are included in the 474-operation tally above (41 non-opera
 
 | Method | Operator download route | Authority / behavior |
 |---|---|---|
-| `POST` | `/machines/{id}/keyed-installer` | Admin, locked browser security profile and CSRF checks; form `token` + bundle key `arch` (`amd64` / `arm64` for Linux, `darwin-amd64` / `darwin-arm64` for macOS); returns no-store archive embedding Hub URL and pending one-time token without redeeming it. Already included in the 306 operator tally. |
+| `POST` | `/machines/{id}/keyed-installer` | 需有 Admin 權限，套用鎖定的瀏覽器安全設定與 CSRF 檢查。表單提供 `token` 和套件鍵 `arch`（Linux 使用 `amd64` / `arm64`，macOS 使用 `darwin-amd64` / `darwin-arm64`）。回傳禁止快取的封裝檔，內含 Hub URL 和待兌換的一次性權杖。下載時不兌換權杖。已計入上方的 operator 總數。 |
 
 In local mode operator routes use a local admin session, including `/metrics`; in `both`, sessions precede eligible WhoIs fallback. Forwarded identity headers and machine/verifier bearers never authorize operators. The Tailscale-specific explanations below describe the advanced mode. See [Autopilot](AUTOPILOT.md) for setup, expiry, lockout and recovery.
 
@@ -198,13 +198,13 @@ noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規�
 | `POST` | `/v1/operator/setting-assignments/preview` | 指派設定原則 → review | `settings assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的值、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404`；`scope=machine` 時，`scope_id` 不是已登記的機器 ID 回 `404 MACHINE_NOT_FOUND`，已退役的機器回 `409 MACHINE_RETIRED`，與指派本身相同 |
 | `POST` | `/v1/operator/setting-assignments` | typed scope-id confirm | `settings assign --reason ...` | `admin`；scope 只接受 machine（須存在且未退役）或 channel（canary／stable）；指派同一 digest 不產生新 assignment revision；assignment、receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `GET` | `/v1/operator/compliance` | Devices > 合規性 的盤面 | `compliance list` 預設走 discovery HTTP | `view`；一次回已發佈的合規性原則、目前指派、每台的判決與推出那個判決的每一條規則結果（每一條帶型別化的 `finding` 代碼、規則本身與比對值 `observed`／`reported_version`，主控台用它們以瀏覽器語言寫出結果）、原則的不合規動作對每一台做到哪一步（未觸發／寬限中／生效中），以及被停發工作單的台數與判決時間；判決與動作狀態都現算不落表，因為它們是「現在幾點」的函數 |
-| `GET` | `/v1/operator/ai-roles` | — | `ai-role list` | `view` · 簽署狀態、目前的角色版本、固定版本的指派數與現行指派。 |
-| `GET` | `/v1/operator/ai-roles/{role}` | — | `ai-role show ROLE` | `view` · 版本記錄、文件與目標。以 `?revision=N` 選擇版本。 |
-| `POST` | `/v1/operator/ai-roles/preview` | — | `ai-role publish` | `admin` · 驗證草稿並回傳標準文件、差異、目標、固定版本的指派數及預覽摘要。 |
-| `POST` | `/v1/operator/ai-roles` | — | `ai-role publish` | `admin` · 以 `expected_revision`、預覽摘要和 Idempotency-Key 發佈。原有指派仍使用原版本。 |
-| `POST` | `/v1/operator/ai-role-assignments/preview` | — | `ai-role assign` | `admin` · 逐台檢視生效角色與傳遞資格。 |
-| `POST` | `/v1/operator/ai-role-assignments` | — | `ai-role assign` | `admin` · 以 `expected_assignment_revision`、預覽摘要和 Idempotency-Key 指派裝置或通道。 |
-| `GET` | `/v1/operator/ai-policy` | — | `ai-policy report` | `view` · 生效角色與傳遞回條。以 `?machine=ID` 取得最新簽發記錄。 |
+| `GET` | `/v1/operator/ai-roles` | `/ai-policy` | `ai-role list` | `view` · 簽署狀態、目前的角色版本、固定版本的指派數與現行指派。 |
+| `GET` | `/v1/operator/ai-roles/{role}` | `/ai-policy/roles/{role}` | `ai-role show ROLE` | `view` · 版本記錄、文件與目標。以 `?revision=N` 選擇版本。 |
+| `POST` | `/v1/operator/ai-roles/preview` | `/ai-policy/role-preview` | `ai-role publish` | `admin` · 驗證草稿並回傳標準文件、差異、目標、固定版本的指派數及預覽摘要。 |
+| `POST` | `/v1/operator/ai-roles` | `/ai-policy/roles` | `ai-role publish` | `admin` · 以 `expected_revision`、預覽摘要和 Idempotency-Key 發佈。原有指派仍使用原版本。 |
+| `POST` | `/v1/operator/ai-role-assignments/preview` | `/ai-policy/assignment-preview` | `ai-role assign` | `admin` · 逐台檢視生效角色與傳遞資格。 |
+| `POST` | `/v1/operator/ai-role-assignments` | `/ai-policy/assignments` | `ai-role assign` | `admin` · 以 `expected_assignment_revision`、預覽摘要和 Idempotency-Key 指派裝置或通道。 |
+| `GET` | `/v1/operator/ai-policy` | `/ai-policy`, `/machines/{id}` | `ai-policy report` | `view` · 生效角色與傳遞回條。以 `?machine=ID` 取得最新簽發記錄。 |
 | `POST` | `/v1/operator/compliance-policies/preview` | 發佈合規性原則 → review | `compliance publish --preview` | `admin`；純讀；回 current/next revision、canonical rules digest、preview digest、是否 unchanged、不合規動作各自會做什麼與寬限期怎麼算的說明，以及今天由這個原則判決的機器數 |
 | `POST` | `/v1/operator/compliance-policies` | typed policy-id confirm | `compliance publish --reason ...` | `admin`；`expected_revision` 不符回 `409`，preview digest 不符回 `412`；`actions[]` 寫在原則文件裡（目前唯一一種是 `block_jobs`，`grace_seconds` 0–86400），所以換寬限期或拿掉動作都是新的 revision；`block_jobs` 至少需要一條可觸發停發的規則，否則預覽與發佈都會被拒絕。同一組規則與動作換順序寫仍是同一份，不產生新 revision；policy row、idempotency receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `POST` | `/v1/operator/compliance-assignments/preview` | 指派合規性原則 → review | `compliance assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的規則與不合規動作、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404`；`scope=machine` 時，`scope_id` 不是已登記的機器 ID 回 `404 MACHINE_NOT_FOUND`，已退役的機器回 `409 MACHINE_RETIRED`，與指派本身相同 |
@@ -553,7 +553,7 @@ machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root 
 | ignore / unignore peer | ✅ preview/confirm | ✅ preview/PUT | ✅ `tailnet ignore|unignore` HTTP／break-glass | Reason、expiry、revision、typed hostname confirm、idempotency 與 atomic audit |
 | 裝置設定原則（發佈／指派／套用狀態）| ✅ Devices > Configuration＋兩個確認頁 | ✅ board/preview/publish/preview/assign | ✅ `settings list/publish/assign` HTTP | Hub 每次 check-in 下發 effective settings 與其 digest，agent 回送它**實際在跑**的 digest，盤面只用這兩個 digest 的比較判定套用與否；不數心跳間隔、不讀 agent log。同值重發不產生 revision，`expected_revision` 不符明確 `409`。目前設定集合只有 check-in 與 observation 兩個間隔 |
 | 裝置合規性（規則發佈／指派／判決／不合規動作）| ✅ Devices > 合規性＋兩個確認頁 | ✅ board/preview/publish/preview/assign | ✅ `compliance list/publish/assign` HTTP | 六種規則涵蓋報到新鮮度、Agent 版本、設定套用狀態、磁碟剩餘空間、是否接受工作單及軟體指派。Hub 每次讀取時都會計算判決與各項規則結果。未指派原則的裝置不予評估。缺少量測資料時不能判為符合，任何一條規則未通過則判為不符合。可觸發停發的規則持續未通過達寬限期時，`block_jobs` 會停發工作單，並以 `noncompliant` 為由將裝置排除在新部署之外。Hub 只用可觸發停發的規則判斷當下與每次報到時的動作。這些規則都沒有失敗時，寬限期重新起算，裝置可再次領取工作單 |
-| AI 角色與傳遞 | — | ✅ | ✅ | [發佈、指派與簽發記錄](AI-POLICY.md) |
+| AI 角色與傳遞 | ✅ 裝置 > AI 政策、角色頁與兩個確認頁 | ✅ | ✅ | [發佈、指派與簽發記錄](AI-POLICY.md) |
 | prune | ✅ Maintenance preview/confirm | ✅ status/preview/apply | ✅ HTTP／break-glass | 已共用秒級 policy、evaluation time、revision 與八張表 exact counts；typed destructive confirmation、protected-newest evidence、idempotency 與 atomic delete/ledger/receipt/audit 已交付 |
 | restore drill | ✅ Maintenance preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP／break-glass | 固定 standalone backup 身分與 SHA-256；durable async worker/startup fence；私有副本執行 production schema migration 與 SQLite quick check；成功才寫完成章，永不替換 live DB |
 | Changes read | ✅ | ✅ safe projection | ✅ `report changes` HTTP | transition 與 endpoint delta 語意分離；Hub clock window、bounded paging、retention/malformed coverage 與 raw-evidence redaction 已交付；bare `report` 保留 legacy daily preview |

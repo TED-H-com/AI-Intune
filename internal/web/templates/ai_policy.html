@@ -1,0 +1,81 @@
+{{define "ai_policy.html"}}{{template "head" .}}
+{{$l := $.Locale}}{{$v := .AIPolicy}}
+<div class="page-heading"><div>
+  <h1>{{$l.T "ai_policy.heading"}}</h1>
+  <p>{{$l.T "ai_policy.summary"}}</p>
+</div></div>
+
+<div class="metric-grid">
+{{range $v.Metrics}}
+  <div class="metric-card">
+    <div class="metric-label">{{$l.Text .Status.Label}}</div>
+    <div class="metric-value">{{.Count}}</div>
+    <div class="metric-note metric-state"><span class="dot {{.Status.Tone}}" aria-hidden="true"></span>{{$l.Text .Note}}</div>
+  </div>
+{{end}}
+</div>
+
+<h2 id="signing" class="section-anchor" tabindex="-1">{{$l.T "ai_policy.signing.heading"}}</h2>
+<div class="panel">
+  {{if $v.Signing}}
+  {{$parts := $v.SigningParts ($l.T "ai_policy.signing.configured" $v.KeyID)}}
+  <p>{{index $parts 0}}<span class="mono">{{$v.KeyID}}</span>{{index $parts 1}}</p>
+  {{else}}
+  <p>{{$l.T "ai_policy.signing.missing"}}</p>
+  {{if $.Access.CanAdmin}}
+  <p>{{$l.T "ai_policy.signing.create"}} <code>{{$v.KeygenCommand}}</code></p>
+  <p>{{$l.T "ai_policy.signing.restart"}} <code>{{$v.ServeCommand}}</code></p>
+  {{end}}
+  {{end}}
+</div>
+
+<h2 id="roles" class="section-anchor" tabindex="-1">{{$l.T "ai_policy.roles.heading"}}</h2>
+<div class="panel table-panel" role="region" aria-label="{{$l.T "ai_policy.roles.heading"}}" tabindex="0">
+<table>
+<caption class="sr-only">{{$l.T "ai_policy.roles.caption"}}</caption>
+<thead><tr>
+  <th>{{$l.T "ai_policy.roles.role"}}</th><th>{{$l.T "ai_policy.roles.revision"}}</th><th>{{$l.T "ai_policy.roles.digest"}}</th>
+  <th>{{$l.T "ai_policy.roles.assignments"}}</th><th>{{$l.T "ai_policy.roles.published"}}</th>
+</tr></thead>
+<tbody>
+{{range $v.Roles}}
+  <tr>
+    <td class="name"><a href="/ai-policy/roles/{{.Role}}">{{.Role}}</a></td>
+    <td class="mono">{{.Revision}}</td><td class="mono">{{.Digest}}</td>
+    <td>{{.Assignments}}{{if .Older}}<span class="sub">{{$l.T "ai_policy.roles.older" .Older}}</span>{{end}}</td>
+    <td class="small">{{template "ai_time" .Published}}<span class="sub">{{$l.T "ai_policy.by" .CreatedBy}}</span></td>
+  </tr>
+{{else}}
+  <tr><td colspan="5" class="empty">{{$l.T "ai_policy.roles.empty"}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+
+{{template "ai_publish_form" .}}
+{{template "ai_assignments" .}}
+{{template "ai_assign_form" .}}
+
+<h2 id="devices" class="section-anchor" tabindex="-1">{{$l.T "ai_policy.devices.heading"}}</h2>
+<div class="panel table-panel" role="region" aria-label="{{$l.T "ai_policy.devices.heading"}}" tabindex="0">
+<table>
+<caption class="sr-only">{{$l.T "ai_policy.devices.caption"}}</caption>
+<thead><tr>
+  <th>{{$l.T "ai_policy.devices.device"}}</th><th>{{$l.T "ai_policy.devices.role"}}</th>
+  <th>{{$l.T "ai_policy.devices.source"}}</th><th>{{$l.T "ai_policy.devices.delivered"}}</th>
+</tr></thead>
+<tbody>
+{{range $v.Devices}}
+  <tr>
+    <td class="name"><a href="/machines/{{.MachineID}}#ai-policy">{{.DisplayName}}</a><span class="sub mono">{{.MachineID}}</span></td>
+    <td>{{template "ai_role_link" (.Effective.In $l)}}</td>
+    <td>{{$l.Text .Effective.Source}}</td>
+    <td>{{template "ai_delivered" (.Delivered.In $l)}}</td>
+  </tr>
+{{else}}
+  <tr><td colspan="4" class="empty">{{$l.T "ai_policy.devices.empty"}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{template "foot" .}}{{end}}

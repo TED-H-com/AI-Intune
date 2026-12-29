@@ -72,6 +72,15 @@ clawctl-hub ai-role assign --machine box1 --inherit --confirm box1
 
 The [operator API](API-SURFACE.md) previews the canonical document, digest, differences, targets and count of older pins. Assignment previews list affected machines, effective roles before and after, and delivery eligibility. Only the three reads accept eligible service tokens. The `ai_policy` operator tool reads the report with an optional `machine_id`.
 
+## Use the console
+
+Open **Devices > AI policy** to check the signing key, published roles, assignments and each device's **Delivered** status. Select a role to see its document, files, revisions and assignments. Select a revision to inspect or assign that version.
+
+- **Publish a role.** As an administrator, paste the `ai-role/v1` document and select **Preview publish**. Review the changes and files. Type the role name exactly and publish the revision. Existing assignments keep their revision.
+- **Assign a role.** With signing configured, choose a device or channel and enter the device name or ID, or the channel name. Choose a role revision or **No role**. For a device, you can also choose **Use the channel assignment**. Select **Preview assignment**, review the affected devices and type the scope ID shown on the page. Select **Assign**.
+
+Select a device to open its **AI policy** section. It shows the effective role, assignment source and delivery receipt. The latest issue includes its issue time, expiry and mode. Administrators can use **Change role** here when signing is configured.
+
 ## Read Delivered
 
 The receipt tracks the latest signed envelope at check-in. An accepted digest confirms agent receipt. It does not establish file contents or enforcement. Retired devices are excluded from the report. A single-machine report includes the latest issue revision, execution mode, envelope digest, issue time and expiry.

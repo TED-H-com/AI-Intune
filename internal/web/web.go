@@ -257,6 +257,8 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 		"POST /preferences/navigation-language",
 		"GET /machines/{id}/terminals/{session}",
 		"POST /machines/{id}/keyed-installer",
+		"GET /ai-policy",
+		"GET /ai-policy/roles/{role}",
 	}
 	mux.HandleFunc(patterns[0], s.dashboard)
 	mux.HandleFunc(patterns[1], s.dashboard)
@@ -298,6 +300,8 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	mux.HandleFunc(patterns[37], s.setNavigationLanguage)
 	mux.HandleFunc(patterns[38], s.terminalDocument)
 	mux.HandleFunc(patterns[39], s.downloadKeyedInstaller)
+	mux.HandleFunc(patterns[40], s.aiPolicy)
+	mux.HandleFunc(patterns[41], s.aiRolePage)
 	patterns = append(patterns, s.joinRoutes(mux)...)
 	patterns = append(patterns, s.checksRoutes(mux)...)
 	patterns = append(patterns, s.diskCleanRoutes(mux)...)
@@ -501,6 +505,16 @@ type page struct {
 	MachineCompliance          *complianceMachineRow
 	CompliancePolicyReview     *compliancePolicyReviewPage
 	ComplianceAssignmentReview *complianceAssignmentReviewPage
+
+	AIPolicy           *aiPolicyPage
+	AIRole             *aiRolePageView
+	AIForms            aiPolicyForms
+	AIAssignments      []aiAssignmentRow
+	AIRoleDocument     aiRoleDocumentView
+	AIRoleFiles        []aiFileRow
+	AIRoleReview       *aiRoleReviewPage
+	AIAssignmentReview *aiAssignmentReviewPage
+	MachineAIPolicy    *aiPolicyMachineView
 
 	// Dashboard
 	DeviceNames  deviceNames
@@ -1534,6 +1548,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		log.Printf("failed to read sign-ins (device page displays normally): %v", err)
 	}
 	var deviceCompliance *complianceMachineRow
+	var deviceAI *aiPolicyMachineView
 	if machineView.RetiredAt == nil {
 		state, err := s.operator.MachineCompliance(machine.Item.MachineID)
 		if err != nil {
@@ -1543,6 +1558,25 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		if state.PolicyID != "" {
 			row := complianceRowView(state)
 			deviceCompliance = &row
+		}
+		report, err := s.operator.AIPolicyReport(machine.Item.MachineID)
+		if err != nil {
+			s.fail(w, r, "Read device AI policy", err)
+			return
+		}
+		if len(report.Machines) == 1 {
+			row := aiMachineView(report.Machines[0])
+			if access.CanAdmin {
+				list, err := s.operator.AIRoles()
+				if err != nil {
+					s.fail(w, r, "Read device AI policy", err)
+					return
+				}
+				if list.Signing.State == "configured" {
+					row.Choices = aiChoices(list.Roles)
+				}
+			}
+			deviceAI = &row
 		}
 	}
 	toolsBehind := s.machineToolsBehind(machine.Item.MachineID, now)
@@ -1568,6 +1602,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		ManagedApps: managedAppsViewFrom(machine.Item.MachineID, machineOSFamily(machine), managed,
 			principal.Has(operatorauth.Admin), monitorOnly, machineView.RetiredAt != nil),
 		MachineCompliance:       deviceCompliance,
+		MachineAIPolicy:         deviceAI,
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
 		EnrollmentTickets:       tickets,
@@ -1966,6 +2001,7 @@ func label(s state.State) string {
 }
 
 var funcs = template.FuncMap{
+	"aiMCPTarget":      aiMCPTarget,
 	"errorReceiptTime": errorReceiptTime,
 	"readinessBuckets": func() []string { return []string{"needs_you", "auto", "done"} },
 	"readinessCLIs":    func() []string { return []string{"claude", "codex", "grok", "agy"} },

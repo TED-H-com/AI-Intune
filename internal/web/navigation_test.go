@@ -150,6 +150,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	machineNav := map[string]string{
 		"/machines": "所有裝置", "/machines/enrollment": "註冊裝置", "/machines/join": "加入裝置",
 		"/machines/configuration": "組態", "/machines/compliance": "合規性", "/readiness": "整備檢查",
+		"/ai-policy":          "AI \u653f\u7b56",
 		"/machines/lifecycle": "名冊整理", "/updates": "更新",
 		"/machines?lifecycle=retired": "已退役",
 	}

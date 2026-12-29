@@ -1,0 +1,53 @@
+{{define "ai_role_review.html"}}{{template "head" .}}
+{{$l := $.Locale}}{{$r := .AIRoleReview}}{{$p := $r.Preview}}{{$role := $p.Document.Role}}
+<div class="page-heading"><div>
+  <h1>{{$l.Title}}</h1>
+  {{if $p.Unchanged}}
+  <p>{{$l.T "ai_role.review.unchanged" $p.CurrentRevision}}</p>
+  {{else}}
+  <p>{{if $p.CurrentRevision}}{{$l.T "ai_role.review.changes" $p.CurrentRevision $p.Revision}}{{else}}{{$l.T "ai_role.review.first"}}{{end}}</p>
+  {{if $p.OlderAssignments}}<p>{{$l.T "ai_role.review.older" $p.OlderAssignments}}</p>{{end}}
+  {{end}}
+</div></div>
+
+{{if and $p.CurrentRevision (not $p.Unchanged)}}
+<h2 id="changes" class="section-anchor" tabindex="-1">{{$l.T "ai_role.review.changes.heading"}}</h2>
+<div class="panel table-panel" role="region" aria-label="{{$l.T "ai_role.review.changes.heading"}}" tabindex="0">
+<table class="detail-table">
+<caption class="sr-only">{{$l.T "ai_role.review.changes.heading"}}</caption>
+<tbody>
+{{range $row := $r.Changes}}
+  <tr><th class="col-230">{{$l.Text .Label}}</th><td>
+    {{with .Note}}<div>{{$l.Text .}}</div>{{end}}
+    {{range .Items.Added}}<div{{if $row.Mono}} class="mono"{{end}}>{{$l.T "ai_role.diff.added" .}}</div>{{end}}
+    {{range .Items.Removed}}<div{{if $row.Mono}} class="mono"{{end}}>{{$l.T "ai_role.diff.removed" .}}</div>{{end}}
+  </td></tr>
+{{else}}
+  <tr><td colspan="2" class="empty">{{$l.T "ai_role.diff.order_only"}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{end}}
+
+{{template "ai_role_document" .}}
+{{template "ai_role_files" .}}
+
+{{if $p.Unchanged}}
+<div class="command-bar form-actions"><a href="/ai-policy/roles/{{$role}}">{{$l.T "flows.back.ai_role"}}</a></div>
+{{else}}
+<div class="panel">
+<form method="post" action="/ai-policy/roles" class="review-form">
+  <input type="hidden" name="draft" value="{{$r.Draft}}">
+  <input type="hidden" name="expected_revision" value="{{$p.CurrentRevision}}">
+  <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
+  <input type="hidden" name="idempotency_key" value="{{$r.IdempotencyKey}}">
+  <label><span class="field-label">{{$l.T "ai_policy.review.confirm" $role}}</span><input name="confirm_role" required autocomplete="off"></label>
+  <div class="command-bar form-actions">
+    <button type="submit">{{$l.T "ai_role.review.submit" $p.Revision}}</button>
+    <a class="button secondary" href="{{if $p.CurrentRevision}}/ai-policy/roles/{{$role}}#publish{{else}}/ai-policy#publish{{end}}">{{$l.T "compliance.review.cancel"}}</a>
+  </div>
+</form>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}

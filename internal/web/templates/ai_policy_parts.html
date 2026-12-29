@@ -1,0 +1,129 @@
+{{define "ai_delivered"}}{{with .Cell}}<span class="st {{.Tone}}"><span class="dot {{.Tone}}" aria-hidden="true"></span>{{$.Locale.Text .Label}}</span>{{with .Detail}}<span class="sub">{{$.Locale.Text .}}</span>{{end}}{{end}}{{end}}
+
+{{define "ai_role_link"}}{{with .Cell}}{{if .Role}}<a href="/ai-policy/roles/{{.Role}}?revision={{.Revision}}">{{.Role}}</a> {{$.Locale.T "ai_policy.revision" .Revision}}{{else if .Inherit}}{{$.Locale.T "ai_policy.assignment.inherit"}}{{else}}{{$.Locale.T "ai_policy.no_role"}}{{end}}{{end}}{{end}}
+
+{{define "ai_time"}}{{with .Time}}{{.Local.Format "2006-01-02 15:04"}}{{else}}<span class="mono">{{.Raw}}</span>{{end}}{{end}}
+
+{{define "ai_mcp_entry"}}<div><span class="mono">{{.ID}}</span> <span class="mono">{{aiMCPTarget .}}</span></div>{{end}}
+
+{{define "ai_role_document"}}
+{{$l := $.Locale}}{{$d := .AIRoleDocument}}{{$mcp := $d.Requirements.MCP}}
+<h2 id="document" class="section-anchor" tabindex="-1">{{$l.T "ai_role.document.heading"}}</h2>
+<div class="panel table-panel" role="region" aria-label="{{$l.T "ai_role.document.heading"}}" tabindex="0">
+<table class="detail-table">
+<caption class="sr-only">{{$l.T "ai_role.document.heading"}}</caption>
+<tbody>
+  <tr><th class="col-230">{{$l.T "ai_role.field.duties"}}</th><td>{{range $d.Duties}}<div>{{.}}</div>{{else}}{{$l.T "ai_role.list.empty"}}{{end}}</td></tr>
+  <tr><th>{{$l.T "ai_role.field.tools"}}</th><td>{{range $d.Tools}}<div class="mono">{{.}}</div>{{else}}{{$l.T "ai_role.list.empty"}}{{end}}</td></tr>
+  <tr><th>{{$l.T "ai_role.field.allowed"}}</th><td>{{range $d.Guidance.Allowed}}<div>{{.}}</div>{{else}}{{$l.T "ai_role.list.empty"}}{{end}}</td></tr>
+  <tr><th>{{$l.T "ai_role.field.forbidden"}}</th><td>{{range $d.Guidance.Forbidden}}<div>{{.}}</div>{{else}}{{$l.T "ai_role.list.empty"}}{{end}}</td></tr>
+  <tr><th>{{$l.T "ai_role.field.approval_required"}}</th><td>{{range $d.Guidance.ApprovalRequired}}<div>{{.}}</div>{{else}}{{$l.T "ai_role.list.empty"}}{{end}}</td></tr>
+  <tr><th>{{$l.T "ai_role.field.mcp_allow"}}</th><td>
+    {{if $mcp.Allow}}{{range $mcp.Allow}}{{template "ai_mcp_entry" .}}{{else}}{{$l.T "ai_role.mcp.none_allowed"}}{{end}}{{else}}{{$l.T "ai_role.mcp.unmanaged"}}{{end}}
+  </td></tr>
+  <tr><th>{{$l.T "ai_role.field.mcp_deny"}}</th><td>{{range $mcp.Deny}}{{template "ai_mcp_entry" .}}{{else}}{{$l.T "ai_role.list.empty"}}{{end}}</td></tr>
+  <tr><th>{{$l.T "ai_role.field.metrics"}}</th><td>{{$l.Text $d.Metrics}}</td></tr>
+  <tr><th>{{$l.T "ai_role.field.digest"}}</th><td class="mono small">{{$d.Digest}}</td></tr>
+</tbody>
+</table>
+</div>
+{{end}}
+
+{{define "ai_role_files"}}
+{{$l := $.Locale}}
+<h2 id="files" class="section-anchor" tabindex="-1">{{$l.T "ai_role.files.heading"}}</h2>
+<div class="panel table-panel" role="region" aria-label="{{$l.T "ai_role.files.heading"}}" tabindex="0">
+<table>
+<caption class="sr-only">{{$l.T "ai_role.files.caption"}}</caption>
+<thead><tr>
+  <th class="col-min-160">{{$l.T "ai_role.files.file"}}</th><th class="col-min-170">{{$l.T "ai_role.files.linux"}}</th>
+  <th class="col-min-170">{{$l.T "ai_role.files.darwin"}}</th><th class="col-min-170">{{$l.T "ai_role.files.windows"}}</th>
+  <th class="col-min-110">{{$l.T "ai_role.files.handling"}}</th><th class="col-min-110">{{$l.T "ai_role.files.enforcement"}}</th>
+</tr></thead>
+<tbody>
+{{range .AIRoleFiles}}
+  <tr>
+    <td>{{$l.Text .Label}}</td><td class="mono">{{.Linux}}</td><td class="mono">{{.Darwin}}</td><td class="mono">{{.Windows}}</td>
+    <td>{{$l.Text .Handling}}</td><td>{{$l.Text .Enforcement}}</td>
+  </tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{end}}
+
+{{define "ai_assignments"}}
+{{$l := $.Locale}}{{$heading := $l.T "ai_policy.assignments.heading"}}{{if .AIRole}}{{$heading = $l.T "ai_role.assignments.heading"}}{{end}}
+<h2 id="assignments" class="section-anchor" tabindex="-1">{{$heading}}</h2>
+<div class="panel table-panel" role="region" aria-label="{{$heading}}" tabindex="0">
+<table>
+<caption class="sr-only">{{$l.T "ai_policy.assignments.caption"}}</caption>
+<thead><tr>
+  <th>{{$l.T "ai_policy.assignments.scope"}}</th><th>{{$l.T "ai_policy.assignments.target"}}</th>
+  <th>{{$l.T "ai_policy.assignments.assignment"}}</th>{{if .AIRole}}<th>{{$l.T "ai_policy.roles.revision"}}</th>{{end}}
+  <th>{{$l.T "ai_policy.assignments.revision"}}</th><th>{{$l.T "ai_policy.assignments.assigned"}}</th>
+</tr></thead>
+<tbody>
+{{range .AIAssignments}}
+  <tr>
+    <td>{{$l.Text .Scope}}</td>
+    <td>{{if .DeviceName}}<a href="/machines/{{.ScopeID}}">{{.DeviceName}}</a><span class="sub mono">{{.ScopeID}}</span>{{else}}<span class="mono">{{.ScopeID}}</span>{{end}}</td>
+    <td>{{template "ai_role_link" (.Assignment.In $l)}}</td>
+    {{if $.AIRole}}<td class="mono">{{.Assignment.Revision}}</td>{{end}}
+    <td class="mono">{{.Revision}}</td>
+    <td class="small">{{template "ai_time" .Assigned}}<span class="sub">{{$l.T "ai_policy.by" .CreatedBy}}</span></td>
+  </tr>
+{{else}}
+  <tr><td colspan="{{if .AIRole}}6{{else}}5{{end}}" class="empty">{{$l.T "ai_policy.assignments.empty"}}</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{end}}
+
+{{define "ai_publish_form"}}
+{{$l := $.Locale}}
+{{if and $.Access.CanAdmin .AIForms.Publish}}
+<h2 id="publish" class="section-anchor" tabindex="-1">{{if .AIRole}}{{$l.T "ai_role.publish.heading"}}{{else}}{{$l.T "ai_policy.publish.heading"}}{{end}}</h2>
+<div class="panel">
+  <p>{{$l.T "ai_policy.publish.summary"}}</p>
+  <form class="form-grid" method="post" action="/ai-policy/role-preview">
+    <div class="disk-form">
+      <label><span class="field-label">{{$l.T "ai_policy.publish.draft"}}</span>
+        <textarea name="draft" class="mono" rows="18" spellcheck="false" required aria-required="true">{{.AIForms.Publish}}</textarea>
+      </label>
+      <div class="command-bar form-actions"><button type="submit">{{$l.T "ai_policy.publish.submit"}}</button></div>
+    </div>
+  </form>
+</div>
+{{end}}
+{{end}}
+
+{{define "ai_assign_form"}}
+{{$l := $.Locale}}
+{{if and $.Access.CanAdmin (or .AIForms.Choices .AIForms.Choice)}}
+<h2 id="assign" class="section-anchor" tabindex="-1">{{if .AIRole}}{{$l.T "ai_role.assign.heading" .AIRole.Shown}}{{else}}{{$l.T "ai_policy.assign.heading"}}{{end}}</h2>
+<div class="panel">
+  <form class="form-grid" method="post" action="/ai-policy/assignment-preview">
+    <label><span class="field-label">{{$l.T "ai_policy.assign.scope"}}</span>
+      <select name="scope">
+        <option value="machine">{{$l.T "ai_policy.scope.machine"}}</option>
+        <option value="channel">{{$l.T "ai_policy.scope.channel"}}</option>
+      </select>
+    </label>
+    <label><span class="field-label">{{$l.T "ai_policy.assign.target"}}</span>
+      <span class="small dim">{{$l.T "ai_policy.assign.target.help"}}</span>
+      <input type="text" name="target" required aria-required="true" autocomplete="off">
+    </label>
+    {{if .AIForms.Choice}}
+    <input type="hidden" name="choice" value="{{.AIForms.Choice}}">
+    {{else}}
+    <label><span class="field-label">{{$l.T "ai_policy.assign.choice"}}</span>
+      <select name="choice">{{range .AIForms.Choices}}<option value="{{.Value}}">{{$l.Text .Label}}</option>{{end}}</select>
+    </label>
+    {{end}}
+    <div class="command-bar form-actions"><button type="submit">{{$l.T "ai_policy.assign.submit"}}</button></div>
+  </form>
+</div>
+{{end}}
+{{end}}
