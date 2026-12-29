@@ -317,7 +317,9 @@ List items with `clawctl-hub findings list --status needs-action`. The list uses
 
 Every row in the text list shows the first eight characters of the device ID beside the name, for example `Dune · a1b2c3d4`. This includes single-item pages. Previews and receipts show the full ID for names shared by multiple devices in that output, for example `Dune (machine sample-device-a)`. Use the full ID from `--json` or `machines list` to filter by one registration.
 
-If the Hub cannot read a device’s actions, `findings list` prints `Next steps unavailable.` for its open items. In `--json`, those items have `"actions_unavailable": true` and an empty `action_kinds` list.
+For an open `config.ai-file-drifted` or `config.ai-file-takeover` finding, an administrator can select **Review restore** or **Review takeover** in Attention to go to **AI policy** → **Managed files** on the device page. When the preview is available to you, `findings list` prints `clawctl-hub ai-policy restore --machine ID --file FILE_ID` after the device actions. The JSON item then includes `ai_file_restore` alongside `action_kinds`. Its string value is `restore`, `takeover` or `recreate`. A refused preview leaves other available actions in place.
+
+If the Hub cannot read a device’s actions, `findings list` prints `Next steps unavailable.` for its open items. In `--json`, those items have `"actions_unavailable": true` and an empty `action_kinds` list. A read error for a file preview affects only that item.
 
 Use `--status resolved` to see the outcome, first observed absence for cleared items and when each item left the queue. In `--json`, `last_contact_at` is the Hub’s last check-in receipt when known. Resolved items omit `last_contact_at` and `device_state`, keep the decision as it stood at closure and the device sync requested before closure with its final state, and use the current device name.
 

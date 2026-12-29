@@ -482,6 +482,8 @@ var judgeSentenceIDs = map[phrase.Code]string{
 	"ai_file_parse_failed":                 "judge.ai_file_parse_failed",
 	"ai_file_write_failed":                 "judge.ai_file_write_failed",
 	"ai_file_concurrent_change":            "judge.ai_file_concurrent_change",
+	"ai_file_takeover":                     "judge.ai_file_takeover",
+	"ai_file_drifted":                      "judge.ai_file_drifted",
 	"ai_file_secret":                       "judge.ai_file_secret",
 	"ai_agent_rejected_bundle_invalid":     "judge.ai_agent_rejected_bundle_invalid",
 	"ai_agent_rejected_signature_invalid":  "judge.ai_agent_rejected_signature_invalid",

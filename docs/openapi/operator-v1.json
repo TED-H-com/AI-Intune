@@ -4801,6 +4801,9 @@
           "actions_unavailable": {
             "type": "boolean"
           },
+          "ai_file_restore": {
+            "type": "string"
+          },
           "changed_at": {
             "format": "date-time",
             "type": "string"

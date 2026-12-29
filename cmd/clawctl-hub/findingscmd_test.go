@@ -461,6 +461,41 @@ func TestFindingsCLITracking(t *testing.T) {
 	}
 }
 
+func TestFindingsCLIAIFileRestore(t *testing.T) {
+	const sync = "    Next: clawctl-hub job create --kind device-sync --machine 'sample host' --preview\n"
+	const restore = "    Next: clawctl-hub ai-policy restore --machine 'sample host' --file "
+	for _, tc := range []struct {
+		op, file    string
+		unavailable bool
+		want        string
+	}{
+		{"restore", "claude-code/managed-settings", false, sync + restore + "claude-code/managed-settings\n"},
+		{"takeover", "clawctl/ai-role", false, sync + restore + "clawctl/ai-role\n"},
+		{"recreate", "clawctl/ai-role", false, sync + restore + "clawctl/ai-role\n"},
+		{"", "clawctl/ai-role", false, sync},
+		{"restore", "odd file'\n", false, sync + restore + `'odd file'\'' '` + "\n"},
+		{"restore", "clawctl/ai-role", true, "    Next steps unavailable.\n"},
+	} {
+		code := "config.ai-file-drifted"
+		if tc.op == "takeover" {
+			code = "config.ai-file-takeover"
+		}
+		item := operator.FindingItem{
+			FindingItem:        store.FindingItem{MachineID: "sample host", Code: code, Subject: tc.file, Status: "needs-action"},
+			ActionKinds:        []operator.MachineActionKind{operator.MachineActionDeviceSync},
+			AIFileRestore:      tc.op,
+			ActionsUnavailable: tc.unavailable,
+		}
+		var out bytes.Buffer
+		if err := printFindingRows(&out, operator.FindingPage{Items: []operator.FindingItem{item}}, operator.FindingQuery{}); err != nil {
+			t.Fatal(err)
+		}
+		if lines := strings.SplitN(out.String(), "\n", 3); len(lines) != 3 || lines[2] != tc.want {
+			t.Errorf("operation %q: got %q, want steps %q", tc.op, out.String(), tc.want)
+		}
+	}
+}
+
 func TestFindingsCLIItemLimit(t *testing.T) {
 	var out bytes.Buffer
 	if err := runFindingsCommand(t.Context(), []string{"defer", "--help"}, io.Discard, &out); !errors.Is(err, flag.ErrHelp) || !strings.Contains(out.String(), "One to 200 comma-separated item IDs") {

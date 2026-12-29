@@ -47,6 +47,55 @@ func (f *aiFixture) checkFindings(want ...string) *state.AIPolicyFacts {
 	return facts.AIPolicy
 }
 
+func TestAIFileDriftFindingLifecycle(t *testing.T) {
+	f, issue := newAIFindingsFixture(t)
+	apply := aiTestApply(issue.Envelope.IssueRevision, issue.Digest)
+	apply.Status.State, apply.Status.Files[1].Result = "partial", "drifted"
+	apply.Status.Files[1].Version = restoreVersion
+	f.observe(apply, nil)
+	f.checkFindings("config|config.ai-file-drifted|claude-code/managed-settings")
+
+	tick := func(after time.Duration) {
+		t.Helper()
+		f.now = f.now.Add(after)
+		f.check(true, acceptedAI(issue))
+		if err := f.s.ReconcileFleet(f.now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() FindingItem {
+		t.Helper()
+		items, _, _, err := f.s.ListFindings(f.now, FindingFilter{Machine: f.id, Code: "config.ai-file-drifted"})
+		if err != nil || len(items) != 1 || items[0].Subject != "claude-code/managed-settings" {
+			t.Fatalf("drift items = %+v, err = %v", items, err)
+		}
+		return items[0]
+	}
+	tick(time.Second)
+	tick(findingDelay)
+	open := read()
+	if open.Status != "needs-action" || open.EvidenceState != "current" {
+		t.Fatalf("expected current drift, got %+v", open)
+	}
+
+	f.now = f.now.Add(time.Second)
+	apply.Status.State, apply.Status.Files[1].Result = "applied", "applied"
+	f.observe(apply, aiTestFileCheck(issue.Envelope.IssueRevision, issue.Digest))
+	f.checkFindings()
+	absent := f.now
+	tick(0)
+	tick(findingDelay - time.Second)
+	if item := read(); item.Status != "needs-action" || item.EvidenceState != "clearing" ||
+		item.AbsentSince == nil || !item.AbsentSince.Equal(absent) || item.ClearsAfter == nil || !item.ClearsAfter.Equal(absent.Add(findingDelay)) {
+		t.Fatalf("expected drift to be clearing, got %+v", item)
+	}
+	tick(time.Second)
+	if item := read(); item.ItemID != open.ItemID || item.Status != "resolved" || item.Resolution != "cleared" ||
+		item.ResolvedAt == nil || !item.ResolvedAt.Equal(absent) || !item.ChangedAt.Equal(f.now) {
+		t.Fatalf("expected drift to clear after the delay, got %+v", item)
+	}
+}
+
 func TestAIPolicyFactsRefresh(t *testing.T) {
 	f, first := newAIFindingsFixture(t)
 	f.now = f.now.Add(time.Second)

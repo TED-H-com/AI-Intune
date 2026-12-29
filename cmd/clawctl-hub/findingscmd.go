@@ -338,6 +338,18 @@ func shellMachineID(machine string) string {
 	return id
 }
 
+// shellFileID quotes an AI policy file ID unless it is a plain path of
+// letters, digits and "._-/".
+func shellFileID(file string) string {
+	id := findingText(file)
+	if id == "" || strings.IndexFunc(id, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._-/", r)
+	}) >= 0 {
+		return findingShellArg(id)
+	}
+	return id
+}
+
 func findingStep(kind operator.MachineActionKind, machine string) string {
 	id := shellMachineID(machine)
 	switch kind {
@@ -438,6 +450,9 @@ func printFindingRows(out io.Writer, page operator.FindingPage, q operator.Findi
 				if step := findingStep(kind, item.MachineID); step != "" {
 					fmt.Fprintf(w, "\xff\n    Next: %s\xff", step)
 				}
+			}
+			if item.AIFileRestore != "" {
+				fmt.Fprintf(w, "\xff\n    Next: clawctl-hub ai-policy restore --machine %s --file %s\xff", shellMachineID(item.MachineID), shellFileID(item.Subject))
 			}
 		}
 		fmt.Fprintln(w)

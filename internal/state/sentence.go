@@ -113,6 +113,8 @@ const (
 	sayAIFileParseFailed                phrase.Code = "ai_file_parse_failed"
 	sayAIFileWriteFailed                phrase.Code = "ai_file_write_failed"
 	sayAIFileConcurrentChange           phrase.Code = "ai_file_concurrent_change"
+	sayAIFileTakeover                   phrase.Code = "ai_file_takeover"
+	sayAIFileDrifted                    phrase.Code = "ai_file_drifted"
 	sayAIFileSecret                     phrase.Code = "ai_file_secret"
 	sayAIAgentRejectedBundleInvalid     phrase.Code = "ai_agent_rejected_bundle_invalid"
 	sayAIAgentRejectedSignatureInvalid  phrase.Code = "ai_agent_rejected_signature_invalid"
@@ -246,6 +248,8 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayAIFileParseFailed:                "%s cannot be parsed: correct its syntax",
 	sayAIFileWriteFailed:                "The policy helper could not write %s: check free disk space and folder permissions on this device",
 	sayAIFileConcurrentChange:           "%s keeps changing while the policy helper writes it: stop the other program that writes it",
+	sayAIFileTakeover:                   "%s was not written by the policy helper and differs from the role: review a takeover on the device page",
+	sayAIFileDrifted:                    "%s no longer matches the role: review a restore on the device page",
 	sayAIFileSecret:                     "%s contains a credential: remove it from the file and rotate that credential",
 	sayAIAgentRejectedBundleInvalid:     "The agent could not read the AI policy: upgrade this device's agent to the Hub's version",
 	sayAIAgentRejectedSignatureInvalid:  "The agent could not verify the AI policy signature: upgrade this device's agent to the Hub's version",

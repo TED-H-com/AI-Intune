@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
@@ -137,7 +138,7 @@ func attentionTarget(what displayText, subject string) displayText {
 
 func aiFindingTarget(code, subject string) (label displayText, ok bool) {
 	switch code {
-	case "config.ai-file-unsafe", "config.ai-file-unreadable", "config.ai-file-secret":
+	case "config.ai-file-unsafe", "config.ai-file-unreadable", "config.ai-file-takeover", "config.ai-file-drifted", "config.ai-file-secret":
 		id, _, _ := strings.Cut(subject, "@")
 		if file, known := aiFileLabel(id); known {
 			return file, true
@@ -495,6 +496,13 @@ func (s *Server) renderAttention(w http.ResponseWriter, r *http.Request, status 
 		for _, kind := range result.ActionKinds {
 			row.Links = append(row.Links, attentionLink{FindingActionPath(item.MachineID, kind), machineActionTextIDs[kind].label})
 		}
+		if result.AIFileRestore != "" {
+			label := "attention.ai_review_restore"
+			if result.AIFileRestore == aipolicy.RestoreOperationTakeover {
+				label = "attention.ai_review_takeover"
+			}
+			row.Links = append(row.Links, attentionLink{"/machines/" + url.PathEscape(item.MachineID) + "#ai-policy-files", label})
+		}
 		if item.Status != "resolved" && item.SyncJob != nil {
 			row.Job = jobStateText(deploy.JobState(item.SyncJob.State))
 		}
@@ -807,6 +815,10 @@ func attentionTitle(code string) localizedText {
 		return localized("attention.title_ai_file_unsafe")
 	case "config.ai-file-unreadable":
 		return localized("attention.title_ai_file_unreadable")
+	case "config.ai-file-takeover":
+		return localized("attention.title_ai_file_takeover")
+	case "config.ai-file-drifted":
+		return localized("attention.title_ai_file_drifted")
 	case "config.ai-file-secret":
 		return localized("attention.title_ai_file_secret")
 	case "config.ai-policy-rejected":

@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -25,6 +26,7 @@ type FindingQuery struct {
 type FindingItem struct {
 	store.FindingItem
 	ActionKinds        []MachineActionKind `json:"action_kinds"`
+	AIFileRestore      string              `json:"ai_file_restore,omitempty"`
 	ActionsUnavailable bool                `json:"actions_unavailable,omitempty"`
 }
 
@@ -76,7 +78,11 @@ func IsFindingStateError(code string) bool {
 	return code == "FINDING_NOT_OPEN" || code == "FINDING_NOT_QUIET" || code == store.OperatorCodePreconditionFailed
 }
 
-const DiskSpaceFinding = "disk.space"
+const (
+	DiskSpaceFinding      = "disk.space"
+	aiFileTakeoverFinding = "config.ai-file-takeover"
+	aiFileDriftedFinding  = "config.ai-file-drifted"
+)
 
 var findingActions = map[string][]MachineActionKind{
 	"identity.conflict":           {MachineActionIdentityAccept, MachineActionConnect, MachineActionRetire},
@@ -93,6 +99,8 @@ var findingActions = map[string][]MachineActionKind{
 	"credential.health":           {MachineActionOpenTerminal, MachineActionDeviceSync},
 	"config.ai-file-unsafe":       {MachineActionOpenTerminal, MachineActionDeviceSync},
 	"config.ai-file-unreadable":   {MachineActionOpenTerminal, MachineActionDeviceSync},
+	aiFileTakeoverFinding:         {MachineActionDeviceSync},
+	aiFileDriftedFinding:          {MachineActionDeviceSync},
 	"config.ai-file-secret":       {MachineActionOpenTerminal, MachineActionDeviceSync},
 	"config.ai-policy-rejected":   {MachineActionOpenTerminal, MachineActionDeviceSync, MachineActionCollectDiagnostics},
 	"memory.oom":                  {MachineActionDeviceSync, MachineActionCollectDiagnostics},
@@ -235,8 +243,23 @@ func (s *Service) FindingNextSteps(request context.Context, items []store.Findin
 			}
 			catalogues[id] = device
 		}
-		rows = append(rows, FindingItem{FindingItem: item, ActionKinds: FindingActions(item, device.actions),
-			ActionsUnavailable: item.Status != "resolved" && device.unavailable})
+		row := FindingItem{FindingItem: item, ActionKinds: FindingActions(item, device.actions),
+			ActionsUnavailable: item.Status != "resolved" && device.unavailable}
+		if ctx.Granted.Admin && !row.ActionsUnavailable && item.Status != "resolved" && (item.Code == aiFileTakeoverFinding || item.Code == aiFileDriftedFinding) {
+			plan, err := s.PreviewAIFileRestore(store.AIFileRestoreRequest{MachineID: id, FileID: aipolicy.FileID(item.Subject)})
+			if request.Err() != nil {
+				return nil, request.Err()
+			}
+			var refusal *store.OperatorRequestError
+			if err == nil {
+				row.AIFileRestore = plan.Operation
+			} else if status, _, _ := HTTPError(err); status >= 500 && !errors.As(err, &refusal) {
+				row.ActionsUnavailable = true
+				row.ActionKinds = []MachineActionKind{}
+				log.Printf("operator: finding restore preview machine=%q error=%s", id, findingCatalogueError(err))
+			}
+		}
+		rows = append(rows, row)
 	}
 	if err := request.Err(); err != nil {
 		return nil, err

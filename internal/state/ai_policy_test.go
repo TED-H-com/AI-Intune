@@ -31,11 +31,47 @@ func TestAIFileSentencesMatchFindings(t *testing.T) {
 		for _, id := range model.AIFileIDs {
 			for _, path := range append([]string{""}, model.AIPathStates...) {
 				for _, content := range []string{"", "matches", "drifted", "parse_failed"} {
-					for _, result := range []string{"", "applied", "symlink", "unreadable", "parse_failed", "write_failed", "concurrent_change"} {
+					for _, result := range []string{"", "applied", "symlink", "unreadable", "parse_failed", "write_failed", "concurrent_change", "takeover_required", "drifted"} {
 						for _, secret := range []string{"", "none", "found"} {
 							check(managed, AIFileFacts{FileID: id, PathState: path, Content: content, Result: result, Secret: secret})
 						}
 					}
+				}
+			}
+		}
+	}
+}
+
+func TestAIFileRestoreFindings(t *testing.T) {
+	for _, tc := range []struct {
+		file AIFileFacts
+		code string
+		part phrase.Code
+	}{
+		{AIFileFacts{PathState: "symlink", Result: "takeover_required"}, "config.ai-file-unsafe", "ai_file_symlink"},
+		{AIFileFacts{PathState: "unreadable", Result: "drifted"}, "config.ai-file-unreadable", "ai_file_unreadable"},
+		{AIFileFacts{Content: "parse_failed", Result: "takeover_required"}, "config.ai-file-unreadable", "ai_file_parse_failed"},
+		{AIFileFacts{Content: "drifted", Result: "write_failed"}, "config.ai-file-unreadable", "ai_file_write_failed"},
+		{AIFileFacts{Content: "drifted", Result: "takeover_required"}, "config.ai-file-takeover", "ai_file_takeover"},
+		{AIFileFacts{Result: "takeover_required"}, "config.ai-file-takeover", "ai_file_takeover"},
+		{AIFileFacts{Result: "drifted"}, "config.ai-file-drifted", "ai_file_drifted"},
+		{AIFileFacts{Content: "drifted"}, "config.ai-file-drifted", "ai_file_drifted"},
+	} {
+		for _, id := range model.AIFileIDs {
+			file := tc.file
+			file.FileID = id
+			for _, managed := range []bool{true, false} {
+				got := aiPolicyFindings(&AIPolicyFacts{Managed: managed, Files: []AIFileFacts{file}})
+				if !managed || id == "codex/requirements" {
+					if len(got) != 0 {
+						t.Errorf("managed=%t file=%+v: unexpected findings %+v", managed, file, got)
+					}
+					continue
+				}
+				want := "config|" + tc.code + "|" + id
+				if len(got) != 1 || got[0].Key() != want || got[0].Message != say(phrase.P(tc.part, id)) ||
+					got[0].Severity != 2 || got[0].Advisory {
+					t.Errorf("file=%+v: got %+v, want %s with %s", file, got, want, tc.part)
 				}
 			}
 		}
@@ -155,6 +191,14 @@ func TestAIPolicyFindingRules(t *testing.T) {
 	}
 
 	check("nil", nil)
+	check("drift and credential", &AIPolicyFacts{Managed: true, Files: []AIFileFacts{
+		{FileID: claude, Content: "drifted", Secret: "found", Token: token},
+	}},
+		wantFinding{"config|config.ai-file-drifted|claude-code/managed-settings", phrase.P("ai_file_drifted", claude)},
+		wantFinding{secret + claude + "@" + token, phrase.P("ai_file_secret", claude)},
+	)
+	check("takeover", &AIPolicyFacts{Managed: true, Files: []AIFileFacts{{FileID: role, Result: "takeover_required"}}},
+		wantFinding{"config|config.ai-file-takeover|clawctl/ai-role", phrase.P("ai_file_takeover", role)})
 	for _, tc := range []struct {
 		name    string
 		managed bool

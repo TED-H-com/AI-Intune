@@ -46,7 +46,7 @@ func AIRejectionSentence(helper bool, code string) phrase.Code {
 }
 
 // AIFileSentences returns the sentence of each Attention finding for one
-// file: the path or read problem first, then the credential. managed is the
+// file: the path finding first, then the credential. managed is the
 // current issue's execution mode.
 func AIFileSentences(managed bool, f AIFileFacts) []phrase.Code {
 	var sentences []phrase.Code
@@ -69,6 +69,12 @@ func (f AIFileFacts) pathOrReadSentence(managed bool) (string, phrase.Code) {
 	if sentence := f.unreadableSentence(); sentence != "" {
 		return "config.ai-file-unreadable", sentence
 	}
+	if f.Result == "takeover_required" {
+		return "config.ai-file-takeover", sayAIFileTakeover
+	}
+	if f.Result == "drifted" || f.Content == "drifted" {
+		return "config.ai-file-drifted", sayAIFileDrifted
+	}
 	return "", ""
 }
 
@@ -90,21 +96,16 @@ func aiPolicyFindings(a *AIPolicyFacts) []Finding {
 		})
 	}
 	for _, file := range a.Files {
-		for _, sentence := range AIFileSentences(a.Managed, file) {
-			var code string
-			subject := file.FileID
-			if sentence == sayAIFileSecret {
-				if file.Token == "" {
-					continue
-				}
-				code = "config.ai-file-secret"
-				subject += "@" + file.Token
-			} else {
-				code, _ = file.pathOrReadSentence(a.Managed)
-			}
+		if code, sentence := file.pathOrReadSentence(a.Managed); code != "" {
 			found = append(found, Finding{
-				Kind: "config", Code: code, Subject: subject,
+				Kind: "config", Code: code, Subject: file.FileID,
 				Severity: 2, Message: say(phrase.P(sentence, file.FileID)),
+			})
+		}
+		if file.Secret == "found" && file.Token != "" {
+			found = append(found, Finding{
+				Kind: "config", Code: "config.ai-file-secret", Subject: file.FileID + "@" + file.Token,
+				Severity: 2, Message: say(phrase.P(sayAIFileSecret, file.FileID)),
 			})
 		}
 	}

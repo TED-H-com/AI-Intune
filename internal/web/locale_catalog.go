@@ -2121,6 +2121,8 @@ var messages = map[string]message{
 	"judge.ai_file_parse_failed":                 {"%s cannot be parsed: correct its syntax", "%s 無法解析：修正它的語法"},
 	"judge.ai_file_write_failed":                 {"The policy helper could not write %s: check free disk space and folder permissions on this device", "政策輔助程式無法寫入 %s：檢查這台裝置的可用磁碟空間與資料夾權限"},
 	"judge.ai_file_concurrent_change":            {"%s keeps changing while the policy helper writes it: stop the other program that writes it", "%s 在政策輔助程式寫入時持續變動：停止另一個寫入它的程式"},
+	"judge.ai_file_takeover":                     {"%s was not written by the policy helper and differs from the role: review a takeover on the device page", "%s \u4E0D\u662F\u7531\u653F\u7B56\u8F14\u52A9\u7A0B\u5F0F\u5BEB\u5165\uFF0C\u4E14\u8207\u89D2\u8272\u4E0D\u4E00\u81F4\uFF1A\u5230\u88DD\u7F6E\u9801\u9762\u6AA2\u8996\u63A5\u7BA1"},
+	"judge.ai_file_drifted":                      {"%s no longer matches the role: review a restore on the device page", "%s \u5DF2\u8207\u89D2\u8272\u4E0D\u4E00\u81F4\uFF1A\u5230\u88DD\u7F6E\u9801\u9762\u6AA2\u8996\u9084\u539F"},
 	"judge.ai_file_secret":                       {"%s contains a credential: remove it from the file and rotate that credential", "%s 含有憑證：從檔案中移除，並輪替那組憑證"},
 	"judge.ai_agent_rejected_bundle_invalid":     {"The agent could not read the AI policy: upgrade this device's agent to the Hub's version", "代理程式無法讀取 AI 政策：把這台裝置的代理程式升級到與 Hub 相同的版本"},
 	"judge.ai_agent_rejected_signature_invalid":  {"The agent could not verify the AI policy signature: upgrade this device's agent to the Hub's version", "代理程式無法驗證 AI 政策的簽章：把這台裝置的代理程式升級到與 Hub 相同的版本"},
@@ -6228,10 +6230,14 @@ var messages = map[string]message{
 	"attention.title_credential_health":           {"Credential needs review", "憑證需要檢查"},
 	"attention.title_ai_file_unsafe":              {"Unsafe AI policy file", "AI 政策檔案不安全"},
 	"attention.title_ai_file_unreadable":          {"AI policy file error", "AI 政策檔案錯誤"},
+	"attention.title_ai_file_takeover":            {"AI policy file needs takeover", "AI \u653F\u7B56\u6A94\u6848\u9700\u8981\u63A5\u7BA1"},
+	"attention.title_ai_file_drifted":             {"AI policy file changed", "AI \u653F\u7B56\u6A94\u6848\u5DF2\u8B8A\u66F4"},
 	"attention.title_ai_file_secret":              {"Credential in an AI policy file", "AI 政策檔案含有憑證"},
 	"attention.title_ai_policy_rejected":          {"AI policy rejected", "AI 政策遭拒收"},
 	"attention.ai_side.envelope":                  {"Agent", "代理程式"},
 	"attention.ai_side.helper":                    {"Policy helper", "政策輔助程式"},
+	"attention.ai_review_restore":                 {"Review restore", "\u6AA2\u8996\u9084\u539F"},
+	"attention.ai_review_takeover":                {"Review takeover", "\u6AA2\u8996\u63A5\u7BA1"},
 	"attention.title_memory_oom":                  {"Out-of-memory termination", "記憶體不足導致程序終止"},
 
 	// API reference page (api_reference.go). Operation summaries stay in the

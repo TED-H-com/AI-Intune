@@ -447,7 +447,8 @@ func checkAIReceiptPages(t *testing.T, s *Server, id string, locale navigationLo
 			drift := text("machine.ai_policy.drift.mcp_added") + text("list.separator") + text("machine.ai_policy.drift.order_changed")
 			file.content = badge("amber", "machine.ai_policy.file.drifted") + `<span class="sub">` + drift + "</span>"
 			secret = badge("red", "machine.ai_policy.secret.found") + `<span class="sub">` + text("machine.ai_policy.secret.private_key") + "</span>"
-			next = "<div>" + mustText(t, locale, "judge.ai_file_secret", label) + "</div>"
+			next = "<div>" + mustText(t, locale, "judge.ai_file_drifted", label) + "</div>" +
+				"<div>" + mustText(t, locale, "judge.ai_file_secret", label) + "</div>"
 		}
 		aiWebContains(t, rows[i], `<td class="name">`+label+`<span class="sub mono">`+file.id+"</span></td>")
 		columns := strings.Split(rows[i], "</td>")
