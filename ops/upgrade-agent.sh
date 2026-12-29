@@ -311,7 +311,7 @@ writable_roots="$(systemctl show clawctl-agent.service -p ReadWritePaths --value
 fragment="$(systemctl show clawctl-agent.service -p FragmentPath --value)"
 need_reload="$(systemctl show clawctl-agent.service -p NeedDaemonReload --value)"
 main_pid="$(systemctl show clawctl-agent.service -p MainPID --value)"
-expected_roots="$HOME/.config/clawctl -$openclaw_dropin $HOME/.cache/clawctl $HOME/.local/share/clawctl -$HOME/.openclaw"
+expected_roots="$(readlink -f -- "$HOME")"
 
 [[ "$running_version" == "$want" ]] || { echo "Running version mismatch: $running_version" >&2; exit 1; }
 [[ "$fragment" == "$system_unit" ]] || { echo "System unit path mismatch: $fragment" >&2; exit 1; }

@@ -103,37 +103,56 @@
 
 ### 2.4 Agent 跑在哪個身分（實測決定，不是偏好）
 
-**`systemd --user` unit，跟 OpenClaw 同一個 user。**
+**systemd system unit，以明確的非特權 `User=` 執行，跟 OpenClaw 同一個 user。**
 
-原因（PHASE0 §2.6，私人工作筆記，不在這個公開倉庫）：所有 CLI 憑證都是 `0600` 且屬於該使用者。root daemon 讀得到（root 讀什麼都行），但那是不必要的權限擴張，而且判斷「現在是哪個帳號在用」本來就需要使用者的 session 脈絡。
+原因（PHASE0 §2.6，私人工作筆記，不在這個公開倉庫）：所有 CLI 憑證都是 `0600` 且屬於該使用者。root daemon 讀得到（root 讀什麼都行），但那是不必要的權限擴張，而且判斷「現在是哪個帳號在用」本來就需要使用者的 session 脈絡。用 system unit，是為了讓 system manager 套用 `ProtectSystem=strict` 與 `ProtectHome=read-only`；user manager 可能略過它們。
 
-⚠️ **必須 `loginctl enable-linger <user>`**，否則使用者登出時 unit 會被停掉，然後 Hub 會顯示一整排 Unreachable 而機器其實好好的。這條要寫在 bootstrap 的第一步，不是註腳。
+⚠️ **必須 `loginctl enable-linger <user>`。** Agent 把 Hermes、OpenClaw 與 BAT 當成該使用者的 user service 管理。沒有 linger，使用者登出時 user manager 會停掉，那些服務跟著停，而機器其實好好的。`ops/install-agent.sh` 在自己的步驟（`user manager persistence`）啟用 linger 並啟動 user manager，然後才啟動 Agent 服務。這是一個步驟，不是註腳。
 
 ### 2.5 systemd unit
 
+這是省略大部分註解的 `ops/clawctl-agent.service`。`ops/install-agent.sh` 與 `ops/upgrade-agent.sh` 先填入 `@@...@@` 佔位，再把 unit 寫進 `/etc/systemd/system`。
+
 ```ini
 [Unit]
-Description=clawctl agent
+Description=clawctl agent (fleet observation)
 After=network-online.target
+Wants=network-online.target
+After=user@__CLAWCTL_AGENT_UID__.service
+Wants=user@__CLAWCTL_AGENT_UID__.service
 
 [Service]
 Type=notify
-ExecStart=/home/%u/.local/share/clawctl/current/clawctl-agent
-WatchdogSec=90
+NotifyAccess=main
+User=@@CLAWCTL_AGENT_USER@@
+Environment=HOME=@@CLAWCTL_AGENT_HOME@@
+Environment=XDG_RUNTIME_DIR=/run/user/@@CLAWCTL_AGENT_UID@@
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@@CLAWCTL_AGENT_UID@@/bus
+ExecStart=@@CLAWCTL_AGENT_BIN@@
 Restart=always
 RestartSec=5
+WatchdogSec=90
 
-# ⚠ 沒有這行，installing 途中被 kill 會留下孤兒 wget/tar 佔著檔案
+# ⚠ 沒有這行，安裝途中被 kill 會留下孤兒 wget/tar 佔著檔案
 KillMode=control-group
 
 NoNewPrivileges=true
-PrivateTmp=false          # 要讀 /tmp/openclaw/ 的輔助線索
 ProtectSystem=strict
-ReadWritePaths=%h/.local/share/clawctl %h/.local/state/clawctl
+ProtectHome=read-only
+ReadWritePaths=@@CLAWCTL_AGENT_HOME@@
+PrivateTmp=false          # 要讀 /tmp/openclaw/ 的輔助線索
+RestrictSUIDSGID=true
+LockPersonality=true
+
+CPUQuota=20%
+MemoryHigh=224M
+MemoryMax=256M
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
 ```
+
+`ReadWritePaths` 只列 Agent 使用者的 home，而且是一個掛載點。核准的磁碟隔離把 home 裡的項目 rename 到 `~/.local/state/ai-intune/quarantine`，跨掛載點的 rename 會被核心拒絕。`ProtectHome=read-only` 讓其他使用者的 home、`/root` 與 `/run/user` 維持唯讀。
 
 `WatchdogSec` **只認心跳 goroutine**。心跳與工作執行分成兩條 goroutine：工作那條 deadlock 時，心跳仍然要能報「我卡在 job X 的 phase Y 已經 N 秒」，而不是整個 unit 被 watchdog 打死然後看起來像正常重啟。
 

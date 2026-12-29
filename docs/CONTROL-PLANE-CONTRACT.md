@@ -1500,7 +1500,7 @@ are human Admin forms with fresh local MFA and CSRF checks. Sessions are bound t
 one machine/CLI/slot, single active, and expire in 15 minutes. URL/device-code
 projections and once-delivered pasted codes are volatile, never SQL or audit
 payloads. Agent delivery uses the existing link or the check-in response. Linux
-login PTYs run as user-manager services outside the agent home sandbox; each
+login PTYs run as user-manager services outside the agent sandbox; each
 service has a hard runtime limit and control-group cleanup. The read-only
 `GET /v1/operator/signins`, MCP `signins_list` and `clawctl-hub signins` expose
 status without URLs or codes. No MCP write tools are added. Notification settings default off and reuse

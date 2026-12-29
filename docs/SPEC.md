@@ -139,7 +139,7 @@ KillMode=control-group
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl -@@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl -@@CLAWCTL_AGENT_HOME@@/.openclaw
+ReadWritePaths=@@CLAWCTL_AGENT_HOME@@
 PrivateTmp=false          # reads the auxiliary clues in /tmp/openclaw/
 RestrictSUIDSGID=true
 LockPersonality=true
@@ -151,6 +151,8 @@ MemoryMax=256M
 [Install]
 WantedBy=multi-user.target
 ```
+
+`ReadWritePaths` names only the agent user's home, as one mount. An approved disk quarantine renames items inside the home into `~/.local/state/ai-intune/quarantine`, and the kernel refuses a rename across mounts. `ProtectHome=read-only` keeps other users' homes, `/root` and `/run/user` read-only.
 
 `WatchdogSec` **trusts only the heartbeat goroutine**. Heartbeat and job execution are two separate goroutines. When the job goroutine deadlocks, the heartbeat must still be able to report "I have been stuck in phase Y of job X for N seconds". The watchdog must not kill the whole unit so that it looks like a normal restart.
 

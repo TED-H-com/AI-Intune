@@ -478,7 +478,7 @@ flows before retrying; sessions expire after 15 minutes.
 
 If a CLI cannot start, check that it is installed for the agent OS user and the
 Linux user manager is available. Login services run outside the agent's
-read-only home sandbox. Grok localhost callbacks may require a browser on that
+sandbox. Grok localhost callbacks may require a browser on that
 host. Hermes provider login is unsupported. Claude setup-token may require the
 existing private automation-token procedure described in FLEET-AI-CLIS.md.
 Optional logout notifications are disabled until a channel is selected.
