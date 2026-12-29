@@ -169,7 +169,7 @@ Ordered by "real value to this product × how much else it blocks", not by page 
    formulas, and if the column count or a control character does not match, the file is refused instead of producing one that is roughly right.
    It added 3 HTML / CSV routes and 2 JSON routes (all `view`).
 6. ~~**Data and privacy disclosure**~~: Delivered. `/tenant/data` says what this Hub keeps for each device,
-   and the single-device page says how many rows it actually keeps now. 20 data categories cover 67 tables with device data. In 10 categories, some or all rows expire by age.
+   and the single-device page says how many rows it actually keeps now. 20 data categories cover 68 tables with device data. In 10 categories, some or all rows expire by age.
    Each entry lists its contents, source, free text, retention, effect of retirement and where to view it.
    Error records include hourly totals over the device limit. Disk cleanup and loops list separate periods for different records.
    The per-device page counts undated rows and uses Hub times for the oldest and newest rows. Retirement leaves the cleanup rules in effect.

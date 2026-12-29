@@ -182,6 +182,7 @@ var auditActionIDs = map[string]string{
 	"setting-assign":                   "history.audit.action.setting_assign",
 	"ai-role-publish":                  "history.audit.action.ai_role_publish",
 	"ai-role-assign":                   "history.audit.action.ai_role_assign",
+	"ai-file-restore":                  "history.audit.action.ai_file_restore",
 	"compliance-policy":                "history.audit.action.compliance_policy",
 	"compliance-assign":                "history.audit.action.compliance_assign",
 	"maintenance-profile":              "history.audit.action.maintenance_profile",

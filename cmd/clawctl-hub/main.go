@@ -489,7 +489,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"verifier", "register, assign, or revoke verifiers"},
 	{"settings", "publish and assign check-in settings"},
 	{"ai-role", "list, inspect, publish and assign AI roles"},
-	{"ai-policy", "generate a signing key, report AI policy delivery or get a helper install command"},
+	{"ai-policy", "generate a signing key, report AI policy delivery, get a helper install command, restore files or list restores"},
 	{"compliance", "publish and assign compliance policies"},
 	{"offline-alerts", "show or set how long a machine is unreachable before an alert"},
 	{"report", "show the daily report and fleet reports, including AI usage with report usage"},

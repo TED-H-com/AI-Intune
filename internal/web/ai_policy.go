@@ -283,12 +283,15 @@ func aiHelperStatusView(h store.AIHelperReport) aiHelperView {
 }
 
 type aiFileStatusRow struct {
-	FileID string
-	Label  localizedText
-	Helper aiReceiptCell
-	Check  aiReceiptCell
-	Secret aiReceiptCell
-	Next   []displayText
+	FileID        string
+	Label         localizedText
+	Helper        aiReceiptCell
+	Check         aiReceiptCell
+	Secret        aiReceiptCell
+	Next          []displayText
+	RestoreURL    string
+	RestoreLabel  localizedText
+	LatestRestore *aiRestoreLink
 }
 
 func aiFileStatusRows(m store.AIMachineReport) []aiFileStatusRow {

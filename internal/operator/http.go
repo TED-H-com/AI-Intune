@@ -21,6 +21,13 @@ func HTTPError(err error) (status int, code, detail string) {
 	}
 	status = http.StatusBadRequest
 	switch rejection.Code {
+	case "target_not_writable", "confirmation_mismatch":
+		status = http.StatusBadRequest
+	case "jobs_disabled", "agent_update_required", "no_role", "assignment_changed", "helper_not_installed",
+		"disabled", "nothing_to_restore", "restore_in_progress", "grant_expired":
+		status = http.StatusConflict
+	case "grant_unavailable":
+		status = http.StatusNotFound
 	case "MACHINE_MONITOR_ONLY", "FORBIDDEN", "SCRIPT_SCOPE_REQUIRED", "SERVICE_TOKEN_READ_SCRIPTS_ONLY":
 		status = http.StatusForbidden
 	case "role_not_found", "scope_not_found", store.OperatorCodeMachineNotFound, store.OperatorCodeDeploymentNotFound,

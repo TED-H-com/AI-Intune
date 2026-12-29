@@ -681,7 +681,14 @@
       <td>{{template "ai_receipt" (.Helper.In $.Locale)}}</td>
       <td>{{template "ai_receipt" (.Check.In $.Locale)}}</td>
       <td>{{template "ai_receipt" (.Secret.In $.Locale)}}</td>
-      <td>{{range .Next}}<div>{{$.Locale.Text .}}</div>{{end}}</td>
+      <td>{{range .Next}}<div>{{$.Locale.Text .}}</div>{{end}}
+        {{if and $.Access.CanAdmin .RestoreURL}}
+        <form method="post" action="{{.RestoreURL}}/preview" class="action-form">
+          <button class="secondary" type="submit">{{$.Locale.Text .RestoreLabel}}</button>
+        </form>
+        {{end}}
+        {{with .LatestRestore}}<a class="sub" href="/jobs/{{.JobID}}">{{$.Locale.T "ai_restore.latest" .Operation .Outcome .Created}}</a>{{end}}
+      </td>
     </tr>
   {{end}}
   </tbody>

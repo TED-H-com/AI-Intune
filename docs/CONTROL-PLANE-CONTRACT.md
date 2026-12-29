@@ -526,8 +526,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-480 operations (37 non-operator + 443 operator; 211 operator JSON + 232 HTML/BFF/CSV/download), and the exact auth tally is
-`view=170`/`operate=54`/`admin=219`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+486 operations (38 non-operator + 448 operator; 214 operator JSON + 234 HTML/BFF/CSV/download), and the exact auth tally is
+`view=171`/`operate=54`/`admin=223`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 `GET /v1/operator/ai-policy/helper-install?machine=ID` is an Admin read with `Cache-Control: no-store`. Supply only `machine`, once, with a nonempty ID and no surrounding whitespace. The response includes the platform, file name, size, SHA-256, signed URL, expiry, shell and install command.
 
@@ -616,7 +616,7 @@ scheduling eligibility is false. The web console, JSON, terminal, and spreadshee
 Data disclosure is shared by `/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`,
 `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and
 `clawctl-hub machine data` through one catalog. It answers "what does this Hub hold about this device".
-20 data categories cover 67 tables with device data. In 10 categories, some or all rows expire by age.
+20 data categories cover 68 tables with device data. In 10 categories, some or all rows expire by age.
 The catalogue lists source, contents, free text, retention, effect of retirement and a page for each category.
 It covers both databases, including dependent and shared data. Each table counts once.
 

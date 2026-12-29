@@ -8,16 +8,32 @@ import (
 	"io"
 	"log"
 	"os"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
+	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
 	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/web"
 )
 
+var errAIConfirm = errors.New("Set --confirm to the machine ID to apply.")
+
 func cmdAI(argv []string) {
-	if err := runAICommand(context.Background(), argv, os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
-		log.Fatal(terminalSafe(err.Error()))
+	if code := aiExitCode(runAICommand(context.Background(), argv, os.Stdout, os.Stderr)); code != 0 {
+		os.Exit(code)
 	}
+}
+
+func aiExitCode(err error) int {
+	if err == nil || errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if errors.Is(err, errAIConfirm) {
+		return 2
+	}
+	log.Print(terminalSafe(err.Error()))
+	return 1
 }
 
 func runAICommand(ctx context.Context, argv []string, out, errOut io.Writer) error {
@@ -32,6 +48,8 @@ func runAIWithDeps(ctx context.Context, argv []string, out, errOut io.Writer, de
        clawctl-hub ai-role assign (--machine ID | --channel CHANNEL) (--role ROLE --revision N | --inherit | --none) --confirm SCOPE
        clawctl-hub ai-policy report [--machine ID]
        clawctl-hub ai-policy helper-install --machine ID
+       clawctl-hub ai-policy restore --machine ID --file FILE_ID [--confirm MACHINE_ID]
+       clawctl-hub ai-policy restores --machine ID
        clawctl-hub ai-policy keygen --out PATH
 Hub commands accept --hub-url URL and --json.`)
 		if len(argv) < 2 {
@@ -72,7 +90,11 @@ Hub commands accept --hub-url URL and --json.`)
 		fs.BoolVar(&none, "none", false, "clear the role")
 		fs.BoolVar(&inherit, "inherit", false, "use the channel assignment")
 		fs.StringVar(&confirm, "confirm", "", "scope ID")
-	case "ai-policy report", "ai-policy helper-install":
+	case "ai-policy restore":
+		fs.StringVar(&file, "file", "", "policy file ID")
+		fs.StringVar(&confirm, "confirm", "", "machine ID")
+		fallthrough
+	case "ai-policy report", "ai-policy restores", "ai-policy helper-install":
 		fs.StringVar(&machine, "machine", "", "machine ID")
 	default:
 		return errors.New("select a command with --help")
@@ -86,6 +108,29 @@ Hub commands accept --hub-url URL and --json.`)
 	}
 	if command == "ai-policy helper-install" && machine == "" {
 		return errors.New("supply --machine ID")
+	}
+	refuseConfirm := func() error {
+		fmt.Fprintln(errOut, errAIConfirm)
+		return errAIConfirm
+	}
+	if command == "ai-policy restore" || command == "ai-policy restores" {
+		if machine == "" {
+			return errors.New("supply --machine with the machine ID")
+		}
+		if command == "ai-policy restore" {
+			supplied := false
+			fs.Visit(func(f *flag.Flag) {
+				if f.Name == "confirm" {
+					supplied = true
+				}
+			})
+			if supplied && confirm != machine {
+				return refuseConfirm()
+			}
+			if file == "" {
+				return errors.New("supply --file with the policy file ID")
+			}
+		}
 	}
 	client, err := settingsHTTPClient(flags, fs, deps)
 	if err != nil {
@@ -222,6 +267,69 @@ Hub commands accept --hub-url URL and --json.`)
 		}
 		_, err = fmt.Fprintf(out, "%s\n%sThe download link expires at %s.\n", line, d.Command, d.ExpiresAt)
 		return err
+	case "ai-policy restore":
+		req := store.AIFileRestoreRequest{MachineID: machine, FileID: aipolicy.FileID(file)}
+		p, err := client.PreviewAIFileRestore(ctx, req)
+		if err != nil {
+			return err
+		}
+		if *flags.json {
+			if confirm == "" {
+				if err := writeSettingsJSON(out, p); err != nil {
+					return err
+				}
+			}
+		} else {
+			detail, err := client.Machine(ctx, machine)
+			if err != nil {
+				return err
+			}
+			var osName string
+			if v := detail.Identity.Value; v != nil {
+				osName = scriptcatalog.OSFamily(v.OS.Text)
+			}
+			target, _ := aipolicy.TargetByID(p.FileID)
+			label, op, effect, _ := web.AIFileRestoreLabels(p.FileID, p.Operation, "")
+			fmt.Fprintln(out, "Machine", terminalSafe(p.DisplayName), p.MachineID)
+			fmt.Fprintln(out, "File", label, target.DisplayPath(osName))
+			fmt.Fprintln(out, "Operation", op)
+			fmt.Fprintln(out, "Effect", effect)
+			if len(p.Drift) > 0 {
+				fmt.Fprintln(out, "Changed", strings.Join(p.Drift, ", "))
+			}
+			if p.SecretFound {
+				fmt.Fprintln(out, "Next step: Rotate the credential in this file.")
+			}
+		}
+		if confirm == "" {
+			return refuseConfirm()
+		}
+		key, err := catalogMutationKey("", "cli-ai-restore")
+		if err != nil {
+			return err
+		}
+		req.PreviewDigest, req.ConfirmMachineID = p.PreviewDigest, confirm
+		result, err := client.ApplyAIFileRestore(ctx, key, req)
+		if err != nil {
+			return err
+		}
+		if *flags.json {
+			return writeSettingsJSON(out, result)
+		}
+		fmt.Fprintln(out, "Job", result.JobID)
+	case "ai-policy restores":
+		list, err := client.AIFileRestores(ctx, machine)
+		if err != nil {
+			return err
+		}
+		if *flags.json {
+			return writeSettingsJSON(out, list)
+		}
+		fmt.Fprintln(table, "FILE\tOPERATION\tOUTCOME\tCREATED\tJOB")
+		for _, r := range list.Restores {
+			_, op, _, outcome := web.AIFileRestoreLabels(r.FileID, r.Operation, r.Outcome)
+			fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\n", r.FileID, op, outcome, r.CreatedAt, r.JobID)
+		}
 	case "ai-policy report":
 		report, err := client.AIPolicyReport(ctx, machine)
 		if err != nil {

@@ -47,6 +47,7 @@ var machineDataTables = []MachineDataTable{
 	{Table: "ai_role_assignments", TimeCol: "created_at"},
 	{Table: "ai_policy_machine_state", TimeCol: "reported_at"},
 	{Table: "ai_policy_issues", TimeCol: "issued_at"},
+	{Table: "ai_file_restores", TimeCol: "created_at"},
 	{Table: "machine_checkins", TimeCol: "received_at"},
 	{Table: "loop_streams", TimeCol: "last_seen_at"},
 	{Table: "loop_samples", TimeCol: "received_at"},

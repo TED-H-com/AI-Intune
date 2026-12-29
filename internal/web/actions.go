@@ -103,6 +103,8 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 		"POST /ai-policy/roles",
 		"POST /ai-policy/assignment-preview",
 		"POST /ai-policy/assignments",
+		"POST /machines/{id}/ai-files/{file}/restore/preview",
+		"POST /machines/{id}/ai-files/{file}/restore",
 	}
 	mux.HandleFunc(patterns[0], s.auditPage)
 	mux.HandleFunc(patterns[1], s.doConnect)
@@ -163,6 +165,8 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc(patterns[56], s.publishAIRole)
 	mux.HandleFunc(patterns[57], s.previewAIAssignment)
 	mux.HandleFunc(patterns[58], s.applyAIAssignment)
+	mux.HandleFunc(patterns[59], s.previewAIFileRestore)
+	mux.HandleFunc(patterns[60], s.applyAIFileRestore)
 	patterns = append(patterns, "POST /machines/{id}/identity-preview", "POST /machines/{id}/identity")
 	mux.HandleFunc("POST /machines/{id}/identity-preview", s.previewMachineIdentity)
 	mux.HandleFunc("POST /machines/{id}/identity", s.applyMachineIdentity)

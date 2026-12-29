@@ -131,16 +131,16 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		operatorRegistered, operatorRoutePolicies); err != nil {
 		t.Fatal(err)
 	}
-	if len(nonOperatorRegistered) != 43 || len(nonOperatorRoutePolicies) != 43 {
-		t.Fatalf("non-operator registered=%d policies=%d, want 43/43",
+	if len(nonOperatorRegistered) != 44 || len(nonOperatorRoutePolicies) != 44 {
+		t.Fatalf("non-operator registered=%d policies=%d, want 44/44",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 443 || len(operatorRoutePolicies) != 443 {
-		t.Fatalf("operator registered=%d policies=%d, want 443/443",
+	if len(operatorRegistered) != 448 || len(operatorRoutePolicies) != 448 {
+		t.Fatalf("operator registered=%d policies=%d, want 448/448",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 486 {
-		t.Fatalf("all registered routes=%d, want 486", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 492 {
+		t.Fatalf("all registered routes=%d, want 492", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -150,14 +150,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 170 || counts[operatorauth.Operate] != 54 || counts[operatorauth.Admin] != 219 {
-		t.Fatalf("permission counts=%v, want view=170 operate=54 admin=219", counts)
+	if counts[operatorauth.View] != 171 || counts[operatorauth.Operate] != 54 || counts[operatorauth.Admin] != 223 {
+		t.Fatalf("permission counts=%v, want view=171 operate=54 admin=223", counts)
 	}
-	if representations[operatorJSON] != 211 || representations[operatorHTML] != 231 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=211 HTML=231 plain=1", representations)
+	if representations[operatorJSON] != 214 || representations[operatorHTML] != 233 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=214 HTML=233 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 442 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=442 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 447 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=447 terminal=1", profiles)
 	}
 }
 
@@ -590,6 +590,11 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /v1/operator/ai-roles", "/v1/operator/ai-roles", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/ai-role-assignments/preview", "/v1/operator/ai-role-assignments/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/ai-role-assignments", "/v1/operator/ai-role-assignments", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /machines/{id}/ai-files/{file}/restore/preview", "/machines/machine-1/ai-files/clawctl%2Fai-role/restore/preview", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /machines/{id}/ai-files/{file}/restore", "/machines/machine-1/ai-files/clawctl%2Fai-role/restore", operatorRoutePolicy{operatorauth.Admin, operatorHTML, operator.SourceKindWeb, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/ai-file-restores/preview", "/v1/operator/ai-file-restores/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/ai-file-restores", "/v1/operator/ai-file-restores", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"GET /v1/operator/ai-file-restores", "/v1/operator/ai-file-restores", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/ai-policy", "/v1/operator/ai-policy", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/usage", "/v1/operator/usage", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/ai-policy/helper-install", "/v1/operator/ai-policy/helper-install?machine=machine", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
@@ -806,6 +811,7 @@ func TestMachineAndPublicRoutesNeverCallOperatorAuthorizer(t *testing.T) {
 		{http.MethodPost, "/v1/checkins"},
 		{http.MethodPost, "/v1/usage/batches"},
 		{http.MethodGet, "/v1/ai-policy/helper/linux-amd64"},
+		{http.MethodGet, "/v1/ai-policy/restore-grants/job-1"},
 		{http.MethodGet, "/v1/jobs/next"},
 		{http.MethodGet, "/v1/agent/readiness"},
 		{http.MethodGet, "/v1/capabilities"},

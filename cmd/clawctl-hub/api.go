@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/model"
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -76,6 +77,8 @@ func (h *hub) agentRoutes(mux *http.ServeMux) []string {
 		"POST /v1/verifications",
 		"GET /v1/verification-assignments",
 	}
+	patterns = append(patterns, "GET /v1/ai-policy/restore-grants/{job_id}")
+	mux.HandleFunc("GET /v1/ai-policy/restore-grants/{job_id}", h.authed(h.handleAIFileRestoreGrant))
 	patterns = append(patterns, "POST /v1/usage/batches")
 	mux.HandleFunc("POST /v1/usage/batches", h.authed(h.handleUsageBatches))
 	patterns = append(patterns, "POST /v1/agent/credential")
@@ -510,4 +513,16 @@ func (h *hub) finishStoreError(w http.ResponseWriter, action, machineID, publicM
 
 func agentExecutionRoute(method, path string) bool {
 	return strings.HasPrefix(path, "/v1/jobs") || path == "/v1/agent/terminal-link" || strings.HasPrefix(path, "/v1/ops-manifests/") || strings.Contains(path, "/grants/")
+}
+
+func (h *hub) handleAIFileRestoreGrant(w http.ResponseWriter, r *http.Request, machineID string) {
+	w.Header().Set("Cache-Control", "no-store")
+	raw, err := h.store.AIFileRestoreGrant(machineID, r.PathValue("job_id"), h.store.Now())
+	if err != nil {
+		status, code, detail := operator.HTTPError(err)
+		writeErr(w, status, code, detail)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(raw)
 }

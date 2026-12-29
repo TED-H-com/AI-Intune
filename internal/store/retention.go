@@ -265,6 +265,9 @@ var pruneJobs = []pruneJob{{
 	table: "ai_policy_issues", cutCol: "issued_at", newestCols: []string{"issue_revision"},
 	groupBy: "o2.machine_id = ai_policy_issues.machine_id", class: RetentionAIPolicy,
 }, {
+	table: "ai_file_restores", cutCol: "created_at", newestCols: []string{"created_at"},
+	groupBy: "o2.machine_id = ai_file_restores.machine_id", class: RetentionAIPolicy,
+}, {
 	table: "ai_usage_windows", cutCol: "received_at", newestCols: []string{"received_at"},
 	groupBy: "o2.machine_id = ai_usage_windows.machine_id", class: RetentionUsage,
 }, {

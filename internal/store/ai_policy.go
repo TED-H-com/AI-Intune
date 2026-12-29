@@ -397,9 +397,17 @@ func (s *Store) recordAIPolicy(tx dbTx, id string, c model.Checkin, now time.Tim
 	if l.Revision == 0 || l.Digest == report.Digest || l.Digest == report.RejectedDigest {
 		return nil, nil
 	}
+	bundle, err := aiIssueBundle(tx, id, l)
+	if err != nil {
+		return nil, err
+	}
+	return &model.AIPolicyDelivery{Digest: l.Digest, PublicKey: s.aiSigner.signing.PublicKey, Bundle: bundle}, nil
+}
+
+func aiIssueBundle(tx rowQueryer, id string, l AIPolicyIssue) ([]byte, error) {
 	var signed aipolicy.Signed
 	var body sql.NullString
-	err = tx.QueryRow(`SELECT i.payload,i.signature,r.body FROM ai_policy_issues i
+	err := tx.QueryRow(`SELECT i.payload,i.signature,r.body FROM ai_policy_issues i
   LEFT JOIN ai_roles r ON r.role=i.role AND r.revision=i.role_revision
   WHERE i.machine_id=? AND i.issue_revision=?`, id, l.Revision).Scan(&signed.Payload, &signed.Signature, &body)
 	if err != nil {
@@ -408,11 +416,7 @@ func (s *Store) recordAIPolicy(tx dbTx, id string, c model.Checkin, now time.Tim
 	if !body.Valid && l.RoleDigest != "" {
 		return nil, errors.New("missing issued role revision")
 	}
-	bundle, err := aipolicy.MarshalBundle(signed, []byte(body.String))
-	if err != nil {
-		return nil, err
-	}
-	return &model.AIPolicyDelivery{Digest: l.Digest, PublicKey: s.aiSigner.signing.PublicKey, Bundle: bundle}, nil
+	return aipolicy.MarshalBundle(signed, []byte(body.String))
 }
 
 func (signer *aiPolicySigner) issue(tx dbTx, id string, e EffectiveAIRole, execution string, now time.Time) (AIPolicyIssue, error) {

@@ -87,6 +87,10 @@ func TestVerificationProvenanceMigrationKeepsLegacyRowsExplicit(t *testing.T) {
 		fmtTime(deployTestNow)); err != nil {
 		t.Fatal(err)
 	}
+	// This trigger depends on the provenance columns absent from the legacy schema.
+	if _, err := s.DB().Exec(`DROP TRIGGER ai_file_restore_outcome`); err != nil {
+		t.Fatal(err)
+	}
 	for _, column := range []string{"verifier_id", "observed_version", "observed_digest", "received_at", "provenance_recorded", "authority", "evidence_role", "producer_id", "producer_kind"} {
 		if _, err := s.DB().Exec(`ALTER TABLE verification_results DROP COLUMN ` + column); err != nil {
 			t.Fatalf("drop legacy column %s: %v", column, err)
@@ -106,6 +110,10 @@ func TestVerificationProvenanceMigrationKeepsLegacyRowsExplicit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	var triggers int
+	if err := s.DB().QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='ai_file_restore_outcome'`).Scan(&triggers); err != nil || triggers != 1 {
+		t.Fatalf("restore outcome trigger count=%d: %v", triggers, err)
+	}
 	var producerKind, producerID, evidenceRole, authority, receivedAt, observedDigest, observedVersion, verifierID string
 	var recorded bool
 	if err := s.DB().QueryRow(`SELECT producer_kind,producer_id,evidence_role,authority,

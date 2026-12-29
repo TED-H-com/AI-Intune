@@ -220,9 +220,9 @@ var dataCategoryOrder = []DataCategoryKey{
 var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 	DataCategoryAIPolicy: {
 		title:  "AI policy issues",
-		holds:  "Signed AI policy issues, execution mode, role revision, assignment source and expiry for each device.",
+		holds:  "Signed AI policy issues, execution mode, role revision, assignment source, expiry, file restore approvals and outcomes for each device.",
 		source: DataSourceHub,
-		tables: []string{"ai_policy_issues"},
+		tables: []string{"ai_policy_issues", "ai_file_restores"},
 		path:   "/machines",
 	},
 	DataCategoryObservedLatest: {

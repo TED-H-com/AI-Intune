@@ -139,3 +139,43 @@ func (h *hub) handleAssignAIRole(w http.ResponseWriter, r *http.Request) {
 	result, err := operator.New(h.store).AssignAIRole(actor, r.Header.Get("Idempotency-Key"), req)
 	writeAIResult(w, result, err, true, result.Replayed)
 }
+
+func (h *hub) handlePreviewAIFileRestore(w http.ResponseWriter, r *http.Request) {
+	if !requireJSON(w, r) {
+		return
+	}
+	var req store.AIFileRestoreRequest
+	if rejection := decodeOperatorBody(w, r, &req); rejection != nil {
+		writeErr(w, rejection.Status, rejection.Code, rejection.Detail)
+		return
+	}
+	result, err := operator.New(h.store).PreviewAIFileRestore(req)
+	writeAIResult(w, result, err, false, false)
+}
+
+func (h *hub) handleApplyAIFileRestore(w http.ResponseWriter, r *http.Request) {
+	actor := operatorActor(r)
+	if !h.requireAuditedJSON(w, r, actor, store.AuditAIFileRestore) {
+		return
+	}
+	var req store.AIFileRestoreRequest
+	if rejection := decodeOperatorBody(w, r, &req); rejection != nil {
+		h.rejectOperatorPolicyTransport(w, r, actor, store.AuditAIFileRestore, rejection.Status, rejection.Code, rejection.Detail)
+		return
+	}
+	result, err := operator.New(h.store).ApplyAIFileRestore(actor, r.Header.Get("Idempotency-Key"), req)
+	writeAIResult(w, result, err, true, result.Replayed)
+}
+
+func (h *hub) handleAIFileRestores(w http.ResponseWriter, r *http.Request) {
+	machine, ok := aiQuery(w, r, "machine")
+	if !ok {
+		return
+	}
+	if machine == "" {
+		writeErr(w, http.StatusBadRequest, "BAD_REQUEST", "Supply a machine ID.")
+		return
+	}
+	result, err := operator.New(h.store).AIFileRestores(machine)
+	writeAIResult(w, result, err, false, false)
+}

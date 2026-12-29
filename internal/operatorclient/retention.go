@@ -250,6 +250,7 @@ func validateRetentionCounts(counts []store.PruneCount, evaluatedAt time.Time,
 		{"finding_items", 90 * 86400},
 		{"finding_decisions", 90 * 86400},
 		{"ai_policy_issues", 90 * 86400},
+		{"ai_file_restores", 90 * 86400},
 		{"ai_usage_windows", 90 * 86400},
 		{"ai_usage_batches", 90 * 86400},
 	}

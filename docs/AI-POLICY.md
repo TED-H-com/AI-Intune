@@ -191,6 +191,54 @@ The Hub issues during check-in. Envelopes last seven days and refresh at check-i
 
 **In effect** is `yes` when **Delivered** is `delivered`, **Applied** is `applied` and **Checked** is `matches`. For `no`, review the three receipts in order. A completed revocation shows `no` because the device has no active role.
 
+## Restore, take over or re-create a file
+
+On the machine page, open **AI policy**. An Admin can approve one file at a time on a managed machine with jobs enabled, a restore-capable agent and an enabled helper reporting the current role. The helper's report determines the action beside each writable file.
+
+| Action | When it appears | What approval allows |
+|---|---|---|
+| **Restore** | An existing file the helper created or took over has drifted. | Rewrite the managed content. |
+| **Take over** | The helper reports `takeover_required` for an existing file. | Give the helper authority over the managed content and rewrite it. |
+| **Re-create** | The helper reports drift and the file is absent. | Create the file with the role's content. |
+
+Review the machine, file path, effect and changed categories. For Claude settings, the helper rewrites the role's keys and preserves every other key. For the role file it writes the entire file. If the review flags a credential, rotate it. Type the exact machine ID to confirm. The Hub rechecks the preview and opens the new job. A changed preview requires a fresh review. Select the latest result beside the file to reopen its job.
+
+### CLI and API
+
+Use the file ID from `clawctl-hub ai-policy report --machine ID --json`. The first command prints a preview and exits with status 2. The second previews again and applies. The third shows up to 20 approvals, newest first. Add `--json` for the API response.
+
+```sh
+clawctl-hub ai-policy restore --machine ID --file FILE_ID
+clawctl-hub ai-policy restore --machine ID --file FILE_ID --confirm ID
+clawctl-hub ai-policy restores --machine ID
+```
+
+1. As a human Admin, send `machine_id` and `file_id` to `POST /v1/operator/ai-file-restores/preview`.
+2. Send the same fields, the returned `preview_digest` and `confirm_machine_id` to `POST /v1/operator/ai-file-restores` with an `Idempotency-Key`. Reuse the key and body for retries to get the same job.
+3. With View access, read `GET /v1/operator/ai-file-restores?machine=ID` for job states and outcomes. A service token scoped to this read can list approvals. The Hub retains approvals for 90 days and keeps the newest one per machine.
+
+### Before the write
+
+The approval deadline is 30 minutes after creation. Only the machine running the job can request a signed grant from `GET /v1/ai-policy/restore-grants/{job_id}`. The Hub checks the job lease, managed execution, effective role and latest issue. The grant expires at the earliest of three minutes from issuance, lease expiry, the approval deadline and policy expiry.
+
+The helper verifies the signature, machine and validity period. It checks the active policy issue, role, execution mode and target digest again. It inspects the path and file, checks authority for the requested operation and compares the current file version or absence with the approved precondition. A changed file requires a new review unless the helper already manages it and it matches the role. A repeated job returns its recorded result.
+
+### Outcomes
+
+**Running** means the approval has no recorded outcome yet.
+
+| Outcome | Meaning or next step |
+|---|---|
+| `restored`, `not_needed` | The helper wrote the role or the file already matched. Both count as success. |
+| `precondition_changed`, `concurrent_change` | The file changed after approval or during the write. Check the latest file report and review again. |
+| `target_changed`, `assignment_changed`, `monitor_only`, `no_role` | Check the role, assignment and execution mode before approving again. |
+| `symlink`, `alias`, `not_regular`, `unsafe_permissions` | Check the file type, links and permissions on the machine. |
+| `too_large`, `unreadable`, `parse_failed`, `write_failed` | Check file size, access and content on the machine. |
+| `grant_invalid`, `grant_expired`, `grant_unavailable` | The machine could not verify or fetch a current approval. Check the job and policy before retrying. |
+| `helper_not_installed`, `helper_timeout` | Install the helper or check that it responds. |
+| `invalid_report`, `job_failed`, `job_rejected`, `lease_expired` | Open the job to check the machine's result, rejection or last report. |
+| `expired` | The job had not started by the approval deadline. Preview again. |
+
 ## Compliance
 
 In **Devices > Compliance**, select either or both rules. Their results appear in **Evidence**. They affect the verdict only and never withhold jobs.

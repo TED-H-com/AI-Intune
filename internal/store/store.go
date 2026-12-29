@@ -1887,6 +1887,16 @@ ON CONFLICT(machine_id) DO UPDATE SET sent_at = excluded.sent_at, received_at = 
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities WHERE machine_id=? AND sent_at=? AND capability=?`,
+		machineID, fmtTime(c.SentAt), model.AIFileRestoreCapability); err != nil {
+		return fmt.Errorf("store: replace AI file restore capability: %w", err)
+	}
+	if c.AIFileRestoreV1 {
+		if _, err := tx.Exec(`INSERT INTO machine_job_capabilities (machine_id,sent_at,capability,supported) VALUES (?,?,?,1)`,
+			machineID, fmtTime(c.SentAt), model.AIFileRestoreCapability); err != nil {
+			return fmt.Errorf("store: record AI file restore capability: %w", err)
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities WHERE machine_id=? AND sent_at=? AND capability=?`,
 		machineID, fmtTime(c.SentAt), model.PackageRemovalCapability); err != nil {
 		return fmt.Errorf("store: replace package removal capability: %w", err)
 	}

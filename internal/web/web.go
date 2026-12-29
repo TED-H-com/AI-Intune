@@ -522,6 +522,7 @@ type page struct {
 	AIRoleFiles        []aiFileRow
 	AIRoleReview       *aiRoleReviewPage
 	AIAssignmentReview *aiAssignmentReviewPage
+	AIRestoreReview    *aiRestoreReviewPage
 	MachineAIPolicy    *aiPolicyMachineView
 	MachineUsage       *machineUsageView
 
@@ -1576,6 +1577,10 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(report.Machines) == 1 {
 			row := aiMachineView(report.Machines[0])
+			if err := s.aiRestoreRows(&row, access.CanAdmin); err != nil {
+				s.fail(w, r, "Read device file restores", err)
+				return
+			}
 			if access.CanAdmin {
 				list, err := s.operator.AIRoles()
 				if err != nil {

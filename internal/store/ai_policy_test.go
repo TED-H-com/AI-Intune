@@ -349,12 +349,20 @@ func TestAIIssuance(t *testing.T) {
 	f.s.aiSigner = signer
 	f.count("SELECT count(*) FROM ai_policy_issues", 0)
 	first := f.issue("client", "managed", "channel", nil)
+	firstJob := restoreForIssue(f, first).approve()
+	if err := f.s.FailJob(firstJob, false, f.now); err != nil {
+		t.Fatal(err)
+	}
 	f.now = f.now.Add(time.Hour*24 - time.Millisecond)
 	if f.check(true, acceptedAI(first)) != nil {
 		t.Fatal("early refresh")
 	}
 	f.now = f.now.Add(time.Millisecond)
 	refreshed := f.issue("client", "managed", "channel", acceptedAI(first))
+	latestJob := restoreForIssue(f, refreshed).approve()
+	if err := f.s.FailJob(latestJob, false, f.now); err != nil {
+		t.Fatal(err)
+	}
 	f.now = f.now.Add(time.Millisecond)
 	f.exec("UPDATE machine_registry SET execution_policy='monitor_only'")
 	monitor := f.issue("client", "monitor_only", "channel", acceptedAI(refreshed))
@@ -377,7 +385,7 @@ func TestAIIssuance(t *testing.T) {
 	f.now = f.now.Add(24 * time.Hour)
 	f.issue("", "managed", "machine", acceptedAI(revoked))
 	f.count("SELECT count(*) FROM ai_policy_issues", 7)
-	for _, table := range []string{"ai_roles", "ai_role_assignments", "ai_policy_issues"} {
+	for _, table := range []string{"ai_roles", "ai_role_assignments", "ai_policy_issues", "ai_file_restores"} {
 		if _, err := f.s.db.Exec("UPDATE " + table + " SET role=role"); err == nil {
 			t.Fatalf("mutable %s", table)
 		}
@@ -387,17 +395,24 @@ func TestAIIssuance(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		found := false
+		found, restores := false, false
 		for _, c := range report.Counts {
+			if c.Table == "ai_file_restores" {
+				restores = c.Deleted == 1 && c.Kept == 1
+			}
 			if c.Table == "ai_policy_issues" {
 				found = c.Deleted == 6 && c.Kept == 1
 			}
+		}
+		if !restores {
+			t.Fatal("wrong restore retention counts")
 		}
 		if !found {
 			t.Fatal("wrong issue retention counts")
 		}
 	}
 	f.count(fmt.Sprintf("SELECT count(*) FROM ai_policy_issues WHERE issue_revision=%d", f.now.UnixMilli()), 1)
+	f.count(fmt.Sprintf("SELECT count(*) FROM ai_file_restores WHERE job_id='%s'", latestJob), 1)
 }
 
 func TestAIIssueClockAndRestore(t *testing.T) {

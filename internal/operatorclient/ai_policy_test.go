@@ -26,6 +26,23 @@ func TestAIPolicyStrictResponses(t *testing.T) {
 	}
 }
 
+func TestAIFileRestoreStrictResponses(t *testing.T) {
+	for _, raw := range []string{
+		`{"restores":[],"extra":true}`,
+		`{"restores":[],"restores":[]}`,
+		`{"Restores":[]}`,
+		`{"restores":null}`,
+		`{"restores":[{"machine_id":"m","outcome":"bogus"}]}`,
+	} {
+		if _, err := complianceClientServer(t, json.RawMessage(raw)).AIFileRestores(t.Context(), "m"); err == nil {
+			t.Fatal("invalid restore history accepted")
+		}
+	}
+	if _, err := complianceClientServer(t, json.RawMessage(`{"restores":[]}`)).AIFileRestores(t.Context(), "m"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func aiClientMachine() store.AIMachineReport {
 	digest := "sha256:" + strings.Repeat("a", 64)
 	return store.AIMachineReport{

@@ -547,7 +547,7 @@ func TestEveryPruneJobNamesRealColumns(t *testing.T) {
 		}
 		// ⚠ cutCol 一律是 Hub 的鐘。canary_silent_failures.last_seen_at 是 reconcile
 		// 當下的 Hub 時鐘，不是機器自報時間。
-		isHubClock := (j.table == "ai_policy_issues" && j.cutCol == "issued_at") || j.cutCol == "received_at" || j.cutCol == "sent_at" || (j.table == "canary_silent_failures" && j.cutCol == "last_seen_at")
+		isHubClock := (j.table == "ai_file_restores" && j.cutCol == "created_at") || (j.table == "ai_policy_issues" && j.cutCol == "issued_at") || j.cutCol == "received_at" || j.cutCol == "sent_at" || (j.table == "canary_silent_failures" && j.cutCol == "last_seen_at")
 		if !isHubClock {
 			t.Errorf("%s 的 cutCol 是 %q —— 圈時間一律用 Hub 的 received_at，"+
 				"用機器自報的時間會把一台時鐘慢的機器的新資料當舊資料刪掉",

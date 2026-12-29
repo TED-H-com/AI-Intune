@@ -26,6 +26,7 @@ func retentionClientPreview(now time.Time) operator.RetentionPrunePreview {
 			{Table: "finding_items", Older: now.Add(-90 * 24 * time.Hour)},
 			{Table: "finding_decisions", Older: now.Add(-90 * 24 * time.Hour)},
 			{Table: "ai_policy_issues", Older: now.Add(-90 * 24 * time.Hour)},
+			{Table: "ai_file_restores", Older: now.Add(-90 * 24 * time.Hour)},
 			{Table: "ai_usage_windows", Older: now.Add(-90 * 24 * time.Hour)},
 			{Table: "ai_usage_batches", Older: now.Add(-90 * 24 * time.Hour)},
 		},

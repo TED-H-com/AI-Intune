@@ -215,6 +215,184 @@
         ],
         "type": "object"
       },
+      "AIFileRestore": {
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": "string"
+          },
+          "issue_revision": {
+            "type": "integer"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "job_state": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "precondition": {
+            "type": "string"
+          },
+          "restore_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "role_digest": {
+            "type": "string"
+          },
+          "role_revision": {
+            "type": "integer"
+          },
+          "target_digest": {
+            "type": "string"
+          },
+          "tuple_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "restore_id",
+          "machine_id",
+          "file_id",
+          "operation",
+          "precondition",
+          "target_digest",
+          "issue_revision",
+          "role",
+          "role_revision",
+          "role_digest",
+          "tuple_digest",
+          "actor",
+          "created_at",
+          "deadline",
+          "job_id",
+          "job_state"
+        ],
+        "type": "object"
+      },
+      "AIFileRestoreList": {
+        "properties": {
+          "restores": {
+            "items": {
+              "$ref": "#/components/schemas/AIFileRestore"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "restores"
+        ],
+        "type": "object"
+      },
+      "AIFileRestorePlan": {
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "drift": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "issue_revision": {
+            "type": "integer"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "precondition": {
+            "type": "string"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "role_revision": {
+            "type": "integer"
+          },
+          "secret_found": {
+            "type": "boolean"
+          },
+          "target_digest": {
+            "type": "string"
+          },
+          "tuple_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "file_id",
+          "operation",
+          "precondition",
+          "target_digest",
+          "issue_revision",
+          "role",
+          "role_revision",
+          "drift",
+          "secret_found",
+          "tuple_digest",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "AIFileRestoreResult": {
+        "properties": {
+          "job_id": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "restore_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "restore_id",
+          "job_id",
+          "replayed"
+        ],
+        "type": "object"
+      },
       "AIHelperInstall": {
         "properties": {
           "command": {
@@ -15124,6 +15302,188 @@
         "x-clawctl-service-token": "not-allowed"
       }
     },
+    "/v1/operator/ai-file-restores": {
+      "get": {
+        "operationId": "listLatestAiFileRestores",
+        "parameters": [
+          {
+            "description": "Machine ID.",
+            "in": "query",
+            "name": "machine",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIFileRestoreList"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "List the latest AI file restores",
+        "tags": [
+          "ai-file-restores"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      },
+      "post": {
+        "operationId": "approveAiFileRestore",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm_machine_id": {
+                    "type": "string"
+                  },
+                  "file_id": {
+                    "type": "string"
+                  },
+                  "machine_id": {
+                    "type": "string"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIFileRestoreResult"
+                }
+              }
+            },
+            "description": "Replayed when Idempotency-Replayed is true; otherwise nothing needed to change.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIFileRestoreResult"
+                }
+              }
+            },
+            "description": "Applied."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Approve an AI file restore",
+        "tags": [
+          "ai-file-restores"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-file-restores/preview": {
+      "post": {
+        "operationId": "previewAiFileRestore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm_machine_id": {
+                    "type": "string"
+                  },
+                  "file_id": {
+                    "type": "string"
+                  },
+                  "machine_id": {
+                    "type": "string"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIFileRestorePlan"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview an AI file restore",
+        "tags": [
+          "ai-file-restores"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
     "/v1/operator/ai-policy": {
       "get": {
         "operationId": "readAiPolicyDeliveryReceipts",
@@ -16421,6 +16781,7 @@
                   "setting-assign",
                   "ai-role-publish",
                   "ai-role-assign",
+                  "ai-file-restore",
                   "compliance-policy",
                   "compliance-assign",
                   "maintenance-profile",
@@ -30053,6 +30414,9 @@
     }
   ],
   "tags": [
+    {
+      "name": "ai-file-restores"
+    },
     {
       "name": "ai-policy"
     },

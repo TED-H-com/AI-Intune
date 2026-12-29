@@ -20,6 +20,8 @@ import (
 )
 
 var forbiddenInterfaceCopy = []string{
+	"restore is not available yet",
+	"takeover is not available",
 	"cost is not",
 	"not computed",
 	"usage alerts are not",

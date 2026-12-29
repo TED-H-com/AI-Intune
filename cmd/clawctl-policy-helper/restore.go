@@ -71,23 +71,22 @@ func (p *pass) activeRestore(g *aipolicy.RestoreGrant) (string, string, error) {
 		return "no_role", "", nil
 	}
 
-	target, _ := aipolicy.TargetByID(g.FileID)
-	var digest string
-	var roleFile []byte
-	if target.Mode == aipolicy.ModeOwnedKeys {
-		digest = aipolicy.ClaudeTarget(p.v.Role).Digest()
-	} else {
-		var err error
-		roleFile, err = aipolicy.RoleFileBytes(p.v)
-		if err != nil {
-			return "write_failed", "", nil
-		}
-		digest = aipolicy.Digest(roleFile)
+	digest, err := aipolicy.TargetDigest(p.v, g.FileID)
+	if err != nil {
+		return "write_failed", "", nil
 	}
 	if digest != g.TargetDigest {
 		return "target_changed", "", nil
 	}
 
+	target, _ := aipolicy.TargetByID(g.FileID)
+	var roleFile []byte
+	if target.Mode == aipolicy.ModeOwnedFile {
+		roleFile, err = aipolicy.RoleFileBytes(p.v)
+		if err != nil {
+			return "write_failed", "", nil
+		}
+	}
 	t, state := p.openTarget(target)
 	t.grant = g
 	var leaf *safefile.File

@@ -2212,6 +2212,50 @@ CREATE TABLE IF NOT EXISTS ai_policy_machine_state (
   check_json TEXT NOT NULL DEFAULT '', check_received_at TEXT, check_since TEXT,
   usage_receiver TEXT NOT NULL DEFAULT '', usage_receiver_at TEXT
 );
+CREATE TABLE IF NOT EXISTS ai_file_restores (
+  restore_id TEXT PRIMARY KEY,
+  machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id) ON DELETE CASCADE,
+  file_id TEXT NOT NULL,
+  operation TEXT NOT NULL CHECK(operation IN ('restore','takeover','recreate')),
+  precondition TEXT NOT NULL, target_digest TEXT NOT NULL,
+  issue_revision INTEGER NOT NULL CHECK(issue_revision>0),
+  role TEXT NOT NULL, role_revision INTEGER NOT NULL, role_digest TEXT NOT NULL,
+  tuple_digest TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL, deadline TEXT NOT NULL,
+  job_id TEXT NOT NULL UNIQUE REFERENCES jobs(job_id),
+  outcome TEXT, finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ai_file_restores_machine ON ai_file_restores(machine_id, created_at);
+CREATE TRIGGER IF NOT EXISTS ai_file_restore_immutable BEFORE UPDATE ON ai_file_restores
+WHEN OLD.outcome IS NOT NULL
+  OR NEW.restore_id IS NOT OLD.restore_id OR NEW.machine_id IS NOT OLD.machine_id
+  OR NEW.file_id IS NOT OLD.file_id OR NEW.operation IS NOT OLD.operation
+  OR NEW.precondition IS NOT OLD.precondition OR NEW.target_digest IS NOT OLD.target_digest
+  OR NEW.issue_revision IS NOT OLD.issue_revision OR NEW.role IS NOT OLD.role
+  OR NEW.role_revision IS NOT OLD.role_revision OR NEW.role_digest IS NOT OLD.role_digest
+  OR NEW.tuple_digest IS NOT OLD.tuple_digest OR NEW.actor IS NOT OLD.actor
+  OR NEW.created_at IS NOT OLD.created_at OR NEW.deadline IS NOT OLD.deadline
+  OR NEW.job_id IS NOT OLD.job_id
+BEGIN SELECT RAISE(ABORT, 'immutable AI file restore'); END;
+
+CREATE TRIGGER IF NOT EXISTS ai_file_restore_outcome AFTER UPDATE OF state ON jobs
+WHEN NEW.state IN ('succeeded','failed','rejected','lease_expired','manual_intervention')
+ AND OLD.state NOT IN ('succeeded','failed','rejected','lease_expired','manual_intervention')
+BEGIN
+  UPDATE ai_file_restores SET outcome = COALESCE((
+    SELECT CASE WHEN stdout_excerpt IN (
+      'alias','assignment_changed','concurrent_change','grant_expired','grant_invalid',
+      'grant_unavailable','helper_not_installed','helper_timeout','monitor_only','no_role',
+      'not_needed','not_regular','parse_failed','precondition_changed','restored','symlink',
+      'target_changed','too_large','unreadable','unsafe_permissions','write_failed'
+    ) THEN stdout_excerpt ELSE 'invalid_report' END
+    FROM verification_results
+    WHERE job_id=NEW.job_id AND machine_id=NEW.machine_id AND rule_id='ai_file_restore'
+      AND producer_kind='executor_agent' AND evidence_role='executor' AND authority='machine_bearer_lease'
+  ), CASE NEW.state WHEN 'rejected' THEN 'job_rejected'
+                   WHEN 'lease_expired' THEN 'lease_expired' ELSE 'job_failed' END),
+  finished_at = NEW.terminal_at WHERE job_id=NEW.job_id AND outcome IS NULL;
+END;
+
 CREATE TRIGGER IF NOT EXISTS ai_role_immutable BEFORE UPDATE ON ai_roles
 BEGIN SELECT RAISE(ABORT, 'immutable AI role'); END;
 CREATE TRIGGER IF NOT EXISTS ai_issue_immutable BEFORE UPDATE ON ai_policy_issues

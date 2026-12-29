@@ -129,6 +129,33 @@ func TestClaudeDrift(t *testing.T) {
 	}
 }
 
+func TestTargetDigest(t *testing.T) {
+	pub, priv := newKeys(t)
+	e, role := testEnvelope(t, pub)
+	_, signed, _, err := IssueEnvelope(priv, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := OpenBundle(bundleBytes(t, signed, role), pub)
+	if err != nil || CheckBundle(&v, e.MachineID, Watermark{}, testTime()) != nil {
+		t.Fatal("invalid fixture")
+	}
+	body, err := RoleFileBytes(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[FileID]string{FileClaudeSettings: ClaudeTarget(v.Role).Digest(), FileRole: Digest(body)} {
+		if got, err := TargetDigest(v, id); err != nil || got != want {
+			t.Fatalf("%s: %s, %v", id, got, err)
+		}
+	}
+	for _, id := range []FileID{"unknown", FileCodexRequirements} {
+		if _, err := TargetDigest(v, id); err == nil {
+			t.Fatalf("accepted %s", id)
+		}
+	}
+}
+
 func TestRoleFile(t *testing.T) {
 	pub, priv := newKeys(t)
 	e, role := testEnvelope(t, pub)

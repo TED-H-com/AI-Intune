@@ -127,6 +127,7 @@ const (
 	AuditSettingAssign             AuditAction = "setting-assign"
 	AuditAIRolePublish             AuditAction = "ai-role-publish"
 	AuditAIRoleAssign              AuditAction = "ai-role-assign"
+	AuditAIFileRestore             AuditAction = "ai-file-restore"
 	AuditCompliancePolicy          AuditAction = "compliance-policy"
 	AuditComplianceAssign          AuditAction = "compliance-assign"
 	AuditMaintenanceProfile        AuditAction = "maintenance-profile"
@@ -280,7 +281,7 @@ func IsCanonicalOperatorAction(action AuditAction) bool {
 		action == AuditVerifierRegister || action == AuditVerifierRevoke ||
 		action == AuditVerificationAssign ||
 		action == AuditSettingPolicy || action == AuditSettingAssign || action == AuditOfflineAlertSettings ||
-		action == AuditAIRolePublish || action == AuditAIRoleAssign ||
+		action == AuditAIRolePublish || action == AuditAIRoleAssign || action == AuditAIFileRestore ||
 		action == AuditCompliancePolicy || action == AuditComplianceAssign ||
 		action == AuditMaintenanceProfile || action == AuditMaintenanceDryRun ||
 		action == AuditMaintenanceCanary || action == AuditMaintenanceContinue ||

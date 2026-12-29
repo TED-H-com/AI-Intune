@@ -505,8 +505,8 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
 
 目前 production surface 固定為
-480（37 non-operator＋443 operator；211 operator JSON＋232 HTML/BFF/CSV/download），exact auth tally 是
-`view=170`／`operate=54`／`admin=219`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+486（38 non-operator＋448 operator；214 operator JSON＋234 HTML/BFF/CSV/download），exact auth tally 是
+`view=171`／`operate=54`／`admin=223`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
 
 `GET /v1/operator/ai-policy/helper-install?machine=ID` 是僅限管理員的唯讀操作，回應使用 `Cache-Control: no-store`。查詢只接受一個非空白的 `machine` 值。回應包含平台、檔名、大小、SHA-256、簽署網址、到期時間及安裝指令。
 
@@ -597,7 +597,7 @@ error text。所有文字使用共用 scrub/truncation metadata，完成回合�
 資料揭露由 `/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
 `GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
 `clawctl-hub machine data` 共用同一份目錄。它回答的是「這個 Hub 手上有這台機器的什麼」：
-20 類資料涵蓋 67 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。
+20 類資料涵蓋 68 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。
 每類列出來源、內容、自由文字、保留期、退役後的影響和查看頁面。
 目錄涵蓋兩個資料庫，包含從屬與共用資料。每張表只計一次。
 

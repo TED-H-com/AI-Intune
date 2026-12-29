@@ -30,6 +30,7 @@ var localizedTemplates = map[string]bool{
 	"ai_role.html":                   true,
 	"ai_role_review.html":            true,
 	"ai_assignment_review.html":      true,
+	"ai_restore_review.html":         true,
 	"action.html":                    true,
 	"checks.html":                    true,
 	"apps.html":                      true,

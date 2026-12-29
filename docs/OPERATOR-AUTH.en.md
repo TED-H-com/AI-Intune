@@ -17,6 +17,8 @@ Each plane has its own credential. A credential from one plane is never accepted
 | Verifier | An independent verifier on another host | Verifier bearer | SHA-256 hash, in a separate `verifiers` table |
 | Error readers | Tools that read the fleet error API | `errors:read` token | See [Hub error API](ERROR_API.md) |
 
+Both AI file restore POSTs require a human Admin. View access covers `GET /v1/operator/ai-file-restores`, including service tokens scoped to that route. Only the machine running the approved job can fetch `GET /v1/ai-policy/restore-grants/{job_id}` with its machine bearer.
+
 A machine bearer sent to `POST /v1/verifications` returns 401. A verifier bearer sent to `POST /v1/jobs/{id}/verifications` returns 401. Neither bearer works as an operator credential.
 
 Each plaintext secret appears once and is never shown again:

@@ -324,6 +324,22 @@ func RoleFileBytes(v Verified) ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
+// TargetDigest is the projection_digest recorded after writing an assignment.
+func TargetDigest(v Verified, id FileID) (string, error) {
+	target, ok := TargetByID(id)
+	if !ok || !target.Writable() {
+		return "", roleError("")
+	}
+	if target.Mode == ModeOwnedKeys {
+		return ClaudeTarget(v.Role).Digest(), nil
+	}
+	body, err := RoleFileBytes(v)
+	if err != nil {
+		return "", err
+	}
+	return Digest(body), nil
+}
+
 // RoleFileContent distinguishes formatting changes from changes to owned data.
 func RoleFileContent(file, want []byte) string {
 	if bytes.Equal(file, want) {
