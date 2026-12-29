@@ -61,6 +61,8 @@ var machineDataTables = []MachineDataTable{
 	{Table: "ticket_occupancy_observation", TimeCol: "received_at"},
 	{Table: "ai_usage_windows", TimeCol: "received_at"},
 	{Table: "ai_usage_batches", TimeCol: "received_at"},
+	{Table: "ai_usage_alert_episodes", TimeCol: "opened_at"},
+	{Table: "ai_usage_alert_reservations", TimeCol: "reserved_at"},
 	{Table: "credential_on_machine", TimeCol: "updated_at"},
 	{Table: "verification_results", TimeCol: "received_at"},
 	{Table: "error_records", TimeCol: "received_at", errorsDB: true},

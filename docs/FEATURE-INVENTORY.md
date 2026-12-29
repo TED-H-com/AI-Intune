@@ -51,12 +51,12 @@ The Hub schema is platform-neutral. In `internal/store/schema.sql`, `machine_reg
 
 [AI roles and delivery](AI-POLICY.md) covers immutable publication, machine and channel assignments, signed check-in bundles and delivery receipts.
 
-## Baseline of 486 production operations
+## Baseline of 492 production operations
 
-This count is by HTTP method and route: 38 non-operator operations and 448 operator
-operations. Of the operator operations, 214 are operator JSON and 234 are HTML/BFF/CSV/download. By exact
-capability, the operator operations split into `view=171`, `operate=54` and `admin=223`. Route, API, service, Web and CLI
-contract tests pin these numbers. The 486-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the AI usage report, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the error records report, the Attention queue with its acknowledge, defer and reopen decisions, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
+This count is by HTTP method and route: 38 non-operator operations and 454 operator
+operations. Of the operator operations, 217 are operator JSON and 237 are HTML/BFF/CSV/download. By exact
+capability, the operator operations split into `view=173`, `operate=54` and `admin=227`. Route, API, service, Web and CLI
+contract tests pin these numbers. The 492-operation surface includes the Agent bootstrap download protected by operator view, Tailnet Settings, Maintenance, Disk cleanup, Ticket usage, the AI usage report, the data disclosure pages, the enrollment report, the daily report preview, the fleet health read, the OpenClaw installs read, the update rings read and pages, update ring pause and resume, the Stable wait setting, skipping the Stable wait for one version, the update report, the error records report, the Attention queue with its acknowledge, defer and reopen decisions, the enrollment limit, the software inventory, per-device install state, the release and assignment comparison, Hub registry rename and registry notes, the admin center navigation language preference, Agent credential rotation and revocation, Sync device data, Collect diagnostics and its bundle read,
 and the verifier transport, which opens only two routes.
 This is the repository's route manifest baseline. Records from the live binary are private work notes and are not in this public repository. The two can differ before a deployment.
 When you add or remove a route or change a method, update this section and the route manifest test together.
@@ -113,7 +113,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 384 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 | 481 | `GET /v1/ai-policy/restore-grants/{job_id}` | `cmd/clawctl-hub/api.go` | No, machine bearer | Fetch the signed approval for the running job. The response uses `no-store`. |
 
-### Operator HTML/BFF and JSON (448)
+### Operator HTML/BFF and JSON (454)
 
 | # | Method / route | Type | Manual action | Notes |
 |---:|---|---|---|---|
@@ -265,7 +265,7 @@ and its resolver is in `cmd/clawctl-hub/verifier_api.go`.
 | 180 | `GET /machines/{id}/timeline` | HTML | Read | `view`; the event timeline of one device. Registry, health judgement, jobs and operator actions form one line from newest to oldest, and each row comes from the reader that its own page uses; each source states how many rows it read and whether it read them all. The picker and Apply keep the requested 1–30 days (default 7). The one-day summary starts with **Last day:**. Incomplete operator actions link to Audit for the same device and period
 | 181 | `GET /machines/{id}/timeline.csv` | CSV | Read / download | `view`; exports the selected period’s events, then one `incomplete` row per affected source with English guidance and, for operator actions, the Audit path. The file name includes the machine ID. The ticket CSV rules apply (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
 | 182 | `GET /v1/operator/machines/{id}/timeline` | JSON | Read | `view`; the canonical DTO of the same timeline; both ends of the window round to whole seconds to match the audit time filter, and only `days` is accepted
-| 183 | `GET /tenant/data` | HTML | Read | `view`; 20 data categories cover 68 tables with device data. In 10 categories, some or all rows expire by age. Each entry lists contents, source, free text, retention, effect of retirement and where to view it. Disk cleanup and loops list their separate periods.
+| 183 | `GET /tenant/data` | HTML | Read | `view`; 20 data categories cover 70 tables with device data. In 10 categories, some or all rows expire by age. Each entry lists contents, source, free text, retention, effect of retirement and where to view it. AI usage, disk cleanup and loops list their separate periods.
 | 184 | `GET /machines/{id}/data` | HTML | Read | `view` shows per-device counts including error records and hourly totals above the limit. Only categories with one period have a cutoff. Undated rows count without affecting the oldest and newest times.
 | 185 | `GET /machines/{id}/data.csv` | CSV | Read / download | `view`; exports exactly the categories on screen, no more and no fewer; follows the same CSV contract as tickets and the timeline (BOM, UTC RFC 3339 nanosecond times, per-cell spreadsheet formula protection)
 | 186 | `GET /v1/operator/data-disclosure` | JSON | Read | `view`; the `schema_version=1` canonical DTO of the disclosure page; accepts no query parameter
@@ -375,7 +375,7 @@ HTML/BFF handlers are in `internal/web/web.go`, `internal/web/actions.go`,
 `internal/web/terminal_open.go`,
 `internal/web/verifier_assignment_actions.go` and `internal/web/assigned_user.go`.
 The terminal connection is in `cmd/clawctl-hub/operator_terminal_socket.go`.
-The 213 operator JSON routes (Secrets status comes from `internal/web/secrets.go`) are in `cmd/clawctl-hub/operator_api.go`, `cmd/clawctl-hub/operator_disk_clean_api.go`,
+The 216 operator JSON routes (Secrets status comes from `internal/web/secrets.go`) are in `cmd/clawctl-hub/operator_api.go`, `cmd/clawctl-hub/operator_disk_clean_api.go`,
 `cmd/clawctl-hub/operator_assigned_user_api.go`,
 `cmd/clawctl-hub/operator_deployment_api.go`, `cmd/clawctl-hub/operator_artifact_api.go`,
 `cmd/clawctl-hub/operator_artifact_fetch_api.go`, `cmd/clawctl-hub/operator_update_api.go`,
@@ -584,12 +584,18 @@ domain service is in `internal/operator/`.
 | 475 | `POST /ai-policy/assignments` | HTML form | Yes | `admin` · Type the scope ID to confirm the assignment. |
 | 476 | `GET /reports/usage` | HTML | Read | `view`. Claude Code and OpenClaw usage by machine with fleet totals. |
 | 477 | `GET /reports/usage.csv` | CSV | Read / download | `view`. One row per machine or, with `machine`, one row per day. |
-| 478 | `GET /v1/operator/usage` | JSON | Read | `view`. Usage for 1 to 30 UTC calendar days, default 7. Set `machine` for daily counts. `clawctl-hub report usage`. |
+| 478 | `GET /v1/operator/usage` | JSON | Read | `view`. Usage for 1 to 30 calendar days in the usage day zone, default 7. Set `machine` for daily counts. `clawctl-hub report usage`. |
 | 482 | `GET /v1/operator/ai-file-restores` | JSON | Read | `view`; Use `?machine=ID` for the latest 20 approvals and outcomes. |
 | 483 | `POST /v1/operator/ai-file-restores/preview` | JSON | Preview | `admin`; Review the restore, takeover or re-creation of one file. |
 | 484 | `POST /v1/operator/ai-file-restores` | JSON | Write | `admin`; Confirm the machine ID and create a job. Requires `Idempotency-Key`. |
 | 485 | `POST /machines/{id}/ai-files/{file}/restore/preview` | HTML | Preview | `admin`; Review the restore, takeover or re-creation of one file. |
 | 486 | `POST /machines/{id}/ai-files/{file}/restore` | HTML | Write | `admin`; Confirm the machine ID and open the job page. |
+| 487 | `GET /v1/operator/usage-alerts` | JSON | Read | `view`. Read usage thresholds and the day zone. |
+| 488 | `POST /v1/operator/usage-alerts/preview` | JSON | Yes, preview | `admin`. Compare the six proposed values with current settings. |
+| 489 | `POST /v1/operator/usage-alerts` | JSON | Yes | `admin`. Apply a confirmed preview with `Idempotency-Key`. |
+| 490 | `GET /tenant/usage-alerts` | HTML | Read | `view`. Usage lights and notification rules. |
+| 491 | `POST /tenant/usage-alerts/preview` | HTML form | Yes, preview | `admin`. Review changes and the reason. |
+| 492 | `POST /tenant/usage-alerts/apply` | HTML form | Yes | `admin`. Type `USAGE ALERTS` to confirm. |
 
 When registrations on the same page share a name, the dashboard, Checks (including the Target menu) and the enrollment report show the first eight characters of each device ID beside the name, even across sections. The device list uses the same labels in findings and tool version headings. The software inventory and the text output of `clawctl-hub report software` also distinguish shared names, for example `Fir · abcd1234`.
 
@@ -863,6 +869,7 @@ When active devices share a display name, the daily report adds the first eight 
 |---|---|---:|---:|---:|---|---|
 | Tickets ledger | `operator.Service.ListTicketsContext`; `internal/operator/ticket_read.go` | ✅ Intune-style filter/table/detail/CSV | ✅ `GET /v1/operator/tickets` | ✅ HTTP-first text/JSON/CSV; only an explicit `--db` enters the fenced break-glass | Read / export | Shipped: a fixed `[from,to]` received-time snapshot, 7/14/30 UI window, 1..30 API bound, opaque provider filter, cost cap and safe evidence projection |
 | AI usage | `operator.Service.UsageReport` | Fleet report, machine page and CSV | `GET /v1/operator/usage` | `report usage` text, JSON or CSV | Read / export | Token totals by machine with partial totals marked. |
+| Usage alerts | `operator.Service.UsageAlertSettings` | `/tenant/usage-alerts` | `/v1/operator/usage-alerts` | `usage-alerts` | Read / preview / apply | Per-device daily budget, rate and suspected OpenClaw stalls. |
 | Audit ledger | `operator.Service.ListAudit`; `internal/store/audit_read.go` | ✅ Full filters / paging | ✅ safe read | ✅ HTTP / break-glass | Read | Shipped: an explicit allowlist, malformed evidence, creation-ceiling keyset and bounded denial sampling; a traversal must restart across restore/VACUUM |
 | Changes typed read | `operator.Service.ListChanges`; `internal/operator/change_read.go` | ✅ `/reports/changes` | ✅ `GET /v1/operator/changes` | ✅ `report changes` HTTP; bare `report` keeps the daily preview | Read | Registry/state are per-row transitions; observations are an `(from,to]` endpoint delta; Hub clock, bounded paging, safe DTO and retention/malformed coverage have shipped |
 

@@ -280,7 +280,7 @@ func IsCanonicalOperatorAction(action AuditAction) bool {
 		action == AuditRetentionPrune || action == AuditRestoreDrill ||
 		action == AuditVerifierRegister || action == AuditVerifierRevoke ||
 		action == AuditVerificationAssign ||
-		action == AuditSettingPolicy || action == AuditSettingAssign || action == AuditOfflineAlertSettings ||
+		action == AuditSettingPolicy || action == AuditSettingAssign || action == AuditOfflineAlertSettings || action == AuditUsageAlertSettings ||
 		action == AuditAIRolePublish || action == AuditAIRoleAssign || action == AuditAIFileRestore ||
 		action == AuditCompliancePolicy || action == AuditComplianceAssign ||
 		action == AuditMaintenanceProfile || action == AuditMaintenanceDryRun ||

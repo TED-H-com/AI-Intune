@@ -78,6 +78,7 @@ var consolePlaces = map[string]consolePlace{
 
 	"GET /tenant/maintenance":                     {workloadTenant, "nav.maintenance"},
 	"GET /tenant/maintenance/restore-drills/{id}": {workloadTenant, "nav.maintenance"},
+	"GET /tenant/usage-alerts":                    {workloadTenant, "nav.usage_alerts"},
 	"GET /tenant/offline-alerts":                  {workloadTenant, "nav.offline_alerts"},
 	"GET /channels":                               {workloadTenant, "nav.channels"},
 	"GET /tenant/disk-policies":                   {workloadTenant, "nav.disk_policies"},

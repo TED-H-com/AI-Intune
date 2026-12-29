@@ -170,3 +170,7 @@ clawctl-hub offline-alerts --set-minutes 5 --reason 'Notify sooner' --confirm 'O
 On an ambiguous apply response, repeat the same arguments with the original
 `--idempotency-key`, `--expected-revision`, and `--preview-digest` printed on stderr.
 Tests inject a clock and notifier; they never call Telegram.
+
+## AI usage alerts
+
+Every 60 seconds the Hub evaluates [usage lights](AI-POLICY.md#usage-lights) for active devices, then checks up to 100 due notices, oldest first. Without Telegram or a notification command it still evaluates the rules and sends and reserves nothing. A recorded success prevents another send. Failed attempts follow notification backoff. A successful or unfinished reservation blocks the same episode and delivery type for six hours. The Hub allows 20 reservations per device and 200 fleet-wide per hour. Rate and stall recoveries require a delivered alert and expire after 24 hours. The sweep removes episodes closed more than 30 days ago. Each new reservation removes reservations older than 48 hours.

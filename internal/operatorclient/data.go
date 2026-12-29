@@ -156,6 +156,11 @@ func validateDataCategory(category operator.DataCategory) error {
 func validateDataRetention(key operator.DataCategoryKey, retention operator.DataRetention) error {
 	// Mixed periods never supply a single class, cutoff or fixed row limit.
 	switch key {
+	case operator.DataCategoryUsage:
+		if retention != (operator.DataRetention{Kind: operator.DataRetentionUsage}) {
+			return errors.New("operator client: invalid usage retention")
+		}
+		return nil
 	case operator.DataCategoryDiskClean:
 		if retention != (operator.DataRetention{Kind: operator.DataRetentionDiskClean}) {
 			return errors.New("operator client: invalid disk cleanup retention")

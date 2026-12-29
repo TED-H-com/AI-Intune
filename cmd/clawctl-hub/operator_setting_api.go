@@ -74,8 +74,12 @@ func (h *hub) rejectOperatorPolicyTransport(w http.ResponseWriter, r *http.Reque
 	// policy_id and scope_id exist only in the request body, so a transport
 	// rejection has no canonical subject; leave it empty for the CLI and
 	// console's existing typed unreadable-subject state.
+	subject := ""
+	if action == store.AuditUsageAlertSettings {
+		subject = "usage-alerts"
+	}
 	h.recordOperatorTransportRejection(r, actor, store.AuditEntry{
-		Action: action, Subject: "",
+		Action: action, Subject: subject,
 	}, code, detail)
 	writeErr(w, status, code, detail)
 }

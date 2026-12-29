@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/TED-H-com/AI-Intune/internal/operator"
-	"github.com/TED-H-com/AI-Intune/internal/operatorclient"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -24,7 +24,7 @@ func runUsageReportCommandWithDeps(ctx context.Context, args []string, stdout, s
 	var machine, period, hubURL auditStringFlag
 	var asJSON, asCSV auditBoolFlag
 	fs.Var(&machine, "machine", "Machine ID for daily counts")
-	fs.Var(&period, "days", "UTC calendar days including today (1 to 30, default 7)")
+	fs.Var(&period, "days", "Calendar days in the usage day zone including today (1 to 30, default 7)")
 	fs.Var(&asJSON, "json", "Print JSON")
 	fs.Var(&asCSV, "csv", "Export CSV")
 	fs.Var(&hubURL, "hub-url", "Hub operator API base URL")
@@ -57,11 +57,7 @@ func runUsageReportCommandWithDeps(ctx context.Context, args []string, stdout, s
 	}
 	report, err := client.UsageReport(ctx, machine.value, days)
 	if err != nil {
-		var api *operatorclient.APIError
-		if errors.As(err, &api) && api.Message != "" {
-			return errors.New(api.Message)
-		}
-		return err
+		return usageAPIError(err)
 	}
 	if asJSON.value {
 		return writeOperatorJSON(stdout, report)
@@ -113,7 +109,7 @@ func usageTotalLabel(tokens *int64, partial bool) string {
 func writeUsageReport(out io.Writer, report store.UsageReport) error {
 	first, last := operator.UsageDates(report)
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "UTC days", first, "to", last)
+	fmt.Fprintf(w, "Days %s to %s, %s\n", first, last, report.Zone)
 	if len(report.Machines) == 1 && report.Machines[0].ByDay != nil {
 		m := report.Machines[0]
 		receiver := "Not reported"
@@ -123,7 +119,8 @@ func writeUsageReport(out io.Writer, report store.UsageReport) error {
 		fmt.Fprintln(w, "Usage collection\t"+receiver)
 		fmt.Fprintln(w, "Claude Code\t"+usageStateLabel(m.Claude.State))
 		fmt.Fprintln(w, "OpenClaw\t"+usageStateLabel(m.OpenClaw.State))
-		fmt.Fprintln(w, "DAY (UTC)\tINPUT\tCACHE READ\tCACHE WRITE\tOUTPUT\tSESSIONS\tOPENCLAW RUNS\tFAILED\tOPENCLAW TOKENS\tTOTAL")
+		writeUsageLights(w, m.Lights)
+		fmt.Fprintln(w, "DAY\tINPUT\tCACHE READ\tCACHE WRITE\tOUTPUT\tSESSIONS\tOPENCLAW RUNS\tFAILED\tOPENCLAW TOKENS\tTOTAL")
 		for _, d := range m.ByDay {
 			fmt.Fprint(w, d.Day)
 			if c := d.Claude; c != nil {
@@ -140,8 +137,8 @@ func writeUsageReport(out io.Writer, report store.UsageReport) error {
 		}
 		return w.Flush()
 	}
-	fmt.Fprintln(w, "MACHINE\tCLAUDE CODE\tSESSIONS\tOPENCLAW RUNS\tFAILED\tOPENCLAW TOKENS\tTOTAL")
-	row := func(name string, c store.UsageClaude, o store.UsageOpenClaw, total *int64, partial bool) {
+	fmt.Fprintln(w, "MACHINE\tCLAUDE CODE\tSESSIONS\tOPENCLAW RUNS\tFAILED\tOPENCLAW TOKENS\tTOTAL\tBUDGET\tRATE\tSTALL")
+	row := func(name string, c store.UsageClaude, o store.UsageOpenClaw, total *int64, partial bool, lights store.UsageLights) {
 		fmt.Fprint(w, name)
 		if v := c.Counts; v != nil {
 			fmt.Fprintf(w, "\t%d\t%d", v.Total, v.Sessions)
@@ -154,12 +151,37 @@ func writeUsageReport(out io.Writer, report store.UsageReport) error {
 			label := usageStateLabel(o.State)
 			fmt.Fprintf(w, "\t%s\t%s\t%s", label, label, label)
 		}
-		fmt.Fprintln(w, "\t"+usageTotalLabel(total, partial))
+		fmt.Fprintf(w, "\t%s\t%s\t%s\t%s\n", usageTotalLabel(total, partial), usageLightLabel[lights.Budget.State], usageLightLabel[lights.Rate.State], usageLightLabel[lights.Stall.State])
 	}
 	for _, m := range report.Machines {
-		row(m.MachineID, m.Claude, m.OpenClaw, m.TotalTokens, m.Partial)
+		row(m.MachineID, m.Claude, m.OpenClaw, m.TotalTokens, m.Partial, m.Lights)
 	}
 	t := report.Totals
-	row("All machines", t.Claude, t.OpenClaw, t.TotalTokens, t.Partial)
+	row("All machines", t.Claude, t.OpenClaw, t.TotalTokens, t.Partial, store.UsageLights{})
 	return w.Flush()
+}
+
+var usageLightLabel = map[string]string{
+	"off": "Off", "within": "Within budget", "over": "Over budget",
+	"not_enough_data": "Not enough data", "below": "Below threshold", "high": "Rate high",
+	"none": "None", "suspected": "Suspected stall",
+}
+
+func writeUsageLights(w io.Writer, l store.UsageLights) {
+	b, r, s := l.Budget, l.Rate, l.Stall
+	budget := usageLightLabel[b.State]
+	if b.Threshold != nil {
+		budget += fmt.Sprintf(", %d of %d tokens today", b.TokensToday, *b.Threshold)
+	}
+	rate := usageLightLabel[r.State]
+	if r.State == "not_enough_data" {
+		rate += fmt.Sprintf(", data in %d of the last 60 minutes", r.DataMinutes)
+	} else if r.Threshold != nil {
+		rate += fmt.Sprintf(", %d tokens in the last 15 minutes", r.Tokens15m)
+	}
+	stall := usageLightLabel[s.State]
+	if len(s.Jobs) > 0 {
+		stall += ": " + findingText(strings.Join(s.Jobs, ", "))
+	}
+	fmt.Fprintf(w, "Daily budget\t%s\n15-minute rate\t%s\nOpenClaw stall\t%s\n", budget, rate, stall)
 }

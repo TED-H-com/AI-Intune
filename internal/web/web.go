@@ -315,6 +315,7 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	patterns = append(patterns, s.diskCleanRoutes(mux)...)
 	// Mutation routes are POST-only and delegate to the canonical operator service.
 	patterns = append(patterns, s.offlineAlertsRoutes(mux)...)
+	patterns = append(patterns, s.usageAlertsRoutes(mux)...)
 	patterns = append(patterns, s.verifierRoutes(mux)...)
 	patterns = append(patterns, s.updateRingRoutes(mux)...)
 	patterns = append(patterns, s.updateReportRoutes(mux)...)
@@ -446,6 +447,7 @@ func (s *Server) enrollment(w http.ResponseWriter, r *http.Request) {
 type page struct {
 	ExecutionPolicy           *executionPolicyPage
 	OfflineAlerts             *offlineAlertsPage
+	UsageAlerts               *usageAlertsPage
 	DiskSetup                 *diskSetupPage
 	HostProfile               *hostProfilePage
 	Join                      *joinView

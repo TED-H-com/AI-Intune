@@ -526,8 +526,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-486 operations (38 non-operator + 448 operator; 214 operator JSON + 234 HTML/BFF/CSV/download), and the exact auth tally is
-`view=171`/`operate=54`/`admin=223`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+492 operations (38 non-operator + 454 operator; 217 operator JSON + 237 HTML/BFF/CSV/download), and the exact auth tally is
+`view=173`/`operate=54`/`admin=227`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 `GET /v1/operator/ai-policy/helper-install?machine=ID` is an Admin read with `Cache-Control: no-store`. Supply only `machine`, once, with a nonempty ID and no surrounding whitespace. The response includes the platform, file name, size, SHA-256, signed URL, expiry, shell and install command.
 
@@ -555,6 +555,8 @@ Status lists the active policy, the revision, and the latest cleanup. The previe
 evaluation time, the policy to the second, the revision, the exact boundary/deleted/protected-newest counts for ten tables,
 and `DELETE N ROWS`. The apply recomputes the same preview, fails closed on a stale scope/revision, and commits the deletion, the per-table retention ledger, the immutable idempotency receipt, and the structured
 audit in one transaction. The Hub prunes `ai_usage_windows` and `ai_usage_batches` independently after 90 days by `received_at`, keeping all rows at each device’s latest receipt time in each table. A zero-row preview creates no apply action. An explicit direct DB still has to pass the stopped-service writer fence.
+
+`ai_usage_alert_settings` stores one tenant policy and its revision. The minute sweep closes open episodes on retirement and prunes `ai_usage_alert_episodes` more than 30 days after closure. Each new reservation prunes `ai_usage_alert_reservations` older than 48 hours. Both machine tables appear in AI usage disclosure.
 
 Audit read is shared by `/audit`, `GET /v1/operator/audit-events`, and `clawctl-hub audit [list]` through
 `operator.Service.ListAudit`. The output uses an explicit safe allowlist. A malformed time or result is kept as evidence with `null` plus `issues`.
@@ -602,7 +604,9 @@ contract. A source that the exact filters exclude, and that is therefore not rea
 projection of state can be overwritten within the same second, so Changes reads only the
 append-only transition event ledger that a trigger maintains. An upgrade backfills surviving spans, but it stays partial for same-second values that vanished before the upgrade.
 
-The AI usage report at `/reports/usage`, the machine page, `/reports/usage.csv`, `GET /v1/operator/usage`, `clawctl-hub report usage` and the operator agent tool `usage` share `operator.Service.UsageReport`. The report index uses schema version 7 and the usage response uses version 1. The report covers 1 to 30 UTC calendar days including today, default 7. The API returns one row per active machine. Selecting `machine` returns that machine with daily rows, newest first. An expected source without data or a scheduled run without a token count makes the total partial.
+The AI usage report at `/reports/usage`, the machine page, `/reports/usage.csv`, `GET /v1/operator/usage`, `clawctl-hub report usage` and the operator agent tool `usage` share `operator.Service.UsageReport`. The report index uses schema version 7 and the usage response uses version 2. The report covers 1 to 30 calendar days in the usage day zone including today, default 7. The API returns one row per active machine. Selecting `machine` returns that machine with daily rows, newest first. An expected source without data or a scheduled run without a token count makes the total partial.
+
+The report gives `settings_revision`, inclusive `first_day` and `last_day` in `zone`, and per-machine budget, rate and stall lights. `GET /v1/operator/usage-alerts` reads the six settings with View. Admin previews at `POST /v1/operator/usage-alerts/preview` and applies at `POST /v1/operator/usage-alerts` with `Idempotency-Key`. The console at `/tenant/usage-alerts` and `clawctl-hub usage-alerts` share the preview, revision check and `usage-alert-settings` audit action.
 
 Ticket usage read is shared by `/reports/tickets`, `/reports/tickets.csv`, `GET /v1/operator/tickets`, and
 `clawctl-hub tickets` through `operator.Service.ListTicketsContext`. The query is a transaction snapshot over a fixed
@@ -616,7 +620,7 @@ scheduling eligibility is false. The web console, JSON, terminal, and spreadshee
 Data disclosure is shared by `/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`,
 `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and
 `clawctl-hub machine data` through one catalog. It answers "what does this Hub hold about this device".
-20 data categories cover 68 tables with device data. In 10 categories, some or all rows expire by age.
+20 data categories cover 70 tables with device data. In 10 categories, some or all rows expire by age.
 The catalogue lists source, contents, free text, retention, effect of retirement and a page for each category.
 It covers both databases, including dependent and shared data. Each table counts once.
 

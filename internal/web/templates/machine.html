@@ -716,6 +716,9 @@
     <dt>{{$l.T "machine.usage.collection"}}</dt><dd>{{$l.Text .Receiver}}</dd>
     <dt>{{$l.T "machine.usage.claude"}}</dt><dd>{{$l.Text .Claude}}</dd>
     <dt>{{$l.T "machine.openclaw.heading"}}</dt><dd>{{$l.Text .OpenClaw}}</dd>
+    <dt>{{$l.T "usage.light.budget"}}</dt><dd>{{$l.UsageLight .Lights.Budget.State}}{{if .BudgetDetail.ID}} {{"\u00b7"}} {{$l.Text .BudgetDetail}}{{end}}</dd>
+    <dt>{{$l.T "usage.light.rate"}}</dt><dd>{{$l.UsageLight .Lights.Rate.State}}{{if .RateDetail.ID}} {{"\u00b7"}} {{$l.Text .RateDetail}}{{end}}</dd>
+    <dt>{{$l.T "usage.light.stall"}}</dt><dd>{{$l.UsageLight .Lights.Stall.State}}{{with .Lights.Stall.Jobs}}<ul>{{range .}}<li>{{$l.T "usage.light.job" .}}</li>{{end}}</ul>{{end}}</dd>
   </dl>
   {{if .Rows}}
   <div class="table-scroll" role="region" aria-label="{{$l.T "machine.usage.table"}}" tabindex="0">
@@ -752,6 +755,7 @@
   </div>
   {{end}}
   <div class="command-bar">
+    <a href="/tenant/usage-alerts">{{$l.T "usage.light.settings"}}</a>
     <a href="/reports/usage">{{$l.T "machine.usage.report"}}</a>
     <a class="button secondary" href="{{.ExportHref}}">{{$l.T "usage.export"}}</a>
   </div>

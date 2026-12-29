@@ -48,7 +48,7 @@ func TestUsageReportPeriod(t *testing.T) {
 	f := newUsageFixture(t)
 	for days, from := range map[int]string{1: "2026-12-29", 7: "2026-12-23", 30: "2026-11-30"} {
 		r, err := f.s.UsageReport("m1", days, f.now.Add(time.Nanosecond), time.UTC)
-		if err != nil || r.SchemaVersion != 1 || r.Zone != "UTC" || r.EvaluatedAt != f.now || r.Days != days || fmtTime(r.From) != from+"T00:00:00Z" || fmtTime(r.To) != "2026-12-30T00:00:00Z" || len(r.Machines[0].ByDay) != days {
+		if err != nil || r.SchemaVersion != 2 || r.Zone != "UTC" || r.EvaluatedAt != f.now || r.Days != days || fmtTime(r.From) != from+"T00:00:00Z" || fmtTime(r.To) != "2026-12-30T00:00:00Z" || len(r.Machines[0].ByDay) != days {
 			t.Fatalf("period %+v: %v", r, err)
 		}
 	}
@@ -59,12 +59,25 @@ func TestUsageReportPeriod(t *testing.T) {
 	f.window("m1", "2026-03-08T04:59:00Z", "early", 10)
 	f.window("m1", "2026-03-08T05:00:00Z", "late", 20)
 	r, err := f.s.UsageReport("m1", 2, time.Date(2026, 3, 9, 3, 0, 0, 0, time.UTC), zone)
-	if err != nil || r.Zone != zone.String() || fmtTime(r.From) != "2026-03-07T05:00:00Z" || fmtTime(r.To) != "2026-03-09T04:00:00Z" || r.To.Sub(r.From) != 47*time.Hour {
+	if err != nil || r.FirstDay != "2026-03-07" || r.LastDay != "2026-03-08" || r.Zone != zone.String() || fmtTime(r.From) != "2026-03-07T05:00:00Z" || fmtTime(r.To) != "2026-03-09T04:00:00Z" || r.To.Sub(r.From) != 47*time.Hour {
 		t.Fatalf("DST %+v: %v", r, err)
 	}
 	d := r.Machines[0].ByDay
 	if len(d) != 2 || d[0].Day != "2026-03-08" || d[1].Day != "2026-03-07" || d[0].Claude.InputUncached != 20 || d[1].Claude.InputUncached != 10 {
 		t.Fatalf("days %+v", d)
+	}
+
+	// This day starts at 01:00. The preceding 23:59:59 belongs to yesterday.
+	zone, err = time.LoadLocation("America/Sao_Paulo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.window("m1", "2018-11-04T02:59:59Z", "yesterday", 10)
+	f.window("m1", "2018-11-04T03:00:00Z", "today", 20)
+	r, err = f.s.UsageReport("m1", 1, time.Date(2018, 11, 4, 12, 0, 0, 0, time.UTC), zone)
+	if err != nil || r.FirstDay != "2018-11-04" || r.LastDay != r.FirstDay || fmtTime(r.From) != "2018-11-04T03:00:00Z" ||
+		r.Machines[0].ByDay[0].Day != r.LastDay || *r.Machines[0].TotalTokens != 27 || r.Machines[0].Lights.Budget.TokensToday != 27 {
+		t.Fatalf("midnight transition %+v: %v", r, err)
 	}
 }
 

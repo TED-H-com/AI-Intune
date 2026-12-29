@@ -76,7 +76,7 @@ func TestUsageReportPage(t *testing.T) {
 	}
 	body := rec.Body.String()
 	usageContains(t, body, `<option value="1" selected>Today</option>`, ">7 days</option>", ">14 days</option>", ">30 days</option>",
-		"UTC days 2026-12-29 to 2026-12-29", `href="/reports/usage.csv?days=1"`, `href="/machines/`+id+`#ai-usage"`,
+		"Days 2026-12-29 to 2026-12-29, UTC", `href="/reports/usage.csv?days=1"`, `href="/machines/`+id+`#ai-usage"`,
 		`<td colspan="2">Off</td>`, `<td colspan="3">Not installed</td>`, `<td colspan="3">Not reported</td>`, `<td colspan="3">No data</td>`,
 		`<td>175 <span>Partial</span></td>`, `<td>Not collected</td>`, `<td>No data</td>`, `<th scope="row">All machines</th>`,
 		`role="region" aria-label="AI usage by machine" tabindex="0"`)
@@ -150,7 +150,7 @@ func TestUsageMachinePage(t *testing.T) {
 	}
 	usageWindow(t, st, id)
 	block = section()
-	usageContains(t, block, "Day (UTC)", "Input", "Cache read", "Cache write", "Output", "Sessions", "Runs", "Failed", "Tokens", "Total tokens",
+	usageContains(t, block, "<th>Day</th>", "Input", "Cache read", "Cache write", "Output", "Sessions", "Runs", "Failed", "Tokens", "Total tokens",
 		`<td colspan="5">No data</td>`, `<td colspan="3">No data</td>`, `<th scope="row">7 days</th>`, `<td>175 <span>Partial</span></td>`,
 		`role="region" aria-label="AI usage by day" tabindex="0"`)
 	if strings.Count(block, `<th scope="row">2026-12-`) != 7 || strings.Index(block, "2026-12-29") > strings.Index(block, "2026-12-23") {

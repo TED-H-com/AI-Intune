@@ -16,12 +16,20 @@ func (s *Service) UsageReport(machine string, days int, now time.Time) (store.Us
 	if days == 0 {
 		days = DefaultUsageReportDays
 	}
-	return s.store.UsageReport(machine, days, now, time.UTC)
+	settings, err := s.store.UsageAlertSettings()
+	if err != nil {
+		return store.UsageReport{}, err
+	}
+	zone, err := time.LoadLocation(settings.DayZone)
+	if err != nil {
+		return store.UsageReport{}, err
+	}
+	return s.store.UsageReportWithSettings(machine, days, now, zone, settings)
 }
 
-// UsageDates returns the inclusive UTC dates for the report heading and download.
+// UsageDates returns the inclusive local dates for the report heading and download.
 func UsageDates(report store.UsageReport) (string, string) {
-	return report.From.UTC().Format(time.DateOnly), report.To.UTC().AddDate(0, 0, -1).Format(time.DateOnly)
+	return report.FirstDay, report.LastDay
 }
 
 func UsageReportCSV(report store.UsageReport) ReportCSVDocument {
@@ -47,7 +55,7 @@ func UsageReportCSV(report store.UsageReport) ReportCSVDocument {
 	}
 	columns("openclaw_runs", "openclaw_ok", "openclaw_failed", "openclaw_tokens", "openclaw_unknown_tokens", "total_tokens")
 	if !daily {
-		columns("partial")
+		columns("partial", "budget_light", "rate_light", "stall_light")
 	}
 	row := func(m store.UsageMachine, day string, c *store.UsageClaudeCounts, o *store.UsageOpenClawCounts, total *int64) {
 		var cells []string
@@ -79,7 +87,7 @@ func UsageReportCSV(report store.UsageReport) ReportCSVDocument {
 		}
 		cells = append(cells, value)
 		if !daily {
-			cells = append(cells, strconv.FormatBool(m.Partial))
+			cells = append(cells, strconv.FormatBool(m.Partial), m.Lights.Budget.State, m.Lights.Rate.State, m.Lights.Stall.State)
 		}
 		doc.Rows = append(doc.Rows, cells)
 	}

@@ -19,7 +19,7 @@
     <button type="submit">{{$l.T "usage.apply"}}</button>
   </form>
 </div>
-<p>{{$l.T "usage.range" $p.First $p.Last}}</p>
+<p>{{$l.T "usage.range" $p.First $p.Last $p.Zone}}</p>
 <div class="panel">
   <div class="table-scroll" role="region" aria-label="{{$l.T "usage.table"}}" tabindex="0">
   <table>
@@ -28,6 +28,7 @@
       <th>{{$l.T "usage.col.machine"}}</th><th>{{$l.T "usage.col.claude_tokens"}}</th><th>{{$l.T "usage.col.sessions"}}</th>
       <th>{{$l.T "usage.col.openclaw_runs"}}</th><th>{{$l.T "usage.col.failed"}}</th><th>{{$l.T "usage.col.openclaw_tokens"}}</th>
       <th>{{$l.T "usage.col.total"}}</th>
+      <th>{{$l.T "usage.light.budget"}}</th><th>{{$l.T "usage.light.rate"}}</th><th>{{$l.T "usage.light.stall"}}</th>
     </tr></thead>
     <tbody>
     {{range $p.Rows}}
@@ -38,6 +39,11 @@
       {{with .OpenClaw.Counts}}<td>{{.Runs}}</td><td>{{.Failed}}</td><td>{{.Tokens}}</td>
       {{else}}<td colspan="3">{{$l.Text (usageState .OpenClaw.State)}}</td>{{end}}
       <td>{{if .TotalTokens}}{{.TotalTokens}}{{if .Partial}} <span>{{$l.T "usage.state.partial"}}</span>{{end}}{{else if .Partial}}{{$l.T "usage.state.no_data"}}{{else}}{{$l.T "usage.state.not_collected"}}{{end}}</td>
+      {{with .Lights}}
+      <td>{{$l.UsageLight .Budget.State}}</td>
+      <td>{{$l.UsageLight .Rate.State}}</td>
+      <td>{{$l.UsageLight .Stall.State}}</td>
+      {{else}}<td></td><td></td><td></td>{{end}}
     </tr>
     {{end}}
     </tbody>

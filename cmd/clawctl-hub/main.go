@@ -291,6 +291,9 @@ func main() {
 		case "offline-alerts":
 			cmdOfflineAlerts(os.Args[2:])
 			return
+		case "usage-alerts":
+			cmdUsageAlerts(os.Args[2:])
+			return
 		case "updates":
 			cmdUpdates(os.Args[2:])
 			return
@@ -492,6 +495,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"ai-policy", "generate a signing key, report AI policy delivery, get a helper install command, restore files or list restores"},
 	{"compliance", "publish and assign compliance policies"},
 	{"offline-alerts", "show or set how long a machine is unreachable before an alert"},
+	{"usage-alerts", "show or set the AI usage lights and their alerts"},
 	{"report", "show the daily report and fleet reports, including AI usage with report usage"},
 	{"findings", "list, acknowledge, defer or reopen health findings"},
 	{"audit", "list audit records"},
@@ -972,6 +976,7 @@ func serve(argv []string) {
 	go h.certificateLoop(ctx)
 	go h.reportLoop(ctx)
 	go h.offlineAlertLoop(ctx)
+	go h.usageAlertLoop(ctx)
 	go h.pruneLoop(ctx)
 	go watchdogLoop(ctx, h)
 

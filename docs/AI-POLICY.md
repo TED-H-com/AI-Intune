@@ -289,7 +289,7 @@ Each observation reports `usage_receiver` to the Hub. The state is `off` when no
 
 ## Usage report
 
-Open **Reports > AI usage** at `/reports/usage` to see every active machine and the fleet totals. Choose **Today**, **7 days**, **14 days** or **30 days** and select **Show**. The report covers 1 to 30 UTC calendar days including today, with 7 days by default. It includes measurements from midnight on the first day up to, but excluding, midnight after the last day.
+Open **Reports > AI usage** at `/reports/usage` to see every active machine and the fleet totals. Choose **Today**, **7 days**, **14 days** or **30 days** and select **Show**. The report covers 1 to 30 calendar days in the usage day zone including today, with 7 days by default. It includes measurements from midnight on the first day up to, but excluding, midnight after the last day.
 
 Select a machine to open **AI usage** on its page. **Usage collection** shows whether the agent's local Claude Code receiver is collecting, unavailable, off or has never reported. The table shows the last seven days, newest first. **Export CSV** gives one row per machine from the fleet report or one row per day from the machine page. Empty cells mean there was no measurement. A measured zero appears as 0.
 
@@ -301,3 +301,25 @@ Select a machine to open **AI usage** on its page. **Usage collection** shows wh
 The total adds the available token counts. **Partial** means an expected source has no data or a run has an unknown token count. The fleet total is partial if any machine is partial. With neither source measured, the total is **No data** if a source was expected and **Not collected** otherwise.
 
 Use `clawctl-hub report usage` for the fleet or `clawctl-hub report usage --machine ID --days 14` for daily rows. Add `--json` or `--csv` to select the format. The same report is available through `GET /v1/operator/usage` with optional `days` and `machine` query parameters and the read-only operator agent tool `usage` with optional `days` and `machine_id`.
+
+## Usage lights
+
+The fleet report shows three lights for each active device. Open a device to see today's token count, recent activity and affected jobs. The lights always describe current conditions, even on a 30-day report. The Hub evaluates them every minute. Budget and rate count both Claude Code and measured OpenClaw tokens, including runs without a job reference. Each OpenClaw run counts once.
+
+- **Daily budget** starts **Off** (`off`). A configured device is **Within budget** (`within`) until it reaches the daily threshold. **Over budget** (`over`) opens one alert for the device and day. Midnight in the day zone starts a new budget. Changing to a different calendar day, turning the budget off or raising it above the current count closes the alert without a recovery message.
+- **15-minute rate** starts **Off** (`off`). With fewer than three distinct minutes of data in the last hour, it shows **Not enough data** (`not_enough_data`). Otherwise it shows **Below threshold** (`below`) or **Rate high** (`high`) when the last 15 minutes reach the threshold. An open alert stays high until the rate remains strictly below 80% for 30 minutes. A gap of more than two minutes between checks restarts the timer. Recovery sends one notice. Turning the rate off ends the alert silently.
+- **OpenClaw stall** shows **None** (`none`) or **Suspected stall** (`suspected`) with the affected job references. The Hub checks eight days of runs per named job. By default the last three runs must each use tokens, the last three must each report `error`, and the last six hours must contain a run and no `ok`. A later success clears the alert and triggers recovery. Eight days without a run clears it silently.
+
+Open **Tenant administration > Usage alerts** at `/tenant/usage-alerts`. View can read the rules. Admin can preview changes, enter a reason and type `USAGE ALERTS` to apply. The IANA day zone defaults to `UTC` and also sets usage report days. Leave either token threshold blank to turn it off, or enter 1 to 1000000000000. Set the token-consuming and failed run counts independently from 1 to 20 and the hours without success from 1 to 168.
+
+```sh
+clawctl-hub usage-alerts
+clawctl-hub usage-alerts --day-zone Asia/Taipei --daily-budget 500000 --rate-15m 40000 --preview
+clawctl-hub usage-alerts --day-zone Asia/Taipei --daily-budget 500000 --rate-15m 40000 --reason 'Team allowance' --confirm 'USAGE ALERTS'
+```
+
+The CLI prints JSON. Omitted values retain their settings. Use `off` for either token threshold and `--stall-runs`, `--stall-failures` and `--stall-hours` for the stall rule. To retry an uncertain apply, supply all six original values, the same reason and confirmation, and the printed `--idempotency-key`, `--expected-revision` and `--preview-digest`.
+
+`GET /v1/operator/usage-alerts` returns the settings and revision. Send `day_zone`, `daily_budget_tokens`, `rate_15m_tokens`, `stall_runs`, `stall_failures` and `stall_hours` to `POST /v1/operator/usage-alerts/preview`. Use JSON `null` for an off threshold. To apply, send those values to `POST /v1/operator/usage-alerts` with `expected_revision` from `current.revision`, `preview_digest`, `reason`, `confirm` set to `USAGE ALERTS` and a unique `Idempotency-Key` header. Repeating the same request and key replays its result. Unchanged values keep their revision. These settings routes require a human operator.
+
+Usage report schema 2 includes `settings_revision`, `first_day`, `last_day` and each machine's `lights`. Fleet CSV ends with `budget_light`, `rate_light` and `stall_light`. Daily CSV retains the daily counts. Alerts use the Hub's configured notification channels. A recovery requires delivery of its original alert. Retirement closes open alerts silently.

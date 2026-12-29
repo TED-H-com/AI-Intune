@@ -77,6 +77,7 @@ var navPlaces = map[string]navPlace{
 
 	"tenant-maintenance":    {workloadTenant, "nav.maintenance"},
 	"tenant-offline-alerts": {workloadTenant, "nav.offline_alerts"},
+	"tenant-usage-alerts":   {workloadTenant, "nav.usage_alerts"},
 	"channels":              {workloadTenant, "nav.channels"},
 	"tenant-disk-policies":  {workloadTenant, "nav.disk_policies"},
 	"tenant-disk-clean":     {workloadTenant, "nav.disk_cleanup"},
@@ -180,6 +181,7 @@ var workloadRails = map[workload]workloadRail{
 	workloadTenant: {"nav.rail.tenant", "shell.nav.tenant", []subNavigationItem{
 		{Label: "nav.maintenance", Href: "/tenant/maintenance"},
 		{Label: "nav.offline_alerts", Href: offlineAlertsBack},
+		{Label: "nav.usage_alerts", Href: usageAlertsBack},
 		{Label: "nav.channels", Href: "/channels"},
 		{Label: "nav.disk_policies", Href: diskPoliciesBack, AdminOnly: true},
 		{Label: "nav.disk_cleanup", Href: diskCleanBack},

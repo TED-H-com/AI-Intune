@@ -51,12 +51,12 @@ Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.o
 
 [AI 角色與傳遞](AI-POLICY.md) 支援發佈不可變更的版本、按裝置或通道指派，以及查詢傳遞回條。
 
-## 486 個 production operations 基線
+## 492 個 production operations 基線
 
-此數字按 HTTP method + route 計數：38 個 non-operator operations、448 個 operator
-operations；其中 214 個為 operator JSON、234 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=171`、`operate=54`、`admin=223`。這組數字由 route/API/service/Web/CLI
-合約測試固定；486-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、AI 用量報表、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
+此數字按 HTTP method + route 計數：38 個 non-operator operations、454 個 operator
+operations；其中 217 個為 operator JSON、237 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=173`、`operate=54`、`admin=227`。這組數字由 route/API/service/Web/CLI
+合約測試固定；492-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、AI 用量報表、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
@@ -113,7 +113,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 384 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 | 481 | `GET /v1/ai-policy/restore-grants/{job_id}` | `cmd/clawctl-hub/api.go` | 否，機器權杖 | 取得執行中工作的簽署核准，回應為 `no-store`。 |
 
-### Operator HTML/BFF 與 JSON（448）
+### Operator HTML/BFF 與 JSON（454）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -265,7 +265,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 180 | `GET /machines/{id}/timeline` | HTML | 讀取 | `view`；單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自那一頁自己在用的讀取器；每個來源各自交代讀到幾列與有沒有讀完。期間選單與套用都保留指定的 1 至 30 天（預設 7 天）。一天的摘要以「1 天內共」開頭。操作員動作未讀完時可連至同一裝置、同一期間的稽核記錄
 | 181 | `GET /machines/{id}/timeline.csv` | CSV | 讀取／下載 | `view`；匯出所選期間的事件，每個未讀完的來源在檔尾各加一列 `incomplete` 與英文提示，操作員動作另附稽核記錄路徑。檔名包含裝置 ID。沿用票證匯出的 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）
 | 182 | `GET /v1/operator/machines/{id}/timeline` | JSON | 讀取 | `view`；同一條時間軸的 canonical DTO；窗的兩端取整秒以對齊稽核的時間篩選，只接受 `days`
-| 183 | `GET /tenant/data` | HTML | 讀取 | `view`；20 類資料涵蓋 68 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。各類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。磁碟清理和迴圈會分別列出不同紀錄的保留期。
+| 183 | `GET /tenant/data` | HTML | 讀取 | `view`；20 類資料涵蓋 70 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。各類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。AI 用量、磁碟清理和迴圈會分別列出不同紀錄的保留期。
 | 184 | `GET /machines/{id}/data` | HTML | 讀取 | `view` 可查看單機列數，包含錯誤紀錄與每小時的超額統計。只有單一保留期的類別才列出清除界線。沒有時間的列照樣計數，不影響最舊與最新時間。
 | 185 | `GET /machines/{id}/data.csv` | CSV | 讀取／下載 | `view`；匯出的就是畫面上那些類，一類不多一類不少；走與票證、時間軸同一份 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）
 | 186 | `GET /v1/operator/data-disclosure` | JSON | 讀取 | `view`；`schema_version=1` 的揭露面 canonical DTO；不接受任何 query parameter
@@ -375,7 +375,7 @@ HTML/BFF handlers 見 `internal/web/web.go`、`internal/web/actions.go`、
 `internal/web/terminal_open.go`、
 `internal/web/verifier_assignment_actions.go`、`internal/web/assigned_user.go`；
 終端連線見 `cmd/clawctl-hub/operator_terminal_socket.go`；
-213 條 operator JSON 路由（Secrets 狀態由 `internal/web/secrets.go` 提供）見 `cmd/clawctl-hub/operator_api.go`、`cmd/clawctl-hub/operator_disk_clean_api.go`、
+216 條 operator JSON 路由（Secrets 狀態由 `internal/web/secrets.go` 提供）見 `cmd/clawctl-hub/operator_api.go`、`cmd/clawctl-hub/operator_disk_clean_api.go`、
 `cmd/clawctl-hub/operator_assigned_user_api.go`、
 `cmd/clawctl-hub/operator_deployment_api.go`、`cmd/clawctl-hub/operator_artifact_api.go`、
 `cmd/clawctl-hub/operator_artifact_fetch_api.go`、`cmd/clawctl-hub/operator_update_api.go` 與
@@ -584,12 +584,18 @@ domain service 見 `internal/operator/`。
 | 475 | `POST /ai-policy/assignments` | HTML form | 是 | `admin` · 輸入範圍 ID 以確認指派。 |
 | 476 | `GET /reports/usage` | HTML | 讀取 | `view`。按機器查看 Claude Code 與 OpenClaw 的 AI 用量和機隊總計。 |
 | 477 | `GET /reports/usage.csv` | CSV | 讀取／下載 | `view`。每台機器一列，指定 `machine` 時每天一列。 |
-| 478 | `GET /v1/operator/usage` | JSON | 讀取 | `view`。查詢 1 至 30 個 UTC 日的用量，預設 7 天。指定 `machine` 可查看每日明細。`clawctl-hub report usage`。 |
+| 478 | `GET /v1/operator/usage` | JSON | 讀取 | `view`。查詢 1 至 30 個以日界時區計算的日曆日的用量，預設 7 天。指定 `machine` 可查看每日明細。`clawctl-hub report usage`。 |
 | 482 | `GET /v1/operator/ai-file-restores` | JSON | 讀取 | `view`；以 `?machine=ID` 查詢最近 20 筆核准和結果。 |
 | 483 | `POST /v1/operator/ai-file-restores/preview` | JSON | 預覽 | `admin`；預覽一個檔案的還原、接管或重新建立。 |
 | 484 | `POST /v1/operator/ai-file-restores` | JSON | 寫入 | `admin`；輸入機器 ID 確認並建立工作。須提供 `Idempotency-Key`。 |
 | 485 | `POST /machines/{id}/ai-files/{file}/restore/preview` | HTML | 預覽 | `admin`；預覽一個檔案的還原、接管或重新建立。 |
 | 486 | `POST /machines/{id}/ai-files/{file}/restore` | HTML | 寫入 | `admin`；確認機器 ID 後開啟工作頁面。 |
+| 487 | `GET /v1/operator/usage-alerts` | JSON | 讀取 | `view`。查看用量門檻和日界時區。 |
+| 488 | `POST /v1/operator/usage-alerts/preview` | JSON | 是，預覽 | `admin`。對照六項設定和目前的值。 |
+| 489 | `POST /v1/operator/usage-alerts` | JSON | 是 | `admin`。使用 `Idempotency-Key` 套用已確認的預覽。 |
+| 490 | `GET /tenant/usage-alerts` | HTML | 讀取 | `view`。查看用量燈號和通知規則。 |
+| 491 | `POST /tenant/usage-alerts/preview` | HTML form | 是，預覽 | `admin`。檢查變更和理由。 |
+| 492 | `POST /tenant/usage-alerts/apply` | HTML form | 是 | `admin`。輸入 `USAGE ALERTS` 確認。 |
 
 ## Workload / submenu parity matrix
 
@@ -850,6 +856,7 @@ Enrollment 明確只有 ignored count/提示，見 `internal/web/templates/enrol
 |---|---|---:|---:|---:|---|---|
 | Tickets ledger | `operator.Service.ListTicketsContext`；`internal/operator/ticket_read.go` | ✅ Intune-style filter/table/detail/CSV | ✅ `GET /v1/operator/tickets` | ✅ HTTP-first text/JSON/CSV；明示 `--db` 才進 fenced break-glass | 讀取／export | 固定 `[from,to]` received-time snapshot、7/14/30 UI window、1..30 API bound、opaque provider filter、成本上限與 safe evidence projection 已交付 |
 | AI 用量 | `operator.Service.UsageReport` | 機隊報表、機器頁面和 CSV | `GET /v1/operator/usage` | `report usage` 文字、JSON 或 CSV | 讀取／匯出 | 依機器彙總詞元，標示不完整的總計。 |
+| 用量警示 | `operator.Service.UsageAlertSettings` | `/tenant/usage-alerts` | `/v1/operator/usage-alerts` | `usage-alerts` | 讀取／預覽／套用 | 每台裝置的日預算、速率和 OpenClaw 疑似空轉。 |
 | Audit ledger | `operator.Service.ListAudit`；`internal/store/audit_read.go` | ✅ 完整 filters／paging | ✅ safe read | ✅ HTTP／break-glass | 讀取 | 已交付 explicit allowlist、malformed evidence、creation-ceiling keyset 與 bounded denial sampling；跨 restore/VACUUM 須重開 traversal |
 | Changes typed read | `operator.Service.ListChanges`；`internal/operator/change_read.go` | ✅ `/reports/changes` | ✅ `GET /v1/operator/changes` | ✅ `report changes` HTTP；bare `report` 保留 daily preview | 讀取 | Registry/state 是逐筆 transition；observations 是 `(from,to]` endpoint delta；Hub clock、bounded paging、safe DTO 與 retention/malformed coverage 已交付 |
 

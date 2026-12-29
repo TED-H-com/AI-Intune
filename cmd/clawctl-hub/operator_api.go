@@ -178,6 +178,10 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 		patterns = append(patterns, pattern)
 		mux.HandleFunc(pattern, h.handleOfflineAlertSettings)
 	}
+	for _, pattern := range []string{"GET /v1/operator/usage-alerts", "POST /v1/operator/usage-alerts/preview", "POST /v1/operator/usage-alerts"} {
+		patterns = append(patterns, pattern)
+		mux.HandleFunc(pattern, h.handleUsageAlertSettings)
+	}
 	patterns = append(patterns, "POST /v1/operator/machines/{id}/identity-preview", "PUT /v1/operator/machines/{id}/identity")
 	mux.HandleFunc("POST /v1/operator/machines/{id}/identity-preview", h.handlePreviewOperatorMachineIdentity)
 	mux.HandleFunc("PUT /v1/operator/machines/{id}/identity", h.handlePutOperatorMachineIdentity)
@@ -1168,6 +1172,9 @@ func decodeOperatorBody(w http.ResponseWriter, r *http.Request, dst any) *operat
 			code = store.OperatorCodeMachineRenameInvalid
 		}
 		return &operatorTransportRejection{Status: http.StatusBadRequest, Code: code, Detail: store.OperatorMachineDisplayNameDetail}
+	case operatorBodyMissingUsageThreshold:
+		return &operatorTransportRejection{Status: http.StatusBadRequest, Code: "BAD_REQUEST",
+			Detail: "Set " + spelling + " to a token count or null."}
 	case operatorBodyFieldNull:
 		return &operatorTransportRejection{
 			Status: http.StatusBadRequest, Code: "BAD_REQUEST",
@@ -1217,6 +1224,7 @@ const (
 	operatorBodyFieldUnknown
 	operatorBodyFieldDuplicate
 	operatorBodyFieldNull
+	operatorBodyMissingUsageThreshold
 	operatorBodyInvalidDeviceName
 )
 
@@ -1279,7 +1287,22 @@ func exactOperatorBodyFieldIssue(raw []byte, dst any) (operatorBodyFieldIssue, s
 			}
 		}
 		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			switch dst.(type) {
+			case *store.UsageAlertValues, *store.UsageAlertSettingsRequest:
+				if name == "daily_budget_tokens" || name == "rate_15m_tokens" {
+					continue
+				}
+			}
 			return operatorBodyFieldNull, ""
+		}
+	}
+	// Missing thresholds must not silently turn off an existing alert.
+	switch dst.(type) {
+	case *store.UsageAlertValues, *store.UsageAlertSettingsRequest:
+		for _, name := range []string{"daily_budget_tokens", "rate_15m_tokens"} {
+			if !seen[name] {
+				return operatorBodyMissingUsageThreshold, name
+			}
 		}
 	}
 	return operatorBodyFieldsValid, ""
@@ -1310,6 +1333,10 @@ func exactOperatorJSONFieldList(dst any) []string {
 	}
 	for i := 0; i < typ.NumField(); i++ {
 		field := typ.Field(i)
+		if field.Anonymous && field.Type == reflect.TypeFor[store.UsageAlertValues]() {
+			allowed = append(allowed, exactOperatorJSONFieldList(store.UsageAlertValues{})...)
+			continue
+		}
 		if field.PkgPath != "" { // unexported
 			continue
 		}

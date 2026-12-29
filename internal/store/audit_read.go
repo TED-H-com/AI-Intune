@@ -105,6 +105,7 @@ var allAuditActions = [...]AuditAction{
 	AuditServiceTokenRequest, AuditServiceTokenHermesPresetMigrate, AuditChatCommand,
 	AuditChatApprovalRequest, AuditChatApprovalApprove, AuditChatApprovalDeny,
 	AuditOfflineAlertSettings,
+	AuditUsageAlertSettings,
 }
 
 // AuditActions returns a copy so callers cannot mutate validation or cursor

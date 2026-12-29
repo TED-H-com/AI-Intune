@@ -25,6 +25,8 @@ var forbiddenInterfaceCopy = []string{
 	"cost is not",
 	"not computed",
 	"usage alerts are not",
+	"usage lights are not",
+	"budget alerts are not",
 	"no lights yet",
 	"\u5373\u5c07\u63a8\u51fa",
 	"helper not yet",

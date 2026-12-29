@@ -491,6 +491,7 @@ func TestEveryDisclosedCategoryCarriesThePinnedSentences(t *testing.T) {
 		DataSourceOperator: "Entered or triggered by operators.",
 	}
 	retentionHeads := map[DataRetentionKind]string{
+		DataRetentionUsage: "Usage windows and upload receipts last 90 days, keeping the latest receipt time per device in each table. Closed alerts last 30 days. New reservations clear delivery attempts older than 48 hours.",
 		DataRetentionTimed: "Kept %d days; the newest row of each group is always kept.",
 		DataRetentionKept:  "Not removed by age.",
 		DataRetentionLoops: fmt.Sprintf("When the Hub receives activity from any device, it removes samples at least %d seconds old and stream baselines inactive for more than %d hours. Progress or resolution clears the matching samples. Episode history is not removed by age.", categoryOf(t, disclosure, DataCategoryLoops).Retention.WindowSeconds, store.LoopStreamRetentionHours),
@@ -500,6 +501,7 @@ func TestEveryDisclosedCategoryCarriesThePinnedSentences(t *testing.T) {
 			store.DiskAlertBudgetRetentionHours, store.DiskGrowthRetentionHours),
 	}
 	retirementSentences := map[DataRetentionKind]string{
+		DataRetentionUsage:     "Retirement closes open alerts at the next check. The retention periods continue to apply.",
 		DataRetentionTimed:     "Retirement deletes no rows, but no new rows arrive; existing rows expire after the period above.",
 		DataRetentionKept:      "Retirement deletes no rows and no new rows arrive; existing rows are kept.",
 		DataRetentionLoops:     "Retirement deletes no rows. Activity from other devices still clears expired samples and baselines. Episode history stays.",

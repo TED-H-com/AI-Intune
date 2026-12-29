@@ -173,6 +173,7 @@ var dataRetirementIDs = map[operator.DataRetentionKind]string{
 	operator.DataRetentionKept:      "timeline.data.retirement.kept",
 	operator.DataRetentionDiskClean: "timeline.data.retirement.disk_clean",
 	operator.DataRetentionLoops:     "timeline.data.retirement.loops",
+	operator.DataRetentionUsage:     "timeline.data.retirement.ai_usage",
 }
 
 func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
@@ -210,6 +211,8 @@ func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
 		retention = localized("timeline.data.retention.kept")
 	case operator.DataRetentionDiskClean:
 		retention = localized("timeline.data.retention.disk_clean", category.Retention.PeriodArgs()...)
+	case operator.DataRetentionUsage:
+		retention = localized("timeline.data.retention.ai_usage", category.Retention.PeriodArgs()...)
 	case operator.DataRetentionLoops:
 		retention = localized("timeline.data.retention.loops", category.Retention.PeriodArgs()...)
 	default:

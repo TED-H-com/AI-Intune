@@ -14755,6 +14755,140 @@
         ],
         "type": "object"
       },
+      "UsageAlertSettings": {
+        "properties": {
+          "daily_budget_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "day_zone": {
+            "type": "string"
+          },
+          "rate_15m_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "stall_failures": {
+            "type": "integer"
+          },
+          "stall_hours": {
+            "type": "integer"
+          },
+          "stall_runs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day_zone",
+          "daily_budget_tokens",
+          "rate_15m_tokens",
+          "stall_runs",
+          "stall_failures",
+          "stall_hours",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "UsageAlertSettingsPreview": {
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/UsageAlertSettings"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/UsageAlertValues"
+          }
+        },
+        "required": [
+          "current",
+          "values",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "UsageAlertSettingsResult": {
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/UsageAlertSettings"
+          }
+        },
+        "required": [
+          "settings",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "UsageAlertValues": {
+        "properties": {
+          "daily_budget_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "day_zone": {
+            "type": "string"
+          },
+          "rate_15m_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stall_failures": {
+            "type": "integer"
+          },
+          "stall_hours": {
+            "type": "integer"
+          },
+          "stall_runs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day_zone",
+          "daily_budget_tokens",
+          "rate_15m_tokens",
+          "stall_runs",
+          "stall_failures",
+          "stall_hours"
+        ],
+        "type": "object"
+      },
+      "UsageBudgetLight": {
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tokens_today": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "tokens_today",
+          "threshold"
+        ],
+        "type": "object"
+      },
       "UsageClaude": {
         "properties": {
           "counts": {
@@ -14853,6 +14987,25 @@
         ],
         "type": "object"
       },
+      "UsageLights": {
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/UsageBudgetLight"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/UsageRateLight"
+          },
+          "stall": {
+            "$ref": "#/components/schemas/UsageStallLight"
+          }
+        },
+        "required": [
+          "budget",
+          "rate",
+          "stall"
+        ],
+        "type": "object"
+      },
       "UsageMachine": {
         "properties": {
           "by_day": {
@@ -14869,6 +15022,9 @@
           },
           "display_name": {
             "type": "string"
+          },
+          "lights": {
+            "$ref": "#/components/schemas/UsageLights"
           },
           "machine_id": {
             "type": "string"
@@ -14897,6 +15053,7 @@
           }
         },
         "required": [
+          "lights",
           "machine_id",
           "display_name",
           "receiver",
@@ -14964,6 +15121,32 @@
         ],
         "type": "object"
       },
+      "UsageRateLight": {
+        "properties": {
+          "data_minutes": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tokens_15m": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "tokens_15m",
+          "data_minutes",
+          "threshold"
+        ],
+        "type": "object"
+      },
       "UsageReceiver": {
         "properties": {
           "reported_at": {
@@ -14989,8 +15172,14 @@
             "format": "date-time",
             "type": "string"
           },
+          "first_day": {
+            "type": "string"
+          },
           "from": {
             "format": "date-time",
+            "type": "string"
+          },
+          "last_day": {
             "type": "string"
           },
           "machines": {
@@ -15005,6 +15194,9 @@
           "schema_version": {
             "type": "integer"
           },
+          "settings_revision": {
+            "type": "integer"
+          },
           "to": {
             "format": "date-time",
             "type": "string"
@@ -15017,6 +15209,9 @@
           }
         },
         "required": [
+          "settings_revision",
+          "first_day",
+          "last_day",
           "schema_version",
           "evaluated_at",
           "zone",
@@ -15025,6 +15220,24 @@
           "to",
           "machines",
           "totals"
+        ],
+        "type": "object"
+      },
+      "UsageStallLight": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "jobs"
         ],
         "type": "object"
       },
@@ -15260,7 +15473,7 @@
     }
   },
   "info": {
-    "description": "Every JSON route under /v1/operator/ on a clawctl Hub, plus the Prometheus scrape at GET /metrics. The router test in cmd/clawctl-hub fails when this document and the registered routes differ.\n\n## Authentication\n\nA Hub runs in one of three authentication modes.\n\n- **tailscale**: the Hub asks the local Tailscale daemon who owns the connecting tailnet address and reads the clawctl capability grants of that identity. The request carries no credential header, so an operation lists no security scheme for this mode.\n- **local**: after signing in at /account/signin the browser holds the session cookie described by the localSession scheme. Some writes also need a recent authenticator check.\n- **both**: either of the above.\n\nA service token (the serviceToken scheme) is how scripts reach a public Hub. A token has a scope of view, operate or operator-admin, an allowlist of routes and an expiry of at most 90 days. An operation accepts a service token only when its security lists serviceToken; x-clawctl-service-token names the rule that applies.\n\nx-clawctl-permission names the capability the route needs: view, operate or admin.\n\n## Writes\n\nA change is a pair of requests. The preview request changes nothing and returns a preview_digest. The apply request sends that digest and an Idempotency-Key header.\n\n- Without a preview the apply returns 428 PREVIEW_REQUIRED. With a stale preview it returns 412.\n- The same Idempotency-Key with a different body returns 409 IDEMPOTENCY_CONFLICT.\n- A replay returns the recorded result with Idempotency-Replayed: true. A replayed rejection keeps its original error.\n- Request bodies are JSON objects of at most 64 KiB sent with Content-Type: application/json. Unknown fields, repeated fields and top-level null values are rejected with 400 BAD_REQUEST.\n- Browser writes must come from the Hub's own origin; other origins get 403 CROSS_ORIGIN_REQUEST.\n\n## Errors\n\nJSON routes report failures with the ErrorEnvelope schema: a stable code and an English message. The boundary in front of every route can return 421 OPERATOR_AUTHORITY_REQUIRED, 401 OPERATOR_IDENTITY_REQUIRED, 403 HUMAN_PRINCIPAL_REQUIRED, 403 OPERATOR_CAPABILITY_REQUIRED, 403 MFA_STEP_UP_REQUIRED, 403 CROSS_ORIGIN_REQUEST, 503 AUTH_SOURCE_UNAVAILABLE and 503 AUTH_CONFIGURATION_INVALID. Service tokens can also get 401 UNAUTHENTICATED, 403 ROUTE_NOT_ALLOWLISTED, 403 SERVICE_TOKEN_SCOPE_REQUIRED, 403 SERVICE_TOKEN_ACTION_FORBIDDEN and 429 RATE_LIMITED.\n\n## Schemas\n\nx-clawctl-response-schema is full when the success schema lists every field the Hub writes, and top-level when it lists the stable top-level fields only. A top-level schema sets additionalProperties to true and summarizes nested values. New fields can appear in any response, so clients should ignore fields they do not know.",
+    "description": "Every JSON route under /v1/operator/ on a clawctl Hub, plus the Prometheus scrape at GET /metrics. The router test in cmd/clawctl-hub fails when this document and the registered routes differ.\n\n## Authentication\n\nA Hub runs in one of three authentication modes.\n\n- **tailscale**: the Hub asks the local Tailscale daemon who owns the connecting tailnet address and reads the clawctl capability grants of that identity. The request carries no credential header, so an operation lists no security scheme for this mode.\n- **local**: after signing in at /account/signin the browser holds the session cookie described by the localSession scheme. Some writes also need a recent authenticator check.\n- **both**: either of the above.\n\nA service token (the serviceToken scheme) is how scripts reach a public Hub. A token has a scope of view, operate or operator-admin, an allowlist of routes and an expiry of at most 90 days. An operation accepts a service token only when its security lists serviceToken; x-clawctl-service-token names the rule that applies.\n\nx-clawctl-permission names the capability the route needs: view, operate or admin.\n\n## Writes\n\nA change is a pair of requests. The preview request changes nothing and returns a preview_digest. The apply request sends that digest and an Idempotency-Key header.\n\n- Without a preview the apply returns 428 PREVIEW_REQUIRED. With a stale preview it returns 412.\n- The same Idempotency-Key with a different body returns 409 IDEMPOTENCY_CONFLICT.\n- A replay returns the recorded result with Idempotency-Replayed: true. A replayed rejection keeps its original error.\n- Request bodies are JSON objects of at most 64 KiB sent with Content-Type: application/json. Unknown fields and repeated fields are rejected with 400 BAD_REQUEST. Only the daily budget and rate thresholds in usage alert settings accept null.\n- Browser writes must come from the Hub's own origin; other origins get 403 CROSS_ORIGIN_REQUEST.\n\n## Errors\n\nJSON routes report failures with the ErrorEnvelope schema: a stable code and an English message. The boundary in front of every route can return 421 OPERATOR_AUTHORITY_REQUIRED, 401 OPERATOR_IDENTITY_REQUIRED, 403 HUMAN_PRINCIPAL_REQUIRED, 403 OPERATOR_CAPABILITY_REQUIRED, 403 MFA_STEP_UP_REQUIRED, 403 CROSS_ORIGIN_REQUEST, 503 AUTH_SOURCE_UNAVAILABLE and 503 AUTH_CONFIGURATION_INVALID. Service tokens can also get 401 UNAUTHENTICATED, 403 ROUTE_NOT_ALLOWLISTED, 403 SERVICE_TOKEN_SCOPE_REQUIRED, 403 SERVICE_TOKEN_ACTION_FORBIDDEN and 429 RATE_LIMITED.\n\n## Schemas\n\nx-clawctl-response-schema is full when the success schema lists every field the Hub writes, and top-level when it lists the stable top-level fields only. A top-level schema sets additionalProperties to true and summarizes nested values. New fields can appear in any response, so clients should ignore fields they do not know.",
     "license": {
       "identifier": "MIT",
       "name": "MIT"
@@ -16846,7 +17059,8 @@
                   "chat-approval-request",
                   "chat-approval-approve",
                   "chat-approval-deny",
-                  "offline-alert-settings"
+                  "offline-alert-settings",
+                  "usage-alert-settings"
                 ],
                 "type": "string"
               },
@@ -29839,7 +30053,7 @@
         "operationId": "readClaudeCodeAndOpenclawUsageByMachine",
         "parameters": [
           {
-            "description": "UTC calendar days including today. Defaults to 7.",
+            "description": "Calendar days in the usage day zone including today. Defaults to 7.",
             "in": "query",
             "name": "days",
             "schema": {
@@ -29889,6 +30103,226 @@
         "x-clawctl-permission": "view",
         "x-clawctl-response-schema": "full",
         "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/usage-alerts": {
+      "get": {
+        "operationId": "getUsageAlertSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAlertSettings"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Get usage alert settings",
+        "tags": [
+          "usage-alerts"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      },
+      "post": {
+        "operationId": "saveUsageAlertSettings",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "type": "string"
+                  },
+                  "daily_budget_tokens": {
+                    "maximum": 1000000000000,
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "day_zone": {
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "rate_15m_tokens": {
+                    "maximum": 1000000000000,
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "stall_failures": {
+                    "type": "integer"
+                  },
+                  "stall_hours": {
+                    "type": "integer"
+                  },
+                  "stall_runs": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "day_zone",
+                  "daily_budget_tokens",
+                  "rate_15m_tokens",
+                  "stall_runs",
+                  "stall_failures",
+                  "stall_hours",
+                  "expected_revision",
+                  "preview_digest",
+                  "reason",
+                  "confirm"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Send all six settings. Set daily_budget_tokens or rate_15m_tokens to null to turn that light off.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAlertSettingsResult"
+                }
+              }
+            },
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Save usage alert settings",
+        "tags": [
+          "usage-alerts"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/usage-alerts/preview": {
+      "post": {
+        "operationId": "previewUsageAlertSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "daily_budget_tokens": {
+                    "maximum": 1000000000000,
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "day_zone": {
+                    "type": "string"
+                  },
+                  "rate_15m_tokens": {
+                    "maximum": 1000000000000,
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "stall_failures": {
+                    "type": "integer"
+                  },
+                  "stall_hours": {
+                    "type": "integer"
+                  },
+                  "stall_runs": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "day_zone",
+                  "daily_budget_tokens",
+                  "rate_15m_tokens",
+                  "stall_runs",
+                  "stall_failures",
+                  "stall_hours"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Send all six settings. Set daily_budget_tokens or rate_15m_tokens to null to turn that light off.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAlertSettingsPreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview usage alert settings",
+        "tags": [
+          "usage-alerts"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
       }
     },
     "/v1/operator/verifiers": {
@@ -30578,6 +31012,9 @@
     },
     {
       "name": "usage"
+    },
+    {
+      "name": "usage-alerts"
     },
     {
       "name": "verifiers"

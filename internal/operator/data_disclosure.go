@@ -61,6 +61,7 @@ const (
 	DataRetentionKept      DataRetentionKind = "kept"
 	DataRetentionDiskClean DataRetentionKind = "disk_clean"
 	DataRetentionLoops     DataRetentionKind = "loops"
+	DataRetentionUsage     DataRetentionKind = "ai_usage"
 )
 
 // PrunesByAge includes categories with several periods and no single cutoff.
@@ -89,6 +90,8 @@ func (r DataRetention) PeriodArgs() []any {
 			store.DiskTimerHistoryLimit, store.DiskTimerHistoryDays,
 			store.DiskAlertClearedRetentionDays, store.DiskCanaryRetentionDays,
 			store.DiskAlertBudgetRetentionHours, store.DiskGrowthRetentionHours}
+	case DataRetentionUsage:
+		return []any{int(store.UsageRetention / (24 * time.Hour)), int(store.UsageEpisodeRetention / (24 * time.Hour)), int(store.UsageReservationRetention / time.Hour)}
 	case DataRetentionLoops:
 		return []any{r.WindowSeconds, store.LoopStreamRetentionHours}
 	default:
@@ -110,6 +113,8 @@ func DataRetentionSentence(retention DataRetention) string {
 		head = fmt.Sprintf("Kept %d days; the newest row of each group is always kept.", retention.Days)
 	case DataRetentionDiskClean:
 		return fmt.Sprintf("Reports and pressure records last %d days from creation, incomplete uploads %d hours. Timer history per device and scope keeps up to %d entries for %d days, always the latest. Cleared alerts last %d days, canary results %d days including today. New reservations clear notification budgets over %d hours old. Growth samples last %d hours from receipt. Approvals, manifests, quarantine and restore records, expiry jobs, summaries, assignments, ownership, open alerts and latest mount rates are not removed by age.", retention.PeriodArgs()...)
+	case DataRetentionUsage:
+		return fmt.Sprintf("Usage windows and upload receipts last %d days, keeping the latest receipt time per device in each table. Closed alerts last %d days. New reservations clear delivery attempts older than %d hours.", retention.PeriodArgs()...)
 	case DataRetentionLoops:
 		return fmt.Sprintf("When the Hub receives activity from any device, it removes samples at least %d seconds old and stream baselines inactive for more than %d hours. Progress or resolution clears the matching samples. Episode history is not removed by age.", retention.PeriodArgs()...)
 	case DataRetentionKept:
@@ -131,6 +136,8 @@ func DataRetirementSentence(retention DataRetention) string {
 		return "Retirement deletes no rows, but no new rows arrive; existing rows expire after the period above."
 	case DataRetentionDiskClean:
 		return "Retirement deletes no rows. The periods above keep running and other records stay, including rollout targets, the last timer receipt and alert delivery status."
+	case DataRetentionUsage:
+		return "Retirement closes open alerts at the next check. The retention periods continue to apply."
 	case DataRetentionLoops:
 		return "Retirement deletes no rows. Activity from other devices still clears expired samples and baselines. Episode history stays."
 	case DataRetentionKept:
@@ -273,9 +280,9 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 	},
 	DataCategoryUsage: {
 		title:  "AI usage",
-		holds:  "Claude Code token counts per minute for each device: model, a pseudonymous session reference and four token counts, with the receipt of each upload.",
+		holds:  "Claude Code token counts per minute for each device: model, a pseudonymous session reference and four token counts, with the receipt of each upload. Usage alert episodes and delivery attempts.",
 		source: DataSourceMachine,
-		tables: []string{"ai_usage_windows", "ai_usage_batches"},
+		tables: []string{"ai_usage_windows", "ai_usage_batches", "ai_usage_alert_episodes", "ai_usage_alert_reservations"},
 		path:   "/machines",
 	},
 	DataCategoryCredentials: {
@@ -428,20 +435,24 @@ func dataCategoryFor(key DataCategoryKey, policy store.RetentionPolicy, loops st
 	if !known {
 		return DataCategory{}, fmt.Errorf("%w: unknown data category %q", ErrInvalidDataDisclosure, key)
 	}
-	retention, err := dataRetentionFor(shape, policy)
-	if err != nil {
-		return DataCategory{}, err
-	}
 	category := DataCategory{
 		Key: key, Title: shape.title, Holds: shape.holds, Source: shape.source,
 		Tables: slices.Concat(shape.tables, shape.liveTables), FreeText: shape.freeText,
-		Capability: "view", Path: shape.path, Retention: retention,
+		Capability: "view", Path: shape.path,
 	}
 	switch key {
 	case DataCategoryDiskClean:
 		category.Retention.Kind = DataRetentionDiskClean
 	case DataCategoryLoops:
 		category.Retention = DataRetention{Kind: DataRetentionLoops, WindowSeconds: loops.WindowSeconds}
+	case DataCategoryUsage:
+		category.Retention.Kind = DataRetentionUsage
+	default:
+		var err error
+		category.Retention, err = dataRetentionFor(shape, policy)
+		if err != nil {
+			return DataCategory{}, err
+		}
 	}
 	category.SourceSentence = DataSourceSentence(category.Source)
 	category.RetentionSentence = DataRetentionSentence(category.Retention)

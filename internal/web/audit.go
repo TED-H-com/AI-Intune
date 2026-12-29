@@ -191,6 +191,7 @@ var auditActionIDs = map[string]string{
 	"maintenance-continue":             "history.audit.action.maintenance_continue",
 	"maintenance-abandon":              "history.audit.action.maintenance_abandon",
 	"operator-denied":                  "history.audit.action.operator_denied",
+	"usage-alert-settings":             "history.audit.action.usage_alert_settings",
 	"offline-alert-settings":           "history.audit.action.offline_alert_settings",
 }
 

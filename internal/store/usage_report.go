@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	UsageReportSchemaVersion = 1
+	UsageReportSchemaVersion = 2
 	UsageTotalMax            = 1_000_000_000_000_000
 	UsageReportMaxDays       = 30
 
@@ -25,17 +25,21 @@ const (
 var ErrInvalidUsageReport = errors.New("store: invalid AI usage report request")
 
 type UsageReport struct {
-	SchemaVersion int            `json:"schema_version"`
-	EvaluatedAt   time.Time      `json:"evaluated_at"`
-	Zone          string         `json:"zone"`
-	Days          int            `json:"days"`
-	From          time.Time      `json:"from"`
-	To            time.Time      `json:"to"`
-	Machines      []UsageMachine `json:"machines"`
-	Totals        UsageTotals    `json:"totals"`
+	SettingsRevision int64          `json:"settings_revision"`
+	FirstDay         string         `json:"first_day"`
+	LastDay          string         `json:"last_day"`
+	SchemaVersion    int            `json:"schema_version"`
+	EvaluatedAt      time.Time      `json:"evaluated_at"`
+	Zone             string         `json:"zone"`
+	Days             int            `json:"days"`
+	From             time.Time      `json:"from"`
+	To               time.Time      `json:"to"`
+	Machines         []UsageMachine `json:"machines"`
+	Totals           UsageTotals    `json:"totals"`
 }
 
 type UsageMachine struct {
+	Lights      UsageLights    `json:"lights"`
 	MachineID   string         `json:"machine_id"`
 	DisplayName string         `json:"display_name"`
 	Receiver    *UsageReceiver `json:"receiver"`
@@ -94,18 +98,48 @@ type UsageTotals struct {
 	Partial     bool          `json:"partial"`
 }
 
+// Keep calendar labels independent of local midnight. A zone transition can
+// skip midnight or repeat it. The boundary is the first instant of the day.
+func usageDay(now time.Time, zone *time.Location, offset int) (string, time.Time) {
+	y, m, d := now.In(zone).Date()
+	date := time.Date(y, m, d+offset, 0, 0, 0, 0, time.UTC)
+	label := date.Format(time.DateOnly)
+	y, m, d = date.Date()
+	start := time.Date(y, m, d, 0, 0, 0, 0, zone)
+	switch {
+	case start.Format(time.DateOnly) < label:
+		// time.Date chose the side of the gap before the clock change.
+		_, start = start.ZoneBounds()
+	case start.Hour() != 0 || start.Minute() != 0 || start.Second() != 0:
+		start, _ = start.ZoneBounds()
+	case start.Add(-time.Second).Format(time.DateOnly) == label:
+		// The clock jumped back to midnight. Use its earlier occurrence.
+		_, earlier := start.Add(-time.Second).Zone()
+		start = date.Add(-time.Duration(earlier) * time.Second)
+	}
+	return label, start.UTC()
+}
+
 func (s *Store) UsageReport(machine string, days int, now time.Time, zone *time.Location) (UsageReport, error) {
+	settings, err := s.UsageAlertSettings()
+	if err != nil {
+		return UsageReport{}, err
+	}
+	return s.UsageReportWithSettings(machine, days, now, zone, settings)
+}
+
+// UsageReportWithSettings binds the calendar and lights to one settings revision.
+func (s *Store) UsageReportWithSettings(machine string, days int, now time.Time, zone *time.Location, settings UsageAlertSettings) (UsageReport, error) {
 	if days < 1 || days > UsageReportMaxDays || zone == nil {
 		return UsageReport{}, ErrInvalidUsageReport
 	}
-	year, month, day := now.In(zone).Date()
-	midnight := func(offset int) time.Time {
-		return time.Date(year, month, day+offset, 0, 0, 0, 0, zone)
-	}
+	first, from := usageDay(now, zone, 1-days)
+	_, to := usageDay(now, zone, 1)
 	report := UsageReport{
 		SchemaVersion: UsageReportSchemaVersion, EvaluatedAt: now.UTC().Truncate(time.Second),
-		Zone: zone.String(), Days: days, From: midnight(1 - days).UTC(), To: midnight(1).UTC(),
-		Machines: []UsageMachine{},
+		Zone: zone.String(), Days: days, From: from, To: to,
+		Machines: []UsageMachine{}, SettingsRevision: settings.Revision,
+		FirstDay: first, LastDay: now.In(zone).Format(time.DateOnly),
 	}
 	if err := s.usageRoster(machine, &report); err != nil {
 		return UsageReport{}, err
@@ -136,10 +170,12 @@ func (s *Store) UsageReport(machine string, days int, now time.Time, zone *time.
 	if machine != "" {
 		dayRows = days
 		m := byID[machine]
+		end := report.To
 		for i := range days {
-			start := midnight(-i)
-			m.ByDay = append(m.ByDay, UsageDay{Day: start.Format(time.DateOnly)})
-			args = append(args, i, fmtTime(start), fmtTime(midnight(1-i)))
+			label, start := usageDay(now, zone, -i)
+			m.ByDay = append(m.ByDay, UsageDay{Day: label})
+			args = append(args, i, fmtTime(start), fmtTime(end))
+			end = start
 		}
 	}
 	if err := s.usageClaudeCounts(byID, dayRows, args); err != nil {
@@ -147,6 +183,17 @@ func (s *Store) UsageReport(machine string, days int, now time.Time, zone *time.
 	}
 	if err := s.usageOpenClawCounts(byID, dayRows, args); err != nil {
 		return UsageReport{}, err
+	}
+	readings, err := s.usageReadings(machine, now, zone, settings.UsageAlertValues)
+	if err != nil {
+		return UsageReport{}, err
+	}
+	open, err := openUsageEpisodes(s.rdb, machine)
+	if err != nil {
+		return UsageReport{}, err
+	}
+	for id, m := range byID {
+		m.Lights = usageLights(settings.UsageAlertValues, readings[id], open[id], report.LastDay, now)
 	}
 	report.summarize()
 	return report, nil
@@ -239,15 +286,18 @@ const usageClaudeQuery = usageRanges + `SELECT m.machine_id,d.day,
  AND w.machine_id=m.machine_id AND w.window_start>=d.start AND w.window_start<d.end
  GROUP BY m.machine_id,d.day`
 
-const usageOpenClawQuery = usageRanges + `, ranked AS (
- SELECT m.machine_id,o.measured_at,o.run_status,o.total_tokens,
+// Both reports and alerts select one observation for each job at a given instant.
+const usageRankedRuns = `, ranked AS (
+ SELECT m.machine_id,ifnull(o.job_id,'') AS job_id,o.measured_at,o.run_status,o.total_tokens,
  row_number() OVER (PARTITION BY m.machine_id,ifnull(o.job_id,''),o.measured_at
  ORDER BY o.total_tokens IS NULL, (o.source='cron_run_logs') DESC, o.observation_id) AS position
  FROM scope s CROSS JOIN machine_registry m
  CROSS JOIN ticket_occupancy_observation o INDEXED BY ix_occupancy_machine
  WHERE m.retired_at IS NULL AND (s.machine='' OR m.machine_id=s.machine)
  AND o.machine_id=m.machine_id AND o.measured_at>=s.lo AND o.measured_at<s.hi
- )
+ )`
+
+const usageOpenClawQuery = usageRanges + usageRankedRuns + `
  SELECT r.machine_id,d.day,count(*),count(*) FILTER (WHERE run_status='ok'),
  count(*) FILTER (WHERE run_status='error'),total(total_tokens),
  count(*) FILTER (WHERE total_tokens IS NULL),ifnull(max(measured_at) FILTER (WHERE run_status='ok'),'')

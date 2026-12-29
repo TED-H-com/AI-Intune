@@ -1,0 +1,59 @@
+{{define "usage_alerts.html"}}{{template "head" .}}
+{{$v := .UsageAlerts}}{{$s := $v.Settings}}{{$l := .Locale}}
+<div class="page-heading"><div>
+  <h1>{{$l.T "usage_alerts.heading"}}</h1>
+  <p>{{$l.T "usage_alerts.summary"}}</p>
+</div></div>
+<div class="panel">
+  <h2>{{$l.T "usage_alerts.rules"}}</h2>
+  <dl class="facts">
+    <dt>{{$l.T "usage_alerts.zone"}}</dt><dd>{{$s.DayZone}}</dd>
+    <dt>{{$l.T "usage_alerts.budget"}}</dt><dd>{{$l.Text $v.Budget}}</dd>
+    <dt>{{$l.T "usage_alerts.rate"}}</dt><dd>{{$l.Text $v.Rate}}</dd>
+    <dt>{{$l.T "usage_alerts.stall"}}</dt><dd>{{$l.T "usage_alerts.stall_value" $s.StallRuns $s.StallFailures $s.StallHours}}</dd>
+    <dt>{{$l.T "usage_alerts.revision"}}</dt><dd>{{$s.Revision}}</dd>
+  </dl>
+  <p>{{$l.T "usage_alerts.budget_rule"}}</p>
+  <p>{{$l.T "usage_alerts.rate_rule" "80%"}}</p>
+  <p>{{$l.T "usage_alerts.stall_rule"}}</p>
+  <p>{{$l.T "usage_alerts.channels"}}</p>
+  {{if .Access.CanAdmin}}
+  {{with $v.Preview}}
+  {{$n := .Values}}
+  <h2>{{$l.T "usage_alerts.confirm"}}</h2>
+  {{range $v.Changes}}<p class="identifier">{{$l.Text .}}</p>{{else}}<p>{{$l.T "usage_alerts.unchanged" $s.Revision}}</p>{{end}}
+  <p>{{$l.T "usage_alerts.effect"}}</p>
+  {{if ne $n.DayZone $s.DayZone}}<p>{{$l.T "usage_alerts.effect_zone"}}</p>{{end}}
+  <p class="identifier">{{$l.T "usage_alerts.reason" $v.Reason}}</p>
+  <form method="post" action="/tenant/usage-alerts/apply" class="action-form">
+    <input type="hidden" name="day_zone" value="{{$n.DayZone}}">
+    <input type="hidden" name="daily_budget_tokens" value="{{with $n.DailyBudgetTokens}}{{.}}{{end}}">
+    <input type="hidden" name="rate_15m_tokens" value="{{with $n.Rate15mTokens}}{{.}}{{end}}">
+    <input type="hidden" name="stall_runs" value="{{$n.StallRuns}}">
+    <input type="hidden" name="stall_failures" value="{{$n.StallFailures}}">
+    <input type="hidden" name="stall_hours" value="{{$n.StallHours}}">
+    <input type="hidden" name="expected_revision" value="{{$s.Revision}}">
+    <input type="hidden" name="preview_digest" value="{{.PreviewDigest}}">
+    <input type="hidden" name="idempotency_key" value="{{$v.Key}}">
+    <input type="hidden" name="reason" value="{{$v.Reason}}">
+    <label><span class="field-label">{{$l.T "usage_alerts.type_confirm"}}</span><input name="confirm" required autocomplete="off"></label>
+    <div class="command-bar">
+      <button type="submit">{{$l.T "usage_alerts.apply"}}</button>
+      <a class="button secondary" href="/tenant/usage-alerts">{{$l.T "schedules.cancel"}}</a>
+    </div>
+  </form>
+  {{else}}
+  <form method="post" action="/tenant/usage-alerts/preview" class="action-form">
+    <label><span class="field-label">{{$l.T "usage_alerts.field.zone"}}</span><input name="day_zone" maxlength="64" value="{{$s.DayZone}}" required></label>
+    <label><span class="field-label">{{$l.T "usage_alerts.field.budget"}}</span><input type="number" name="daily_budget_tokens" min="1" max="1000000000000" value="{{with $s.DailyBudgetTokens}}{{.}}{{end}}"></label>
+    <label><span class="field-label">{{$l.T "usage_alerts.field.rate"}}</span><input type="number" name="rate_15m_tokens" min="1" max="1000000000000" value="{{with $s.Rate15mTokens}}{{.}}{{end}}"></label>
+    <label><span class="field-label">{{$l.T "usage_alerts.field.stall_runs"}}</span><input type="number" name="stall_runs" min="1" max="20" value="{{$s.StallRuns}}" required></label>
+    <label><span class="field-label">{{$l.T "usage_alerts.field.stall_failures"}}</span><input type="number" name="stall_failures" min="1" max="20" value="{{$s.StallFailures}}" required></label>
+    <label><span class="field-label">{{$l.T "usage_alerts.field.stall_hours"}}</span><input type="number" name="stall_hours" min="1" max="168" value="{{$s.StallHours}}" required></label>
+    <label><span class="field-label">{{$l.T "schedules.reason"}}</span><input name="reason" maxlength="500" required autocomplete="off"></label>
+    <button type="submit">{{$l.T "usage_alerts.preview"}}</button>
+  </form>
+  {{end}}
+  {{end}}
+</div>
+{{template "foot" .}}{{end}}

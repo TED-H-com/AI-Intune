@@ -181,6 +181,10 @@ Operator reads return a safe projection, not raw database rows:
 - The job evidence read (`schema_version` 6) shows the desired spec and verifier output after scrubbing. Each field is truncated to a stated limit and reports its byte count and any truncation. Raw payloads appear only as a byte count. Executor evidence and independent-verifier evidence are separate sections. A verdict counts as independent only when it comes from a registered verifier with its own bearer.
 - The machine evidence read separates the producer of each fact from the agent that relayed it. It states that a systemd state is not a work outcome, and that OpenClaw `status=ok` does not mean a task succeeded. The credential section reports local file status and expiry, never account IDs, tokens, or hashes.
 
+## Usage alerts
+
+Usage alert settings require a human operator. View can read `GET /tenant/usage-alerts` and `GET /v1/operator/usage-alerts`. Admin can preview and apply changes through `POST /tenant/usage-alerts/preview`, `POST /tenant/usage-alerts/apply`, `POST /v1/operator/usage-alerts/preview` and `POST /v1/operator/usage-alerts`. The same permissions apply to `clawctl-hub usage-alerts`. All six routes exclude service tokens.
+
 ## CLI discovery
 
 The `clawctl-hub` operator commands store no token and send no login header. In `tailscale` mode, the Hub checks every request again through LocalAPI. The CLI stores only the Hub origin, and it picks the origin in this order:

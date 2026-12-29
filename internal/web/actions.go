@@ -1329,6 +1329,7 @@ var actionNavs = map[string]string{
 	dailyReportPath:          "daily-report",
 	maintenanceBack:          "tenant-maintenance",
 	offlineAlertsBack:        "tenant-offline-alerts",
+	usageAlertsBack:          "tenant-usage-alerts",
 	"/channels":              "channels",
 	diskPoliciesBack:         "tenant-disk-policies",
 	diskCleanBack:            "tenant-disk-clean",
@@ -1394,6 +1395,8 @@ func actionBackText(back string) localizedText {
 		return localized("schedules.back")
 	case back == "/checks":
 		return localized("schedules.setup.back")
+	case back == usageAlertsBack:
+		return localized("usage.light.settings")
 	case back == offlineAlertsBack:
 		return localized("schedules.offline.back")
 	case back == "/channels":

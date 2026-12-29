@@ -13,24 +13,42 @@ import (
 )
 
 type usageReportView struct {
-	First, Last   string
-	ExportHref    string
-	WindowOptions []ticketWindowOption
-	Rows          []usageFleetRow
+	First, Last, Zone string
+	ExportHref        string
+	WindowOptions     []ticketWindowOption
+	Rows              []usageFleetRow
 }
 
 type usageFleetRow struct {
 	MachineID, DisplayName string
 	store.UsageTotals
+	Lights *store.UsageLights
 }
 
 type machineUsageView struct {
+	Lights                   store.UsageLights
+	BudgetDetail, RateDetail localizedText
 	Receiver                 localizedText
 	Claude, OpenClaw         localizedText
 	ShowClaude, ShowOpenClaw bool
 	Rows                     []store.UsageDay
 	Partial                  bool
 	ExportHref               string
+}
+
+var usageLightLabels = map[string]string{
+	"off":             "usage.light.off",
+	"within":          "usage.light.within",
+	"over":            "usage.light.over",
+	"not_enough_data": "usage.light.not_enough_data",
+	"below":           "usage.light.below",
+	"high":            "usage.light.high",
+	"none":            "usage.light.none",
+	"suspected":       "usage.light.suspected",
+}
+
+func (v navigationLocaleView) UsageLight(state string) (string, error) {
+	return v.T(usageLightLabels[state])
 }
 
 func usageStateText(state string) localizedText {
@@ -54,11 +72,19 @@ func usageStateText(state string) localizedText {
 
 func machineUsage(m store.UsageMachine) *machineUsageView {
 	v := &machineUsageView{
-		Receiver: localized("usage.state.not_reported"),
-		Claude:   usageStateText(m.Claude.State), OpenClaw: usageStateText(m.OpenClaw.State),
+		Lights: m.Lights, Receiver: localized("usage.state.not_reported"),
+		Claude: usageStateText(m.Claude.State), OpenClaw: usageStateText(m.OpenClaw.State),
 		ShowClaude:   m.Claude.State != store.UsageStateOff,
 		ShowOpenClaw: m.OpenClaw.State == store.UsageStateData || m.OpenClaw.State == store.UsageStateNoData,
 		Partial:      m.Partial, ExportHref: "/reports/usage.csv?days=7&machine=" + url.QueryEscape(m.MachineID),
+	}
+	if b := m.Lights.Budget; b.Threshold != nil {
+		v.BudgetDetail = localized("usage.light.budget_detail", b.TokensToday, *b.Threshold)
+	}
+	if r := m.Lights.Rate; r.State == "not_enough_data" {
+		v.RateDetail = localized("usage.light.rate_data", r.DataMinutes)
+	} else if r.Threshold != nil {
+		v.RateDetail = localized("usage.light.rate_detail", r.Tokens15m)
 	}
 	if m.Receiver != nil {
 		v.Receiver = usageStateText(m.Receiver.State)
@@ -130,11 +156,12 @@ func (s *Server) serveUsageReport(w http.ResponseWriter, r *http.Request, csv bo
 	}
 	v := &usageReportView{ExportHref: "/reports/usage.csv?days=" + strconv.Itoa(report.Days)}
 	v.First, v.Last = operator.UsageDates(report)
+	v.Zone = report.Zone
 	for _, n := range reportPeriods(report.Days, 1, 7, 14, 30) {
 		v.WindowOptions = append(v.WindowOptions, ticketWindowOption{Days: n, Selected: n == report.Days})
 	}
 	for _, m := range report.Machines {
-		v.Rows = append(v.Rows, usageFleetRow{MachineID: m.MachineID, DisplayName: m.DisplayName,
+		v.Rows = append(v.Rows, usageFleetRow{Lights: &m.Lights, MachineID: m.MachineID, DisplayName: m.DisplayName,
 			UsageTotals: store.UsageTotals{Claude: m.Claude, OpenClaw: m.OpenClaw, TotalTokens: m.TotalTokens, Partial: m.Partial}})
 	}
 	if len(v.Rows) > 0 {

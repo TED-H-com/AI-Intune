@@ -180,11 +180,11 @@ example.com/cap/clawctl-admin
 
 預覽與核准 AI 檔案還原的兩個 POST 僅供具 Admin 權限的人員使用。具 View 權限者與獲授權存取該路由的服務權杖可用 `GET /v1/operator/ai-file-restores` 查看紀錄。只有執行已核准工作的機器能以自己的機器權杖向 `GET /v1/ai-policy/restore-grants/{job_id}` 取得核准。
 
-目前 code route manifest 固定為 486 operations：38 條 non-operator，加上 448 條 operator
-routes；operator manifest 的 exact capability tally 是 `view=171`、`operate=54`、`admin=223`，
-其中 `/v1/operator/*` JSON routes 共 214 條、HTML/BFF/CSV/download 共 234 條。這些數字由 route manifest 測試固定，不能靠
+目前 code route manifest 固定為 492 operations：38 條 non-operator，加上 454 條 operator
+routes；operator manifest 的 exact capability tally 是 `view=173`、`operate=54`、`admin=227`，
+其中 `/v1/operator/*` JSON routes 共 217 條、HTML/BFF/CSV/download 共 237 條。這些數字由 route manifest 測試固定，不能靠
 較高 capability 的隱含繼承湊數。
-486-operation boundary 包含 machine-bearer bootstrap readiness receipt 與 Agent credential exchange、operator-only bundle download、Tailnet Settings、Retention Maintenance、AI 用量報表、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、Agent credential 輪替與撤銷、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布、預覽執行、金絲雀、繼續與放棄。
+492-operation boundary 包含 machine-bearer bootstrap readiness receipt 與 Agent credential exchange、operator-only bundle download、Tailnet Settings、Retention Maintenance、AI 用量報表、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、Agent credential 輪替與撤銷、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布、預覽執行、金絲雀、繼續與放棄。
 
 `GET /v1/operator/ai-policy/helper-install?machine=ID` 僅限管理員使用，不接受服務權杖。裝置頁面也只向管理員顯示安裝指令。`GET /v1/ai-policy/helper/{target}` 以簽署連結授權下載，連結有效一小時，Hub 重新啟動後失效。
 
@@ -547,6 +547,8 @@ append-only event ledger；升級前被 current-span 同秒覆寫
 而已遺失的值不會被虛構回填。
 
 具備 `view` 權限的操作員可從 `/reports/usage`、機器頁面、`/reports/usage.csv` 和 `clawctl-hub report usage` 讀取 AI 用量。服務權杖的允許清單須包含 `GET /v1/operator/usage` 才能讀取 JSON 或使用操作員 Agent 的 `usage` 工具。網頁和 CSV 下載供登入的操作員使用。
+
+用量警示設定僅供登入的操作員使用。具備 `view` 權限可讀取 `GET /tenant/usage-alerts` 和 `GET /v1/operator/usage-alerts`。預覽和套用變更須具備 `admin` 權限，使用 `POST /tenant/usage-alerts/preview`、`POST /tenant/usage-alerts/apply`、`POST /v1/operator/usage-alerts/preview` 和 `POST /v1/operator/usage-alerts`。`clawctl-hub usage-alerts` 也使用相同權限。這六條路由都不接受服務權杖。
 
 `/reports/tickets`、`/reports/tickets.csv`、`GET /v1/operator/tickets` 與 `clawctl-hub tickets`
 共用同一個 typed ticket-usage read。HTTP routes 要求 exact `view`，不接受 ETag 或 idempotency replay。

@@ -2295,3 +2295,51 @@ CREATE TABLE IF NOT EXISTS ai_usage_windows (
 );
 CREATE INDEX IF NOT EXISTS ix_ai_usage_windows_recent ON ai_usage_windows(machine_id, window_start);
 CREATE INDEX IF NOT EXISTS ix_ai_usage_windows_prune ON ai_usage_windows(machine_id, received_at);
+
+CREATE TABLE IF NOT EXISTS ai_usage_alert_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  day_zone TEXT NOT NULL,
+  daily_budget_tokens INTEGER CHECK (daily_budget_tokens BETWEEN 1 AND 1000000000000),
+  rate_15m_tokens INTEGER CHECK (rate_15m_tokens BETWEEN 1 AND 1000000000000),
+  stall_runs INTEGER NOT NULL CHECK (stall_runs BETWEEN 1 AND 20),
+  stall_failures INTEGER NOT NULL CHECK (stall_failures BETWEEN 1 AND 20),
+  stall_hours INTEGER NOT NULL CHECK (stall_hours BETWEEN 1 AND 168),
+  revision INTEGER NOT NULL CHECK (revision >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS ai_usage_alert_episodes (
+  episode_id TEXT PRIMARY KEY,
+  machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  light TEXT NOT NULL CHECK (light IN ('budget','rate','stall')),
+  subject TEXT NOT NULL,
+  opened_at TEXT NOT NULL,
+  value INTEGER NOT NULL,
+  threshold INTEGER NOT NULL,
+  runs INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0,
+  anchor_at TEXT NOT NULL DEFAULT '',
+  below_since TEXT NOT NULL DEFAULT '',
+  evaluated_at TEXT NOT NULL,
+  closed_at TEXT,
+  closed_reason TEXT CHECK (closed_reason IS NULL OR closed_reason IN
+    ('recovered','day_ended','light_off','threshold_changed','no_data','machine_retired')),
+  raise_delivered_at TEXT,
+  recovery_delivered_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_usage_alert_open
+  ON ai_usage_alert_episodes(machine_id, light, subject) WHERE closed_at IS NULL;
+CREATE INDEX IF NOT EXISTS ix_usage_alert_closed
+  ON ai_usage_alert_episodes(closed_at) WHERE closed_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS ai_usage_alert_reservations (
+  sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+  machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  episode_id TEXT NOT NULL,
+  lane TEXT NOT NULL CHECK (lane IN ('raise','recovery')),
+  reserved_at TEXT NOT NULL,
+  completed INTEGER NOT NULL DEFAULT 0,
+  delivered INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_usage_alert_lane ON ai_usage_alert_reservations(episode_id, lane, reserved_at);
+CREATE INDEX IF NOT EXISTS ix_usage_alert_machine ON ai_usage_alert_reservations(machine_id, reserved_at);
+CREATE INDEX IF NOT EXISTS ix_usage_alert_reserved ON ai_usage_alert_reservations(reserved_at);

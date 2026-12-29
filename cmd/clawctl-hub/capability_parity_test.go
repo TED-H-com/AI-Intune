@@ -380,6 +380,11 @@ var operatorOperationPlanes = map[string]operationPlanes{
 		cli: []string{"offline-alerts", "--set-minutes", "15", "--reason", "parity", "--preview"}},
 	"POST /v1/operator/offline-alert-settings": {console: []string{"POST /tenant/offline-alerts/apply"},
 		cli: []string{"offline-alerts", "--set-minutes", "15", "--reason", "parity", "--confirm", "OFFLINE ALERTS"}},
+	"GET /v1/operator/usage-alerts": {console: []string{"GET /tenant/usage-alerts"}, cli: []string{"usage-alerts"}},
+	"POST /v1/operator/usage-alerts/preview": {console: []string{"POST /tenant/usage-alerts/preview"},
+		cli: []string{"usage-alerts", "--daily-budget", "15", "--reason", "parity", "--preview"}},
+	"POST /v1/operator/usage-alerts": {console: []string{"POST /tenant/usage-alerts/apply"},
+		cli: []string{"usage-alerts", "--daily-budget", "15", "--reason", "parity", "--confirm", "USAGE ALERTS"}},
 
 	// Tenant administration: certificates, channels, sign-ins, secrets
 	"GET /v1/operator/certificates":             {console: []string{"GET /tenant/certificates"}, gap: gapCertificate},
@@ -510,6 +515,10 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 	case "offline-alerts":
 		return func(ctx context.Context, args []string, out, errOut io.Writer) error {
 			return runOfflineAlertsCommand(ctx, args, out, errOut, productionMachineCommandDeps())
+		}, argv[1:], nil
+	case "usage-alerts":
+		return func(ctx context.Context, args []string, out, errOut io.Writer) error {
+			return runUsageAlertsCommand(ctx, args, out, errOut, productionMachineCommandDeps())
 		}, argv[1:], nil
 	case "report":
 		switch second {

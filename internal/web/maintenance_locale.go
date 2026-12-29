@@ -37,6 +37,8 @@ var retentionTableLabelIDs = map[string]string{
 	"finding_items":                "maintenance.table.finding_items",
 	"ai_policy_issues":             "maintenance.table.ai_policy_issues",
 	"ai_file_restores":             "maintenance.table.ai_file_restores",
+	"ai_usage_alert_episodes":      "maintenance.table.ai_usage_alert_episodes",
+	"ai_usage_alert_reservations":  "maintenance.table.ai_usage_alert_reservations",
 	"ai_usage_windows":             "maintenance.table.ai_usage_windows",
 	"ai_usage_batches":             "maintenance.table.ai_usage_batches",
 	"finding_decisions":            "maintenance.table.finding_decisions",

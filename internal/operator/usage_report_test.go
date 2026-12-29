@@ -12,8 +12,14 @@ func TestUsageReportCSV(t *testing.T) {
 	o := &store.UsageOpenClawCounts{Runs: 8, OK: 6, Failed: 1, Tokens: 77, UnknownTokens: 1}
 	n := int64(87)
 	m := store.UsageMachine{MachineID: "m1", DisplayName: "Box", Claude: store.UsageClaude{State: "data", Counts: c}, OpenClaw: store.UsageOpenClaw{State: "data", Counts: o}, TotalTokens: &n, Partial: true}
-	r := store.UsageReport{From: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC),
+	m.Lights.Budget.State = "within"
+	m.Lights.Rate.State = "high"
+	m.Lights.Stall.State = "suspected"
+	r := store.UsageReport{FirstDay: "2026-12-28", LastDay: "2026-12-29", From: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC),
 		Machines: []store.UsageMachine{m, {MachineID: "m2", DisplayName: "Lab", Claude: store.UsageClaude{State: "off"}, OpenClaw: store.UsageOpenClaw{State: "not_installed"}}}}
+	r.Machines[1].Lights.Budget.State = "off"
+	r.Machines[1].Lights.Rate.State = "off"
+	r.Machines[1].Lights.Stall.State = "none"
 	check := func(file, content string) {
 		t.Helper()
 		doc := UsageReportCSV(r)
@@ -23,8 +29,8 @@ func TestUsageReportCSV(t *testing.T) {
 		}
 	}
 	check("ai-usage-2026-12-28-to-2026-12-29.csv",
-		"machine_id,display_name,claude_state,claude_input_uncached,claude_cache_read,claude_cache_write,claude_output,claude_total,claude_sessions,openclaw_state,openclaw_runs,openclaw_ok,openclaw_failed,openclaw_tokens,openclaw_unknown_tokens,total_tokens,partial\n"+
-			"m1,Box,data,1,2,3,4,10,2,data,8,6,1,77,1,87,true\nm2,Lab,off,,,,,,,not_installed,,,,,,,false\n")
+		"machine_id,display_name,claude_state,claude_input_uncached,claude_cache_read,claude_cache_write,claude_output,claude_total,claude_sessions,openclaw_state,openclaw_runs,openclaw_ok,openclaw_failed,openclaw_tokens,openclaw_unknown_tokens,total_tokens,partial,budget_light,rate_light,stall_light\n"+
+			"m1,Box,data,1,2,3,4,10,2,data,8,6,1,77,1,87,true,within,high,suspected\nm2,Lab,off,,,,,,,not_installed,,,,,,,false,off,off,none\n")
 	r.Machines = r.Machines[:1]
 	r.Machines[0].ByDay = []store.UsageDay{{Day: "2026-12-29", Claude: c, OpenClaw: o, TotalTokens: &n}, {Day: "2026-12-28"}}
 	check("ai-usage-m1-2026-12-28-to-2026-12-29.csv",

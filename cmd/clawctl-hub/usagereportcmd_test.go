@@ -22,13 +22,13 @@ func TestUsageReportCLI(t *testing.T) {
 		return out.String()
 	}
 	fleet := run()
-	if !strings.HasPrefix(fleet, "UTC days 2026-12-23 to 2026-12-29\n") || !strings.Contains(fleet, "CLAUDE CODE") ||
+	if !strings.HasPrefix(fleet, "Days 2026-12-23 to 2026-12-29, UTC\n") || !strings.Contains(fleet, "CLAUDE CODE") || !regexp.MustCompile(`TOTAL +BUDGET +RATE +STALL`).MatchString(fleet) || !regexp.MustCompile(`Off +Off +None`).MatchString(fleet) ||
 		!strings.Contains(fleet, f.machine.id) || !strings.Contains(fleet, "All machines") || !strings.Contains(fleet, "Not reported") || strings.Count(fleet, " 175") != 4 {
 		t.Fatal(fleet)
 	}
 	daily := run("--machine", f.machine.id, "--days", "2")
-	if !strings.HasPrefix(daily, "UTC days 2026-12-28 to 2026-12-29\n") || !regexp.MustCompile(`(?m)^Usage collection +Not reported$`).MatchString(daily) || !strings.Contains(daily, "Claude Code") ||
-		!strings.Contains(daily, "OpenClaw") || !strings.Contains(daily, "No data") || !strings.Contains(daily, "175") || strings.LastIndex(daily, "2026-12-29") > strings.LastIndex(daily, "2026-12-28") {
+	if !strings.HasPrefix(daily, "Days 2026-12-28 to 2026-12-29, UTC\n") || !regexp.MustCompile(`(?m)^Usage collection +Not reported$`).MatchString(daily) || !strings.Contains(daily, "Claude Code") ||
+		!regexp.MustCompile(`Daily budget +Off\n15-minute rate +Off\nOpenClaw stall +None\nDAY +INPUT`).MatchString(daily) || !strings.Contains(daily, "OpenClaw") || !strings.Contains(daily, "No data") || !strings.Contains(daily, "175") || strings.LastIndex(daily, "2026-12-29") > strings.LastIndex(daily, "2026-12-28") {
 		t.Fatal(daily)
 	}
 	var r store.UsageReport

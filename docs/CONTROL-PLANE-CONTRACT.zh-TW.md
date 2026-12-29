@@ -505,8 +505,8 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
 
 目前 production surface 固定為
-486（38 non-operator＋448 operator；214 operator JSON＋234 HTML/BFF/CSV/download），exact auth tally 是
-`view=171`／`operate=54`／`admin=223`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+492（38 non-operator＋454 operator；217 operator JSON＋237 HTML/BFF/CSV/download），exact auth tally 是
+`view=173`／`operate=54`／`admin=227`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
 
 `GET /v1/operator/ai-policy/helper-install?machine=ID` 是僅限管理員的唯讀操作，回應使用 `Cache-Control: no-store`。查詢只接受一個非空白的 `machine` 值。回應包含平台、檔名、大小、SHA-256、簽署網址、到期時間及安裝指令。
 
@@ -536,6 +536,8 @@ evaluation time、秒級 policy、revision、十張表的 exact boundary/deleted
 與 `DELETE N ROWS`。Apply 重新計算同一份 preview，stale scope/revision fail closed，並在一個
 transaction 提交 deletion、每表 retention ledger、immutable idempotency receipt 與 structured
 audit。`ai_usage_windows` 與 `ai_usage_batches` 各自依 Hub 的 `received_at` 清除超過 90 天的資料，保留每台裝置最新接收時間的所有記錄。Zero-row preview 不建立 apply action；明示 direct DB 仍須通過 stopped-service writer fence。
+
+`ai_usage_alert_settings` 儲存租用戶的設定和修訂。Hub 每分鐘檢查一次，關閉已退役裝置的警示，並從 `ai_usage_alert_episodes` 清除關閉超過 30 天的記錄。新增預約時會從 `ai_usage_alert_reservations` 清除超過 48 小時的記錄。兩張裝置資料表皆列入 AI 用量揭露。
 
 Audit read 由 `/audit`、`GET /v1/operator/audit-events` 與 `clawctl-hub audit [list]` 共用
 `operator.Service.ListAudit`。輸出採 explicit safe allowlist；畸形時間／結果以 `null` 加 `issues`
@@ -583,7 +585,9 @@ contract 的一部分；被 exact filters 排除、實際未讀取的來源明�
 projection 可在同秒覆寫，Changes 因此只讀 trigger 維護的
 append-only transition event ledger；升級會回填 surviving spans，但對升級前已消失的同秒值保持 partial。
 
-「AI 用量」報表、機器頁面、`/reports/usage.csv`、`GET /v1/operator/usage`、`clawctl-hub report usage` 和操作員 Agent 的 `usage` 工具共用 `operator.Service.UsageReport`。報表清單版本為 7，用量回應版本為 1。`/reports/usage` 依機器彙總含今天的 1 至 30 個 UTC 日，預設 7 天。API 指定 `machine` 時，回傳該機器每天的明細，從最新一天開始。應收集的來源沒有資料或排程執行缺少詞元數時，總計標為「不完整」。
+「AI 用量」報表、機器頁面、`/reports/usage.csv`、`GET /v1/operator/usage`、`clawctl-hub report usage` 和操作員 Agent 的 `usage` 工具共用 `operator.Service.UsageReport`。報表清單版本為 7，用量回應版本為 2。`/reports/usage` 依機器彙總含今天的 1 至 30 個以日界時區計算的日曆日，預設 7 天。API 指定 `machine` 時，回傳該機器每天的明細，從最新一天開始。應收集的來源沒有資料或排程執行缺少詞元數時，總計標為「不完整」。
+
+報表包含 `settings_revision`、`zone` 時區的起訖日 `first_day` 和 `last_day`，以及每台裝置的日預算、速率和空轉燈號。具備 `view` 權限可從 `GET /v1/operator/usage-alerts` 讀取六項設定。具備 `admin` 權限可從 `POST /v1/operator/usage-alerts/preview` 預覽，並以 `Idempotency-Key` 透過 `POST /v1/operator/usage-alerts` 套用。`/tenant/usage-alerts` 和 `clawctl-hub usage-alerts` 共用預覽、修訂檢查與 `usage-alert-settings` 稽核動作。
 
 Ticket usage read 由 `/reports/tickets`、`/reports/tickets.csv`、`GET /v1/operator/tickets` 與
 `clawctl-hub tickets` 共用 `operator.Service.ListTicketsContext`。查詢採 Hub `received_at` 的固定
@@ -597,7 +601,7 @@ error text。所有文字使用共用 scrub/truncation metadata，完成回合�
 資料揭露由 `/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
 `GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
 `clawctl-hub machine data` 共用同一份目錄。它回答的是「這個 Hub 手上有這台機器的什麼」：
-20 類資料涵蓋 68 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。
+20 類資料涵蓋 70 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。
 每類列出來源、內容、自由文字、保留期、退役後的影響和查看頁面。
 目錄涵蓋兩個資料庫，包含從屬與共用資料。每張表只計一次。
 
