@@ -36,7 +36,7 @@ The rate recovery wait runs only with E7. The **AI policy lab** workflow runs on
 | E6 | The pinned Claude Code CLI lists a test MCP server before assignment and omits it after denial. This checks the tool separately from the Hub receipts. |
 | E7 | Synthetic token measurements reach the usage report without a raw session ID. The rate light turns high, sends one alert and recovers after sustained low usage. |
 | E8 | Three failed scheduled runs with token usage trigger a stall alert. A successful run clears it. Reports and notifications identify the job by reference. |
-| E9 | The agent quarantines an approved duplicate archive and restores its original path, inode and bytes. |
+| E9 | An approved quarantine of a duplicate archive runs as the agent's user, which cannot read other users' open files. The job skips the archive with `holder_visibility_incomplete`, the archive keeps its path, inode and bytes, and the restore preview answers `PRECONDITION_FAILED`. |
 | E10 | Separate macOS and Windows CI jobs check native helper installation, application, takeover, revocation and removal. |
 | E11 | The helper adopts matching administrator settings. A change needs a Web takeover. The next revision applies automatically. |
 | E12 | Monitor-only delivery leaves the file unchanged across a revision. Switching back to managed execution applies that revision. |

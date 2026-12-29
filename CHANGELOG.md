@@ -20,7 +20,7 @@ The release workflow reads that section as the release notes, so keep the headin
 - When an AI role enables `claude_code_metrics`, the agent receives Claude Code usage metrics on `127.0.0.1:19877`, keeps only token counts per minute, model and keyed session reference, and uploads them to the Hub. The Hub keeps usage for 90 days.
 - **Reports → AI usage**, `clawctl-hub report usage`, `GET /v1/operator/usage` and the read-only `usage` tool show Claude Code and OpenClaw usage per device and for the fleet, with CSV export.
 - Usage lights show each device's daily token budget, 15-minute token rate and suspected OpenClaw stalls. Stalled jobs are named by a job reference. Administrators set thresholds in **Tenant administration → Usage alerts**, `clawctl-hub usage-alerts` or the operator API. Alerts and recoveries use the Hub's notification channels.
-- `ops/test-ai-policy-lab.sh` checks the AI policy workflows end to end in one disposable Debian guest with the Hub, the agent, the policy helper and Chromium: role delivery, file restores, usage and its alerts, and disk quarantine. See [AI policy lab](docs/AI-POLICY-LAB.md).
+- `ops/test-ai-policy-lab.sh` checks the AI policy workflows end to end in one disposable Debian guest with the Hub, the agent, the policy helper and Chromium: role delivery, file restores, usage and its alerts, and an approved disk quarantine. See [AI policy lab](docs/AI-POLICY-LAB.md).
 
 ### Changed
 
@@ -33,7 +33,7 @@ The release workflow reads that section as the release notes, so keep the headin
 ### Fixed
 
 - Disk script jobs are delivered with their approved execution mode, so agents run them instead of refusing them.
-- Approved disk quarantine and restore work on Linux agents. The agent unit makes the agent user's home writable as one mount; other homes stay read-only. Upgrade each Linux agent with `ops/upgrade-agent.sh` to install the new unit.
+- Approved disk quarantine jobs complete on Linux agents instead of failing. The agent unit makes the agent user's home writable as one mount; other homes stay read-only. Upgrade each Linux agent with `ops/upgrade-agent.sh` to install the new unit. The agent runs these jobs as its user, which cannot read other users' open files, so the job skips each item with `holder_visibility_incomplete` and leaves it in place.
 
 ## [v0.2.0] - 2026-12-29
 
