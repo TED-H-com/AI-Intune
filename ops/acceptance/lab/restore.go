@@ -103,7 +103,7 @@ func (l *lab) attention(code, label string) int64 {
 	target := machinePath + l.machine + "#ai-policy-files"
 	expr := fmt.Sprintf(`[...document.querySelectorAll('tr[data-item="%d"] a')].find(a=>a.innerText.trim()===%q && a.getAttribute("href")===%q)`, id, label, target)
 	if l.browser.text(expr+`?.getAttribute('href')||''`) == target {
-		l.load("review-link", func() { l.browser.eval(expr+".click() || true", new(bool)) })
+		l.load("review-link", false, func() { l.browser.eval(expr+".click() || true", new(bool)) })
 		l.at(machinePath + l.machine)
 		l.check(l.browser.text("location.hash") == "#ai-policy-files", "%s wrong fragment", label)
 	} else {

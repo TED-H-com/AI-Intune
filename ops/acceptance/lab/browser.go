@@ -147,7 +147,9 @@ func (b *browser) text(expr string) string {
 	return s
 }
 
-func (l *lab) load(name string, action func()) {
+// load runs action and checks the page it opens. With stepUp, the identity
+// confirmation page (403) is also expected; submit continues it.
+func (l *lab) load(name string, stepUp bool, action func()) {
 	b := l.browser
 	b.status, b.loaded = 0, false
 	action()
@@ -157,7 +159,8 @@ func (l *lab) load(name string, action func()) {
 		b.receive(timer, "Page.loadEventFired "+name)
 	}
 	l.fact("loaded %s %s HTTP %d", name, b.text("location.pathname"), b.status)
-	l.check(b.status == 200, "%s document HTTP %d want 200", name, b.status)
+	confirm := stepUp && b.status == 403 && b.text(`document.querySelector('h1')?.innerText||''`) == "Confirm your identity"
+	l.check(b.status == 200 || confirm, "%s document HTTP %d want 200", name, b.status)
 	b.screen++
 	for _, width := range []int{390, 768, 1440} {
 		b.call("Emulation.setDeviceMetricsOverride", object{"width": width, "height": 900, "deviceScaleFactor": 1, "mobile": false}, nil)
@@ -184,7 +187,7 @@ func (l *lab) at(path string) {
 }
 
 func (l *lab) visit(path, name string) {
-	l.load(name, func() {
+	l.load(name, false, func() {
 		var nav struct{ ErrorText string }
 		l.browser.call("Page.navigate", object{"url": l.base + path}, &nav)
 		require(nav.ErrorText == "", "navigate %s: %s", name, nav.ErrorText)
@@ -193,16 +196,16 @@ func (l *lab) visit(path, name string) {
 }
 
 func (l *lab) submit(path string, fields object, label, name string) {
-	l.clickForm(path, fields, label, name)
+	l.clickForm(path, fields, label, name, true)
 	if l.browser.text(`document.querySelector('h1')?.innerText||''`) == "Confirm your identity" {
 		l.fact("browser MFA step-up")
-		l.clickForm(path, object{"password": l.password, "code": l.otp()}, "", name+"-confirmed")
+		l.clickForm(path, object{"password": l.password, "code": l.otp()}, "", name+"-confirmed", false)
 	}
 }
 
-func (l *lab) clickForm(path string, fields object, label, name string) {
+func (l *lab) clickForm(path string, fields object, label, name string, stepUp bool) {
 	opts := string(encode(object{"path": path, "fields": fields, "label": label}))
-	l.load(name, func() {
+	l.load(name, stepUp, func() {
 		result := l.browser.text(`(({path,fields,label})=>{
    const f=[...document.forms].find(f=>new URL(f.action).pathname===path);
    if(!f) return "missing form";
