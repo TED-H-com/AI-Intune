@@ -201,6 +201,13 @@ jobs:
           CLAWCTL_LAUNCHD_LIVE_TEST: "1"
         run: go test -count=1 -v -run 'Darwin|Launchd|ScanProcessesClassifiesProcVisibility|ProcArgs2' ./internal/probe
 
+      # Verify descriptor-relative walks, link rejection, exclusive
+      # renames and the policy helper's writes on a real macOS file system.
+      - name: macOS safe file access
+        env:
+          CGO_ENABLED: "0"
+        run: go test -count=1 -v ./internal/aipolicy/... ./cmd/clawctl-policy-helper/
+
       # The Agent installs, upgrades and rolls back a stand-in OpenClaw as
       # its own LaunchAgent with real npm, launchctl and plutil.
       - name: macOS OpenClaw LaunchAgent install, upgrade and rollback
@@ -336,6 +343,13 @@ jobs:
         if: matrix.os == 'windows'
         shell: pwsh
         run: go test -count=1 -v ./internal/processenv
+
+      # Check the stock known-folder ACLs and verify that NTFS walks
+      # reject reparse points and exclude writers while a file is held.
+      - name: Windows safe file access
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: go test -count=1 -v ./internal/aipolicy/safefile/
 
       - name: Windows probe tests
         if: matrix.os == 'windows'
