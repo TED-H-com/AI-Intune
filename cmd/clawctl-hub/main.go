@@ -338,6 +338,9 @@ func main() {
 		case "settings":
 			cmdSettings(os.Args[2:])
 			return
+		case "ai-role", "ai-policy":
+			cmdAI(os.Args[1:])
+			return
 		case "compliance":
 			cmdCompliance(os.Args[2:])
 			return
@@ -478,6 +481,8 @@ var hubCommands = []struct{ name, summary string }{
 	{"schedules", "list, save, enable, disable, or run script schedules"},
 	{"verifier", "register, assign, or revoke verifiers"},
 	{"settings", "publish and assign check-in settings"},
+	{"ai-role", "list, inspect, publish and assign AI roles"},
+	{"ai-policy", "generate a signing key or report AI policy delivery"},
 	{"compliance", "publish and assign compliance policies"},
 	{"offline-alerts", "show or set how long a machine is unreachable before an alert"},
 	{"report", "show the daily report and fleet reports"},
@@ -572,6 +577,7 @@ func serve(argv []string) {
 	fs.Usage = func() { writeHubUsage(fs) }
 	pprofEnabled := fs.Bool("pprof", os.Getenv("CLAWCTL_HUB_PPROF") == "1", "enable admin-only /debug/pprof/")
 	unchangedRaw := fs.String("obs-unchanged-interval", os.Getenv("CLAWCTL_OBS_UNCHANGED_INTERVAL"), "identical cli_tool/systemd storage interval (default 30m; 0 disables)")
+	aiKeyPath := fs.String("ai-policy-signing-key", os.Getenv("CLAWCTL_AI_POLICY_SIGNING_KEY"), "path to a mode 0600 Ed25519 PKCS#8 PEM file for AI policy signing")
 	diskManifestSigningKey := fs.String("disk-manifest-signing-key", "", "private RSA PEM key for exact disk action grants; local helper public key must be independently pinned")
 	growthRate := fs.String("disk-growth-gb-per-hour", os.Getenv("CLAWCTL_DISK_GROWTH_GB_PER_HOUR"), "disk growth threshold in GB/hour (default 10)")
 	growthWindow := fs.String("disk-growth-window-minutes", os.Getenv("CLAWCTL_DISK_GROWTH_WINDOW_MINUTES"), "disk growth window minutes (default 30)")
@@ -608,6 +614,10 @@ func serve(argv []string) {
 	terminalIdleTimeoutStr := fs.String("terminal-idle-timeout", os.Getenv("CLAWCTL_TERMINAL_IDLE_TIMEOUT"), "idle timeout for operator terminals (e.g. 30m, 1h)")
 	terminalMaxLifetimeStr := fs.String("terminal-max-lifetime", os.Getenv("CLAWCTL_TERMINAL_MAX_LIFETIME"), "absolute maximum lifetime for operator terminals (e.g. 12h, 24h)")
 	_ = fs.Parse(argv)
+	aiKey, aiKeyErr := readAIPolicyKey(*aiKeyPath)
+	if aiKeyErr != nil {
+		log.Fatal("--ai-policy-signing-key: ", aiKeyErr)
+	}
 	listenSet := false
 	fs.Visit(func(f *flag.Flag) { listenSet = listenSet || f.Name == "listen" })
 	if !listenSet {
@@ -723,6 +733,7 @@ func serve(argv []string) {
 		log.Fatalf("cannot open database %s: %v", *dbPath, err)
 	}
 	defer st.Close()
+	st.ConfigureAIPolicySigner(aiKey)
 	if err := sweepOpenAgentSessionsOnStartup(st, log.Printf); err != nil {
 		log.Fatalf("unable to verify terminal state after Hub restart: Hub will not start serving; repair database and restart: %v", err)
 	}

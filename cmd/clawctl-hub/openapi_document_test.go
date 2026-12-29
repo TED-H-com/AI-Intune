@@ -26,6 +26,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/localauth"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -335,6 +336,28 @@ func buildOpenAPIOperation(schemas *openAPISchemas, op openAPIOperation, policy 
 		body := op.BodySchema
 		if body == nil {
 			body = schemas.request(reflect.TypeOf(op.Body))
+			switch op.Body.(type) {
+			case store.AIRoleRequest:
+				draft := schemas.request(reflect.TypeFor[aipolicy.Role]())
+				fields := draft["properties"].(map[string]any)
+				fields["revision"].(map[string]any)["const"] = 0
+				fields["schema"].(map[string]any)["const"] = aipolicy.RoleSchema
+				draft["required"] = []string{"schema", "role"}
+				body["properties"].(map[string]any)["draft"] = draft
+				body["required"] = []string{"draft"}
+				if op.Success.apply() {
+					body["required"] = []string{"draft", "expected_revision", "preview_digest"}
+				}
+			case store.AIAssignmentRequest:
+				fields := body["properties"].(map[string]any)
+				fields["scope_type"].(map[string]any)["enum"] = []string{"machine", "channel"}
+				fields["mode"].(map[string]any)["enum"] = []string{"role", "none", "inherit"}
+				required := []string{"scope_type", "scope_id", "mode"}
+				if op.Success.apply() {
+					required = append(required, "expected_assignment_revision", "preview_digest")
+				}
+				body["required"] = required
+			}
 		}
 		description := op.BodyDescription
 		if description == "" {
@@ -482,6 +505,7 @@ func openAPIServiceTokenRule(e serviceTokenEligibility) string {
 }
 
 var openAPIPathParamDescriptions = map[string]map[string]any{
+	"role":       {"description": "AI role name.", "schema": map[string]any{"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}},
 	"id":         {"description": "Identifier of the resource named by the path.", "schema": map[string]any{"type": "string", "minLength": 1}},
 	"machine_id": {"description": "Machine ID.", "schema": map[string]any{"type": "string", "minLength": 1}},
 	"sha256":     {"description": "Artifact SHA-256 digest as 64 lowercase hexadecimal characters.", "schema": map[string]any{"type": "string", "pattern": "^[0-9a-f]{64}$"}},

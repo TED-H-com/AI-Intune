@@ -195,7 +195,7 @@ func TestTheSummaryCountsMatchTheTablesBelowThem(t *testing.T) {
 		}
 	}
 	tenant := getInLanguage(t, s, "/tenant/data", "zh-Hant")
-	if timed != 8 || !strings.Contains(tenant, metricValue(timed)) || !strings.Contains(tenant, metricValue(len(result.Categories))) {
+	if timed != 9 || !strings.Contains(tenant, metricValue(timed)) || !strings.Contains(tenant, metricValue(len(result.Categories))) {
 		t.Errorf("tenant summary does not match the %d categories with expiring rows out of %d", timed, len(result.Categories))
 	}
 	if len(freeText) == 0 {

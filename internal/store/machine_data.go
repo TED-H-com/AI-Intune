@@ -44,6 +44,9 @@ var machineDataTables = []MachineDataTable{
 	{Table: "machine_identity_hints", TimeCol: "last_seen_at"},
 	{Table: "machine_identity_decisions", TimeCol: "decided_at"},
 	{Table: "machine_identity_reappearances", TimeCol: "seen_at"},
+	{Table: "ai_role_assignments", TimeCol: "created_at"},
+	{Table: "ai_policy_machine_state", TimeCol: "reported_at"},
+	{Table: "ai_policy_issues", TimeCol: "issued_at"},
 	{Table: "machine_checkins", TimeCol: "received_at"},
 	{Table: "loop_streams", TimeCol: "last_seen_at"},
 	{Table: "loop_samples", TimeCol: "received_at"},
@@ -171,13 +174,17 @@ func (s *Store) machineDataHolding(table MachineDataTable, machineID string) (Ma
 	}
 	// NULLIF 把空字串當成「沒記」，不是當成一個比任何時刻都早的時刻。少了它，
 	// min() 會回一個空字串，畫面上那格就變成一個看起來很久以前的空白。
+	predicate := "machine_id = ?"
+	if table.Table == "ai_role_assignments" {
+		predicate = "scope_type='machine' AND scope_id = ?"
+	}
 	var oldest, newest sql.NullString
 	err := db.QueryRow(fmt.Sprintf(`
 SELECT count(*),
        coalesce(sum(CASE WHEN %[1]s IS NOT NULL AND %[1]s <> '' THEN 1 ELSE 0 END), 0),
        min(NULLIF(%[1]s, '')),
        max(NULLIF(%[1]s, ''))
-  FROM %[2]s WHERE machine_id = ?`, table.TimeCol, table.Table),
+  FROM %[2]s WHERE %[3]s`, table.TimeCol, table.Table, predicate),
 		machineID).Scan(&holding.Rows, &holding.Dated, &oldest, &newest)
 	if err != nil {
 		return MachineDataHolding{}, err

@@ -397,6 +397,7 @@ type Store struct {
 	diskGrowthDefaults atomic.Pointer[DiskGrowthPolicy]
 	diskOpsV2Writes    atomic.Bool
 	diskManifestSigner atomic.Pointer[rsa.PrivateKey]
+	aiSigner           *aiPolicySigner
 	// totpSealer is set once by ConfigureTOTPKey before serving.
 	totpSealer totpSealer
 	// db is the single writer connection. rdb is the query-only reader pool,
@@ -1760,7 +1761,7 @@ func (s *Store) RecordCheckin(machineID string, c model.Checkin, receivedAt time
 // assignment made after the check-in.
 func (s *Store) RecordCheckinAnswer(machineID string, c model.Checkin, receivedAt time.Time) (AgentSettingsAnswer, error) {
 	answer := s.AnswerAgentSettings(machineID)
-	if err := s.recordCheckin(machineID, c, receivedAt, answer.Digest); err != nil {
+	if err := s.recordCheckin(machineID, c, receivedAt, &answer); err != nil {
 		return AgentSettingsAnswer{}, err
 	}
 	return answer, nil
@@ -1775,7 +1776,7 @@ func (s *Store) RecordCheckinAnswer(machineID string, c model.Checkin, receivedA
 // ⚠ received_at 與 clock_skew_seconds 不在 DO UPDATE 裡：第一次收到的時間才是
 // 真的量測值。重試把它改成「現在」會讓時鐘偏移的量測失真，而那是我們用來判斷
 // 「這台回報的時間可不可信」的唯一依據。
-func (s *Store) recordCheckin(machineID string, c model.Checkin, receivedAt time.Time, answeredDigest string) error {
+func (s *Store) recordCheckin(machineID string, c model.Checkin, receivedAt time.Time, answer *AgentSettingsAnswer) error {
 	if err := ValidateLoopActivity(c.CallActivity); err != nil {
 		return err
 	}
@@ -1828,7 +1829,7 @@ ON CONFLICT(machine_id, sent_at) DO UPDATE SET
 VALUES (?,?,?,?)
 ON CONFLICT(machine_id) DO UPDATE SET sent_at = excluded.sent_at, received_at = excluded.received_at,
   settings_digest = excluded.settings_digest`,
-		machineID, fmtTime(c.SentAt), fmtTime(receivedAt), answeredDigest); err != nil {
+		machineID, fmtTime(c.SentAt), fmtTime(receivedAt), answer.Digest); err != nil {
 		return fmt.Errorf("store: record checkin answer: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities
@@ -1998,6 +1999,10 @@ ON CONFLICT(machine_id) DO UPDATE SET sent_at = excluded.sent_at, received_at = 
 		}
 	}
 
+	answer.AIPolicy, err = s.recordAIPolicy(tx, machineID, c, receivedAt)
+	if err != nil {
+		return fmt.Errorf("store: record AI policy: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit checkin: %w", err)
 	}

@@ -42,6 +42,11 @@ func TestEveryMachineScopedTableIsDisclosed(t *testing.T) {
 		t.Fatal("missing fleet profile table")
 	}
 	scoped["fleet_host_profile"] = s.rdb
+	cols := tableColumns(t, s.rdb, "ai_role_assignments")
+	if !cols["scope_type"] || !cols["scope_id"] {
+		t.Fatal("missing AI role scope")
+	}
+	scoped["ai_role_assignments"] = s.rdb
 	declared := map[string]bool{}
 	for _, table := range MachineDataTables() {
 		if declared[table.Table] {

@@ -79,6 +79,7 @@ var allAuditActions = [...]AuditAction{
 	AuditVerificationAssign,
 	AuditSettingPolicy,
 	AuditSettingAssign,
+	AuditAIRolePublish, AuditAIRoleAssign,
 	AuditCompliancePolicy,
 	AuditComplianceAssign,
 	AuditMaintenanceProfile,

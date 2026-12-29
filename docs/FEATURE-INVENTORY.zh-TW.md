@@ -49,17 +49,19 @@ manifest 位於 `cmd/clawctl-hub/operator_boundary.go`，Web routes 位於
 
 Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.os`／`arch` 是 TEXT、無 CHECK；`internal/catalog/catalog.go` 的 `Platform{OS,Arch}` 無 enum，同一個檔的 `validPlatform` 只做識別字規則，`"darwin"` 與 `"windows"` 字串都過得了。過得了字串 ≠ 有 adapter 或 installer。
 
-## 392 個 production operations 基線
+[AI 角色與傳遞](AI-POLICY.md) 支援發佈不可變更的版本、按裝置或通道指派，以及查詢傳遞回條。
 
-此數字按 HTTP method + route 計數：34 個 non-operator operations、358 個 operator
-operations；其中 169 個為 operator JSON、189 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=134`、`operate=34`、`admin=190`。這組數字由 route/API/service/Web/CLI
-合約測試固定；392-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
+## 468 個 production operations 基線
+
+此數字按 HTTP method + route 計數：35 個 non-operator operations、433 個 operator
+operations；其中 209 個為 operator JSON、224 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=165`、`operate=54`、`admin=214`。這組數字由 route/API/service/Web/CLI
+合約測試固定；468-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
 
-### Machine 與 verifier transport、telemetry（34）
+### Machine 與 verifier transport、telemetry（35）
 
 | # | Method / route | Native source | 人工 action | Operator 呈現方向 |
 |---:|---|---|---|---|
@@ -105,9 +107,10 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 31 | `POST /api/v1/machines/{id}/errors` | `cmd/clawctl-hub/errors_api.go` | 否 | 啟用收集後，使用機器 Bearer 憑證上傳該機器遮蔽後的記錄。[HTTP 400 INVALID_RECORD](ERROR_API.zh-TW.md#上傳) 會拒收整批，指出記錄位置和欄位，不含上傳值，例如 `Record 2: level must be warn or error.` |
 | 32 | `GET /api/v1/errors` | `cmd/clawctl-hub/errors_api.go` | No | `errors:read`。只接受 `since`、`component`、`machine`、`limit` 各一次。[關閉收集時的回應](ERROR_API.md) |
 | 33 | `GET /api/v1/errors/top` | `cmd/clawctl-hub/errors_api.go` | No | `errors:read`。錯誤統計只接受一次 `since`。 |
+| 441 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | 否 | 查詢各裝置每小時的錯誤記錄限制。 |
 | 383 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF 與 JSON（358）
+### Operator HTML/BFF 與 JSON（433）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -210,7 +213,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 130 | `POST /v1/operator/tailnet/peer-ignore-preview` | JSON | 是，preview | `admin`；stable node ID identity、1..366 天 expiry 與 current rule revision |
 | 131 | `PUT /v1/operator/tailnet/peer-ignores/{id}` | JSON | 是 | `admin`；fresh/replay 均為 `200`，replay header/body 一致；domain state、receipt、audit 原子提交 |
 | 132 | `GET /tenant/maintenance` | HTML | 讀取 | `view`；顯示目前 retention policy、revision、上次清理與還原演練狀態 |
-| 133 | `POST /tenant/maintenance/retention/prune-preview` | HTML form | 是，preview | `admin`；以目前 Hub policy 固定 evaluation time、revision、七張表的刪除／保留數與 protected newest evidence |
+| 133 | `POST /tenant/maintenance/retention/prune-preview` | HTML form | 是，preview | `admin`；以目前 Hub policy 固定 evaluation time、revision、八張表的刪除／保留數與 protected newest evidence |
 | 134 | `POST /tenant/maintenance/retention/prunes` | HTML form | 是 | `admin`；逐字 `DELETE N ROWS`、reason、revision、preview digest 與 idempotency；刪除、retention ledger、receipt、audit 原子提交 |
 | 135 | `GET /v1/operator/maintenance/retention` | JSON | 讀取 | `view`；canonical policy、revision 與 never-run／zero-row-run 可區分的最新狀態 |
 | 136 | `POST /v1/operator/maintenance/retention/prune-preview` | JSON | 是，preview | `admin`；可明示秒級 policy 與 evaluation time，回 exact boundaries/counts/confirmation/digest |
@@ -259,7 +262,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 179 | `GET /machines/{id}/timeline` | HTML | 讀取 | `view`；單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自那一頁自己在用的讀取器；每個來源各自交代讀到幾列與有沒有讀完。期間選單與套用都保留指定的 1 至 30 天（預設 7 天）。一天的摘要以「1 天內共」開頭。操作員動作未讀完時可連至同一裝置、同一期間的稽核記錄
 | 180 | `GET /machines/{id}/timeline.csv` | CSV | 讀取／下載 | `view`；匯出所選期間的事件，每個未讀完的來源在檔尾各加一列 `incomplete` 與英文提示，操作員動作另附稽核記錄路徑。檔名包含裝置 ID。沿用票證匯出的 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）
 | 181 | `GET /v1/operator/machines/{id}/timeline` | JSON | 讀取 | `view`；同一條時間軸的 canonical DTO；窗的兩端取整秒以對齊稽核的時間篩選，只接受 `days`
-| 182 | `GET /tenant/data` | HTML | 讀取 | `view`；18 類資料涵蓋 62 張存有裝置資料的表，其中 8 類會按時間清除部分或全部資料。各類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。磁碟清理和迴圈會分別列出不同紀錄的保留期。
+| 182 | `GET /tenant/data` | HTML | 讀取 | `view`；19 類資料涵蓋 65 張存有裝置資料的表，其中 9 類會按時間清除部分或全部資料。各類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。磁碟清理和迴圈會分別列出不同紀錄的保留期。
 | 183 | `GET /machines/{id}/data` | HTML | 讀取 | `view` 可查看單機列數，包含錯誤紀錄與每小時的超額統計。只有單一保留期的類別才列出清除界線。沒有時間的列照樣計數，不影響最舊與最新時間。
 | 184 | `GET /machines/{id}/data.csv` | CSV | 讀取／下載 | `view`；匯出的就是畫面上那些類，一類不多一類不少；走與票證、時間軸同一份 CSV 契約（BOM、UTC RFC 3339 奈秒時間、逐格試算表公式防護）
 | 185 | `GET /v1/operator/data-disclosure` | JSON | 讀取 | `view`；`schema_version=1` 的揭露面 canonical DTO；不接受任何 query parameter
@@ -369,7 +372,7 @@ HTML/BFF handlers 見 `internal/web/web.go`、`internal/web/actions.go`、
 `internal/web/terminal_open.go`、
 `internal/web/verifier_assignment_actions.go`、`internal/web/assigned_user.go`；
 終端連線見 `cmd/clawctl-hub/operator_terminal_socket.go`；
-156 條 operator JSON 路由（Secrets 狀態由 `internal/web/secrets.go` 提供）見 `cmd/clawctl-hub/operator_api.go`、`cmd/clawctl-hub/operator_disk_clean_api.go`、
+209 條 operator JSON 路由（Secrets 狀態由 `internal/web/secrets.go` 提供）見 `cmd/clawctl-hub/operator_api.go`、`cmd/clawctl-hub/operator_disk_clean_api.go`、
 `cmd/clawctl-hub/operator_assigned_user_api.go`、
 `cmd/clawctl-hub/operator_deployment_api.go`、`cmd/clawctl-hub/operator_artifact_api.go`、
 `cmd/clawctl-hub/operator_artifact_fetch_api.go`、`cmd/clawctl-hub/operator_update_api.go` 與
@@ -494,12 +497,81 @@ domain service 見 `internal/operator/`。
 | 390 | `POST /machines/{id}/credential-rotations` | HTML form | Yes | `admin`; carries the preview digest and request key; redirects to the machine's credential panel |
 | 391 | `POST /machines/{id}/credential-revocation-preview` | HTML form | Yes, preview | `admin`; required reason; review page asks for the display name |
 | 392 | `POST /machines/{id}/credential-revocations` | HTML form | Yes | `admin`; typed display name, digest and request key; the machine page then shows "Credential revoked" |
+| 393 | `POST /v1/operator/packages/{id}/removal-preview` | JSON | 是，預覽 | 預覽移除套件。 |
+| 394 | `POST /v1/operator/packages/{id}/removals` | JSON | 是 | 提交移除套件工作。 |
+| 395 | `POST /apps/packages/{id}/removal-preview` | HTML form | 是，預覽 | 預覽移除套件。 |
+| 396 | `POST /apps/packages/{id}/removals` | HTML form | 是 | 移除套件。 |
+| 397 | `POST /channels/test` | HTML form | Write | 測試通知管道。 |
+| 398 | `POST /machines/{id}/device-sync-preview` | HTML form | 是，預覽 | 預覽裝置同步。 |
+| 399 | `POST /machines/{id}/device-sync-jobs` | HTML form | 是 | 排入裝置同步。 |
+| 400 | `POST /v1/operator/machines/{id}/device-sync-preview` | JSON | 是，預覽 | 預覽裝置同步。 |
+| 401 | `POST /v1/operator/machines/{id}/device-sync-jobs` | JSON | 是 | 排入裝置同步。 |
+| 402 | `POST /machines/{id}/collect-diagnostics-preview` | HTML form | 是，預覽 | 預覽診斷資料收集。 |
+| 403 | `POST /machines/{id}/collect-diagnostics-jobs` | HTML form | 是 | 排入診斷資料收集。 |
+| 404 | `GET /jobs/{id}/diagnostics` | HTML | 讀取 | 讀取診斷結果。 |
+| 405 | `POST /v1/operator/machines/{id}/collect-diagnostics-preview` | JSON | 是，預覽 | 預覽診斷資料收集。 |
+| 406 | `POST /v1/operator/machines/{id}/collect-diagnostics-jobs` | JSON | 是 | 排入診斷資料收集。 |
+| 407 | `GET /v1/operator/jobs/{id}/diagnostics` | JSON | 讀取 | 讀取診斷結果。 |
+| 408 | `GET /tenant/api` | HTML | 讀取 | 查閱 API 參考。 |
+| 409 | `POST /account/users/role` | HTML | Mutation | 變更本機帳戶角色。 |
+| 410 | `GET /reports/daily` | HTML | 讀取 | 查閱日報。 |
+| 411 | `GET /v1/operator/fleet-health` | JSON | 讀取 | 取得機隊健康狀態。 |
+| 412 | `GET /v1/operator/openclaw-installs` | JSON | 讀取 | 讀取 OpenClaw 安裝清單。 |
+| 413 | `GET /tenant/network` | HTML | 讀取 | 檢視網路設定。 |
+| 414 | `GET /updates/rings` | HTML | 讀取 | 列出更新通道。 |
+| 415 | `GET /updates/rings/{ring}` | HTML | 讀取 | 檢視更新通道。 |
+| 416 | `GET /v1/operator/update-rings` | JSON | 讀取 | 列出更新通道。 |
+| 417 | `GET /v1/operator/update-rings/{ring}` | JSON | 讀取 | 檢視更新通道。 |
+| 418 | `POST /deployments/{id}/pause-preview` | HTML form | 是，預覽 | 預覽暫停部署。 |
+| 419 | `POST /deployments/{id}/pause` | HTML form | 是 | 暫停部署。 |
+| 420 | `POST /v1/operator/deployments/{id}/pause-preview` | JSON | 是，預覽 | 預覽暫停部署。 |
+| 421 | `POST /v1/operator/deployments/{id}/pauses` | JSON | 是 | 暫停部署。 |
+| 422 | `POST /updates/rings/{ring}/pause-preview` | HTML form | 是，預覽 | 預覽暫停更新通道。 |
+| 423 | `POST /updates/rings/{ring}/pause` | HTML form | 是 | 暫停更新通道。 |
+| 424 | `POST /updates/rings/{ring}/resume-preview` | HTML form | 是，預覽 | 預覽恢復更新通道。 |
+| 425 | `POST /updates/rings/{ring}/resume` | HTML form | 是 | 恢復更新通道。 |
+| 426 | `POST /v1/operator/update-rings/{ring}/pause-preview` | JSON | 是，預覽 | 預覽暫停更新通道。 |
+| 427 | `POST /v1/operator/update-rings/{ring}/pause` | JSON | 是 | 暫停更新通道。 |
+| 428 | `POST /v1/operator/update-rings/{ring}/resume-preview` | JSON | 是，預覽 | 預覽恢復更新通道。 |
+| 429 | `POST /v1/operator/update-rings/{ring}/resume` | JSON | 是 | 恢復更新通道。 |
+| 430 | `POST /updates/rings/{ring}/soak-preview` | HTML form | 是，預覽 | 預覽觀察期變更。 |
+| 431 | `POST /updates/rings/{ring}/soak` | HTML form | 是 | 設定觀察期。 |
+| 432 | `POST /v1/operator/update-rings/{ring}/soak-preview` | JSON | 是，預覽 | 預覽觀察期變更。 |
+| 433 | `POST /v1/operator/update-rings/{ring}/soak` | JSON | 是 | 設定觀察期。 |
+| 434 | `POST /v1/operator/deployments/expedite-preview` | JSON | 是，預覽 | 預覽加速部署。 |
+| 435 | `POST /v1/operator/deployments/expedites` | JSON | 是 | 加速部署。 |
+| 436 | `POST /deployments/expedite-preview` | HTML form | 是，預覽 | 預覽加速部署。 |
+| 437 | `POST /deployments/expedite` | HTML form | 是 | 加速部署。 |
+| 438 | `GET /v1/operator/update-report` | JSON | 讀取 | 讀取更新報告。 |
+| 439 | `GET /reports/updates` | HTML | 讀取 | 檢視更新報告。 |
+| 440 | `GET /reports/updates.csv` | CSV | Read / download | 下載更新報告。 |
+| 442 | `POST /v1/operator/machines/{id}/identity-preview` | JSON | 讀取 | 預覽裝置身分決定。 |
+| 443 | `PUT /v1/operator/machines/{id}/identity` | JSON | 是 | 確認裝置身分。 |
+| 444 | `POST /machines/{id}/identity-preview` | HTML form | 讀取 | 預覽裝置身分決定。 |
+| 445 | `POST /machines/{id}/identity` | HTML form | 是 | 確認裝置身分。 |
 | 446 | `GET /reports/errors` | HTML | 讀取 | `view`。關閉收集時顯示啟用步驟。開啟時列出最常發生的錯誤、機器與元件統計和未儲存的記錄數。 |
 | 447 | `GET /reports/errors/records` | HTML | 讀取 | `view`。每頁最多 50 筆。缺少指紋、指紋只有空白、指紋過長或查詢格式錯誤時，選「返回錯誤記錄」可回到摘要。游標無效時，選「開啟第一頁」可保留篩選條件。 |
 | 448 | `GET /v1/operator/error-records/summary` | JSON | 讀取 | 開啟收集且具備 `view` 權限。`clawctl-hub report errors top` 依發生次數列出前 200 組指紋。 |
 | 449 | `GET /v1/operator/error-records/devices` | JSON | 讀取 | 開啟收集且具備 `view` 權限。`clawctl-hub report errors devices` 列出前 200 組機器與元件。 |
 | 450 | `GET /v1/operator/error-records/limits` | JSON | 讀取 | 開啟收集且具備 `view` 權限。`clawctl-hub report errors limits` 列出每台機器遭拒收的記錄數和最近受影響的 UTC 時段。 |
 | 451 | `GET /v1/operator/error-records/records` | JSON | 讀取 | 開啟收集且具備 `view` 權限。依 Hub 接收時間由新到舊排列。`clawctl-hub report errors show --fingerprint FINGERPRINT` 或 `show --fingerprint-encoded VALUE` 的指紋至少含一個非空白字元，最多 128 位元組。[游標無效或過期](ERROR_API.zh-TW.md#重新開啟記錄清單)時，請移除 `cursor` 或 `--cursor` 後重試。 |
+| 452 | `GET /v1/operator/findings` | JSON | 讀取 | 列出健康狀況。 |
+| 453 | `POST /v1/operator/findings/decision-preview` | JSON | 是，預覽 | 預覽確認或延後。 |
+| 454 | `POST /v1/operator/findings/decisions` | JSON | 是 | 確認或延後項目。 |
+| 455 | `POST /v1/operator/findings/reopen-preview` | JSON | 是，預覽 | 預覽重新開啟。 |
+| 456 | `POST /v1/operator/findings/reopens` | JSON | 是 | 重新開啟項目。 |
+| 457 | `GET /attention` | HTML | 讀取 | 檢視需要注意的項目。 |
+| 458 | `POST /attention/decision-preview` | HTML form | 是，預覽 | 預覽確認或延後。 |
+| 459 | `POST /attention/decisions` | HTML form | 是 | 確認或延後項目。 |
+| 460 | `POST /attention/reopen-preview` | HTML form | 是，預覽 | 預覽重新開啟。 |
+| 461 | `POST /attention/reopens` | HTML form | 是 | 重新開啟項目。 |
+| 462 | `GET /v1/operator/ai-roles` | JSON | 讀取 | `view` · 簽署狀態、目前的角色版本、固定版本的指派數與現行指派。 |
+| 463 | `GET /v1/operator/ai-roles/{role}` | JSON | 讀取 | `view` · 版本記錄、文件與目標。以 `?revision=N` 選擇版本。 |
+| 464 | `POST /v1/operator/ai-roles/preview` | JSON | 是，預覽 | `admin` · 驗證草稿並回傳標準文件、差異、目標、固定版本的指派數及預覽摘要。 |
+| 465 | `POST /v1/operator/ai-roles` | JSON | 是 | `admin` · 以 `expected_revision`、預覽摘要和 Idempotency-Key 發佈。原有指派仍使用原版本。 |
+| 466 | `POST /v1/operator/ai-role-assignments/preview` | JSON | 是，預覽 | `admin` · 逐台檢視生效角色與傳遞資格。 |
+| 467 | `POST /v1/operator/ai-role-assignments` | JSON | 是 | `admin` · 以 `expected_assignment_revision`、預覽摘要和 Idempotency-Key 指派裝置或通道。 |
+| 468 | `GET /v1/operator/ai-policy` | JSON | 讀取 | `view` · 生效角色與傳遞回條。以 `?machine=ID` 取得最新簽發記錄。 |
 
 ## Workload / submenu parity matrix
 
@@ -793,7 +865,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|
 | Retention status | `operator.Service.RetentionStatus`; `internal/store/operator_retention.go` | ✅ Maintenance＋Dashboard evidence | ✅ | ✅ preview | 讀取 | Policy、revision、never-run/zero-row-run 與上次刪除數共用 typed contract |
-| Prune preview/apply | `PreviewRetentionPrune`／`ApplyRetentionPrune` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是，破壞性 | Evaluation time、policy、七張表 counts、protected newest、typed `DELETE N ROWS`、revision、idempotency、atomic retention ledger/audit |
+| Prune preview/apply | `PreviewRetentionPrune`／`ApplyRetentionPrune` | ✅ preview/confirm | ✅ | ✅ HTTP／break-glass | 是，破壞性 | Evaluation time、policy、八張表 counts、protected newest、typed `DELETE N ROWS`、revision、idempotency、atomic retention ledger/audit |
 | Restore drill preview/run/status | `operator.Service`；`internal/restoredrill`；`internal/store/restore_drill.go` | ✅ preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP／break-glass | 是，高風險 | 固定 standalone backup 身分與 SHA-256；durable async worker/startup fence；私有副本執行 schema migration 與 SQLite quick check；只有成功才寫 completion stamp；不替換 live DB |
 | Disk-clean rollout | `operator.Service` disk-clean；`internal/store/maintenance.go`；`internal/store/maintenance_board.go` | ✅ Disk cleanup board；publish、dry run、canary、continue、abandon 各有 preview/confirm | ✅ | ✅ `disk_clean_*` | 是；dry run 可逆，canary 與 continue 會刪檔（依 profile） | 五步都走同一個 operator service、preview digest 與 idempotency key；動作只在 rollout 允許時出現 |
 

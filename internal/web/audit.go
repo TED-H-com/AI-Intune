@@ -180,6 +180,8 @@ var auditActionIDs = map[string]string{
 	"verification-assign":              "history.audit.action.verification_assign",
 	"setting-policy":                   "history.audit.action.setting_policy",
 	"setting-assign":                   "history.audit.action.setting_assign",
+	"ai-role-publish":                  "history.audit.action.ai_role_publish",
+	"ai-role-assign":                   "history.audit.action.ai_role_assign",
 	"compliance-policy":                "history.audit.action.compliance_policy",
 	"compliance-assign":                "history.audit.action.compliance_assign",
 	"maintenance-profile":              "history.audit.action.maintenance_profile",

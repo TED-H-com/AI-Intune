@@ -161,6 +161,20 @@ func (s *Service) Call(ctx context.Context, name string, raw json.RawMessage) (a
 		return s.deploymentGet(ctx, raw)
 	case "software_report":
 		return s.softwareReport(ctx, raw)
+	case "ai_policy":
+		var args struct {
+			MachineID string `json:"machine_id"`
+		}
+		if err := decodeSupervisionArgs(raw, &args); err != nil {
+			return nil, err
+		}
+		if args.MachineID != "" {
+			if err := requireID("machine_id", args.MachineID); err != nil {
+				return nil, err
+			}
+		}
+		result, err := s.Hub.AIPolicyReport(ctx, args.MachineID)
+		return result, hubErr(err)
 	case "compliance":
 		return s.compliance(ctx, raw)
 	case "rollout_status":

@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
@@ -390,6 +391,20 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 	patterns = append(patterns, "POST /v1/operator/machine-profiles/default-preview", "POST /v1/operator/machine-profiles/defaults")
 	mux.HandleFunc("POST /v1/operator/machine-profiles/default-preview", h.handlePreviewOperatorDefaultProfiles)
 	mux.HandleFunc("POST /v1/operator/machine-profiles/defaults", h.handleApplyOperatorDefaultProfiles)
+	patterns = append(patterns, "GET /v1/operator/ai-roles")
+	mux.HandleFunc("GET /v1/operator/ai-roles", h.handleAIRoles)
+	patterns = append(patterns, "GET /v1/operator/ai-roles/{role}")
+	mux.HandleFunc("GET /v1/operator/ai-roles/{role}", h.handleAIRole)
+	patterns = append(patterns, "POST /v1/operator/ai-roles/preview")
+	mux.HandleFunc("POST /v1/operator/ai-roles/preview", h.handlePreviewAIRole)
+	patterns = append(patterns, "POST /v1/operator/ai-roles")
+	mux.HandleFunc("POST /v1/operator/ai-roles", h.handlePublishAIRole)
+	patterns = append(patterns, "POST /v1/operator/ai-role-assignments/preview")
+	mux.HandleFunc("POST /v1/operator/ai-role-assignments/preview", h.handlePreviewAIAssignment)
+	patterns = append(patterns, "POST /v1/operator/ai-role-assignments")
+	mux.HandleFunc("POST /v1/operator/ai-role-assignments", h.handleAssignAIRole)
+	patterns = append(patterns, "GET /v1/operator/ai-policy")
+	mux.HandleFunc("GET /v1/operator/ai-policy", h.handleAIPolicyReport)
 	patterns = append(patterns, h.agentCredentialOperatorRoutes(mux)...)
 	patterns = append(patterns, h.packageRemovalOperatorRoutes(mux)...)
 	patterns = append(patterns, "GET /v1/operator/fleet-health")
@@ -1101,13 +1116,17 @@ type operatorTransportRejection struct {
 
 func decodeOperatorBody(w http.ResponseWriter, r *http.Request, dst any) *operatorTransportRejection {
 	defer r.Body.Close()
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	limit := int64(64 << 10)
+	if _, ok := dst.(*store.AIRoleRequest); ok {
+		limit = aipolicy.MaxDraftBytes + (4 << 10)
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			return &operatorTransportRejection{
 				Status: http.StatusRequestEntityTooLarge, Code: "PAYLOAD_TOO_LARGE",
-				Detail: "JSON body must not exceed 64 KiB",
+				Detail: fmt.Sprintf("JSON body must not exceed %d KiB", limit>>10),
 			}
 		}
 		return &operatorTransportRejection{

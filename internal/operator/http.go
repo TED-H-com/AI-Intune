@@ -23,7 +23,7 @@ func HTTPError(err error) (status int, code, detail string) {
 	switch rejection.Code {
 	case "MACHINE_MONITOR_ONLY", "FORBIDDEN", "SCRIPT_SCOPE_REQUIRED", "SERVICE_TOKEN_READ_SCRIPTS_ONLY":
 		status = http.StatusForbidden
-	case store.OperatorCodeMachineNotFound, store.OperatorCodeDeploymentNotFound,
+	case "role_not_found", "scope_not_found", store.OperatorCodeMachineNotFound, store.OperatorCodeDeploymentNotFound,
 		store.OperatorCodeMachineProfileNotFound,
 		store.OperatorCodeTailnetPeerNotFound, store.OperatorCodeVerifierNotFound,
 		store.OperatorCodeVerificationAssignmentJobNotFound,
@@ -33,7 +33,7 @@ func HTTPError(err error) (status int, code, detail string) {
 		store.OperatorCodeScheduleJobNotFound,
 		store.OperatorCodeCertificateNotFound, store.OperatorCodePackageNotFound:
 		status = http.StatusNotFound
-	case "REVISION_CONFLICT", store.OperatorCodeIdempotencyConflict, store.OperatorCodeNeverObserved,
+	case "revision_conflict", "signing_key_unavailable", "REVISION_CONFLICT", store.OperatorCodeIdempotencyConflict, store.OperatorCodeNeverObserved,
 		store.OperatorCodeMachinePlatformUnknown, store.OperatorCodeMachinePlatformUnsupported,
 		store.OperatorCodeOpenClawLaunchdUnconfirmed, store.OperatorCodeOpenClawScheduledTaskUnconfirmed,
 		store.OperatorCodeMachineActiveJob, store.OperatorCodeMachineRetired, store.OperatorCodeIdentityNoConflict,
@@ -70,7 +70,7 @@ func HTTPError(err error) (status int, code, detail string) {
 		status = http.StatusPreconditionFailed
 	case store.OperatorCodeVerifierPreviewStale:
 		status = http.StatusPreconditionFailed
-	case store.OperatorCodeSettingPreviewStale, store.OperatorCodeCompliancePreviewStale:
+	case "stale_preview", store.OperatorCodeSettingPreviewStale, store.OperatorCodeCompliancePreviewStale:
 		status = http.StatusPreconditionFailed
 	// A revision conflict is a fact about the ledger, not a malformed body:
 	// the same request becomes valid once the operator re-reads the policy.
@@ -99,7 +99,7 @@ func HTTPError(err error) (status int, code, detail string) {
 	// 同一份 body 在關閉一個 session 之後就會成立。回 400 會叫呼叫端去改一個沒有錯的 body。
 	case store.OperatorCodeAgentSessionLimitReached:
 		status = http.StatusConflict
-	case store.OperatorCodePreconditionRequired:
+	case "missing_expected_revision", store.OperatorCodePreconditionRequired:
 		status = http.StatusPreconditionRequired
 	case store.OperatorCodeMachineRenamePreviewRequired, store.OperatorCodeMachineRenameConfirmationMismatch,
 		store.OperatorCodeMachineNotesPreviewRequired, store.OperatorCodeMachineNotesConfirmationMismatch:

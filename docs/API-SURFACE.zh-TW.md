@@ -5,7 +5,7 @@
 > 這是控制面 parity 的帳本，不是行銷功能表。只要正常操作仍只有 CLI，
 > 就留在「缺口」欄；高風險不是把入口藏起來，而是補 RBAC、preview、確認、
 > 冪等與 audit。共同成功語意見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
-> 逐一對照 398 個 HTTP operations（40 non-operator＋358 operator；169 條 operator JSON）、
+> 逐一對照 474 個 HTTP operations（41 non-operator＋433 operator；209 條 operator JSON）、
 > native Store、UI／CLI 與 Intune-style submenu 的完整清單，
 > 見 [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md)。
 
@@ -25,7 +25,7 @@ is off by default and uses its own signature/secret boundary. See [CHANNELS.md](
 
 ## Public local-account routes (Autopilot)
 
-These six operations are included in the 398-operation tally above (40 non-operator + 358 operator). The inventory/contract excludes these six public account operations and totals 392. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
+These six operations are included in the 474-operation tally above (41 non-operator + 433 operator). The inventory/contract excludes these six public account operations and totals 468. Account routes return 404 in `tailscale` mode. In `local` / `both`, they pin Host to `CLAWCTL_PUBLIC_URL`, use locked security headers and Go CrossOriginProtection, and do not require an existing operator session.
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -173,7 +173,7 @@ noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規�
 | `GET` | `/v1/operator/reports` | `/reports` 落地頁共用同一 operator service | `report list`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的報告清單。每一份報告說出自己回答什麼、範圍多大、看得到多遠、能不能整份匯出。「看得到多遠」讀的是這台 Hub 現行的保留期，並取它與該報告單次讀取上限的較小者；不接受任何 query parameter |
 | `GET` | `/v1/operator/daily-report` | — | `report` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `view`；`schema_version=1` 的每日報告本文預覽。`since_seconds` 只接受 canonical 整數 1..2592000，預設 86400；回 Hub 的整秒評估時刻、窗起點、秒數與 exact notification body。GET 不送出通知也不寫推播紀錄；官方 client 重驗時間窗、64 KiB 本文上限、UTF-8、結尾換行與終端控制字元 |
 | `GET` | `/v1/operator/machines/{id}/timeline` | machine detail 的「事件時間軸」 | `machine timeline --machine <name-or-id>`（`--json`／`--csv`） | `view`；`schema_version=1`、1..30 天（預設 7）的單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自該頁自己在用的讀取器，不另外重查；每一個來源各自交代讀到幾列與有沒有讀完這段期間；窗的兩端取整秒以對齊稽核的時間篩選。操作員動作的 `href` 依 `audit_id` 選取單筆記錄，保留裝置與期間，並以 `#audit-<id>` 跳至該列。期間選單、套用與匯出都保留指定天數。每個未讀完的來源在 CSV 檔尾各有一列 `incomplete` 與英文提示。操作員動作未讀完時，網頁與 CSV 都會連至同一裝置、同一期間的所有稽核記錄 |
-| `GET` | `/v1/operator/data-disclosure` | `/tenant/data` 揭露面共用同一 operator catalogue | `data`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的資料揭露面。18 類資料涵蓋 62 張存有裝置資料的表，其中 8 類會按時間清除部分或全部資料。每類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。`timed` 包含磁碟清理和迴圈。Hub 會列出目前的迴圈視窗秒數。不接受查詢參數 |
+| `GET` | `/v1/operator/data-disclosure` | `/tenant/data` 揭露面共用同一 operator catalogue | `data`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的資料揭露面。19 類資料涵蓋 65 張存有裝置資料的表，其中 9 類會按時間清除部分或全部資料。每類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。`timed` 包含磁碟清理和迴圈。Hub 會列出目前的迴圈視窗秒數。不接受查詢參數 |
 | `GET` | `/v1/operator/openapi.json` | — | Any HTTP client or code generator | `view`；service-token eligible；`Cache-Control: no-store`；不接受 query。Returns the [OpenAPI 3.1 description](openapi/operator-v1.json) embedded in the Hub binary, byte for byte the file in the repository |
 | `GET` | `/v1/operator/machines/{id}/data` | machine detail 的「資料」 | `machine data --machine <name-or-id>`（`--json`／`--csv`） | `view`；同一份目錄加上這台裝置的實際列數，包含錯誤紀錄與每小時的超額統計。最舊與最新時間採用 Hub 時鐘。沒有時間的列照樣計數，不影響最舊與最新時間。只有單一保留期的類別才列出清除界線。不接受任何 query parameter |
 | `GET` | `/v1/operator/enrollment-report` | `/reports/enrollment` 與 `/reports/enrollment.csv` | `report enrollment`（`--json`／`--csv`） | `view`；`schema_version=1` 的註冊報告。名冊就是分母，每一列剛好落在一個階段，各自附「這是什麼」與「下一步」。「報到過沒有」讀機隊清單那一份投影，「票過期了沒有」讀單機頁在用的同一條 SQL 判準；離開分母只有一條路：退役。名冊超過 2,000 列時拒絕回一份少算的分母；不接受任何 query parameter |
@@ -198,6 +198,13 @@ noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規�
 | `POST` | `/v1/operator/setting-assignments/preview` | 指派設定原則 → review | `settings assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的值、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404`；`scope=machine` 時，`scope_id` 不是已登記的機器 ID 回 `404 MACHINE_NOT_FOUND`，已退役的機器回 `409 MACHINE_RETIRED`，與指派本身相同 |
 | `POST` | `/v1/operator/setting-assignments` | typed scope-id confirm | `settings assign --reason ...` | `admin`；scope 只接受 machine（須存在且未退役）或 channel（canary／stable）；指派同一 digest 不產生新 assignment revision；assignment、receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `GET` | `/v1/operator/compliance` | Devices > 合規性 的盤面 | `compliance list` 預設走 discovery HTTP | `view`；一次回已發佈的合規性原則、目前指派、每台的判決與推出那個判決的每一條規則結果（每一條帶型別化的 `finding` 代碼、規則本身與比對值 `observed`／`reported_version`，主控台用它們以瀏覽器語言寫出結果）、原則的不合規動作對每一台做到哪一步（未觸發／寬限中／生效中），以及被停發工作單的台數與判決時間；判決與動作狀態都現算不落表，因為它們是「現在幾點」的函數 |
+| `GET` | `/v1/operator/ai-roles` | — | `ai-role list` | `view` · 簽署狀態、目前的角色版本、固定版本的指派數與現行指派。 |
+| `GET` | `/v1/operator/ai-roles/{role}` | — | `ai-role show ROLE` | `view` · 版本記錄、文件與目標。以 `?revision=N` 選擇版本。 |
+| `POST` | `/v1/operator/ai-roles/preview` | — | `ai-role publish` | `admin` · 驗證草稿並回傳標準文件、差異、目標、固定版本的指派數及預覽摘要。 |
+| `POST` | `/v1/operator/ai-roles` | — | `ai-role publish` | `admin` · 以 `expected_revision`、預覽摘要和 Idempotency-Key 發佈。原有指派仍使用原版本。 |
+| `POST` | `/v1/operator/ai-role-assignments/preview` | — | `ai-role assign` | `admin` · 逐台檢視生效角色與傳遞資格。 |
+| `POST` | `/v1/operator/ai-role-assignments` | — | `ai-role assign` | `admin` · 以 `expected_assignment_revision`、預覽摘要和 Idempotency-Key 指派裝置或通道。 |
+| `GET` | `/v1/operator/ai-policy` | — | `ai-policy report` | `view` · 生效角色與傳遞回條。以 `?machine=ID` 取得最新簽發記錄。 |
 | `POST` | `/v1/operator/compliance-policies/preview` | 發佈合規性原則 → review | `compliance publish --preview` | `admin`；純讀；回 current/next revision、canonical rules digest、preview digest、是否 unchanged、不合規動作各自會做什麼與寬限期怎麼算的說明，以及今天由這個原則判決的機器數 |
 | `POST` | `/v1/operator/compliance-policies` | typed policy-id confirm | `compliance publish --reason ...` | `admin`；`expected_revision` 不符回 `409`，preview digest 不符回 `412`；`actions[]` 寫在原則文件裡（目前唯一一種是 `block_jobs`，`grace_seconds` 0–86400），所以換寬限期或拿掉動作都是新的 revision；`block_jobs` 至少需要一條可觸發停發的規則，否則預覽與發佈都會被拒絕。同一組規則與動作換順序寫仍是同一份，不產生新 revision；policy row、idempotency receipt 與 audit 同 transaction，fresh `201`、replay/unchanged `200` |
 | `POST` | `/v1/operator/compliance-assignments/preview` | 指派合規性原則 → review | `compliance assign --preview` | `admin`；純讀；回目前生效的原則與 revision、指派後的規則與不合規動作、preview digest 與這個範圍涵蓋的機器數；原則或 revision 不存在回 `404`；`scope=machine` 時，`scope_id` 不是已登記的機器 ID 回 `404 MACHINE_NOT_FOUND`，已退役的機器回 `409 MACHINE_RETIRED`，與指派本身相同 |
@@ -215,8 +222,8 @@ noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規�
 | `POST` | `/v1/operator/disk-clean/abandonment-preview` | 磁碟清理頁部署的放棄檢視 | `disk_clean_abandon_preview` | `admin`；純讀。放棄不會再開工作單 |
 | `POST` | `/v1/operator/disk-clean/abandonments` | 磁碟清理頁放棄確認（逐字輸入部署 ID） | `disk_clean_abandon_apply` | `admin`；進行中的工作單還沒結束時拒絕。指派留著。fresh `201`，replay `200` |
 | `GET` | `/v1/operator/maintenance/retention` | Tenant administration > Maintenance | `prune` 的 policy/status 契約 | `view`；回 canonical 秒級 policy、revision、never-run/zero-row-run 可區分的最新清理時間與刪除數 |
-| `POST` | `/v1/operator/maintenance/retention/prune-preview` | Maintenance 清理 review | `prune` 或 apply 前自動預覽 | `admin`；固定 evaluation time、policy、revision、七張表 exact boundary／deleted／protected-newest counts、`DELETE N ROWS` 與 digest；zero-row 不建立 apply request |
-| `POST` | `/v1/operator/maintenance/retention/prunes` | typed `DELETE N ROWS` confirm | `prune --apply --reason ... --confirm ...`；ambiguous retry 重用原 key、評估時間、revision、digest 與三個 policy 值；`--db` 僅 stopped-service break-glass | `admin`；revision/scope stale fail closed，`Idempotency-Key` 綁 canonical request；delete、七筆 retention log、immutable receipt 與 structured audit 同 transaction，fresh/replay 均回 `200` |
+| `POST` | `/v1/operator/maintenance/retention/prune-preview` | Maintenance 清理 review | `prune` 或 apply 前自動預覽 | `admin`；固定 evaluation time、policy、revision、八張表 exact boundary／deleted／protected-newest counts、`DELETE N ROWS` 與 digest；zero-row 不建立 apply request |
+| `POST` | `/v1/operator/maintenance/retention/prunes` | typed `DELETE N ROWS` confirm | `prune --apply --reason ... --confirm ...`；ambiguous retry 重用原 key、評估時間、revision、digest 與三個 policy 值；`--db` 僅 stopped-service break-glass | `admin`；revision/scope stale fail closed，`Idempotency-Key` 綁 canonical request；delete、八筆 retention log、immutable receipt 與 structured audit 同 transaction，fresh/replay 均回 `200` |
 | `POST` | `/v1/operator/maintenance/restore-drill-preview` | Maintenance 還原演練 review | `restore-drill preview` 或 run 前自動預覽 | `admin`；固定最新 standalone backup 的 name/size/mtime/SHA-256、live expected、`VERIFY filename` 與 digest；不開 operation |
 | `POST` | `/v1/operator/maintenance/restore-drills` | typed `VERIFY filename` confirm | `restore-drill run --reason ... --confirm ...`；ambiguous retry 同時重用原 key 與 preview digest；`--db` 僅 stopped-service break-glass | `admin`；durable async enqueue，operation、immutable receipt 與 structured audit 同 transaction；fresh `202`、replay `200` |
 | `GET` | `/v1/operator/maintenance/restore-drills` | Maintenance recent operations | `restore-drill list` | `view`；1..100 bounded newest-first ledger，回 queued/running/succeeded/failed 與 safe evidence |
@@ -546,7 +553,8 @@ machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root 
 | ignore / unignore peer | ✅ preview/confirm | ✅ preview/PUT | ✅ `tailnet ignore|unignore` HTTP／break-glass | Reason、expiry、revision、typed hostname confirm、idempotency 與 atomic audit |
 | 裝置設定原則（發佈／指派／套用狀態）| ✅ Devices > Configuration＋兩個確認頁 | ✅ board/preview/publish/preview/assign | ✅ `settings list/publish/assign` HTTP | Hub 每次 check-in 下發 effective settings 與其 digest，agent 回送它**實際在跑**的 digest，盤面只用這兩個 digest 的比較判定套用與否；不數心跳間隔、不讀 agent log。同值重發不產生 revision，`expected_revision` 不符明確 `409`。目前設定集合只有 check-in 與 observation 兩個間隔 |
 | 裝置合規性（規則發佈／指派／判決／不合規動作）| ✅ Devices > 合規性＋兩個確認頁 | ✅ board/preview/publish/preview/assign | ✅ `compliance list/publish/assign` HTTP | 六種規則涵蓋報到新鮮度、Agent 版本、設定套用狀態、磁碟剩餘空間、是否接受工作單及軟體指派。Hub 每次讀取時都會計算判決與各項規則結果。未指派原則的裝置不予評估。缺少量測資料時不能判為符合，任何一條規則未通過則判為不符合。可觸發停發的規則持續未通過達寬限期時，`block_jobs` 會停發工作單，並以 `noncompliant` 為由將裝置排除在新部署之外。Hub 只用可觸發停發的規則判斷當下與每次報到時的動作。這些規則都沒有失敗時，寬限期重新起算，裝置可再次領取工作單 |
-| prune | ✅ Maintenance preview/confirm | ✅ status/preview/apply | ✅ HTTP／break-glass | 已共用秒級 policy、evaluation time、revision 與七張表 exact counts；typed destructive confirmation、protected-newest evidence、idempotency 與 atomic delete/ledger/receipt/audit 已交付 |
+| AI 角色與傳遞 | — | ✅ | ✅ | [發佈、指派與簽發記錄](AI-POLICY.md) |
+| prune | ✅ Maintenance preview/confirm | ✅ status/preview/apply | ✅ HTTP／break-glass | 已共用秒級 policy、evaluation time、revision 與八張表 exact counts；typed destructive confirmation、protected-newest evidence、idempotency 與 atomic delete/ledger/receipt/audit 已交付 |
 | restore drill | ✅ Maintenance preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP／break-glass | 固定 standalone backup 身分與 SHA-256；durable async worker/startup fence；私有副本執行 production schema migration 與 SQLite quick check；成功才寫完成章，永不替換 live DB |
 | Changes read | ✅ | ✅ safe projection | ✅ `report changes` HTTP | transition 與 endpoint delta 語意分離；Hub clock window、bounded paging、retention/malformed coverage 與 raw-evidence redaction 已交付；bare `report` 保留 legacy daily preview |
 | Ticket usage | ✅ filter/table/CSV | ✅ safe projection | ✅ `tickets` HTTP text/JSON/CSV | 固定 receive-time snapshot、provider drill-down、成本與字串界線、coverage/disclosure 已交付；CSV 中可執行的前導文字會中和 |

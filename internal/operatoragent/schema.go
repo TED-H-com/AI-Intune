@@ -177,6 +177,7 @@ func Tools() []Tool {
 		}), Annotations: readAnn("deployments_list")},
 		{Name: "deployment_get", Description: "Read GET /v1/operator/deployments/{id}, including per-target Hub job state and the cross-failure-domain verdict.", InputSchema: obj(map[string]any{"deployment_id": id256}, "deployment_id"), Annotations: readAnn("deployment_get")},
 		{Name: "software_report", Description: "Read GET /v1/operator/software-report.", InputSchema: obj(map[string]any{}), Annotations: readAnn("software_report")},
+		{Name: "ai_policy", Description: "Read effective AI roles and delivery receipts for the fleet or one machine.", InputSchema: obj(map[string]any{"machine_id": id256}), Annotations: readAnn("ai_policy")},
 		{Name: "compliance", Description: "Read GET /v1/operator/compliance.", InputSchema: obj(map[string]any{}), Annotations: readAnn("compliance")},
 		{Name: "rollout_status", Description: "Read one deployment and return the shared canary assessment and previous_release, the release this channel ran before. This tool does not open a batch.", InputSchema: obj(map[string]any{"deployment_id": id256}, "deployment_id"), Annotations: readAnn("rollout_status")},
 		{Name: "rollout_preview", Description: "POST /v1/operator/deployments/preview with batch_size 1. Returns the server preview digest and the canary assessment of that plan. Omit batch_size or set it to 1.", InputSchema: obj(map[string]any{

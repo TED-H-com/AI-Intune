@@ -155,6 +155,7 @@ const (
 	DataCategoryErrorRecords   DataCategoryKey = "error_records"
 	DataCategoryState          DataCategoryKey = "state"
 	DataCategoryWorkload       DataCategoryKey = "workload"
+	DataCategoryAIPolicy       DataCategoryKey = "ai_policy_issues"
 	DataCategoryFindings       DataCategoryKey = "findings"
 	DataCategoryCanary         DataCategoryKey = "canary"
 	DataCategoryLoops          DataCategoryKey = "loops"
@@ -210,17 +211,24 @@ var dataCategoryOrder = []DataCategoryKey{
 	DataCategoryRegistry, DataCategoryIdentity,
 	DataCategoryCheckins, DataCategoryObservations, DataCategoryObservedLatest, DataCategoryTickets,
 	DataCategoryCredentials, DataCategoryVerifications, DataCategoryErrorRecords,
-	DataCategoryState, DataCategoryWorkload, DataCategoryCanary, DataCategoryFindings,
+	DataCategoryState, DataCategoryWorkload, DataCategoryCanary, DataCategoryFindings, DataCategoryAIPolicy,
 	DataCategoryLoops, DataCategoryJobs, DataCategoryDiskClean, DataCategoryAssignments,
 	DataCategoryAudit,
 }
 
 var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
+	DataCategoryAIPolicy: {
+		title:  "AI policy issues",
+		holds:  "Signed AI policy issues, execution mode, role revision, assignment source and expiry for each device.",
+		source: DataSourceHub,
+		tables: []string{"ai_policy_issues"},
+		path:   "/machines",
+	},
 	DataCategoryObservedLatest: {
 		title:    "Latest observations",
-		holds:    "The latest observation for each device, kind and subject, with its raw payload and both clocks. Not removed by age; removed with the device.",
+		holds:    "The latest AI policy capability and delivery report, and the latest observation for each device, kind and subject with its raw payload and both clocks. Kept until device removal.",
 		source:   DataSourceMachine,
-		tables:   []string{"observed_latest"},
+		tables:   []string{"observed_latest", "ai_policy_machine_state"},
 		freeText: "Latest observation payloads (the device's own text).",
 		path:     "/machines",
 	},
@@ -342,9 +350,9 @@ var dataCategoryShapes = map[DataCategoryKey]dataCategoryShape{
 	},
 	DataCategoryAssignments: {
 		title:    "Assignments",
-		holds:    "Profiles and tickets assigned to this device, who assigned them, when and the profile digest. Channel bindings and bot inventory (name, kind, host, agent type, token reference, status and notes) stay until removed and route no messages. Readiness settings, the fleet readiness profile and the setup profile shared by Linux hosts. Sign-in metadata and logout deduplication state are kept. Sign-in URLs, codes and credentials are not stored.",
+		holds:    "AI roles, profiles and tickets assigned to this device, who assigned them, when and the profile digest. Channel bindings and bot inventory (name, kind, host, agent type, token reference, status and notes) stay until removed and route no messages. Readiness settings, the fleet readiness profile and the setup profile shared by Linux hosts. Sign-in metadata and logout deduplication state are kept. Sign-in URLs, codes and credentials are not stored.",
 		source:   DataSourceOperator,
-		tables:   []string{"machine_profile_assignments", "ticket_static_assignment", "channel_bindings", "channel_bots", "host_readiness_config", "fleet_host_profile", "signin_sessions", "signin_notification_state"},
+		tables:   []string{"ai_role_assignments", "machine_profile_assignments", "ticket_static_assignment", "channel_bindings", "channel_bots", "host_readiness_config", "fleet_host_profile", "signin_sessions", "signin_notification_state"},
 		freeText: "Bot inventory names, token references and notes; resolved tokens are not stored.",
 		path:     "/machines/configuration",
 	},

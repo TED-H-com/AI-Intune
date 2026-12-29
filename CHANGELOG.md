@@ -9,6 +9,10 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Added
+
+- Administrators can publish [AI roles](docs/AI-POLICY.md) and assign a revision to a machine or channel with `clawctl-hub ai-role` or the operator API. The Hub signs policies at check-in with a configured Ed25519 key. Operators can review delivery with `clawctl-hub ai-policy report`, the operator API or the read-only `ai_policy` tool.
+
 ## [v0.2.0] - 2026-12-29
 
 ### Added

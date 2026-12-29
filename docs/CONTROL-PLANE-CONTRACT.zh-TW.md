@@ -505,8 +505,8 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
 
 目前 production surface 固定為
-392（34 non-operator＋358 operator；169 operator JSON＋189 HTML/BFF/CSV/download），exact auth tally 是
-`view=134`／`operate=34`／`admin=190`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+468（35 non-operator＋433 operator；209 operator JSON＋224 HTML/BFF/CSV/download），exact auth tally 是
+`view=165`／`operate=54`／`admin=214`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
 
 管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、
@@ -528,7 +528,7 @@ product bar、workload/resource navigation、breadcrumb 與 document title。主
 
 Retention Maintenance 由 Web、operator JSON、strict client 與 HTTP-first CLI 共用同一個
 operator service。Status 明列 active policy、revision 與最近一次清理；preview 固定 Hub
-evaluation time、秒級 policy、revision、七張表的 exact boundary/deleted/protected-newest counts
+evaluation time、秒級 policy、revision、八張表的 exact boundary/deleted/protected-newest counts
 與 `DELETE N ROWS`。Apply 重新計算同一份 preview，stale scope/revision fail closed，並在一個
 transaction 提交 deletion、每表 retention ledger、immutable idempotency receipt 與 structured
 audit。Zero-row preview 不建立 apply action；明示 direct DB 仍須通過 stopped-service writer fence。
@@ -591,7 +591,7 @@ error text。所有文字使用共用 scrub/truncation metadata，完成回合�
 資料揭露由 `/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
 `GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
 `clawctl-hub machine data` 共用同一份目錄。它回答的是「這個 Hub 手上有這台機器的什麼」：
-18 類資料涵蓋 62 張存有裝置資料的表，其中 8 類會按時間清除部分或全部資料。
+19 類資料涵蓋 65 張存有裝置資料的表，其中 9 類會按時間清除部分或全部資料。
 每類列出來源、內容、自由文字、保留期、退役後的影響和查看頁面。
 目錄涵蓋兩個資料庫，包含從屬與共用資料。每張表只計一次。
 
@@ -807,7 +807,7 @@ hub-01 就是那一格——版號量在 login copy 上，在跑的是 `releases
 ⚠ 版號比大小與軟體清查共用同一個點分數字比較器，理由一樣：字串比會說 1.0.3 比 1.0.13 新。觀
 測到的版號可以是它自己講的，也可以是從 `package.json` 讀的，後者在每一個平面都標示出處。分母
 是名冊上沒有退役的台數，跟註冊報告與軟體清查共用同一份投影；超過 2,000 台或超過 200 個資源時
-拒絕回一份少算的報告。`desired_state` 不在 prune 的七張表裡，所以指派那一側沒有保留期問題；觀
+拒絕回一份少算的報告。`desired_state` 不在 prune 的八張表裡，所以指派那一側沒有保留期問題；觀
 測那一側跟軟體清查一樣是 `newest_kept`。
 
 發佈與指派由 `/reports/profile`、`/reports/profile.csv`、`GET /v1/operator/profile-report` 與

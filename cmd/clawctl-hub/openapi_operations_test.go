@@ -236,6 +236,13 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "POST /v1/operator/machine-profiles/defaults", Summary: "Publish the default machine profiles", Body: defaultProfileApplyOperatorRequest{}, Response: operator.DefaultProfileApplyResult{}, Success: successApply201},
 
 		// Compliance and settings.
+		{Pattern: "GET /v1/operator/ai-roles", Summary: "List AI roles and assignments", Full: true, Response: store.AIRoleList{}, Success: successRead},
+		{Pattern: "GET /v1/operator/ai-roles/{role}", Summary: "Read an AI role revision", Full: true, Response: store.AIRoleDetail{}, Success: successRead, Query: []openAPIParam{queryInt("revision", "Published revision. Defaults to the latest.", 1, 0)}},
+		{Pattern: "POST /v1/operator/ai-roles/preview", Summary: "Preview an AI role", Full: true, Response: store.AIRolePreview{}, Success: successPreview, Body: store.AIRoleRequest{}, BodyDescription: "JSON object up to 260 KiB. The ai-role/v1 draft may use up to 256 KiB and the canonical document up to 32 KiB."},
+		{Pattern: "POST /v1/operator/ai-roles", Summary: "Publish an AI role", Full: true, Response: store.AIRoleResult{}, Success: successApply201, Body: store.AIRoleRequest{}, BodyDescription: "JSON object up to 260 KiB. The ai-role/v1 draft may use up to 256 KiB and the canonical document up to 32 KiB."},
+		{Pattern: "POST /v1/operator/ai-role-assignments/preview", Summary: "Preview an AI role assignment", Full: true, Response: store.AIAssignmentPreview{}, Success: successPreview, Body: store.AIAssignmentRequest{}},
+		{Pattern: "POST /v1/operator/ai-role-assignments", Summary: "Assign an AI role", Full: true, Response: store.AIAssignmentResult{}, Success: successApply201, Body: store.AIAssignmentRequest{}},
+		{Pattern: "GET /v1/operator/ai-policy", Summary: "Read AI policy delivery receipts", Full: true, Response: store.AIPolicyReport{}, Success: successRead, Query: []openAPIParam{queryString("machine", "Machine ID. Includes the latest issue.", 64)}},
 		{Pattern: "GET /v1/operator/compliance", Summary: "Get the compliance board", Response: operator.ComplianceBoardResult{}, Full: true},
 		{Pattern: "POST /v1/operator/compliance-policies/preview", Summary: "Preview a compliance policy", Body: compliancePolicyPreviewOperatorRequest{}, Response: operator.CompliancePolicyPreviewResult{}, Success: successPreview},
 		{Pattern: "POST /v1/operator/compliance-policies", Summary: "Publish a compliance policy", Body: compliancePolicyPublishOperatorRequest{}, Response: operator.CompliancePolicyPublishResult{}, Success: successApply201},

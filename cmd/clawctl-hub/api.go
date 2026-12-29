@@ -291,7 +291,7 @@ func (h *hub) handleCheckin(w http.ResponseWriter, r *http.Request, machineID st
 		h.writeStoreError(w, "credential rotation", machineID, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, model.CheckinResponse{ExecutionPolicy: executionPolicy,
+	writeJSON(w, http.StatusOK, model.CheckinResponse{ExecutionPolicy: executionPolicy, AIPolicy: answer.AIPolicy,
 		DiskJobs: diskJobs, HostProfile: hostProfile, HostProfileDigest: hostDigest,
 		ErrorIngest:                 h.operatorReportService().ErrorIngestEnabled(),
 		SigninCommands:              signins,

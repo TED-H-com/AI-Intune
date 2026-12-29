@@ -26,6 +26,7 @@ var toolRoutes = map[string][]string{
 	"deployments_list":               {"GET /v1/operator/deployments"},
 	"deployment_get":                 {"GET /v1/operator/deployments/{id}"},
 	"software_report":                {"GET /v1/operator/software-report"},
+	"ai_policy":                      {"GET /v1/operator/ai-policy"},
 	"compliance":                     {"GET /v1/operator/compliance"},
 	"rollout_status":                 {"GET /v1/operator/deployments/{id}"},
 	"rollout_preview":                {"POST /v1/operator/deployments/preview"},

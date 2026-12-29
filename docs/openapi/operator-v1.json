@@ -96,6 +96,460 @@
       }
     },
     "schemas": {
+      "AIAssignmentPreview": {
+        "properties": {
+          "assignment_revision": {
+            "type": "integer"
+          },
+          "current_assignment_revision": {
+            "type": "integer"
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/AIChange"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "role_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_assignment_revision",
+          "assignment_revision",
+          "role_digest",
+          "machines",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "AIAssignmentResult": {
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/AIRoleAssignment"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assignment",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "AIChange": {
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/EffectiveAIRole"
+          },
+          "before": {
+            "$ref": "#/components/schemas/EffectiveAIRole"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "eligibility": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "before",
+          "after",
+          "eligibility"
+        ],
+        "type": "object"
+      },
+      "AIDeliveryReceipt": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "AIMachineReport": {
+        "properties": {
+          "delivered": {
+            "$ref": "#/components/schemas/AIDeliveryReceipt"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/EffectiveAIRole"
+          },
+          "latest_issue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AIPolicyIssue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "machine_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "effective",
+          "delivered"
+        ],
+        "type": "object"
+      },
+      "AIPolicyIssue": {
+        "properties": {
+          "envelope_digest": {
+            "type": "string"
+          },
+          "execution": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "issue_revision": {
+            "type": "integer"
+          },
+          "issued_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_revision",
+          "issued_at",
+          "expires_at",
+          "execution",
+          "envelope_digest"
+        ],
+        "type": "object"
+      },
+      "AIPolicyReport": {
+        "properties": {
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/AIMachineReport"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "machines"
+        ],
+        "type": "object"
+      },
+      "AIRoleAssignment": {
+        "properties": {
+          "assignment_revision": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "role_digest": {
+            "type": "string"
+          },
+          "role_revision": {
+            "type": "integer"
+          },
+          "scope_id": {
+            "type": "string"
+          },
+          "scope_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope_type",
+          "scope_id",
+          "mode",
+          "assignment_revision",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AIRoleDetail": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/AIRoleRevision"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/AIRoleTarget"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "revisions",
+          "document",
+          "targets"
+        ],
+        "type": "object"
+      },
+      "AIRoleList": {
+        "properties": {
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/AIRoleAssignment"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/AIRoleSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "signing": {
+            "$ref": "#/components/schemas/AISigningState"
+          }
+        },
+        "required": [
+          "signing",
+          "roles",
+          "assignments"
+        ],
+        "type": "object"
+      },
+      "AIRolePreview": {
+        "properties": {
+          "current_revision": {
+            "type": "integer"
+          },
+          "diff": {
+            "$ref": "#/components/schemas/RoleDiff"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "older_assignments": {
+            "type": "integer"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/AIRoleTarget"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "unchanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document",
+          "digest",
+          "current_revision",
+          "revision",
+          "unchanged",
+          "diff",
+          "targets",
+          "older_assignments",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "AIRoleResult": {
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "unchanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "revision",
+          "digest",
+          "unchanged",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "AIRoleRevision": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "digest",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AIRoleSummary": {
+        "properties": {
+          "assignment_count": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "revision",
+          "digest",
+          "created_by",
+          "created_at",
+          "assignment_count"
+        ],
+        "type": "object"
+      },
+      "AIRoleTarget": {
+        "properties": {
+          "darwin": {
+            "type": "string"
+          },
+          "deliver": {
+            "type": "boolean"
+          },
+          "enforced_by": {
+            "type": "string"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "linux": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "verified_by": {
+            "type": "string"
+          },
+          "windows": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "mode",
+          "linux",
+          "darwin",
+          "windows",
+          "deliver",
+          "enforced_by",
+          "verified_by"
+        ],
+        "type": "object"
+      },
+      "AISigningState": {
+        "properties": {
+          "key_id": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "Action": {
         "properties": {
           "grace_seconds": {
@@ -3437,6 +3891,37 @@
         ],
         "type": "object"
       },
+      "EffectiveAIRole": {
+        "properties": {
+          "assignment_revision": {
+            "type": "integer"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "revision",
+          "digest",
+          "source",
+          "scope_id",
+          "assignment_revision"
+        ],
+        "type": "object"
+      },
       "EnrollmentLimitPreview": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -4620,6 +5105,43 @@
         ],
         "type": "object"
       },
+      "Guidance": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "approval_required": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "forbidden": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "allowed",
+          "forbidden",
+          "approval_required"
+        ],
+        "type": "object"
+      },
       "HostChecklist": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -5476,6 +5998,86 @@
         },
         "required": [
           "requests"
+        ],
+        "type": "object"
+      },
+      "ListDiff": {
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "added",
+          "removed"
+        ],
+        "type": "object"
+      },
+      "MCP": {
+        "properties": {
+          "allow": {
+            "items": {
+              "$ref": "#/components/schemas/MCPEntry"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "deny": {
+            "items": {
+              "$ref": "#/components/schemas/MCPEntry"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "allow",
+          "deny"
+        ],
+        "type": "object"
+      },
+      "MCPEntry": {
+        "properties": {
+          "command": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -11859,6 +12461,21 @@
         ],
         "type": "object"
       },
+      "Requirements": {
+        "properties": {
+          "mcp": {
+            "$ref": "#/components/schemas/MCP"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          }
+        },
+        "required": [
+          "mcp",
+          "usage"
+        ],
+        "type": "object"
+      },
       "RestoreDrillListResult": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -12039,6 +12656,96 @@
           "live_expected",
           "confirmation",
           "preview_digest"
+        ],
+        "type": "object"
+      },
+      "Role": {
+        "properties": {
+          "duties": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "guidance": {
+            "$ref": "#/components/schemas/Guidance"
+          },
+          "requirements": {
+            "$ref": "#/components/schemas/Requirements"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schema",
+          "role",
+          "revision",
+          "duties",
+          "tools",
+          "guidance",
+          "requirements"
+        ],
+        "type": "object"
+      },
+      "RoleDiff": {
+        "properties": {
+          "allowed": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "allowlist_changed": {
+            "type": "boolean"
+          },
+          "approval_required": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "duties": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "forbidden": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "mcp_allow": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "mcp_deny": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "metrics_changed": {
+            "type": "boolean"
+          },
+          "tools": {
+            "$ref": "#/components/schemas/ListDiff"
+          }
+        },
+        "required": [
+          "duties",
+          "tools",
+          "allowed",
+          "forbidden",
+          "approval_required",
+          "mcp_allow",
+          "mcp_deny",
+          "allowlist_changed",
+          "metrics_changed"
         ],
         "type": "object"
       },
@@ -13708,6 +14415,17 @@
         ],
         "type": "object"
       },
+      "Usage": {
+        "properties": {
+          "claude_code_metrics": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "claude_code_metrics"
+        ],
+        "type": "object"
+      },
       "VerifierDetailResult": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -13954,6 +14672,752 @@
         "x-clawctl-permission": "view",
         "x-clawctl-response-schema": "top-level",
         "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-policy": {
+      "get": {
+        "operationId": "readAiPolicyDeliveryReceipts",
+        "parameters": [
+          {
+            "description": "Machine ID. Includes the latest issue.",
+            "in": "query",
+            "name": "machine",
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIPolicyReport"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Read AI policy delivery receipts",
+        "tags": [
+          "ai-policy"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/ai-role-assignments": {
+      "post": {
+        "operationId": "assignAiRole",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_assignment_revision": {
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "enum": [
+                      "role",
+                      "none",
+                      "inherit"
+                    ],
+                    "type": "string"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "role_revision": {
+                    "type": "integer"
+                  },
+                  "scope_id": {
+                    "type": "string"
+                  },
+                  "scope_type": {
+                    "enum": [
+                      "machine",
+                      "channel"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scope_type",
+                  "scope_id",
+                  "mode",
+                  "expected_assignment_revision",
+                  "preview_digest"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIAssignmentResult"
+                }
+              }
+            },
+            "description": "Replayed when Idempotency-Replayed is true; otherwise nothing needed to change.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIAssignmentResult"
+                }
+              }
+            },
+            "description": "Applied."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Assign an AI role",
+        "tags": [
+          "ai-role-assignments"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-role-assignments/preview": {
+      "post": {
+        "operationId": "previewAiRoleAssignment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_assignment_revision": {
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "enum": [
+                      "role",
+                      "none",
+                      "inherit"
+                    ],
+                    "type": "string"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "role_revision": {
+                    "type": "integer"
+                  },
+                  "scope_id": {
+                    "type": "string"
+                  },
+                  "scope_type": {
+                    "enum": [
+                      "machine",
+                      "channel"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scope_type",
+                  "scope_id",
+                  "mode"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIAssignmentPreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview an AI role assignment",
+        "tags": [
+          "ai-role-assignments"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-roles": {
+      "get": {
+        "operationId": "listAiRolesAndAssignments",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRoleList"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "List AI roles and assignments",
+        "tags": [
+          "ai-roles"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      },
+      "post": {
+        "operationId": "publishAiRole",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "draft": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "duties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "guidance": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "allowed": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "approval_required": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "forbidden": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "requirements": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "mcp": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "allow": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": [
+                                  "array",
+                                  "null"
+                                ]
+                              },
+                              "deny": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": [
+                                  "array",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "usage": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "claude_code_metrics": {
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "revision": {
+                        "const": 0,
+                        "type": "integer"
+                      },
+                      "role": {
+                        "type": "string"
+                      },
+                      "schema": {
+                        "const": "ai-role/v1",
+                        "type": "string"
+                      },
+                      "tools": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "schema",
+                      "role"
+                    ],
+                    "type": "object"
+                  },
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "draft",
+                  "expected_revision",
+                  "preview_digest"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object up to 260 KiB. The ai-role/v1 draft may use up to 256 KiB and the canonical document up to 32 KiB.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRoleResult"
+                }
+              }
+            },
+            "description": "Replayed when Idempotency-Replayed is true; otherwise nothing needed to change.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRoleResult"
+                }
+              }
+            },
+            "description": "Applied."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Publish an AI role",
+        "tags": [
+          "ai-roles"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-roles/preview": {
+      "post": {
+        "operationId": "previewAiRole",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "draft": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "duties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "guidance": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "allowed": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "approval_required": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "forbidden": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "requirements": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "mcp": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "allow": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": [
+                                  "array",
+                                  "null"
+                                ]
+                              },
+                              "deny": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": [
+                                  "array",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "usage": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "claude_code_metrics": {
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "revision": {
+                        "const": 0,
+                        "type": "integer"
+                      },
+                      "role": {
+                        "type": "string"
+                      },
+                      "schema": {
+                        "const": "ai-role/v1",
+                        "type": "string"
+                      },
+                      "tools": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "schema",
+                      "role"
+                    ],
+                    "type": "object"
+                  },
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "draft"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object up to 260 KiB. The ai-role/v1 draft may use up to 256 KiB and the canonical document up to 32 KiB.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRolePreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview an AI role",
+        "tags": [
+          "ai-roles"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-roles/{role}": {
+      "get": {
+        "operationId": "readAiRoleRevision",
+        "parameters": [
+          {
+            "description": "AI role name.",
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9-]{0,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Published revision. Defaults to the latest.",
+            "in": "query",
+            "name": "revision",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRoleDetail"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Read an AI role revision",
+        "tags": [
+          "ai-roles"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
       }
     },
     "/v1/operator/approvals-summary": {
@@ -14460,6 +15924,8 @@
                   "verification-assign",
                   "setting-policy",
                   "setting-assign",
+                  "ai-role-publish",
+                  "ai-role-assign",
                   "compliance-policy",
                   "compliance-assign",
                   "maintenance-profile",
@@ -28035,6 +29501,15 @@
     }
   ],
   "tags": [
+    {
+      "name": "ai-policy"
+    },
+    {
+      "name": "ai-role-assignments"
+    },
+    {
+      "name": "ai-roles"
+    },
     {
       "name": "artifact-fetches"
     },

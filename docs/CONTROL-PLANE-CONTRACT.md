@@ -526,8 +526,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-461 operations (35 non-operator + 426 operator; 202 operator JSON + 224 HTML/BFF/CSV/download), and the exact auth tally is
-`view=162`/`operate=54`/`admin=210`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+468 operations (35 non-operator + 433 operator; 209 operator JSON + 224 HTML/BFF/CSV/download), and the exact auth tally is
+`view=165`/`operate=54`/`admin=214`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
@@ -548,7 +548,7 @@ templates and fail when a page template is left out of `localizedTemplates`.
 
 Retention maintenance shares one operator service across the web console, operator JSON, the strict client, and the HTTP-first CLI.
 Status lists the active policy, the revision, and the latest cleanup. The preview fixes the Hub
-evaluation time, the policy to the second, the revision, the exact boundary/deleted/protected-newest counts for seven tables,
+evaluation time, the policy to the second, the revision, the exact boundary/deleted/protected-newest counts for eight tables,
 and `DELETE N ROWS`. The apply recomputes the same preview, fails closed on a stale scope/revision, and commits the deletion, the per-table retention ledger, the immutable idempotency receipt, and the structured
 audit in one transaction. A zero-row preview creates no apply action. An explicit direct DB still has to pass the stopped-service writer fence.
 
@@ -610,7 +610,7 @@ scheduling eligibility is false. The web console, JSON, terminal, and spreadshee
 Data disclosure is shared by `/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`,
 `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and
 `clawctl-hub machine data` through one catalog. It answers "what does this Hub hold about this device".
-18 data categories cover 62 tables with device data. In 8 categories, some or all rows expire by age.
+19 data categories cover 65 tables with device data. In 9 categories, some or all rows expire by age.
 The catalogue lists source, contents, free text, retention, effect of retirement and a page for each category.
 It covers both databases, including dependent and shared data. Each table counts once.
 
@@ -828,7 +828,7 @@ file is running must state it, and the four states that cannot must stay blank.
 ⚠ Version comparison shares the same dot-separated numeric comparator as the software inventory, for the same reason: a string comparison would say that 1.0.3 is newer than 1.0.13. The observed
 version can be what the tool says about itself or can be read from `package.json`, and every surface marks the latter's source. The denominator
 is the number of unretired devices in the registry, sharing the same projection as the enrollment report and the software inventory. Beyond 2,000 devices or 200 resources,
-the report refuses to return an undercounted report. `desired_state` is not among the seven pruned tables, so the assignment side has no retention problem. The observation
+the report refuses to return an undercounted report. `desired_state` is not among the eight pruned tables, so the assignment side has no retention problem. The observation
 side is `newest_kept`, like the software inventory.
 
 Published and assigned is shared by `/reports/profile`, `/reports/profile.csv`, `GET /v1/operator/profile-report`, and

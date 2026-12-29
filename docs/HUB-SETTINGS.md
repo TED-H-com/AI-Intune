@@ -20,6 +20,7 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 
 | Flag | Variable | Default | Effect |
 |---|---|---|---|
+| `--ai-policy-signing-key` | `CLAWCTL_AI_POLICY_SIGNING_KEY` | none | Path to a regular Ed25519 PKCS#8 PEM file, mode `0600`, at most 4 KiB. A symlink or invalid file stops startup. Without a key the Hub accepts publication and disables assignment and issuance. See [AI policy](AI-POLICY.md). |
 | `--db` | `CLAWCTL_DB` | `~/.local/share/clawctl/clawctl.sqlite` | The SQLite database. The path must resolve to a clean absolute path. |
 | `--keep-observations` | `CLAWCTL_KEEP_OBSERVATIONS` | `720h` | How long observations, silent canary failures and notifications are kept; longer than `168h`. A variable that is not a duration stops the Hub, even when the flag is set. |
 | `--keep-checkins` | — | `336h` | How long check-ins are kept; longer than `168h`. |

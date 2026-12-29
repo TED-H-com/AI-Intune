@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -59,6 +60,7 @@ const (
 )
 
 const (
+	gapAIRoles     = "AI role management and delivery reports are available through the CLI and API only"
 	gapDiskOps     = "disk operations have no clawctl-hub command yet; automation uses clawctl-operator"
 	gapDiskClean   = "disk cleanup has no clawctl-hub command yet; automation uses clawctl-operator"
 	gapCertificate = "certificate monitors have no clawctl-hub command yet; automation uses the operator API"
@@ -78,7 +80,17 @@ var (
 		"--cron", "*/5 * * * *", "--reason", "parity", "--confirm-name", "parity"}
 )
 
+var parityAIRolePublish = []string{"ai-role", "publish", "--file", "{ai-draft}", "--confirm", "client"}
+var parityAIRoleAssign = []string{"ai-role", "assign", "--machine", "{machine}", "--none", "--confirm", "{machine}"}
+
 var operatorOperationPlanes = map[string]operationPlanes{
+	"GET /v1/operator/ai-roles":                     {gap: gapAIRoles, cli: []string{"ai-role", "list"}},
+	"GET /v1/operator/ai-roles/{role}":              {gap: gapAIRoles, cli: []string{"ai-role", "show", "client"}, setup: [][]string{parityAIRolePublish}},
+	"GET /v1/operator/ai-policy":                    {gap: gapAIRoles, cli: []string{"ai-policy", "report"}},
+	"POST /v1/operator/ai-roles/preview":            {gap: gapAIRoles, cli: parityAIRolePublish},
+	"POST /v1/operator/ai-roles":                    {gap: gapAIRoles, cli: parityAIRolePublish},
+	"POST /v1/operator/ai-role-assignments/preview": {gap: gapAIRoles, cli: parityAIRoleAssign},
+	"POST /v1/operator/ai-role-assignments":         {gap: gapAIRoles, cli: parityAIRoleAssign},
 	// Machines
 	"GET /v1/operator/machines": {console: []string{"GET /machines"}, cli: []string{"machines", "list"}},
 	"GET /v1/operator/stale-machines": {console: []string{"GET /machines/lifecycle"},
@@ -473,6 +485,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		return runVerifierCommand, argv[1:], nil
 	case "settings":
 		return runSettingsCommand, argv[1:], nil
+	case "ai-role", "ai-policy":
+		return runAICommand, argv, nil
 	case "compliance":
 		return runComplianceCommand, argv[1:], nil
 	case "updates":
@@ -625,7 +639,21 @@ func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]st
 		receipt = writeParityFetchReceipt(t, state, "http://"+authority)
 	}
 
-	replacer := strings.NewReplacer("{machine}", f.machine.id, "{name}", "cnode-operator", "{job}", job,
+	draft := ""
+	if strings.Contains(all, "{ai-draft}") {
+		draft = filepath.Join(state, "draft.json")
+		if err := os.WriteFile(draft, []byte(`{"schema":"ai-role/v1","role":"client"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if row.cli[0] == "ai-role" && row.cli[1] == "assign" {
+		_, key, err := ed25519.GenerateKey(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.store.ConfigureAIPolicySigner(key)
+	}
+	replacer := strings.NewReplacer("{ai-draft}", draft, "{machine}", f.machine.id, "{name}", "cnode-operator", "{job}", job,
 		"{node}", node, "{fetch-receipt}", receipt)
 	var finding findingCLIPreview
 	var summary strings.Builder

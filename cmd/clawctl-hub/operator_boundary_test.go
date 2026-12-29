@@ -135,12 +135,12 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		t.Fatalf("non-operator registered=%d policies=%d, want 41/41",
 			len(nonOperatorRegistered), len(nonOperatorRoutePolicies))
 	}
-	if len(operatorRegistered) != 426 || len(operatorRoutePolicies) != 426 {
-		t.Fatalf("operator registered=%d policies=%d, want 426/426",
+	if len(operatorRegistered) != 433 || len(operatorRoutePolicies) != 433 {
+		t.Fatalf("operator registered=%d policies=%d, want 433/433",
 			len(operatorRegistered), len(operatorRoutePolicies))
 	}
-	if len(nonOperatorRegistered)+len(operatorRegistered) != 467 {
-		t.Fatalf("all registered routes=%d, want 467", len(nonOperatorRegistered)+len(operatorRegistered))
+	if len(nonOperatorRegistered)+len(operatorRegistered) != 474 {
+		t.Fatalf("all registered routes=%d, want 474", len(nonOperatorRegistered)+len(operatorRegistered))
 	}
 	counts := map[operatorauth.Permission]int{}
 	representations := map[operatorRepresentation]int{}
@@ -150,14 +150,14 @@ func TestOperatorRouteManifestMatchesAllRegisteredRoutes(t *testing.T) {
 		representations[policy.Representation]++
 		profiles[policy.SecurityProfile]++
 	}
-	if counts[operatorauth.View] != 162 || counts[operatorauth.Operate] != 54 || counts[operatorauth.Admin] != 210 {
-		t.Fatalf("permission counts=%v, want view=162 operate=54 admin=210", counts)
+	if counts[operatorauth.View] != 165 || counts[operatorauth.Operate] != 54 || counts[operatorauth.Admin] != 214 {
+		t.Fatalf("permission counts=%v, want view=165 operate=54 admin=214", counts)
 	}
-	if representations[operatorJSON] != 202 || representations[operatorHTML] != 223 || representations[operatorPlain] != 1 {
-		t.Fatalf("representation counts=%v, want JSON=202 HTML=223 plain=1", representations)
+	if representations[operatorJSON] != 209 || representations[operatorHTML] != 223 || representations[operatorPlain] != 1 {
+		t.Fatalf("representation counts=%v, want JSON=209 HTML=223 plain=1", representations)
 	}
-	if profiles[operatorSecurityLocked] != 425 || profiles[operatorSecurityTerminal] != 1 {
-		t.Fatalf("security profiles=%v, want locked=425 terminal=1", profiles)
+	if profiles[operatorSecurityLocked] != 432 || profiles[operatorSecurityTerminal] != 1 {
+		t.Fatalf("security profiles=%v, want locked=432 terminal=1", profiles)
 	}
 }
 
@@ -576,6 +576,13 @@ func TestEveryOperatorRouteRequestsItsExactPermission(t *testing.T) {
 		{"POST /v1/operator/setting-policies", "/v1/operator/setting-policies", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/setting-assignments/preview", "/v1/operator/setting-assignments/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/setting-assignments", "/v1/operator/setting-assignments", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"GET /v1/operator/ai-roles", "/v1/operator/ai-roles", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
+		{"GET /v1/operator/ai-roles/{role}", "/v1/operator/ai-roles/client", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
+		{"POST /v1/operator/ai-roles/preview", "/v1/operator/ai-roles/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/ai-roles", "/v1/operator/ai-roles", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/ai-role-assignments/preview", "/v1/operator/ai-role-assignments/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"POST /v1/operator/ai-role-assignments", "/v1/operator/ai-role-assignments", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
+		{"GET /v1/operator/ai-policy", "/v1/operator/ai-policy", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"GET /v1/operator/compliance", "/v1/operator/compliance", operatorRoutePolicy{operatorauth.View, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceEligible}},
 		{"POST /v1/operator/compliance-policies/preview", "/v1/operator/compliance-policies/preview", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},
 		{"POST /v1/operator/compliance-policies", "/v1/operator/compliance-policies", operatorRoutePolicy{operatorauth.Admin, operatorJSON, operator.SourceKindOperatorAPI, operatorSecurityLocked, serviceIneligible}},

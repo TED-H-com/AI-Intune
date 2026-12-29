@@ -40,7 +40,7 @@ func TestDataDisclosureCLIPrintsEveryCategoryAndEveryClause(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(text, "18 data categories across 62 tables for each machine; 8 categories are pruned by retention") {
+	if !strings.Contains(text, "19 data categories across 65 tables for each machine; 9 categories are pruned by retention") {
 		t.Fatalf("沒有總計那一行：\n%s", text)
 	}
 }

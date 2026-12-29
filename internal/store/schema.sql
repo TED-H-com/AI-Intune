@@ -2168,3 +2168,52 @@ BEGIN
 END;
 INSERT INTO finding_closures SELECT * FROM finding_closure_values
  WHERE item_id NOT IN (SELECT item_id FROM finding_closures);
+
+-- Immutable AI role revisions, scope history and signed check-in issues.
+CREATE TABLE IF NOT EXISTS ai_roles (
+  role TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0),
+  body TEXT NOT NULL, digest TEXT NOT NULL,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY(role, revision)
+);
+CREATE TABLE IF NOT EXISTS ai_role_assignments (
+  scope_type TEXT NOT NULL CHECK(scope_type IN ('machine','channel')),
+  scope_id TEXT NOT NULL,
+  assignment_revision INTEGER NOT NULL CHECK(assignment_revision>0),
+  mode TEXT NOT NULL CHECK(mode IN ('role','none','inherit')),
+  role TEXT, role_revision INTEGER,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL, superseded_at TEXT,
+  PRIMARY KEY(scope_type, scope_id, assignment_revision),
+  FOREIGN KEY(role, role_revision) REFERENCES ai_roles(role, revision),
+  CHECK((mode='role') = (role IS NOT NULL AND role_revision IS NOT NULL)),
+  CHECK(mode!='inherit' OR scope_type='machine')
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ai_role_assignment_current
+  ON ai_role_assignments(scope_type, scope_id) WHERE superseded_at IS NULL;
+CREATE TABLE IF NOT EXISTS ai_policy_issues (
+  machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id) ON DELETE CASCADE,
+  issue_revision INTEGER NOT NULL CHECK(issue_revision>0),
+  payload TEXT NOT NULL, signature TEXT NOT NULL, envelope_digest TEXT NOT NULL,
+  execution TEXT NOT NULL CHECK(execution IN ('managed','monitor_only')),
+  role TEXT, role_revision INTEGER NOT NULL, role_digest TEXT NOT NULL,
+  scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, assignment_revision INTEGER NOT NULL,
+  issued_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+  PRIMARY KEY(machine_id, issue_revision)
+);
+CREATE INDEX IF NOT EXISTS ai_policy_issues_digest ON ai_policy_issues(machine_id, envelope_digest);
+CREATE TABLE IF NOT EXISTS ai_policy_machine_state (
+  machine_id TEXT PRIMARY KEY REFERENCES machine_registry(machine_id) ON DELETE CASCADE,
+  capability INTEGER NOT NULL DEFAULT 0,
+  reported_digest TEXT NOT NULL DEFAULT '', reported_state TEXT NOT NULL DEFAULT '',
+  reported_error TEXT NOT NULL DEFAULT '', reported_rejected_digest TEXT NOT NULL DEFAULT '',
+  reported_at TEXT
+);
+CREATE TRIGGER IF NOT EXISTS ai_role_immutable BEFORE UPDATE ON ai_roles
+BEGIN SELECT RAISE(ABORT, 'immutable AI role'); END;
+CREATE TRIGGER IF NOT EXISTS ai_issue_immutable BEFORE UPDATE ON ai_policy_issues
+BEGIN SELECT RAISE(ABORT, 'immutable AI issue'); END;
+CREATE TRIGGER IF NOT EXISTS ai_assignment_immutable BEFORE UPDATE OF
+  scope_type,scope_id,assignment_revision,mode,role,role_revision,created_by,created_at ON ai_role_assignments
+BEGIN SELECT RAISE(ABORT, 'immutable AI assignment'); END;
+CREATE TRIGGER IF NOT EXISTS ai_assignment_machine_delete AFTER DELETE ON machine_registry
+BEGIN DELETE FROM ai_role_assignments WHERE scope_type='machine' AND scope_id=OLD.machine_id; END;

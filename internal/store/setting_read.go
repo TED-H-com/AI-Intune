@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 )
 
@@ -194,6 +195,7 @@ type machineIntervals struct {
 
 // AgentSettingsAnswer is the settings the Hub answers an agent with.
 type AgentSettingsAnswer struct {
+	AIPolicy *model.AIPolicyDelivery
 	Settings settingpolicy.Settings
 	Digest   string
 	// ResolveErr says why the answer is the product defaults instead of the

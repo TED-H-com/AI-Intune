@@ -11,6 +11,7 @@ Every document under `docs/`, grouped by purpose. The [README](../README.md) nam
 
 ## Guides and references
 
+- [AI roles and policy delivery](AI-POLICY.md)
 - [App Catalog and machine profiles](APP-CATALOG.md)
 - [Channels phase 3](CHANNELS.md)
 - [Deploy clawctl-hub on Fly.io](DEPLOY-FLY.md)

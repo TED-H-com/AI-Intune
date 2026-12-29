@@ -151,6 +151,7 @@ var dataCategoryIDs = map[operator.DataCategoryKey]struct{ title, holds, freeTex
 	operator.DataCategoryErrorRecords:   {"timeline.category.error_records", "timeline.category.error_records.holds", "timeline.category.error_records.free_text", ""},
 	operator.DataCategoryState:          {"timeline.category.state", "timeline.category.state.holds", "timeline.category.state.free_text", ""},
 	operator.DataCategoryWorkload:       {"timeline.category.workload", "timeline.category.workload.holds", "", ""},
+	operator.DataCategoryAIPolicy:       {"timeline.category.ai_policy", "timeline.category.ai_policy.holds", "", ""},
 	operator.DataCategoryFindings:       {"timeline.category.findings", "timeline.category.findings.holds", "timeline.category.findings.free_text", ""},
 	operator.DataCategoryCanary:         {"timeline.category.canary", "timeline.category.canary.holds", "timeline.category.canary.free_text", ""},
 	operator.DataCategoryLoops:          {"timeline.category.loops", "timeline.category.loops.holds", "", ""},

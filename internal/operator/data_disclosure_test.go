@@ -95,8 +95,8 @@ func TestWhatIsNeverPrunedSaysSo(t *testing.T) {
 			t.Errorf("%s 的文案給了一個天數：%q", key, category.RetentionSentence)
 		}
 	}
-	if disclosure.Timed != 8 {
-		t.Errorf("got %d timed categories, want eight including disk cleanup and loops", disclosure.Timed)
+	if disclosure.Timed != 9 {
+		t.Errorf("got %d timed categories, want nine including AI policy issues, disk cleanup and loops", disclosure.Timed)
 	}
 }
 
@@ -302,8 +302,10 @@ func TestRowsWithoutAHubClockAreCountedAndCalledOut(t *testing.T) {
 	if health.Undated != 2 {
 		t.Fatalf("狀態判定 undated=%d, want 2", health.Undated)
 	}
-	if result.Undated != 2 {
-		t.Fatalf("總計 undated=%d, want 2", result.Undated)
+	// Capability is recorded even before the first valid AI policy report.
+	latest := measuredCategory(t, result, DataCategoryObservedLatest)
+	if latest.Undated != 1 || result.Undated != 3 {
+		t.Fatalf("latest undated=%d total undated=%d, want 1 and 3", latest.Undated, result.Undated)
 	}
 	if health.Oldest == nil || !health.Oldest.Equal(dated) {
 		t.Fatalf("狀態判定的最舊=%v, want %v —— 沒有時刻的那兩列不可以把時間範圍抹掉",

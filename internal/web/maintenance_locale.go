@@ -35,6 +35,7 @@ var retentionTableLabelIDs = map[string]string{
 	"machine_checkins":             "maintenance.checkins",
 	"ticket_occupancy_observation": "maintenance.occupancy",
 	"finding_items":                "maintenance.table.finding_items",
+	"ai_policy_issues":             "maintenance.table.ai_policy_issues",
 	"finding_decisions":            "maintenance.table.finding_decisions",
 	"canary_silent_failures":       "maintenance.table.canary_silent_failure",
 	"notifications":                "maintenance.table.notifications",

@@ -249,6 +249,7 @@ func validateRetentionCounts(counts []store.PruneCount, evaluatedAt time.Time,
 		{"notifications", policy.ObservationsSeconds},
 		{"finding_items", 90 * 86400},
 		{"finding_decisions", 90 * 86400},
+		{"ai_policy_issues", 90 * 86400},
 	}
 	if len(counts) != len(want) || total < 0 || kept < 0 {
 		return errors.New("operator client: retention counts are incomplete")
