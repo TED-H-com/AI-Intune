@@ -3,6 +3,8 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -62,21 +64,50 @@ func inboxPath(goos, inbox string) (safefile.Path, safefile.Rule, bool) {
 	return nil, safefile.Rule{}, false
 }
 
-func (r *runner) configure(data []byte) bool {
+func parseConfig(goos string, data []byte) (helperConfig, ed25519.PublicKey, bool) {
 	var cfg helperConfig
 	if len(data) > 4<<10 || aipolicy.DecodeStrict(data, &cfg) != nil ||
 		cfg.Schema != "ai-policy-helper/v1" || !machinePattern.MatchString(cfg.MachineID) ||
 		!printable(cfg.AgentUser, 256) {
-		return false
+		return helperConfig{}, nil, false
 	}
 	pub, err := aipolicy.ParsePublicKey(cfg.PublicKey)
 	if err != nil || cfg.KeyID != aipolicy.KeyID(pub) {
-		return false
+		return helperConfig{}, nil, false
 	}
-	path, rule, ok := inboxPath(r.goos, cfg.Inbox)
+	if _, _, ok := inboxPath(goos, cfg.Inbox); !ok {
+		return helperConfig{}, nil, false
+	}
+	return cfg, pub, true
+}
+
+func readConfig(dir *safefile.Dir, goos string) (helperConfig, error) {
+	f, _ := dir.Inspect(aipolicy.HelperConfigName)
+	defer f.Close()
+	if f.State == safefile.Absent {
+		return helperConfig{}, errNotInstalled
+	}
+	cfg, _, ok := parseConfig(goos, f.Data)
+	if f.State != safefile.Regular || !ok {
+		return helperConfig{}, errConfig
+	}
+	return cfg, nil
+}
+
+func writeConfig(dir *safefile.Dir, cfg helperConfig) error {
+	data, err := json.Marshal(cfg)
+	if err != nil || dir.WriteDurable(aipolicy.HelperConfigName, append(data, '\n'), 0o644) != nil {
+		return errWrite
+	}
+	return nil
+}
+
+func (r *runner) configure(data []byte) bool {
+	cfg, pub, ok := parseConfig(r.goos, data)
 	if !ok {
 		return false
 	}
+	path, rule, _ := inboxPath(r.goos, cfg.Inbox)
 	dir, state := r.fs.OpenDir(r.layout.StateDir, safefile.Rule{})
 	if state != safefile.OK {
 		return false

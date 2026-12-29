@@ -471,6 +471,36 @@ func (d *Dir) Mkdir(name string, perm uint32) error {
 	return unix.Fchmod(fd, perm)
 }
 
+// Chown hands the directory name to uid and gid. It never follows a link
+// and refuses anything that is not a directory.
+func (d *Dir) Chown(name string, uid, gid int) error {
+	if !validName(name) {
+		return ErrInvalidName
+	}
+	fd, err := unix.Openat(d.fd, name, dirFlags, 0)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	return unix.Fchown(fd, uid, gid)
+}
+
+// RemoveDir removes the empty directory name. It returns ErrNotExist when
+// name is absent and another error when name is not an empty directory.
+func (d *Dir) RemoveDir(name string) error {
+	if !validName(name) {
+		return ErrInvalidName
+	}
+	err := unix.Unlinkat(d.fd, name, unix.AT_REMOVEDIR)
+	if err == unix.ENOENT {
+		return ErrNotExist
+	}
+	if err != nil {
+		return err
+	}
+	return d.Sync()
+}
+
 // Lock holds an exclusive flock until Release.
 type Lock struct {
 	fd int

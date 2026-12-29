@@ -231,6 +231,67 @@ func TestMkdir(t *testing.T) {
 	}
 }
 
+func TestChown(t *testing.T) {
+	root := testRoot(t)
+	d := openDir(t, Rooted(root), nil, Rule{})
+	uid, gid := os.Getuid(), os.Getgid()
+	dir, link, file := filepath.Join(root, "dir"), filepath.Join(root, "link"), filepath.Join(root, "file")
+	must(t, d.Mkdir("dir", 0o700))
+	must(t, d.Chown("dir", uid, gid))
+	st := stat(t, dir)
+	if int(st.Uid) != uid || int(st.Gid) != gid {
+		t.Fatal("wrong directory owner")
+	}
+	must(t, os.Symlink(dir, link))
+	put(t, file, "kept")
+	for name, path := range map[string]string{"link": dir, "file": file} {
+		before := stat(t, path)
+		if err := d.Chown(name, uid, gid); err == nil {
+			t.Fatalf("Chown accepted %s", name)
+		}
+		after := stat(t, path)
+		if after.Ino != before.Ino || after.Ctim != before.Ctim || after.Mode != before.Mode {
+			t.Fatalf("Chown changed %s", name)
+		}
+	}
+	if target, err := os.Readlink(link); err != nil || target != dir {
+		t.Fatal("symlink changed")
+	}
+	checkContent(t, file, "kept")
+	if err := d.Chown("dir/.", uid, gid); err != ErrInvalidName {
+		t.Fatalf("invalid name returned %v", err)
+	}
+}
+
+func TestRemoveDir(t *testing.T) {
+	root := testRoot(t)
+	d := openDir(t, Rooted(root), nil, Rule{})
+	dir, link := filepath.Join(root, "dir"), filepath.Join(root, "link")
+	must(t, d.Mkdir("dir", 0o700))
+	must(t, os.Symlink(dir, link))
+	if err := d.RemoveDir("link"); err == nil {
+		t.Fatal("RemoveDir accepted a symlink")
+	}
+	if target, err := os.Readlink(link); err != nil || target != dir {
+		t.Fatal("symlink changed")
+	}
+	file := filepath.Join(dir, "file")
+	put(t, file, "kept")
+	if err := d.RemoveDir("dir"); err == nil {
+		t.Fatal("RemoveDir accepted a non-empty directory")
+	}
+	checkContent(t, file, "kept")
+	must(t, os.Remove(file))
+	must(t, d.RemoveDir("dir"))
+	checkMissing(t, dir)
+	if err := d.RemoveDir("dir"); err != ErrNotExist {
+		t.Fatalf("absent directory returned %v", err)
+	}
+	if err := d.RemoveDir(".."); err != ErrInvalidName {
+		t.Fatalf("invalid name returned %v", err)
+	}
+}
+
 func TestLock(t *testing.T) {
 	root := testRoot(t)
 	fs := Rooted(root)

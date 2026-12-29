@@ -27,7 +27,7 @@ func TestDecodeStrict(t *testing.T) {
 
 func TestCommands(t *testing.T) {
 	f := linux(t)
-	const usage = "usage: clawctl-policy-helper run|status\n"
+	const usage = "usage: clawctl-policy-helper install|disable|enable|uninstall|status|run\n"
 	f.command(2, "", usage)
 	f.command(2, "", usage, "other")
 	f.e.goos = "other"

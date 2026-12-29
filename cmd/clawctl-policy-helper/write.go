@@ -26,6 +26,10 @@ func (t *targetFile) checkNew(data []byte, before *fileRecord) bool {
 	return err == nil && bytes.Equal(data, want)
 }
 
+func backupName(id string, slot int) string {
+	return strings.ReplaceAll(id, "/", "_") + "." + strconv.Itoa(slot)
+}
+
 func (t *targetFile) backup(slot int, data []byte) error {
 	if err := t.dir.Mkdir(aipolicy.HelperBackupsName, 0o700); err != nil {
 		return err
@@ -35,8 +39,7 @@ func (t *targetFile) backup(slot int, data []byte) error {
 		return errWrite
 	}
 	defer d.Close()
-	name := strings.ReplaceAll(t.id, "/", "_") + "." + strconv.Itoa(slot)
-	return d.WriteDurable(name, data, 0o600)
+	return d.WriteDurable(backupName(t.id, slot), data, 0o600)
 }
 
 func (t *targetFile) write(leaf *safefile.File, op string, data []byte, before, after *fileRecord) (string, error) {
