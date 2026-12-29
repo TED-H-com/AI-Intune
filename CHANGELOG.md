@@ -9,6 +9,8 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-29
+
 ### Added
 
 - Administrators can publish [AI roles](docs/AI-POLICY.md) and assign a revision to a machine or channel with `clawctl-hub ai-role`, the console or the operator API. The Hub signs policies at check-in with a configured Ed25519 key. Operators can review delivery with `clawctl-hub ai-policy report`, the operator API or the read-only `ai_policy` tool.
@@ -428,7 +430,8 @@ An Agent whose Hub does not answer writes less: in a test, 124 unanswered calls 
 - The **Upstream AI CLI releases** workflow now installs with `npm ci --strict-allow-scripts` and runs only the install scripts that `ops/upstream/package.json` names under `allowScripts`: Claude Code's, which puts its binary in place, and Grok's. A release that brings an install script from any other package stops the install and turns the pull request red. A test keeps that list equal to the install scripts the lockfile records. The Claude Code pin moves to 2.1.356. See [Fleet AI CLIs](docs/FLEET-AI-CLIS.md#new-upstream-releases).
 - Console and account pages no longer use inline `style` attributes, so the Hub's Content-Security-Policy now allows only the console's own stylesheet, by its sha256 hash, instead of `style-src 'unsafe-inline'`; the terminal page keeps `'unsafe-inline'` because xterm.js styles itself at run time. Pages look the same, except that the language switch is now a full 36px touch target, the danger red is a shared token, and phone layouts follow the 760px breakpoint only.
 
-[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.3.0...HEAD
+[v0.3.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.3.0
 [v0.2.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.2.0
 [v0.1.1]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.1
 [v0.1.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.0
