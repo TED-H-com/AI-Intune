@@ -1,0 +1,245 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"encoding/json"
+	"log"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
+)
+
+const aiPolicyStateSchema = "ai-policy-agent-state/v1"
+
+var aiPolicyDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+type aiPolicyAgent struct {
+	dir       string
+	mu        sync.Mutex
+	lastState string
+	lastError string
+}
+
+type aiPolicyState struct {
+	Schema           string `json:"schema"`
+	PublicKey        string `json:"public_key"`
+	PendingPublicKey string `json:"pending_public_key"`
+	RejectedDigest   string `json:"rejected_digest"`
+	Error            string `json:"error"`
+}
+
+func (s aiPolicyState) rejection(digest string) model.AIPolicyReport {
+	return model.AIPolicyReport{
+		State: model.AIPolicyStateRejected, Digest: digest,
+		Error: s.Error, RejectedDigest: s.RejectedDigest,
+	}
+}
+
+func (a *aiPolicyAgent) readState() aiPolicyState {
+	raw, err := readPrivateRegularFile(filepath.Join(a.dir, "state.json"), 4<<10)
+	if err != nil {
+		return aiPolicyState{}
+	}
+	// ParseObject rejects duplicate fields and trailing documents. Require
+	// exactly the v1 names and string values, including the empty fields.
+	obj, err := aipolicy.ParseObject(raw)
+	var s aiPolicyState
+	fields := map[string]*string{
+		"schema": &s.Schema, "public_key": &s.PublicKey, "pending_public_key": &s.PendingPublicKey,
+		"rejected_digest": &s.RejectedDigest, "error": &s.Error,
+	}
+	if err != nil || len(obj.Members) != len(fields) {
+		return aiPolicyState{}
+	}
+	for _, m := range obj.Members {
+		dst := fields[m.Key]
+		if dst == nil || m.Value[0] != '"' || json.Unmarshal(m.Value, dst) != nil {
+			return aiPolicyState{}
+		}
+	}
+	if s.Schema != aiPolicyStateSchema {
+		return aiPolicyState{}
+	}
+	if (s.Error != "" || s.RejectedDigest != "") && !s.rejection("").Valid() {
+		return aiPolicyState{}
+	}
+	return s
+}
+
+func (a *aiPolicyAgent) writeState(s aiPolicyState) error {
+	s.Schema = aiPolicyStateSchema
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	return writePrivateFile(filepath.Join(a.dir, "state.json"), raw)
+}
+
+func openLocalAIPolicy(path string, pub ed25519.PublicKey) (aipolicy.Verified, error) {
+	raw, err := readPrivateRegularFile(path, aipolicy.MaxBundleBytes)
+	if err != nil {
+		return aipolicy.Verified{}, err
+	}
+	if pub == nil {
+		return aipolicy.Verified{}, &aipolicy.Error{Code: aipolicy.CodeKeyMismatch}
+	}
+	return aipolicy.OpenBundle(raw, pub)
+}
+
+// Only a bundle verified for this key and machine can be a watermark.
+// Moving the clock backwards must not undo an earlier acceptance.
+func (a *aiPolicyAgent) stored(now time.Time, machineID string, pub ed25519.PublicKey, s *aiPolicyState) aipolicy.Verified {
+	path := filepath.Join(a.dir, "bundle.json")
+	v, err := openLocalAIPolicy(path, pub)
+	if err == nil {
+		err = aipolicy.CheckBundle(&v, machineID, aipolicy.Watermark{}, now)
+		if err == nil || aipolicy.CodeOf(err) == aipolicy.CodeNotYetValid {
+			return v
+		}
+	}
+	if !os.IsNotExist(err) {
+		_ = os.Remove(path)
+	}
+	s.PublicKey = ""
+	return aipolicy.Verified{}
+}
+
+func checkAIPolicyBundle(v *aipolicy.Verified, stored aipolicy.Verified, now time.Time, machineID string) aipolicy.Code {
+	w := aipolicy.Watermark{IssueRevision: stored.Envelope.IssueRevision, Digest: stored.Digest}
+	if err := aipolicy.CheckBundle(v, machineID, w, now); err != nil {
+		return aipolicy.CodeOf(err)
+	}
+	if aipolicy.Expired(*v, now) {
+		return aipolicy.CodeExpired
+	}
+	return ""
+}
+
+func (a *aiPolicyAgent) install(v aipolicy.Verified, key string) error {
+	// Publish the key and clear the rejection only after the bundle is durable.
+	if err := writePrivateFile(filepath.Join(a.dir, "bundle.json"), v.Raw); err != nil {
+		return err
+	}
+	if err := a.writeState(aiPolicyState{PublicKey: key}); err != nil {
+		return err
+	}
+	_ = os.Remove(filepath.Join(a.dir, "pending.json"))
+	return nil
+}
+
+func (a *aiPolicyAgent) Accept(now time.Time, machineID string, d model.AIPolicyDelivery) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	// An unusable response digest must leave even the old watermark intact.
+	if !aiPolicyDigestPattern.MatchString(d.Digest) {
+		return
+	}
+	s := a.readState()
+	reject := func(code aipolicy.Code) {
+		s.Error, s.RejectedDigest = string(code), d.Digest
+		_ = a.writeState(s)
+	}
+	if len(d.Bundle) > aipolicy.MaxBundleBytes {
+		reject(aipolicy.CodeBundleInvalid)
+		return
+	}
+	pub, err := aipolicy.ParsePublicKey(d.PublicKey)
+	if err != nil {
+		reject(aipolicy.CodeKeyMismatch)
+		return
+	}
+	stored := a.stored(now, machineID, pub, &s)
+	v, err := aipolicy.OpenBundle(d.Bundle, pub)
+	if err != nil {
+		reject(aipolicy.CodeOf(err))
+		return
+	}
+	if v.Digest != d.Digest {
+		reject(aipolicy.CodeBundleInvalid)
+		return
+	}
+	code := checkAIPolicyBundle(&v, stored, now, machineID)
+	switch code {
+	case "":
+		_ = a.install(v, d.PublicKey)
+		return
+	case aipolicy.CodeNotYetValid, aipolicy.CodeExpired:
+		// A reported rejection suppresses redelivery, so save the retry first.
+		if err := writePrivateFile(filepath.Join(a.dir, "pending.json"), v.Raw); err != nil {
+			return
+		}
+		s.PendingPublicKey = d.PublicKey
+	}
+	reject(code)
+}
+
+// Called under the report lock. A failed write leaves the pending copy
+// available for the next check-in.
+func (a *aiPolicyAgent) recheckPending(now time.Time, machineID string, s *aiPolicyState, stored aipolicy.Verified) *aipolicy.Verified {
+	path := filepath.Join(a.dir, "pending.json")
+	pub, _ := aipolicy.ParsePublicKey(s.PendingPublicKey)
+	v, err := openLocalAIPolicy(path, pub)
+	if err == nil {
+		switch checkAIPolicyBundle(&v, stored, now, machineID) {
+		case "":
+			if a.install(v, s.PendingPublicKey) == nil {
+				return &v
+			}
+			return nil
+		case aipolicy.CodeNotYetValid, aipolicy.CodeExpired:
+			return nil
+		}
+	}
+	if !os.IsNotExist(err) {
+		_ = os.Remove(path)
+	}
+	s.PendingPublicKey = ""
+	return nil
+}
+
+func (a *aiPolicyAgent) Report(now time.Time, machineID string) *model.AIPolicyReport {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	s := a.readState()
+	before := s
+	pub, _ := aipolicy.ParsePublicKey(s.PublicKey)
+	v := a.stored(now, machineID, pub, &s)
+	if pending := a.recheckPending(now, machineID, &s, v); pending != nil {
+		v = *pending
+		s = aiPolicyState{PublicKey: s.PendingPublicKey}
+	} else if s != before {
+		_ = a.writeState(s)
+	}
+
+	r := model.AIPolicyReport{Digest: v.Digest}
+	switch {
+	case s.Error != "":
+		r = s.rejection(v.Digest)
+	case v.Digest == "":
+		r.State = model.AIPolicyStateNone
+	case aipolicy.Expired(v, now):
+		r.State = model.AIPolicyStateExpired
+	case v.Envelope.Role == nil:
+		r.State = model.AIPolicyStateRevoked
+	case v.Envelope.Execution == aipolicy.ExecutionMonitorOnly:
+		r.State = model.AIPolicyStateMonitorOnly
+	default:
+		r.State = model.AIPolicyStateActive
+	}
+	if r.State != a.lastState || r.Error != a.lastError {
+		if r.Error == "" {
+			log.Printf("AI policy: %s", r.State)
+		} else {
+			log.Printf("AI policy: %s (%s)", r.State, r.Error)
+		}
+		a.lastState, a.lastError = r.State, r.Error
+	}
+	return &r
+}

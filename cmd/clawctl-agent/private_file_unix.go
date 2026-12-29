@@ -4,7 +4,6 @@ package main
 
 import (
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 )
@@ -22,9 +21,9 @@ var errPrivateFileChanged = errors.New("credential file changed or became non-pr
 // Lstat and the Open.
 var lstatPrivateFile = os.Lstat
 
-func readPrivateRegularFile(path string) ([]byte, error) {
+func readPrivateRegularFile(path string, limit ...int64) ([]byte, error) {
 	for attempt := 1; ; attempt++ {
-		body, replaced, err := readPrivateRegularFileOnce(path)
+		body, replaced, err := readPrivateRegularFileOnce(path, limit)
 		if !replaced {
 			return body, err
 		}
@@ -36,7 +35,7 @@ func readPrivateRegularFile(path string) ([]byte, error) {
 
 // readPrivateRegularFileOnce reports replaced when the path named one private
 // regular file at Lstat and another one at Open.
-func readPrivateRegularFileOnce(path string) ([]byte, bool, error) {
+func readPrivateRegularFileOnce(path string, limit []int64) ([]byte, bool, error) {
 	before, err := lstatPrivateFile(path)
 	if err != nil {
 		return nil, false, err
@@ -59,7 +58,7 @@ func readPrivateRegularFileOnce(path string) ([]byte, bool, error) {
 	if !os.SameFile(before, after) {
 		return nil, true, nil
 	}
-	body, err := io.ReadAll(file)
+	body, err := readPrivateFileBody(file, limit)
 	return body, false, err
 }
 
@@ -81,12 +80,5 @@ func writePrivateFile(path string, body []byte) error {
 		_ = tmp.Close()
 		return err
 	}
-	if _, err := tmp.Write(body); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpPath, path)
+	return commitPrivateFile(tmp, path, body)
 }

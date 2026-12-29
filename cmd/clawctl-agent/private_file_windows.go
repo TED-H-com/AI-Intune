@@ -5,7 +5,6 @@ package main
 import (
 	"crypto/rand"
 	"encoding/binary"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,7 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func readPrivateRegularFile(path string) ([]byte, error) {
+func readPrivateRegularFile(path string, limit ...int64) ([]byte, error) {
 	file, err := openWindowsCredentialFile(path, windows.GENERIC_READ, windows.FILE_SHARE_READ, windows.OPEN_EXISTING)
 	if err != nil {
 		return nil, err
@@ -24,7 +23,7 @@ func readPrivateRegularFile(path string) ([]byte, error) {
 	if err := verifyWindowsCredentialFile(file, false); err != nil {
 		return nil, err
 	}
-	return io.ReadAll(file)
+	return readPrivateFileBody(file, limit)
 }
 
 func writePrivateFile(path string, body []byte) error {
@@ -36,22 +35,7 @@ func writePrivateFile(path string, body []byte) error {
 		return err
 	}
 	defer os.Remove(tmpPath)
-	if _, err := tmp.Write(body); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	from, err := windows.UTF16PtrFromString(tmpPath)
-	if err != nil {
-		return err
-	}
-	to, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return err
-	}
-	if err := windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING); err != nil {
+	if err := commitPrivateFile(tmp, path, body); err != nil {
 		return err
 	}
 	file, err := openWindowsCredentialFile(path, windows.GENERIC_READ, windows.FILE_SHARE_READ, windows.OPEN_EXISTING)

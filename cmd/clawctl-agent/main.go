@@ -598,6 +598,7 @@ func runAgent() {
 		notifyReady()
 		var skewTrack clockSkewTracker
 		var credentialBackoff credentialRotationBackoff
+		aiPolicy := aiPolicyAgent{dir: filepath.Join(filepath.Dir(configPath()), "ai-policy")}
 		timerTransitions := map[string]model.DiskTimerTransition{}
 		var heartbeatCalls int64
 		for {
@@ -617,6 +618,7 @@ func runAgent() {
 			jobsEnabled := cfg.JobsEnabled && cfg.executionAllowed()
 			hb.JobsEnabled = &jobsEnabled
 			advertiseJobCapabilities(&hb)
+			hb.AIPolicy = aiPolicy.Report(time.Now(), cfg.MachineID)
 			hb.CredentialRotationV1 = true
 			hb.ExecutionPolicyV1 = true
 			hb.MonitorOnlySupported = monitorOnlyRootSafe()
@@ -644,6 +646,9 @@ func runAgent() {
 			}
 			rtt := time.Since(callStart)
 			if postErr == nil {
+				if resp.AIPolicy != nil {
+					aiPolicy.Accept(time.Now(), cfg.MachineID, *resp.AIPolicy)
+				}
 				policyErr := adoptExecutionPolicy(cfg, resp.ExecutionPolicy)
 				if policyErr != nil {
 					reportFailure(failureRuntime, "Execution remains blocked: policy could not be accepted")
@@ -772,6 +777,7 @@ func advertiseJobCapabilities(checkin *model.Checkin) {
 		checkin.DiskTimers = observeDiskTimers(time.Now().UTC())
 	}
 	checkin.DeviceSyncV1 = true
+	checkin.AIPolicyV1 = true
 	checkin.CollectDiagnosticsV1 = true
 	checkin.ScriptV1 = (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && os.Geteuid() != 0
 	checkin.MaintenanceDiskCleanV1 = true
