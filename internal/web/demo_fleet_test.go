@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/artifact/standardfixture"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/errlog"
@@ -102,10 +103,11 @@ type demoFleet struct {
 	st        *store.Store
 	now       time.Time
 	auth      *localauth.Authorizer
-	artifacts string            // the Hub's artifacts directory
-	sessions  map[string]string // admin username to session token
-	machines  map[string]string // display name to machine ID
-	seq       map[string]int64  // display name to the agent's heartbeat sequence
+	artifacts string                        // the Hub's artifacts directory
+	sessions  map[string]string             // admin username to session token
+	machines  map[string]string             // display name to machine ID
+	seq       map[string]int64              // display name to the agent's heartbeat sequence
+	policies  map[string]*aipolicy.Verified // signed policy held by each agent
 }
 
 func newDemoFleet(t *testing.T) *demoFleet {
@@ -132,7 +134,8 @@ func newDemoFleet(t *testing.T) *demoFleet {
 		t.Fatal(err)
 	}
 	f := &demoFleet{t: t, s: s, st: st, now: time.Now().UTC().Truncate(time.Second), auth: auth,
-		artifacts: artifacts, sessions: map[string]string{}, machines: map[string]string{}, seq: map[string]int64{}}
+		artifacts: artifacts, sessions: map[string]string{}, machines: map[string]string{}, seq: map[string]int64{},
+		policies: map[string]*aipolicy.Verified{}}
 	// The Hub loads its expectations and publishes the evidence policy at
 	// startup, long before these devices enrolled.
 	st.SetExpectations(expect.Load(""))
@@ -281,6 +284,10 @@ func (f *demoFleet) checkin(d demoDevice, at time.Time) {
 	f.seq[d.name]++
 	c := checkin(at)
 	c.DeviceSyncV1 = true
+	c.AIPolicyV1, c.AIFileRestoreV1 = true, true
+	if policy := f.policies[d.name]; policy != nil {
+		c.AIPolicy = &model.AIPolicyReport{State: model.AIPolicyStateActive, Digest: policy.Digest}
+	}
 	c.BootID = "boot-" + d.name
 	c.AgentSeq = f.seq[d.name]
 	c.DiskFreeBytes, c.DiskTotalBytes = d.diskFreeGiB<<30, 512<<30
@@ -293,8 +300,12 @@ func (f *demoFleet) checkin(d demoDevice, at time.Time) {
 	if c.SettingsDigest == "" {
 		c.SettingsDigest = settingpolicy.MustDigest(effective.Settings)
 	}
-	if err := f.st.RecordCheckin(id, c, at); err != nil {
+	answer, err := f.st.RecordCheckinAnswer(id, c, at)
+	if err != nil {
 		f.t.Fatalf("check-in %s: %v", d.name, err)
+	}
+	if answer.AIPolicy != nil {
+		f.acceptAIPolicy(d, answer.AIPolicy, at)
 	}
 }
 
@@ -372,6 +383,7 @@ func (f *demoFleet) observe(d demoDevice, openclawVersion string, at time.Time) 
 	if d.hermes {
 		b.Systemd = append(b.Systemd, model.Unit{Name: "hermes-gateway.service", Present: true, Measured: true, ActiveState: "active", SubState: "running"})
 	}
+	f.observeAI(d, &b)
 	if err := f.st.RecordObservation(f.machines[d.name], b, at); err != nil {
 		f.t.Fatalf("observation %s: %v", d.name, err)
 	}
@@ -417,6 +429,7 @@ func (f *demoFleet) seed() {
 		}
 	}
 	f.retire("alex", "build-runner-legacy", "Replaced by build-runner-03")
+	f.seedAIPolicy()
 
 	// Configuration and compliance: one policy each, assigned by channel.
 	f.publishPolicy("alex", "/machines/configuration", url.Values{
@@ -433,10 +446,14 @@ func (f *demoFleet) seed() {
 	}
 
 	// Every device still reporting checks in once more and picks the
-	// assigned settings up from the Hub's answer.
+	// assigned settings up from the Hub's answer. The runners also
+	// acknowledge the signed policy and report their file checks.
 	for _, d := range demoDevices {
 		if d.lastSeen > 0 && d.lastSeen < 10*time.Minute {
 			f.checkin(d, time.Now().UTC())
+			if f.policies[d.name] != nil {
+				f.observe(d, d.openclaw, time.Now().UTC())
+			}
 		}
 	}
 
@@ -912,12 +929,16 @@ func (f *demoFleet) pages() []demoPage {
 		{"enrollment", "/machines/enrollment", true},
 		{"configuration", "/machines/configuration", true},
 		{"compliance", "/machines/compliance", true},
+		{"ai-policy", aiPolicyBack, true},
+		{"ai-role", aiRolePath(demoAIRole), false},
 		{"updates", "/updates", true},
 		{"apps", "/apps", true},
 		{"deployments", "/deployments", true},
 		{"jobs", "/jobs", true},
 		{"reports", "/reports", true},
 		{"error-records", "/reports/errors", true},
+		{"usage", "/reports/usage", true},
+		{"usage-alerts", usageAlertsBack, false},
 		{"software", "/reports/software", true},
 		{"install", "/reports/install", true},
 		{"update-report", "/reports/updates", true},
@@ -1091,7 +1112,7 @@ func TestDemoSiteAttention(t *testing.T) {
 	_, afterDashboard, _ := strings.Cut(string(page), `href="demo/dashboard.html"`)
 	_, afterDashboard, _ = strings.Cut(afterDashboard, "</li>")
 	links, _, _ := strings.Cut(afterDashboard, "</li>")
-	for suffix, title := range map[string]string{"": "Attention", ".zh-Hant": "待處理事項"} {
+	for suffix, title := range map[string]string{"": "Attention", ".zh-Hant": "\u5f85\u8655\u7406\u4e8b\u9805"} {
 		if !strings.Contains(panel, ">"+title+"</h3>") || !strings.Contains(links, `href="demo/attention`+suffix+`.html"`) {
 			t.Errorf("missing %s panel or demo link after inventory and dashboard", title)
 		}
