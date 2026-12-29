@@ -226,7 +226,7 @@ clawctl-hub settings assign --scope channel --scope-id canary \
 
 Publishing the same values again keeps the current revision. Check-in intervals accept 30s to 1h, and observation intervals accept 1m to 24h. An observation interval cannot be shorter than its check-in interval.
 
-The Hub judges each machine by the longer of each interval it answered the machine's latest check-in with and the same interval in the settings that check-in reported, so a machine that has not picked up new settings yet is never judged by the faster one. A faster assignment counts from the machine's next check-in. The machine is unreachable when its check-in interval and a grace period run out: 90 seconds at the default 2 minutes, more for longer intervals so the agent's ±20% jitter is covered, for example 186 seconds at 10 minutes. Its state data is stale after twice its observation interval, never less than 20 minutes. After the Hub was down, both limits count from the Hub's restart.
+The Hub judges each machine by the longer of each interval it answered the machine's latest check-in with and the same interval in the settings that check-in reported, so a machine that has not picked up new settings yet is never judged by the faster one. A faster assignment counts from the machine's next check-in. The machine is unreachable when its check-in interval and a grace period run out: 90 seconds at the default 2 minutes, more for longer intervals so the agent's ±20% jitter is covered, for example 186 seconds at 10 minutes. Its state data is stale after twice its observation interval, never less than 20 minutes. A limit that runs out after the Hub was last alive counts again from the Hub's restart.
 
 ## Judge the fleet against a compliance policy
 

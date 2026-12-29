@@ -224,9 +224,9 @@ A Degraded device's reason states its most severe problem. Among equally severe 
 | Item | Value | Why this number |
 |---|---|---|
 | Heartbeat interval | **2 minutes** ±20% jitter by default; a settings policy can assign 30 seconds to 1 hour | Jitter keeps 30 devices from hitting the Hub at the same second of every minute |
-| Unreachable threshold | **Next due + grace**: 90s at the default interval, more for longer intervals so the ±20% jitter is covered; after the Hub was down, never sooner than the Hub's restart + the interval + grace | ⚠️ A heartbeat interval equal to the offline threshold creates false red, and people turn off notifications in the first week |
+| Unreachable threshold | **Next due + grace**: 90s at the default interval, more for longer intervals so the ±20% jitter is covered. A deadline that runs out after the Hub was last alive moves to the Hub's restart + the interval + grace | ⚠️ A heartbeat interval equal to the offline threshold creates false red, and people turn off notifications in the first week |
 | Observed state upload | 10 minutes by default; a settings policy can assign 1 minute to 24 hours | Slower than the heartbeat. A failed heartbeat does not mean stale state |
-| State data stale | Last full observation received more than twice the device's observation interval ago, and never less than 20 minutes; after the Hub was down, never sooner than the Hub's restart + that limit. The device's observation interval is the longer of the one the Hub answered its latest check-in with and the one that check-in reported | Shows "The agent is online, but its state data has not been updated for N" |
+| State data stale | Last full observation received more than twice the device's observation interval ago, and never less than 20 minutes. A limit that runs out after the Hub was last alive moves to the Hub's restart + that limit. The device's observation interval is the longer of the one the Hub answered its latest check-in with and the one that check-in reported | Shows "The agent is online, but its state data has not been updated for N" |
 | Silent failure | 8 hours with no qualifying completion event | |
 | Job Stuck | Not terminal, and `now - last_event.received_at > 15 minutes` | |
 | Job execution timeout | 15 minutes by default | |
