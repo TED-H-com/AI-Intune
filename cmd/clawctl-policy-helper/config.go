@@ -1,4 +1,4 @@
-//go:build unix
+//go:build unix || windows
 
 package main
 
@@ -11,9 +11,13 @@ import (
 
 // inboxPath is the stored inbox as a safefile path and the rule that lets
 // the agent user own its home part.
-func inboxPath(goos, inbox string) (safefile.Path, safefile.Rule, bool) {
+func inboxPath(goos, inbox, agentUser string) (safefile.Path, safefile.Rule, bool) {
 	parts, home, ok := aipolicy.HelperInbox(goos, inbox)
-	return parts, safefile.Rule{Home: home}, ok
+	rule := safefile.Rule{Home: home}
+	if goos == "windows" {
+		rule.Owner = agentUser
+	}
+	return parts, rule, ok
 }
 
 func readConfig(dir *safefile.Dir, goos string) (aipolicy.HelperConfig, error) {
@@ -42,7 +46,7 @@ func (r *runner) configure(data []byte) bool {
 	if !ok {
 		return false
 	}
-	path, rule, _ := inboxPath(r.goos, cfg.Inbox)
+	path, rule, _ := inboxPath(r.goos, cfg.Inbox, cfg.AgentUser)
 	dir, state := r.fs.OpenDir(r.layout.StateDir, safefile.Rule{})
 	if state != safefile.OK {
 		return false

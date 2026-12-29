@@ -26,7 +26,7 @@ func crashMatrix(t *testing.T, op string) {
 	if op != "delete" {
 		points = append(points, "temp", "journal2")
 	}
-	points = append(points, "admitted", "committed", "flushed", "recorded", "journal_removed")
+	points = append(points, "admitted", "commit", "committed", "flushed", "recorded", "journal_removed")
 	for i, point := range points {
 		t.Run(point, func(t *testing.T) {
 			checkCrash(t, op, points, i, false)

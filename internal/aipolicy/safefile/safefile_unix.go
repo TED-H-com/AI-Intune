@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -39,6 +40,14 @@ func Rooted(dir string) *FS {
 		dir = dir[:len(dir)-1]
 	}
 	return &FS{root: dir, trusted: uint32(os.Getuid())}
+}
+
+// NativePath renders a path for external commands without opening it.
+func (fs *FS) NativePath(p Path) (string, bool) {
+	if !strings.HasPrefix(fs.root, "/") || !validPath(p) {
+		return "", false
+	}
+	return filepath.Join(fs.root, filepath.Join(p...)), true
 }
 
 func (fs *FS) uid(st *unix.Stat_t) uint32 {

@@ -1,4 +1,4 @@
-//go:build unix
+//go:build unix || windows
 
 package main
 
@@ -62,7 +62,7 @@ func parseCommand(args []string) (commandOptions, bool) {
 }
 
 func helperMain(args []string, e *env, stdout, stderr io.Writer) int {
-	if e.goos != "linux" && e.goos != "darwin" {
+	if e.goos != "linux" && e.goos != "darwin" && e.goos != "windows" {
 		fmt.Fprintln(stderr, "unsupported_os")
 		return 2
 	}
@@ -106,11 +106,8 @@ func (e *env) execute(layout aipolicy.Layout, opts commandOptions) error {
 			Schema: aipolicy.HelperConfigSchema, MachineID: *opts.machine, KeyID: aipolicy.KeyID(pub),
 			PublicKey: aipolicy.FormatPublicKey(pub), Enabled: true,
 		}
-		if opts.agent != nil {
-			if !aipolicy.Printable(*opts.agent, 256) {
-				return errConfig
-			}
-			cfg.AgentUser = *opts.agent
+		if e.goos != "windows" && opts.agent != nil && !aipolicy.Printable(*opts.agent, 256) {
+			return errConfig
 		}
 		dir, err = e.createConfigDir(layout.ConfigDir)
 		if err != nil {
@@ -144,7 +141,7 @@ func (e *env) execute(layout aipolicy.Layout, opts commandOptions) error {
 
 	switch opts.name {
 	case "install":
-		if err := e.install(layout, dir, cfg); err != nil {
+		if err := e.install(layout, dir, cfg, opts.agent); err != nil {
 			return err
 		}
 	case "disable", "enable":

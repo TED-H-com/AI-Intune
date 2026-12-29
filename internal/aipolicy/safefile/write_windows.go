@@ -15,6 +15,7 @@ import (
 const (
 	fileRenameInformationEx = 65
 	deleteAccess            = windows.DELETE | windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE
+	renameAccess            = deleteAccess | windows.FILE_WRITE_DATA
 )
 
 // Native FILE_RENAME_INFORMATION with a variable-length UTF-16 name.
@@ -36,7 +37,7 @@ func writeError(err error) error {
 	case windows.ERROR_ALREADY_EXISTS, windows.ERROR_FILE_EXISTS, windows.STATUS_OBJECT_NAME_COLLISION:
 		return ErrExist
 	case windows.ERROR_SHARING_VIOLATION, windows.STATUS_SHARING_VIOLATION,
-		windows.ERROR_ACCESS_DENIED, windows.STATUS_ACCESS_DENIED:
+		windows.ERROR_ACCESS_DENIED, windows.STATUS_ACCESS_DENIED, windows.STATUS_CANNOT_DELETE:
 		return ErrBusy
 	case windows.ERROR_DIR_NOT_EMPTY, windows.STATUS_DIRECTORY_NOT_EMPTY:
 		return ErrNotEmpty
@@ -100,15 +101,21 @@ func (d *Dir) CreateFile(name string, data []byte, perm uint32) (id string, err 
 
 // Rename atomically replaces to with from inside d.
 func (d *Dir) Rename(from, to string) error {
-	return d.rename(from, to, windows.FILE_RENAME_REPLACE_IF_EXISTS|windows.FILE_RENAME_POSIX_SEMANTICS)
+	return d.rename(from, to, renameAccess, windows.FILE_RENAME_REPLACE_IF_EXISTS|windows.FILE_RENAME_POSIX_SEMANTICS)
 }
 
 // RenameNoReplace moves from to a free name in d.
 func (d *Dir) RenameNoReplace(from, to string) error {
-	return d.rename(from, to, windows.FILE_RENAME_POSIX_SEMANTICS)
+	return d.rename(from, to, renameAccess, windows.FILE_RENAME_POSIX_SEMANTICS)
 }
 
-func (d *Dir) rename(from, to string, flags uint32) error {
+// MoveAside renames a running executable without requesting write access
+// or flushing its data. The destination must be free.
+func (d *Dir) MoveAside(from, to string) error {
+	return d.rename(from, to, windows.DELETE|windows.SYNCHRONIZE, windows.FILE_RENAME_POSIX_SEMANTICS)
+}
+
+func (d *Dir) rename(from, to string, access, flags uint32) error {
 	if !validName(from) || !validName(to) {
 		return ErrInvalidName
 	}
@@ -116,7 +123,7 @@ func (d *Dir) rename(from, to string, flags uint32) error {
 	if err != nil {
 		return err
 	}
-	h, err := d.ntCreate(from, deleteAccess|windows.FILE_WRITE_DATA, leafShare, windows.FILE_OPEN, windows.FILE_NON_DIRECTORY_FILE, nil)
+	h, err := d.ntCreate(from, access, leafShare, windows.FILE_OPEN, windows.FILE_NON_DIRECTORY_FILE, nil)
 	if err != nil {
 		return writeError(err)
 	}
@@ -132,7 +139,10 @@ func (d *Dir) rename(from, to string, flags uint32) error {
 	if err := windows.NtSetInformationFile(h, &windows.IO_STATUS_BLOCK{}, &buf[0], uint32(len(buf)), fileRenameInformationEx); err != nil {
 		return writeError(err)
 	}
-	return writeError(windows.FlushFileBuffers(h))
+	if access&windows.FILE_WRITE_DATA != 0 {
+		return writeError(windows.FlushFileBuffers(h))
+	}
+	return nil
 }
 
 // checkedLink holds a matching file open, or returns a zero handle for

@@ -2,6 +2,7 @@ package aipolicy
 
 import (
 	"crypto/ed25519"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -11,6 +12,8 @@ const (
 	HelperConfigSchema   = "ai-policy-helper/v1"
 	MaxHelperConfigBytes = 4 << 10
 )
+
+var helperSIDPattern = regexp.MustCompile(`^S-1-[0-9]{1,13}(-[0-9]{1,10}){1,15}$`)
 
 // HelperConfig is the policy helper's configuration. The administrator's
 // install command writes it; the helper and the Agent only read it.
@@ -76,6 +79,9 @@ func ParseHelperConfig(goos string, data []byte) (HelperConfig, ed25519.PublicKe
 	var cfg HelperConfig
 	if len(data) > MaxHelperConfigBytes || DecodeStrict(data, &cfg) != nil ||
 		cfg.Schema != HelperConfigSchema || !ValidMachineID(cfg.MachineID) || !Printable(cfg.AgentUser, 256) {
+		return HelperConfig{}, nil, false
+	}
+	if goos == "windows" && !helperSIDPattern.MatchString(cfg.AgentUser) {
 		return HelperConfig{}, nil, false
 	}
 	pub, err := ParsePublicKey(cfg.PublicKey)

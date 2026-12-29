@@ -78,9 +78,12 @@ type agentAccount struct {
 	uid, gid   int
 }
 
-func (e *env) lookupAgent(name string) (agentAccount, error) {
+func (e *env) lookupAgent(user *string) (agentAccount, error) {
 	owner := -1
-	if name == "" {
+	var name string
+	if user != nil {
+		name = *user
+	} else {
 		var err error
 		if e.goos == "linux" {
 			name, err = e.serviceUser()
@@ -104,19 +107,19 @@ func (e *env) lookupAgent(name string) (agentAccount, error) {
 	return agentAccount{name: name, home: home, uid: uid, gid: gid}, nil
 }
 
-func (e *env) installInboxPath(layout aipolicy.Layout, home string) (string, error) {
+func (e *env) installInboxPath(layout aipolicy.Layout, agent agentAccount) (string, error) {
 	inbox := "/" + strings.Join(layout.Inbox, "/")
 	if e.goos == "linux" {
-		if !filepath.IsAbs(home) {
+		if !filepath.IsAbs(agent.home) {
 			return "", errConfig
 		}
-		resolved, err := e.resolve(home)
+		resolved, err := e.resolve(agent.home)
 		if err != nil {
 			return "", errConfig
 		}
 		inbox = resolved + "/" + strings.Join(aipolicy.LinuxInboxSuffix(), "/")
 	}
-	path, _, ok := inboxPath(e.goos, inbox)
+	path, _, ok := inboxPath(e.goos, inbox, agent.name)
 	if !ok {
 		return "", errConfig
 	}

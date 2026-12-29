@@ -1,4 +1,4 @@
-//go:build unix
+//go:build unix || windows
 
 package main
 
@@ -8,21 +8,23 @@ import (
 )
 
 func (e *env) uninstall(layout aipolicy.Layout, config *safefile.Dir, purge bool) error {
+	var cfg aipolicy.HelperConfig
 	if purge {
 		r := runner{env: e, layout: layout}
 		if err := r.recoverForPurge(config); err != nil {
 			return err
 		}
+		cfg = r.cfg
 	}
 	if err := e.removeTrigger(); err != nil {
 		return err
 	}
-	parent, binary := splitPath(layout.Binary)
+	parent, _ := splitPath(layout.Binary)
 	bin, state := e.fs.OpenDir(parent, safefile.Rule{})
 	switch state {
 	case safefile.OK:
 		defer bin.Close()
-		if bin.RemoveDurable(binary) != nil {
+		if e.removeBinary(bin, layout.Binary) != nil {
 			return errWrite
 		}
 	case safefile.Absent:
@@ -44,6 +46,10 @@ func (e *env) uninstall(layout aipolicy.Layout, config *safefile.Dir, purge bool
 	if e.goos == "darwin" {
 		return e.purgeDir(layout.Inbox, safefile.Rule{Home: layout.Inbox}, purgeInbox)
 	}
+	if e.goos == "windows" && cfg.AgentUser != "" {
+		path, rule, _ := inboxPath(e.goos, cfg.Inbox, cfg.AgentUser)
+		return e.purgeDir(path, rule, purgeInbox)
+	}
 	return nil
 }
 
@@ -54,9 +60,11 @@ func (r *runner) recoverForPurge(config *safefile.Dir) error {
 		return nil
 	}
 	if !r.configure(f.Data) {
-		if _, _, valid := aipolicy.ParseHelperConfig(r.goos, f.Data); !valid {
+		cfg, _, valid := aipolicy.ParseHelperConfig(r.goos, f.Data)
+		if !valid {
 			return nil
 		}
+		r.cfg = cfg
 		// A missing state directory or token is harmless only if there
 		// is no journal that still identifies a transaction scratch file.
 		j, _ := r.fs.Read(append(r.layout.StateDir, aipolicy.HelperJournalName), safefile.Rule{})
@@ -76,7 +84,12 @@ func (r *runner) recoverForPurge(config *safefile.Dir) error {
 
 func (e *env) purgeDir(path safefile.Path, rule safefile.Rule, clean func(*safefile.Dir) error) error {
 	parent, name := splitPath(path)
-	dir, state := e.fs.OpenDir(parent, rule)
+	parentRule := rule
+	if rule.Owner != "" {
+		// Windows applies the SID only on a walk that reaches Home.
+		parentRule = safefile.Rule{}
+	}
+	dir, state := e.fs.OpenDir(parent, parentRule)
 	if state == safefile.Absent {
 		return nil
 	}
@@ -84,11 +97,19 @@ func (e *env) purgeDir(path safefile.Path, rule safefile.Rule, clean func(*safef
 		return errWrite
 	}
 	defer dir.Close()
+	if rule.Owner != "" {
+		child, state := e.fs.OpenDir(path, rule)
+		return purgeOpened(dir, name, child, state, clean)
+	}
 	return purgeChild(dir, name, clean)
 }
 
 func purgeChild(parent *safefile.Dir, name string, clean func(*safefile.Dir) error) error {
 	dir, state := parent.Sub(name)
+	return purgeOpened(parent, name, dir, state, clean)
+}
+
+func purgeOpened(parent *safefile.Dir, name string, dir *safefile.Dir, state safefile.State, clean func(*safefile.Dir) error) error {
 	if state == safefile.Absent {
 		return nil
 	}

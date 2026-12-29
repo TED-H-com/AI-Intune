@@ -107,4 +107,20 @@ func TestParseHelperConfig(t *testing.T) {
 	if _, _, ok := ParseHelperConfig("darwin", encode(valid)); ok {
 		t.Fatal("a Linux inbox is accepted on macOS")
 	}
+	win := valid
+	win.Inbox = "/ProgramData/clawctl-policy-inbox"
+	win.AgentUser = "S-1-5-21-1004336348-1177238915-682003330-1001"
+	if got, _, ok := ParseHelperConfig("windows", encode(win)); !ok || got != win {
+		t.Fatal("Windows config with a user SID refused")
+	}
+	for _, user := range []string{
+		"agent", "S-1-5", "s-1-5-18", "S-1-5-18-",
+		"S-1-5" + strings.Repeat("-1", 16), "S-1-5" + strings.Repeat("-1", 17),
+		"S-1-12345678901234-1", "S-1-5-12345678901",
+	} {
+		win.AgentUser = user
+		if _, _, ok := ParseHelperConfig("windows", encode(win)); ok {
+			t.Fatalf("Windows config accepted agent_user %q", user)
+		}
+	}
 }

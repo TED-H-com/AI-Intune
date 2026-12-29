@@ -69,6 +69,9 @@ func writeAIConfig(t *testing.T, a *aiPolicyAgent, key string) string {
 		Schema: aipolicy.HelperConfigSchema, MachineID: aiPolicyMachine, KeyID: aipolicy.KeyID(pub),
 		PublicKey: key, AgentUser: "agent", Inbox: "/" + strings.Join(inbox, "/"), Enabled: true,
 	}
+	if a.goos == "windows" {
+		cfg.AgentUser = "S-1-5-21-1-2-3-1001"
+	}
 	path := aiTestPath(a, append(layout.ConfigDir, aipolicy.HelperConfigName))
 	writeAITestFile(t, path, aiTestJSON(t, cfg))
 	return path

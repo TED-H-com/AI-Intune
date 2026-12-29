@@ -1,12 +1,9 @@
-//go:build unix
+//go:build unix || windows
 
 package main
 
 import (
 	"io"
-	"os"
-	"path/filepath"
-	"syscall"
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy/safefile"
@@ -36,11 +33,12 @@ func (e *env) createConfigDir(path safefile.Path) (*safefile.Dir, error) {
 
 // Keep the descriptor used to check the final component for subsequent writes.
 func (e *env) installDir(path safefile.Path, mode uint32) (*safefile.Dir, error) {
-	dir, state := e.fs.OpenDir(nil, safefile.Rule{})
+	dir, state := e.fs.OpenDir(path[:1], safefile.Rule{})
 	if state != safefile.OK {
 		return nil, errUnsafe
 	}
-	for i, name := range path {
+	for i := 1; i < len(path); i++ {
+		name := path[i]
 		next, state := dir.Sub(name)
 		if state == safefile.Absent {
 			perm := uint32(0o755)
@@ -58,29 +56,6 @@ func (e *env) installDir(path safefile.Path, mode uint32) (*safefile.Dir, error)
 		dir = next
 	}
 	return dir, nil
-}
-
-func (e *env) installMacInbox(path safefile.Path, uid, gid int) error {
-	parent, name := splitPath(path)
-	dir, state := e.fs.OpenDir(parent, safefile.Rule{})
-	if state != safefile.OK {
-		return errUnsafe
-	}
-	defer dir.Close()
-	info, err := os.Lstat(filepath.Join(e.root, filepath.Join(path...)))
-	if os.IsNotExist(err) {
-		if dir.Mkdir(name, 0o700) != nil || dir.Chown(name, uid, gid) != nil {
-			return errUnsafe
-		}
-	} else if err != nil || !info.IsDir() || int(info.Sys().(*syscall.Stat_t).Uid) != uid {
-		return errUnsafe
-	}
-	inbox, state := e.fs.OpenDir(path, safefile.Rule{Home: path})
-	if state != safefile.OK {
-		return errUnsafe
-	}
-	inbox.Close()
-	return nil
 }
 
 func (e *env) installToken(dir *safefile.Dir) error {
@@ -102,13 +77,13 @@ func (e *env) installToken(dir *safefile.Dir) error {
 	return nil
 }
 
-func (e *env) install(layout aipolicy.Layout, config *safefile.Dir, cfg aipolicy.HelperConfig) error {
-	agent, err := e.lookupAgent(cfg.AgentUser)
+func (e *env) install(layout aipolicy.Layout, config *safefile.Dir, cfg aipolicy.HelperConfig, user *string) error {
+	agent, err := e.lookupAgent(user)
 	if err != nil {
 		return err
 	}
 	cfg.AgentUser = agent.name
-	cfg.Inbox, err = e.installInboxPath(layout, agent.home)
+	cfg.Inbox, err = e.installInboxPath(layout, agent)
 	if err != nil {
 		return err
 	}
@@ -135,28 +110,25 @@ func (e *env) install(layout aipolicy.Layout, config *safefile.Dir, cfg aipolicy
 		}
 		dir.Close()
 	}
-	parent, binary := splitPath(layout.Binary)
+	parent, _ := splitPath(layout.Binary)
 	bin, err := e.installDir(parent, 0o755)
 	if err != nil {
 		return err
 	}
 	defer bin.Close()
-	trigger, err := e.installDir(triggerDir(e.goos), 0o755)
+	trigger, err := e.prepareTriggerAndInbox(layout, agent)
 	if err != nil {
 		return err
 	}
-	defer trigger.Close()
-	if e.goos == "darwin" {
-		if err := e.installMacInbox(layout.Inbox, agent.uid, agent.gid); err != nil {
-			return err
-		}
+	if trigger != nil {
+		defer trigger.Close()
 	}
 
 	if err := e.installToken(state); err != nil {
 		return err
 	}
 	data, err := e.self()
-	if err != nil || bin.WriteDurable(binary, data, 0o755) != nil {
+	if err != nil || e.installBinary(bin, layout.Binary, data) != nil {
 		return errWrite
 	}
 	if prior, err := readConfig(config, e.goos); err == nil {

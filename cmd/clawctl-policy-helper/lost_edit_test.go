@@ -32,7 +32,7 @@ func (f *fixture) crashLostEdit(op, stop string, edited []byte) []byte {
 func lostEditCrashes(t *testing.T) {
 	points := []string{
 		"lost_edit_journal", "lost_edit_kept", "journal1", "temp", "journal2",
-		"admitted", "committed", "flushed", "recorded", "journal_removed",
+		"admitted", "commit", "committed", "flushed", "recorded", "journal_removed",
 	}
 	for _, op := range []string{"replace", "delete"} {
 		for i, point := range points {

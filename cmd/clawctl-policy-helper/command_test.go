@@ -112,10 +112,17 @@ func TestInboxPath(t *testing.T) {
 		{"darwin", "/Library/Application Support/clawctl-policy-inbox", safefile.Path{"Library", "Application Support", "clawctl-policy-inbox"}},
 		{"darwin", "/home/a/.config/clawctl/ai-policy", nil},
 		{"darwin", "/Library/Application Support/clawctl-policy-inbox/other", nil},
+		{"windows", "/ProgramData/clawctl-policy-inbox", safefile.Path{"ProgramData", "clawctl-policy-inbox"}},
 	} {
-		path, rule, ok := inboxPath(tc.os, tc.path)
+		const sid = "S-1-5-32-545"
+		path, rule, ok := inboxPath(tc.os, tc.path, sid)
 		same(t, ok, tc.home != nil)
 		same(t, rule.Home, tc.home)
+		if tc.os == "windows" {
+			same(t, rule.Owner, sid)
+		} else {
+			same(t, rule.Owner, "")
+		}
 		if ok {
 			same(t, "/"+strings.Join(path, "/"), tc.path)
 		}

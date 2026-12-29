@@ -49,6 +49,18 @@ func Rooted(dir string) *FS {
 	return fs
 }
 
+// NativePath renders a path for the task scheduler or a reboot deletion.
+func (fs *FS) NativePath(p Path) (string, bool) {
+	if len(p) == 0 || !validPath(p) {
+		return "", false
+	}
+	root := fs.roots[aipolicy.WindowsRoot(p[0])]
+	if root == "" {
+		return "", false
+	}
+	return filepath.Join(root, filepath.Join(p[1:]...)), true
+}
+
 func validName(name string) bool {
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `<>:"/\|?*`) {
 		return false

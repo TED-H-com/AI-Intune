@@ -1,4 +1,4 @@
-//go:build unix
+//go:build unix || windows
 
 package main
 
@@ -8,6 +8,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy/safefile"
@@ -162,39 +163,8 @@ func (tx *transaction) commit() (string, error) {
 			return "", err
 		}
 	}
-	if result := tx.admit(); result != "" {
-		return tx.abandon(result)
-	}
-	if err := tx.event("admitted"); err != nil {
-		return "", err
-	}
-	switch j.Op {
-	case "create":
-		err := tx.parent.RenameNoReplace(j.Temp, tx.name)
-		if err == safefile.ErrExist {
-			return tx.abandon("concurrent_change")
-		}
-		if err != nil {
-			finished, err := tx.parent.FinishLink(j.Temp, tx.name, j.TempIdentity)
-			if err != nil {
-				return "", errWrite
-			}
-			if !finished {
-				return tx.abandon("write_failed")
-			}
-		}
-	case "replace":
-		if err := tx.parent.Rename(j.Temp, tx.name); err != nil {
-			return tx.abandon("write_failed")
-		}
-	case "delete":
-		err := tx.parent.Remove(tx.name)
-		if err == safefile.ErrNotExist {
-			return tx.abandon("concurrent_change")
-		}
-		if err != nil {
-			return tx.abandon("write_failed")
-		}
+	if result, err := tx.commitWithRetry(); result != "" || err != nil {
+		return result, err
 	}
 	if err := tx.event("committed"); err != nil {
 		return "", err
@@ -214,6 +184,67 @@ func (tx *transaction) commit() (string, error) {
 		return "concurrent_change", tx.keepBefore()
 	}
 	return "", nil
+}
+
+// Each attempt needs fresh admission. Only a busy operation can be retried
+// with the existing journal and temporary file.
+func (tx *transaction) commitWithRetry() (string, error) {
+	j := &tx.j
+	for attempt := range 5 {
+		if attempt > 0 {
+			tx.sleep(200 * time.Millisecond)
+		}
+		if result := tx.admit(); result != "" {
+			return tx.abandon(result)
+		}
+		if err := tx.event("admitted"); err != nil {
+			return "", err
+		}
+		if err := tx.event("commit"); err == safefile.ErrBusy {
+			continue
+		} else if err != nil {
+			return "", err
+		}
+
+		var err error
+		switch j.Op {
+		case "create":
+			err = tx.parent.RenameNoReplace(j.Temp, tx.name)
+			if err == safefile.ErrExist {
+				return tx.abandon("concurrent_change")
+			}
+			if err != nil && err != safefile.ErrBusy {
+				finished, linkErr := tx.parent.FinishLink(j.Temp, tx.name, j.TempIdentity)
+				if linkErr == safefile.ErrBusy {
+					continue
+				}
+				if linkErr != nil {
+					return "", errWrite
+				}
+				if !finished {
+					return tx.abandon("write_failed")
+				}
+				return "", nil
+			}
+		case "replace":
+			err = tx.parent.Rename(j.Temp, tx.name)
+		case "delete":
+			var removed bool
+			removed, err = tx.parent.RemoveIf(tx.name, j.Before.Identity)
+			if err == safefile.ErrNotExist || (err == nil && !removed) {
+				return tx.abandon("concurrent_change")
+			}
+		}
+		switch err {
+		case nil:
+			return "", nil
+		case safefile.ErrBusy:
+			continue
+		default:
+			return tx.abandon("write_failed")
+		}
+	}
+	return tx.abandon("write_failed")
 }
 
 func (tx *transaction) admit() string {
