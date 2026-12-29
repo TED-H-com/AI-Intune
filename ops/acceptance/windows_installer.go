@@ -412,7 +412,8 @@ func readWindowsScheduler(work string) (windowsScheduler, error) {
 // stopWindowsTask removes the agent and OpenClaw gateway tasks and keeps the
 // agent's log with the run's other logs.
 func stopWindowsTask(work string) {
-	_, _ = powershell(work, "cleanup", `Get-ScheduledTask -TaskPath '\clawctl\' -ErrorAction SilentlyContinue | ForEach-Object {
+	// Only the policy run may remove its helper, and only if it installed it.
+	_, _ = powershell(work, "cleanup", `Get-ScheduledTask -TaskPath '\clawctl\' -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -ne 'clawctl-policy-helper' } | ForEach-Object {
   Stop-ScheduledTask -InputObject $_; Unregister-ScheduledTask -InputObject $_ -Confirm:$false }
 Remove-Item -LiteralPath "$env:LOCALAPPDATA\clawctl\acceptance-child.json" -Force -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process | Where-Object {
@@ -432,13 +433,15 @@ func powershell(work, name, script string) (string, error) {
 	return powershellWith(work, name, nil, script)
 }
 
+const windowsPowerShellPrelude = "$ProgressPreference = 'SilentlyContinue'\n$machineModules = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')\nif ($machineModules) { $env:PSModulePath = $machineModules }\n"
+
 // powershellWith is powershell with more environment variables, for a value
 // that must stay off the command line and out of the log.
 func powershellWith(work, name string, env []string, script string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), agentCmdLimit)
 	defer cancel()
 	cmd := processenv.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-		"$ProgressPreference = 'SilentlyContinue'\n$machineModules = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')\nif ($machineModules) { $env:PSModulePath = $machineModules }\n"+script)
+		windowsPowerShellPrelude+script)
 	cmd.Env = append(cmd.Env, env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

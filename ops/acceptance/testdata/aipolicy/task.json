@@ -1,0 +1,11 @@
+{
+  "UserId": "SYSTEM",
+  "LogonType": "ServiceAccount",
+  "RunLevel": "Highest",
+  "Triggers": [
+    {"Class":"MSFT_TaskBootTrigger","Enabled":true,"Interval":""},
+    {"Class":"MSFT_TaskTimeTrigger","Enabled":true,"Interval":"PT1M"}
+  ],
+  "LastRunTime": "2026-12-29T14:18:00.1234567Z",
+  "LastTaskResult": 0
+}

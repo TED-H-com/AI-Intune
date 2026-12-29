@@ -99,8 +99,8 @@ var nodeVersionLine = regexp.MustCompile(`^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(
 // openClawRunsHere says whether --openclaw-launchd can run with these
 // options on this machine: only the plain macOS run, whose Agent lives in a
 // home under the work directory and runs as the signed-in user.
-func openClawRunsHere(opts options) error {
-	if runtime.GOOS != "darwin" || opts.agent == "" || opts.keyed || opts.windowsInstaller {
+func openClawRunsHere(opts options, goos string) error {
+	if goos != "darwin" || opts.agent == "" || opts.keyed || opts.windowsInstaller {
 		return errors.New("--openclaw-launchd installs OpenClaw as a LaunchAgent through the Hub; run it on macOS with --agent alone")
 	}
 	if _, err := hubDatabase(opts.hub); err != nil {

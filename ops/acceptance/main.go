@@ -73,6 +73,11 @@
 // the node.exe the task started from AI-Intune's OpenClaw folder once it has
 // unregistered the tasks.
 //
+// With --ai-policy the macOS keyed installer and Windows installer runs
+// finish by installing the policy helper with the Hub's command. They time
+// delivery of a role, a grant to take over Claude Code managed settings and
+// the revocation, then purge the helper before stopping the Agent.
+//
 // Each run needs a new state directory and an empty work directory.
 package main
 
@@ -146,6 +151,8 @@ type evidence struct {
 	// OpenClaw is what installing and removing OpenClaw through the Hub
 	// proved, with --openclaw-launchd or --openclaw-task.
 	OpenClaw string
+	// AIPolicy records the helper's native triggers, deliveries and results.
+	AIPolicy []string
 }
 
 type options struct {
@@ -154,8 +161,42 @@ type options struct {
 	windowsInstaller bool
 	openClaw         bool
 	openClawTask     bool
+	aiPolicy         bool
 	work             string
 	hub              []string
+}
+
+var errUsage = errors.New("usage: acceptance (--agent PATH [--windows-installer [--openclaw-task] [--ai-policy] | --openclaw-launchd] | --keyed-installer [--ai-policy]) --work DIR -- HUB-COMMAND...")
+
+func validateOptions(opts options, goos string) error {
+	if opts.aiPolicy && !(goos == "darwin" && opts.keyed || goos == "windows" && opts.windowsInstaller) {
+		return errors.New("--ai-policy runs with --keyed-installer on macOS or --windows-installer on Windows")
+	}
+	oneAgentSource := (opts.agent != "") != opts.keyed
+	if !oneAgentSource || (opts.windowsInstaller && opts.agent == "") || opts.work == "" || len(opts.hub) == 0 {
+		return errUsage
+	}
+	if opts.keyed && goos != "darwin" {
+		return errors.New("--keyed-installer runs install-agent-macos.sh; run it on macOS")
+	}
+	if opts.windowsInstaller && goos != "windows" {
+		return errors.New("--windows-installer runs install-agent-windows.ps1; run it on Windows")
+	}
+	if opts.openClaw {
+		if err := openClawRunsHere(opts, goos); err != nil {
+			return err
+		}
+	}
+	if opts.openClawTask {
+		if err := openClawTaskRunsHere(opts, goos); err != nil {
+			return err
+		}
+	}
+	if opts.aiPolicy {
+		_, _, err := aiKeygenCommand(goos, opts.hub)
+		return err
+	}
+	return nil
 }
 
 func main() {
@@ -169,41 +210,27 @@ func main() {
 	flag.BoolVar(&opts.windowsInstaller, "windows-installer", false, "install --agent with install-agent-windows.ps1 and check the scheduled task (Windows)")
 	flag.BoolVar(&opts.openClaw, "openclaw-launchd", false, "after the other checks, have the Hub install, upgrade, fail to upgrade and remove a stand-in OpenClaw as AI-Intune's LaunchAgent (macOS, with --agent)")
 	flag.BoolVar(&opts.openClawTask, "openclaw-task", false, "after the --windows-installer checks, have the Hub install, upgrade, fail to upgrade and remove a stand-in OpenClaw in the gateway task the installer registered (Windows, with a Hub run through wsl.exe --exec)")
+	flag.BoolVar(&opts.aiPolicy, "ai-policy", false, "after the other checks, have the Hub install the AI policy helper, take over an administrator's Claude Code managed settings through a grant, revoke the role and uninstall the helper (macOS with --keyed-installer, Windows with --windows-installer)")
 	flag.StringVar(&opts.work, "work", "", "empty directory for logs, the token file and the agent's home")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: acceptance (--agent PATH [--windows-installer | --openclaw-launchd] | --keyed-installer) --work DIR -- HUB-COMMAND...")
+		fmt.Fprintln(os.Stderr, errUsage)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 	opts.hub = flag.Args()
-	oneAgentSource := (opts.agent != "") != opts.keyed
-	if !oneAgentSource || (opts.windowsInstaller && opts.agent == "") || opts.work == "" || len(opts.hub) == 0 {
-		flag.Usage()
-		os.Exit(2)
-	}
-	if opts.keyed && runtime.GOOS != "darwin" {
-		fmt.Fprintln(os.Stderr, "--keyed-installer runs install-agent-macos.sh; run it on macOS")
-		os.Exit(2)
-	}
-	if opts.windowsInstaller && runtime.GOOS != "windows" {
-		fmt.Fprintln(os.Stderr, "--windows-installer runs install-agent-windows.ps1; run it on Windows")
-		os.Exit(2)
-	}
-	if opts.openClaw {
-		if err := openClawRunsHere(opts); err != nil {
+	if err := validateOptions(opts, runtime.GOOS); err != nil {
+		if err != errUsage {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(2)
 		}
-	}
-	if opts.openClawTask {
-		if err := openClawTaskRunsHere(opts); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(2)
+		if err == errUsage || opts.aiPolicy {
+			flag.Usage()
 		}
+		os.Exit(2)
 	}
 	platform := runtime.GOOS + "/" + runtime.GOARCH
 	ev, err := run(opts)
 	if err != nil {
+		ev.printAIPolicy(platform)
 		fmt.Printf("acceptance %s: FAIL: %v\n", platform, err)
 		annotate("error", platform, err.Error())
 		os.Exit(1)
@@ -229,6 +256,14 @@ func main() {
 	for _, line := range lines {
 		fmt.Printf("acceptance %s: %s\n", platform, line)
 		annotate("notice", platform, line)
+	}
+	ev.printAIPolicy(platform)
+}
+
+func (ev evidence) printAIPolicy(platform string) {
+	for _, line := range ev.AIPolicy {
+		step("ai-policy:", line)
+		annotate("notice", platform, "ai-policy: "+line)
 	}
 }
 
@@ -275,7 +310,14 @@ func run(opts options) (evidence, error) {
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	setupCode, password := randomText(20), randomText(24)
 
-	hub, err := start("hub", opts.hub, hubEnv(port, setupCode), filepath.Join(work, "hub.log"))
+	var keyPath string
+	if opts.aiPolicy {
+		keyPath, err = generateAIKey(opts.hub)
+		if err != nil {
+			return evidence{}, fmt.Errorf("AI policy: %w", err)
+		}
+	}
+	hub, err := start("hub", opts.hub, hubEnv(port, setupCode, keyPath), filepath.Join(work, "hub.log"))
 	if err != nil {
 		return evidence{}, err
 	}
@@ -419,6 +461,22 @@ func run(opts options) (evidence, error) {
 		}
 		ev.OpenClaw += "; " + removed
 	}
+	if opts.aiPolicy {
+		policy := aiPolicyRun{hub: hc, machine: machineID, work: work}
+		err := policy.run()
+		ev.AIPolicy = policy.lines
+		if err != nil {
+			if policy.lastReport != "" {
+				step("ai-policy", policy.lastReport)
+			}
+			if opts.windowsInstaller {
+				for _, line := range logTail(filepath.Join(os.Getenv("LOCALAPPDATA"), "clawctl", "logs", "agent.log"), 25) {
+					step("agent", line)
+				}
+			}
+			return ev, fmt.Errorf("AI policy: %w", err)
+		}
+	}
 	return ev, nil
 }
 
@@ -558,14 +616,24 @@ func randomText(n int) string {
 	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)
 }
 
-func hubEnv(port int, setupCode string) []string {
+func hubEnv(port int, setupCode string, keyPath ...string) []string {
 	vars := map[string]string{
 		"CLAWCTL_AUTH_MODE":  "local",
 		"CLAWCTL_LISTEN":     fmt.Sprintf("127.0.0.1:%d", port),
 		"CLAWCTL_PUBLIC_URL": fmt.Sprintf("http://127.0.0.1:%d", port),
 		"CLAWCTL_SETUP_CODE": setupCode,
 	}
-	env := os.Environ()
+	const signingKey = "CLAWCTL_AI_POLICY_SIGNING_KEY"
+	if len(keyPath) > 0 && keyPath[0] != "" {
+		vars[signingKey] = keyPath[0]
+	}
+	var env []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if !strings.EqualFold(name, signingKey) && !strings.EqualFold(name, "WSLENV") {
+			env = append(env, kv)
+		}
+	}
 	names := make([]string, 0, len(vars))
 	for name, value := range vars {
 		env = append(env, name+"="+value)

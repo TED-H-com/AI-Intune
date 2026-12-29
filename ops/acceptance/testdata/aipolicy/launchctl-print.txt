@@ -1,0 +1,34 @@
+system/com.clawctl.policy-helper = {
+	active count = 0
+	path = /Library/LaunchDaemons/com.clawctl.policy-helper.plist
+	type = LaunchDaemon
+	state = not running
+
+	program = /usr/local/libexec/clawctl/clawctl-policy-helper
+	arguments = {
+		/usr/local/libexec/clawctl/clawctl-policy-helper
+		run
+	}
+
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	domain = system
+	minimum runtime = 10
+	exit timeout = 5
+	runs = 3
+	last exit code = 0
+
+	resource coalition = {
+		ID = 485
+		type = resource
+		state = active
+		active count = 1
+		name = com.clawctl.policy-helper
+	}
+
+	spawn type = daemon (3)
+	run interval = 60 seconds
+	properties = runatload | inferred program
+}

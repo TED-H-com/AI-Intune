@@ -253,6 +253,8 @@ jobs:
   # releases, and checks the scheduled task with Task Scheduler's own state;
   # the Hub then installs, upgrades, fails to upgrade and removes a stand-in
   # OpenClaw in the gateway task that installer registered.
+  # Both installer runs install the policy helper, apply a role, take over
+  # Claude Code settings through a grant, revoke the role and purge the helper.
   acceptance-hub:
     name: acceptance Hub
     runs-on: ubuntu-latest
@@ -266,10 +268,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Build the Hub and publish Linux and macOS agent bundles
+      - name: Build the Hub and publish Linux and macOS agent bundles and policy helpers for all three systems
         run: |
           set -euo pipefail
-          make hub agent-bundles agent-bundles-darwin VERSION=acceptance
+          make hub agent-bundles agent-bundles-darwin policy-helpers-windows VERSION=acceptance
           stage="$RUNNER_TEMP/acceptance-hub"
           install -d -m 700 "$stage/state"
           bash ops/publish-agent-bundles.sh --version acceptance --source-dir build --state-dir "$stage/state"
@@ -287,8 +289,8 @@ jobs:
     name: acceptance (${{ matrix.os }})
     needs: acceptance-hub
     runs-on: ${{ matrix.runner }}
-    # Windows took about 10 minutes before the Hub's OpenClaw jobs joined it.
-    timeout-minutes: 30
+    # Allow for the installer, OpenClaw jobs, helper triggers and Agent reports through revocation and uninstall.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -340,13 +342,13 @@ jobs:
           go run ./ops/acceptance --agent build/clawctl-agent --openclaw-launchd --work "$RUNNER_TEMP/work" \
             -- build/clawctl-hub --db "$RUNNER_TEMP/state/clawctl.sqlite"
 
-      - name: Install with the keyed installer and run acceptance (macOS)
+      - name: Run the keyed installer and apply an AI role through the policy helper (macOS)
         if: matrix.os == 'macos'
         run: |
           set -euo pipefail
           install -d -m 700 "$RUNNER_TEMP/keyed"
           tar -xf acceptance-hub/acceptance-hub.tar -C "$RUNNER_TEMP/keyed" state
-          go run ./ops/acceptance --keyed-installer --work "$RUNNER_TEMP/keyed/work" \
+          go run ./ops/acceptance --keyed-installer --ai-policy --work "$RUNNER_TEMP/keyed/work" \
             -- build/clawctl-hub --db "$RUNNER_TEMP/keyed/state/clawctl.sqlite"
 
       - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
@@ -396,11 +398,11 @@ jobs:
           go run ./ops/acceptance --agent build/clawctl-agent.exe --work "$env:RUNNER_TEMP\work" `
             wsl.exe -d Debian-13 --exec /root/acceptance/clawctl-hub --db /root/acceptance/state/clawctl.sqlite
 
-      - name: Install with install-agent-windows.ps1, check the scheduled task, and install and remove OpenClaw through the Hub (Windows)
+      - name: Run install-agent-windows.ps1, check the task, install and remove OpenClaw, and apply an AI role through the policy helper (Windows)
         if: matrix.os == 'windows'
         shell: pwsh
         run: |
-          go run ./ops/acceptance --windows-installer --openclaw-task --agent build/clawctl-agent.exe --work "$env:RUNNER_TEMP\installer" `
+          go run ./ops/acceptance --windows-installer --openclaw-task --ai-policy --agent build/clawctl-agent.exe --work "$env:RUNNER_TEMP\installer" `
             wsl.exe -d Debian-13 --exec /root/acceptance-installer/clawctl-hub --db /root/acceptance-installer/state/clawctl.sqlite
 
       - name: Upload Hub and agent logs
