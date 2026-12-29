@@ -33,7 +33,7 @@ The release workflow reads that section as the release notes, so keep the headin
 ### Fixed
 
 - Disk script jobs are delivered with their approved execution mode, so agents run them instead of refusing them.
-- Approved disk quarantine jobs complete on Linux agents instead of failing. The agent unit makes the agent user's home writable as one mount; other homes stay read-only. Upgrade each Linux agent with `ops/upgrade-agent.sh` to install the new unit. The agent runs these jobs as its user, which cannot read other users' open files, so the job skips each item with `holder_visibility_incomplete` and leaves it in place.
+- Approved disk quarantine jobs complete on Linux agents instead of failing. The agent unit makes the agent user's home writable as one mount; other homes stay read-only. Upgrade each Linux agent with `ops/upgrade-agent.sh` to install the new unit. The installer and `ops/upgrade-agent.sh` stop before any change when `HOME` is not the account's home directory in the passwd database or the account does not own that directory. The agent runs these jobs as its user, which cannot read other users' open files, so the job skips each item with `holder_visibility_incomplete` and leaves it in place.
 
 ## [v0.2.0] - 2026-12-29
 

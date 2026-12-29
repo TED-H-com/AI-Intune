@@ -901,6 +901,10 @@ agent_installer_complete_fixture() (
 	install_agent="$fixture/install-agent.sh"
 	sed -e "s#/usr/bin/podman#$mock/podman#g" -e "s#/sys/fs/selinux/enforce#$fixture/selinux-enforce#g" "$INSTALL_AGENT" >"$install_agent"
 	chmod 0755 "$install_agent"
+	# The fixture account's passwd home is the fixture home in both modes.
+	printf '#!/usr/bin/env bash\nprintf "fixture:x:%%s:%%s::%%s:/bin/bash\\n" "$(id -u)" "$(id -g)" "$AGENT_TEST_HOME"\n' >"$mock/getent"
+	chmod 0755 "$mock/getent"
+	export AGENT_TEST_HOME="$home"
 	if [[ ${1:-} == root ]]; then
 		# Exercise root dispatch without requiring root or touching a host account.
 		printf '%s\n' '#!/usr/bin/env bash' 'exit 93' >"$mock/sudo"
@@ -910,11 +914,9 @@ agent_installer_complete_fixture() (
 			'shift 3; exec "$@"' >"$mock/runuser"
 		chmod 0755 "$mock/runuser"
 		sed -i 's/\[\[ $EUID == 0 \&\&/[[ 0 == 0 \&\&/' "$install_agent"
-		printf '#!/usr/bin/env bash\nprintf "fixture:x:%%s:%%s::%%s:/bin/bash\\n" "$(id -u)" "$(id -g)" "$AGENT_TEST_HOME"\n' >"$mock/getent"
 		printf '%s\n' '#!/usr/bin/env bash' 'args=(); while (($#)); do case "$1" in -o|-g) shift 2 ;; *) args+=("$1"); shift ;; esac; done; exec /usr/bin/install "${args[@]}"' >"$mock/install"
 		printf '%s\n' '#!/usr/bin/env bash' 'if [[ ${1:-} == TARGET_USER=* ]]; then exit 0; fi; exec /usr/bin/env "$@"' >"$mock/env"
-		chmod 0755 "$mock/getent" "$mock/install" "$mock/env"
-		export AGENT_TEST_HOME="$home"
+		chmod 0755 "$mock/install" "$mock/env"
 		install_flags=(--user "$(id -un)")
 	fi
 
@@ -1350,6 +1352,31 @@ install_agent_user_account_fixture() {
 	HOME="$fixture/home" USER="fixture-user" PATH="$mock:$PATH" \
 		"$install_agent" --user "$account" --hub http://100.64.0.1:8787
 }
+
+# A HOME that is not the account's passwd home, or a home another account owns,
+# stops the installer before it writes a file or calls sudo.
+agent_installer_home_fixture() (
+	local fixture="$TMP/agent-installer-home-$1" mock home passwd_home rc=0
+	mock="$fixture/mock"
+	rm -rf "$fixture"
+	mkdir -p "$mock" "$fixture/home" "$fixture/passwd-home"
+	chmod 0700 "$fixture/home" "$fixture/passwd-home"
+	case "$1" in
+		caller-home) home="$fixture/home" passwd_home="$fixture/passwd-home" ;;
+		unowned-home) home=/etc passwd_home=/etc ;;
+		*) return 99 ;;
+	esac
+	printf '%s\n' '#!/usr/bin/env bash' 'printf "sudo %s\n" "$*" >>"$AGENT_TEST_LOG"' >"$mock/sudo"
+	printf '#!/usr/bin/env bash\nprintf "fixture:x:%%s:%%s::%%s:/bin/bash\\n" "$(id -u)" "$(id -g)" "$AGENT_TEST_HOME"\n' >"$mock/getent"
+	chmod 0755 "$mock/sudo" "$mock/getent"
+	HOME="$home" USER="fixture-user" AGENT_TEST_LOG="$fixture/calls" AGENT_TEST_HOME="$passwd_home" PATH="$mock:$PATH" \
+		CLAWCTL_SYSTEM_BIN_DIR="$fixture/system-bin" CLAWCTL_SYSTEM_UNIT_DIR="$fixture/system-unit" \
+		"$INSTALL_AGENT" --hub http://100.64.0.1:8787 >"$fixture/output" 2>&1 || rc=$?
+	[[ ! -e "$fixture/calls" && ! -e "$fixture/system-bin" && ! -e "$fixture/system-unit" ]] || return 98
+	[[ -z "$(find "$fixture/home" "$fixture/passwd-home" -mindepth 1 -print -quit)" ]] || return 97
+	cat "$fixture/output"
+	return "$rc"
+)
 
 # Write the smallest agent binary whose header the publisher accepts for OS/ARCH.
 write_agent_stub() {
@@ -2036,6 +2063,11 @@ expect 'root install names a --user account that does not exist and how to conti
 	test "$output" = 'Account absent-agent does not exist on this host. Create it, or run the command again with --user and an existing account.'
 run install_agent_user_account_fixture root
 expect 'root install refuses root as the --user account' 1 test "$output" = 'Choose a non-root agent account'
+run agent_installer_home_fixture caller-home
+expect 'agent installer refuses a HOME that is not the account passwd home' 1 \
+	test "$output" = "HOME=$TMP/agent-installer-home-caller-home/home is not the home directory of $(id -un). Sign in as $(id -un) and run the installer again."
+run agent_installer_home_fixture unowned-home
+expect 'agent installer refuses a home the account does not own' 1 test "$output" = 'Choose an account that owns its home directory.'
 
 upgrade_agent_sudo_fixture() (
   local mode=$1 fixture="$TMP/upgrade-sudo-$1" script
@@ -2046,7 +2078,14 @@ upgrade_agent_sudo_fixture() (
   chmod 0600 "$HOME/.config/clawctl/agent.json"
   touch "$HOME/.local/bin/clawctl-agent.new" "$HOME/.config/systemd/user/clawctl-hermes.service.new" "$HOME/.config/systemd/user/openclaw-gateway.service.new"
   cp "$AGENT_UNIT" "$HOME/.local/share/clawctl/clawctl-agent.service.new"
-  eval "$(sed -n '/^remote_script() {$/,/^upgrade_local() {$/p' "$UPGRADE_AGENT" | sed '$d')"
+  # The account's passwd home: another folder, or a link to a folder the
+  # account does not own, for the two refusals.
+  export UPGRADE_PASSWD_HOME="$HOME"
+  case "$mode" in
+    caller-home) mkdir -p "$fixture/passwd-home"; UPGRADE_PASSWD_HOME="$fixture/passwd-home" ;;
+    unowned-home) ln -s /etc "$fixture/etc-home"; HOME="$fixture/etc-home" UPGRADE_PASSWD_HOME="$fixture/etc-home" ;;
+  esac
+  eval "$(sed -n '/^agent_home_contract() {$/,/^upgrade_local() {$/p' "$UPGRADE_AGENT" | sed '$d')"
   # Run the actual remote body, which the local path also uses. Stop after the
   # service restart: the remaining checks concern Hub readiness, not sudo.
   script="$(remote_script)"
@@ -2096,8 +2135,24 @@ upgrade_agent_sudo_fixture() (
   timeout() { [[ $# == 3 && $1 == 5 && $2 == "$HOME/.local/bin/clawctl-agent.new" && $3 == version ]] || return 90; echo test-version; }
   selinuxenabled() { return 1; }
   restorecon() { echo 'Unexpected restorecon' >&2; return 90; }
-  export -f sudo cmp systemctl id timeout selinuxenabled restorecon
-  local result=0
+  getent() {
+    [[ $# == 2 && $1 == passwd && $2 == agenttest ]] || return 90
+    printf 'agenttest:x:1001:1001::%s:/bin/bash\n' "$UPGRADE_PASSWD_HOME"
+  }
+  export -f sudo cmp systemctl id timeout selinuxenabled restorecon getent
+  local result=0 refusal
+  if [[ $mode == caller-home || $mode == unowned-home ]]; then
+    refusal="HOME is not the agent account's home directory: $HOME"
+    [[ $mode == caller-home ]] || refusal="Agent home is not a directory the agent account owns: $HOME"
+    # The preflight before any transfer and the remote body both stop before
+    # sudo and before they create a folder.
+    bash -s <<<"$(current_agent_contract)" >"$fixture/contract-output" 2>&1 && return 114
+    [[ "$(cat "$fixture/contract-output")" == "$refusal" ]] || return 115
+    bash -s test-version <<<"$script" >"$fixture/output" 2>&1 && return 116
+    [[ "$(cat "$fixture/output")" == "$refusal" ]] || return 117
+    [[ ! -e "$UPGRADE_SUDO_LOG" && ! -e "$fixture/home/.local/share/clawctl/openclaw" ]] || return 118
+    return 0
+  fi
   bash -s test-version <<<"$script" >"$fixture/output" 2>&1 || result=$?
   [[ ! -e "$UPGRADE_SUDO_LOG.unexpected" ]] || return 90
   if [[ $mode == denied || $mode == mv-denied || $mode == reload-failed || $mode == load-mismatch ]]; then
@@ -2141,7 +2196,7 @@ upgrade_agent_sudo_fixture() (
   fi
   grep -Fxq -- '-n systemctl restart clawctl-agent.service' "$UPGRADE_SUDO_LOG" || return 104
 )
-for upgrade_mode in identical changed disabled denied mv-denied reload-failed load-mismatch pending-reload; do
+for upgrade_mode in identical changed disabled denied mv-denied reload-failed load-mismatch pending-reload caller-home unowned-home; do
   run upgrade_agent_sudo_fixture "$upgrade_mode"
   expect "agent upgrade narrow sudo contract: $upgrade_mode" 0 is_silent
 done

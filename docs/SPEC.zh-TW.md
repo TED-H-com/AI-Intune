@@ -152,7 +152,7 @@ MemoryMax=256M
 WantedBy=multi-user.target
 ```
 
-`ReadWritePaths` 只列 Agent 使用者的 home，而且是一個掛載點。核准的磁碟隔離把 home 裡的項目 rename 到 `~/.local/state/ai-intune/quarantine`，跨掛載點的 rename 會被核心拒絕。`ProtectHome=read-only` 讓其他使用者的 home、`/root` 與 `/run/user` 維持唯讀。
+`ReadWritePaths` 只列 Agent 使用者的 home，而且是一個掛載點。核准的磁碟隔離把 home 裡的項目 rename 到 `~/.local/state/ai-intune/quarantine`，跨掛載點的 rename 會被核心拒絕。`ProtectHome=read-only` 讓其他使用者的 home、`/root` 與 `/run/user` 維持唯讀。`install-agent.sh` 與 `upgrade-agent.sh` 依帳號的 passwd 項目渲染 home：`HOME` 與它不同，或解析後的目錄不屬於該帳號時，兩者在任何變更之前停止。
 
 `WatchdogSec` **只認心跳 goroutine**。心跳與工作執行分成兩條 goroutine：工作那條 deadlock 時，心跳仍然要能報「我卡在 job X 的 phase Y 已經 N 秒」，而不是整個 unit 被 watchdog 打死然後看起來像正常重啟。
 

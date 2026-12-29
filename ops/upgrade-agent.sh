@@ -71,9 +71,22 @@ arch_binary() {
   esac
 }
 
-current_agent_contract() {
+# Both scripts that run on the machine start here. The agent unit makes this
+# home writable as one mount, so HOME must be the account's passwd home and a
+# directory the account owns before any path is derived from it.
+agent_home_contract() {
   cat <<'EOS'
-set -Eeuo pipefail
+account_home="$(getent passwd "$(id -un)" | cut -d: -f6)" || account_home=""
+[[ -n "$account_home" && "$HOME" == "$account_home" ]] || { echo "HOME is not the agent account's home directory: $HOME" >&2; exit 1; }
+home_root="$(readlink -f -- "$HOME")" || home_root=""
+[[ -n "$home_root" && -d "$home_root" && -O "$home_root" ]] || { echo "Agent home is not a directory the agent account owns: $HOME" >&2; exit 1; }
+EOS
+}
+
+current_agent_contract() {
+  printf '%s\n' 'set -Eeuo pipefail'
+  agent_home_contract
+  cat <<'EOS'
 config="$HOME/.config/clawctl/agent.json"
 bin="${CLAWCTL_SYSTEM_BIN_DIR:-/usr/local/bin}/clawctl-agent"
 legacy_bin="$HOME/.local/bin/clawctl-agent"
@@ -105,9 +118,10 @@ EOS
 }
 
 remote_script() {
+  # shellcheck disable=SC2016
+  printf '%s\n' 'set -Eeuo pipefail' 'want=$1'
+  agent_home_contract
   cat <<'EOS'
-set -Eeuo pipefail
-want=$1
 bin="$HOME/.local/bin/clawctl-agent"
 system_bin_dir="${CLAWCTL_SYSTEM_BIN_DIR:-/usr/local/bin}"
 system_bin="$system_bin_dir/clawctl-agent"

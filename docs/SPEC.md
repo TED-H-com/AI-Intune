@@ -152,7 +152,7 @@ MemoryMax=256M
 WantedBy=multi-user.target
 ```
 
-`ReadWritePaths` names only the agent user's home, as one mount. An approved disk quarantine renames items inside the home into `~/.local/state/ai-intune/quarantine`, and the kernel refuses a rename across mounts. `ProtectHome=read-only` keeps other users' homes, `/root` and `/run/user` read-only.
+`ReadWritePaths` names only the agent user's home, as one mount. An approved disk quarantine renames items inside the home into `~/.local/state/ai-intune/quarantine`, and the kernel refuses a rename across mounts. `ProtectHome=read-only` keeps other users' homes, `/root` and `/run/user` read-only. `install-agent.sh` and `upgrade-agent.sh` render the home from the account's passwd entry: they stop before any change when `HOME` differs from it or the account does not own the resolved directory.
 
 `WatchdogSec` **trusts only the heartbeat goroutine**. Heartbeat and job execution are two separate goroutines. When the job goroutine deadlocks, the heartbeat must still be able to report "I have been stuck in phase Y of job X for N seconds". The watchdog must not kill the whole unit so that it looks like a normal restart.
 

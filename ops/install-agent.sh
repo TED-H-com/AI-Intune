@@ -438,6 +438,16 @@ if [[ "$UNAME_S" != Linux ]]; then
   esac
   fail "This installer requires Linux"
 fi
+# The agent unit makes this home writable as one mount, so it must be the
+# account's passwd home and a directory the account owns.
+if [[ -z "$TARGET_AGENT_USER" ]]; then
+  PASSWD_HOME="$(getent passwd "$AGENT_USER" | cut -d: -f6)" || PASSWD_HOME=""
+  [[ -n "$PASSWD_HOME" && "$AGENT_HOME" == "$PASSWD_HOME" ]] ||
+    fail "HOME=$AGENT_HOME is not the home directory of $AGENT_USER. Sign in as $AGENT_USER and run the installer again."
+fi
+AGENT_HOME_ROOT="$(readlink -f -- "$AGENT_HOME")" || AGENT_HOME_ROOT=""
+[[ -n "$AGENT_HOME_ROOT" && -d "$AGENT_HOME_ROOT" && "$(stat -c '%u' -- "$AGENT_HOME_ROOT")" == "$AGENT_UID" ]] ||
+  fail "Choose an account that owns its home directory."
 command -v systemctl >/dev/null || fail "systemd is required"
 command -v loginctl >/dev/null || fail "systemd-logind is required"
 if [[ -z "$TARGET_AGENT_USER" ]]; then
