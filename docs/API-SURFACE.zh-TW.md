@@ -5,7 +5,7 @@
 > 這是控制面 parity 的帳本，不是行銷功能表。只要正常操作仍只有 CLI，
 > 就留在「缺口」欄；高風險不是把入口藏起來，而是補 RBAC、preview、確認、
 > 冪等與 audit。共同成功語意見 [CONTROL-PLANE-CONTRACT.md](CONTROL-PLANE-CONTRACT.md)。
-> 逐一對照 481 個 HTTP operations（42 non-operator＋439 operator；209 條 operator JSON）、
+> 逐一對照 484 個 HTTP operations（42 non-operator＋442 operator；210 條 operator JSON）、
 > native Store、UI／CLI 與 Intune-style submenu 的完整清單，
 > 見 [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md)。
 
@@ -25,7 +25,7 @@ is off by default and uses its own signature/secret boundary. See [CHANNELS.md](
 
 ## Public local-account routes (Autopilot)
 
-這六項操作已計入上方的 481 項操作（42 項 non-operator、439 項 operator）。功能清單與控制面合約排除這六項公開帳號操作，共計 475 項。在 `tailscale` 模式下，帳號路由回傳 404。在 `local` 或 `both` 模式下，這些路由將 Host 限定為 `CLAWCTL_PUBLIC_URL`，使用鎖定的安全標頭和 Go CrossOriginProtection，無須既有的操作人員工作階段。
+這六項操作已計入上方的 484 項操作（42 項 non-operator、442 項 operator）。功能清單與控制面合約排除這六項公開帳號操作，共計 478 項。在 `tailscale` 模式下，帳號路由回傳 404。在 `local` 或 `both` 模式下，這些路由將 Host 限定為 `CLAWCTL_PUBLIC_URL`，使用鎖定的安全標頭和 Go CrossOriginProtection，無須既有的操作人員工作階段。
 
 | Method | Route | Authority / behavior |
 |---|---|---|
@@ -171,7 +171,7 @@ noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規�
 | `POST` | `/v1/operator/machines/{id}/credential-revocation-preview` | revoke review | `machine credential --revoke --preview` | `admin`; exact `{}`; refuses a machine with no working credential; a retired machine can still be revoked |
 | `POST` | `/v1/operator/machines/{id}/credential-revocations` | revoke confirm | `machine credential --revoke --reason R --confirm-name NAME` | `admin`; `{confirm_display_name, preview_digest, reason}` and `Idempotency-Key`; wrong name `428 AGENT_CREDENTIAL_CONFIRMATION_MISMATCH`; clears every credential at once, and an open terminal link closes within 5 seconds |
 | `GET` | `/v1/operator/audit-events` | `/audit` SSR 共用同一 operator service | `audit [list] [--audit-id ID]` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `machine_name` 為裝置目前名稱，查無裝置時為 `null`。`audit_id`（正整數）與 machine/action/outcome/principal/capability/source-kind/correlation/time/denials filters、1..100 limit 與 filter-bound cursor；explicit safe allowlist、creation-ceiling live keyset 與 bounded denial sampling |
-| `GET` | `/v1/operator/reports` | `/reports` 落地頁共用同一 operator service | `report list`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的報告清單。每一份報告說出自己回答什麼、範圍多大、看得到多遠、能不能整份匯出。「看得到多遠」讀的是這台 Hub 現行的保留期，並取它與該報告單次讀取上限的較小者；不接受任何 query parameter |
+| `GET` | `/v1/operator/reports` | `/reports` 落地頁共用同一 operator service | `report list`（`--json` 出同一份 DTO） | `view`；`schema_version=7` 的報告清單。每一份報告說出自己回答什麼、範圍多大、看得到多遠、能不能整份匯出。「看得到多遠」讀的是這台 Hub 現行的保留期，並取它與該報告單次讀取上限的較小者；不接受任何 query parameter |
 | `GET` | `/v1/operator/daily-report` | — | `report` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `view`；`schema_version=1` 的每日報告本文預覽。`since_seconds` 只接受 canonical 整數 1..2592000，預設 86400；回 Hub 的整秒評估時刻、窗起點、秒數與 exact notification body。GET 不送出通知也不寫推播紀錄；官方 client 重驗時間窗、64 KiB 本文上限、UTF-8、結尾換行與終端控制字元 |
 | `GET` | `/v1/operator/machines/{id}/timeline` | machine detail 的「事件時間軸」 | `machine timeline --machine <name-or-id>`（`--json`／`--csv`） | `view`；`schema_version=1`、1..30 天（預設 7）的單機事件時間軸。名冊、健康判定、工作單與操作員動作由新到舊排成一條，每一列都來自該頁自己在用的讀取器，不另外重查；每一個來源各自交代讀到幾列與有沒有讀完這段期間；窗的兩端取整秒以對齊稽核的時間篩選。操作員動作的 `href` 依 `audit_id` 選取單筆記錄，保留裝置與期間，並以 `#audit-<id>` 跳至該列。期間選單、套用與匯出都保留指定天數。每個未讀完的來源在 CSV 檔尾各有一列 `incomplete` 與英文提示。操作員動作未讀完時，網頁與 CSV 都會連至同一裝置、同一期間的所有稽核記錄 |
 | `GET` | `/v1/operator/data-disclosure` | `/tenant/data` 揭露面共用同一 operator catalogue | `data`（`--json` 出同一份 DTO） | `view`；`schema_version=1` 的資料揭露面。20 類資料涵蓋 67 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。每類列出內容、來源、自由文字、保留期、退役後的影響和查看頁面。`timed` 包含磁碟清理和迴圈。Hub 會列出目前的迴圈視窗秒數。不接受查詢參數 |
@@ -190,6 +190,7 @@ noop、裝置同步與收集診斷的預覽，在裝置依裝置頁的同一規�
 | `POST` | `/v1/operator/enrollment-limit` | review confirm | `enrollment-limit --set N --reason R` 或 `--clear --reason R` | `admin`；要求 preview digest、`expected_revision` 與 `Idempotency-Key`，fresh/replay 均回 `200`。取消上限是把 `limit_set` 寫成 0 的一次 upsert，不是刪列：`revision` 只往前走，才不會在設了又取消之後把一份過期的預覽重新變成有效的；replay 回的是今天的上限，不是當時改成什麼。preview 過期回 `412`，開票撞上限回 `409`——那是機隊現在的事實，不是送錯的 request |
 | `GET` | `/v1/operator/changes` | `/reports/changes` SSR 共用同一 operator service | `report changes` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | exact machine/repeatable kind/subject、`(from,to]` 秒精度 window、1..100 limit 與 filter-bound cursor；transition + endpoint-delta typed safe DTO，明列 retention/malformed/registry/state coverage |
 | `GET` | `/v1/operator/tickets` | `/reports/tickets` 與 CSV 匯出共用同一 operator service | `tickets` 預設由 deterministic discovery 走 HTTP；支援 text/JSON/CSV，`--db` 僅 stopped-service break-glass | 1..30 天固定 `[from,to]` Hub received-time snapshot、opaque provider filter、100 providers 與 per-field evidence bounds、250,000 rows／32 MiB candidate budget；completed 與 verified 分開 |
+| `GET` | `/v1/operator/usage` | `/reports/usage`、`/reports/usage.csv` 和機器頁面的「AI 用量」 | `report usage`，可加 `--json` 或 `--csv` | `view`，可用服務權杖。依機器彙總 Claude Code 與 OpenClaw 用量。可用 `days` 選擇含今天的 1 至 30 個 UTC 日，預設 7 天。指定 `machine` 可查看單機每日明細。 |
 | `GET` | `/v1/operator/tailnet` | `/settings/tailnet` SSR 共用同一 in-process operator service | `tailnet` 預設由 deterministic discovery 走 HTTP；`--db` 僅 stopped-service break-glass | `view`；stable node ID、source observation time、peer count、未納管／在線無心跳／退役仍在線與 active ignore rules；來源不可用不冒充空清單，且仍回傳可管理的本地 ignore rules |
 | `POST` | `/v1/operator/tailnet/peer-ignore-preview` | Tailnet Settings ignore/unignore review | `tailnet ignore|unignore --preview` 或 apply 前自動預覽 | `admin`；固定 stable peer ID、hostname snapshot、目前/套用後狀態、1..366 天 expiry、reason、revision 與 digest |
 | `PUT` | `/v1/operator/tailnet/peer-ignores/{id}` | typed hostname confirm | `tailnet ignore|unignore --confirm-hostname ... --reason ...`；`--db` 僅 stopped-service break-glass | `admin`；expected revision、preview digest 與 `Idempotency-Key`；rule、immutable receipt、structured audit 同 transaction，fresh/replay 均回 `200` |
@@ -534,6 +535,7 @@ machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root 
 | 軟體清查 | ✅ | ✅ | ✅ | 只讀 Hub 已經持有的 `cli_tool` 觀測，不新增任何要 agent 自己說「我做到了」的欄位；「沒有觀測」與「沒有安裝」分成兩種狀態；總覽那張表已改讀同一份 operator projection，`internal/web/toolmatrix.go` 已移除；`schema_version=2` 起每一格再帶「那個版號講的是不是正在跑的那一份」，2026-09-12 實測 17 格裝著的沒有一格量的是正在跑的那一份 |
 | 每機安裝狀態（指派意圖 vs 觀測）| ✅ | ✅ | ✅ | 比的是 Hub 自己知道的兩件事：最後一筆安裝意圖，跟最新一筆工具觀測。意圖的解析與 agent 收到的那一筆同規則（machine ∪ channel 取最大 revision，計數器 key 是資源不是 scope），所以頁面不會跟機器實際收到的不一致；noop 診斷單不算安裝意圖。對不起來拆成五種各有下一步的答案，不併成一個「未知」；「指派的比看到的舊」不講成失敗——指派以外的安裝路徑這個 Hub 看不到，那句限制隨報告送到每一個平面 |
 | 錯誤記錄 | ✅ | ✅ | ✅ | [報告 → 錯誤記錄](ERROR_API.zh-TW.md#操作員查詢)、四個 `/v1/operator/error-records/` 端點和 `report errors` 可查詢 Hub 在過去 24 小時、7 天或 30 天收到的記錄。 |
+| AI 用量 | 是 | 是 | 是 | 在「報告」的「AI 用量」、`GET /v1/operator/usage`、`report usage` 或操作員 Agent 的 `usage` 工具查看各機器的詞元總計或單機每日明細。 |
 | 發佈的 vs 指派的（profile 發佈 vs 指派） | ✅ | ✅ | ✅ | Web、CSV 匯出、報告落地頁與子選單那一列、JSON API、`report profile` 子命令與 store 讀取器（`FleetProfileAssignments`、`FleetIntentVersions`）都已交付。一列是「一份已發佈的 revision × 它點名的一個套件版本」，不是一台機器一列——後者會讓一份一台都沒指派的 profile 在匯出檔裡一列都沒有，而那正是這份報告存在的理由。用戶端自己把每一格重數一次，連「這一列該是哪一種狀態」都自己算——那四種狀態只差一句話。缺的只剩部署 |
 | active agent credential rotate／revoke | ✅ machine page credential panel＋review | ✅ GET＋rotation/revocation preview/apply | ✅ `machine credential [--rotate|--revoke]` HTTP | Catalogue kinds `rotate_credential`／`revoke_credential`. Rotate: preview, reason, digest, `Idempotency-Key`, audit; the Agent rotates at its next check-in and the old credential stops 10 minutes after the new one is first used. Revoke adds a typed display name and refuses the Agent at once; the registry row and history stay and the way back is a new enrollment ticket. Not the pending-ticket revoke above |
 | retire / unretire | ✅ machine detail＋preview/confirm | ✅ GET/preview/PUT | ✅ `machine lifecycle` HTTP／break-glass | Retire preview 明列當下開啟的終端工作階段數與套用時仍開啟者會結束；count 不綁 digest/receipt。獨立 revision、typed confirm/reason、active-job blocker、atomic event/receipt/audit 已實作並經合約測試；`c91695b` 已 live 驗收（retired→retired no-op 與 CLI/JSON replay） |

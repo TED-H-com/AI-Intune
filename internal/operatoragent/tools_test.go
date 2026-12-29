@@ -81,6 +81,10 @@ func (f *fakeHub) SoftwareReport(context.Context) (operator.SoftwareReport, erro
 	f.call("SoftwareReport")
 	return operator.SoftwareReport{}, nil
 }
+func (f *fakeHub) UsageReport(_ context.Context, machine string, days int) (store.UsageReport, error) {
+	f.call("UsageReport:" + machine + ":" + strconv.Itoa(days))
+	return store.UsageReport{}, nil
+}
 func (f *fakeHub) AIPolicyReport(_ context.Context, machine string) (store.AIPolicyReport, error) {
 	f.call("AIPolicyReport:" + machine)
 	return store.AIPolicyReport{}, nil
@@ -423,6 +427,28 @@ func TestHubAPIErrorCodeIsPreserved(t *testing.T) {
 	}
 }
 
+func TestUsageTool(t *testing.T) {
+	tools := ToolsFor([]string{"GET /v1/operator/usage"})
+	if len(tools) != 1 || tools[0].Name != "usage" || !tools[0].Annotations.ReadOnlyHint || tools[0].Annotations.DestructiveHint {
+		t.Fatal("expected read-only usage tool")
+	}
+	f := &fakeHub{}
+	svc := &Service{Hub: f}
+	for input, want := range map[string]string{`{"machine_id":"m","days":30}`: "UsageReport:m:30", `{}`: "UsageReport::0"} {
+		if _, err := svc.Call(t.Context(), "usage", json.RawMessage(input)); err != nil || !f.called(want) {
+			t.Fatalf("%s: %v", input, err)
+		}
+	}
+	for _, input := range []string{`{"extra":true}`, `{"days":0}`, `{"days":31}`, `{"days":null}`, `{"machine_id":""}`} {
+		if _, err := svc.Call(t.Context(), "usage", json.RawMessage(input)); err == nil {
+			t.Fatal(input)
+		}
+	}
+	if len(f.calls) != 2 {
+		t.Fatal(f.calls)
+	}
+}
+
 func TestAIPolicyTool(t *testing.T) {
 	tools := ToolsFor([]string{"GET /v1/operator/ai-policy"})
 	if len(tools) != 1 || tools[0].Name != "ai_policy" || !tools[0].Annotations.ReadOnlyHint || tools[0].Annotations.DestructiveHint {
@@ -510,7 +536,7 @@ func TestToolNamesAreUnique(t *testing.T) {
 		}
 		seen[tool.Name] = true
 	}
-	for _, name := range []string{"fleet_overview", "machine_evidence", "jobs_list", "software_report", "compliance", "ai_policy", "rollout_expand", "enroll_ticket_create", "profile_assignment_apply"} {
+	for _, name := range []string{"fleet_overview", "machine_evidence", "jobs_list", "software_report", "compliance", "ai_policy", "usage", "rollout_expand", "enroll_ticket_create", "profile_assignment_apply"} {
 		if !seen[name] {
 			t.Fatalf("missing %s", name)
 		}

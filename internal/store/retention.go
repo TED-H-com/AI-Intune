@@ -151,13 +151,17 @@ const (
 	RetentionErrorRecords RetentionClass = "error_records"
 )
 
+const UsageRetention = 90 * 24 * time.Hour
+
 func (c RetentionClass) horizon(p RetentionPolicy) time.Duration {
 	switch c {
 	case RetentionObservations:
 		return p.Observations
 	case RetentionCheckins:
 		return p.Checkins
-	case RetentionFindings, RetentionAIPolicy, RetentionUsage:
+	case RetentionUsage:
+		return UsageRetention
+	case RetentionFindings, RetentionAIPolicy:
 		return 90 * 24 * time.Hour
 	case RetentionErrorRecords:
 		return ErrorRetention

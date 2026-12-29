@@ -695,6 +695,56 @@
 </div>
 {{end}}
 
+{{with .MachineUsage}}
+{{$usage := .}}{{$l := $.Locale}}
+<h2 id="ai-usage" class="section-anchor" tabindex="-1">{{$l.T "machine.usage.heading"}}</h2>
+<div class="panel">
+  <dl class="facts">
+    <dt>{{$l.T "machine.usage.collection"}}</dt><dd>{{$l.Text .Receiver}}</dd>
+    <dt>{{$l.T "machine.usage.claude"}}</dt><dd>{{$l.Text .Claude}}</dd>
+    <dt>{{$l.T "machine.openclaw.heading"}}</dt><dd>{{$l.Text .OpenClaw}}</dd>
+  </dl>
+  {{if .Rows}}
+  <div class="table-scroll" role="region" aria-label="{{$l.T "machine.usage.table"}}" tabindex="0">
+  <table>
+    <caption class="sr-only">{{$l.T "machine.usage.table"}}</caption>
+    <thead><tr>
+      <th>{{$l.T "usage.col.day"}}</th>
+      {{if .ShowClaude}}
+      <th>{{$l.T "usage.col.input"}}</th><th>{{$l.T "usage.col.cache_read"}}</th><th>{{$l.T "usage.col.cache_write"}}</th>
+      <th>{{$l.T "usage.col.output"}}</th><th>{{$l.T "usage.col.sessions"}}</th>
+      {{end}}
+      {{if .ShowOpenClaw}}
+      <th>{{$l.T "usage.col.runs"}}</th><th>{{$l.T "usage.col.failed"}}</th><th>{{$l.T "usage.col.tokens"}}</th>
+      {{end}}
+      <th>{{$l.T "usage.col.total"}}</th>
+    </tr></thead>
+    <tbody>
+    {{range .Rows}}
+    <tr>
+      <th scope="row">{{if .Day}}{{.Day}}{{else}}{{$l.T "usage.period_row"}}{{end}}</th>
+      {{if $usage.ShowClaude}}
+      {{with .Claude}}<td>{{.InputUncached}}</td><td>{{.CacheRead}}</td><td>{{.CacheWrite}}</td><td>{{.Output}}</td><td>{{.Sessions}}</td>
+      {{else}}<td colspan="5">{{$l.T "usage.state.no_data"}}</td>{{end}}
+      {{end}}
+      {{if $usage.ShowOpenClaw}}
+      {{with .OpenClaw}}<td>{{.Runs}}</td><td>{{.Failed}}</td><td>{{.Tokens}}</td>
+      {{else}}<td colspan="3">{{$l.T "usage.state.no_data"}}</td>{{end}}
+      {{end}}
+      <td>{{if .TotalTokens}}{{.TotalTokens}}{{else}}{{$l.T "usage.state.no_data"}}{{end}}{{if and (not .Day) $usage.Partial}} <span>{{$l.T "usage.state.partial"}}</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+  <div class="command-bar">
+    <a href="/reports/usage">{{$l.T "machine.usage.report"}}</a>
+    <a class="button secondary" href="{{.ExportHref}}">{{$l.T "usage.export"}}</a>
+  </div>
+</div>
+{{end}}
+
 {{template "machine_checks" .}}
 <h2 id="jobs" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.jobs.heading"}}</h2>
 <div class="panel table-panel" role="region" aria-label="{{$.Locale.T "machine.jobs.heading"}}" tabindex="0">

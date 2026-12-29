@@ -19,7 +19,7 @@ import (
 // 上限，把它們全部跑一遍只為了在落地頁印一個數字，會讓這一頁比它要導向的每一份
 // 報告都慢，而且會因為別人正在讀而失敗。範圍與保留期則是直接讀那些報告自己的
 // 上限與現行保留期，所以改了哪一個常數，這一頁就跟著改。
-const ReportIndexSchemaVersion = 6
+const ReportIndexSchemaVersion = 7
 
 var ErrInvalidReportIndex = errors.New("operator: invalid report index request")
 
@@ -28,6 +28,7 @@ type ReportKind string
 const (
 	ReportChanges         ReportKind = "changes"
 	ReportTickets         ReportKind = "tickets"
+	ReportUsage           ReportKind = "usage"
 	ReportAudit           ReportKind = "audit"
 	ReportEnrollment      ReportKind = "enrollment"
 	ReportSoftware        ReportKind = "software"
@@ -40,7 +41,7 @@ const (
 )
 
 var reportOrder = []ReportKind{
-	ReportChanges, ReportTickets, ReportEnrollment, ReportSoftware, ReportInstall,
+	ReportChanges, ReportTickets, ReportUsage, ReportEnrollment, ReportSoftware, ReportInstall,
 	ReportUpdates, ReportErrors, ReportProfile, ReportAudit, ReportMachineTimeline, ReportMachineData,
 }
 
@@ -250,6 +251,16 @@ var reportShapes = map[ReportKind]reportShape{
 		rangeValue: ReportRange{DefaultDays: DefaultTicketReadDays, MaxDays: MaxTicketReadDays},
 		retained:   func(policy store.RetentionPolicy) time.Duration { return policy.Occupancy },
 		exportPath: "/reports/tickets.csv",
+	},
+	ReportUsage: {
+		title:      "AI usage",
+		question:   "How many tokens Claude Code and OpenClaw used on each machine, by day.",
+		evidence:   "Claude Code usage collected by agents and OpenClaw scheduled runs, totaled by machine.",
+		scope:      ReportScopeFleet,
+		path:       "/reports/usage",
+		rangeValue: ReportRange{DefaultDays: DefaultUsageReportDays, MaxDays: MaxUsageReportDays},
+		retained:   func(policy store.RetentionPolicy) time.Duration { return min(store.UsageRetention, policy.Occupancy) },
+		exportPath: "/reports/usage.csv",
 	},
 	ReportEnrollment: {
 		title:    "Enrollment",

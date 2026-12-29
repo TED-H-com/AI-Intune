@@ -14515,6 +14515,305 @@
         ],
         "type": "object"
       },
+      "UsageClaude": {
+        "properties": {
+          "counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageClaudeCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "UsageClaudeCounts": {
+        "properties": {
+          "cache_read": {
+            "type": "integer"
+          },
+          "cache_write": {
+            "type": "integer"
+          },
+          "input_uncached": {
+            "type": "integer"
+          },
+          "last_window": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "output": {
+            "type": "integer"
+          },
+          "sessions": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input_uncached",
+          "cache_read",
+          "cache_write",
+          "output",
+          "total",
+          "sessions",
+          "last_window"
+        ],
+        "type": "object"
+      },
+      "UsageDay": {
+        "properties": {
+          "claude": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageClaudeCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "day": {
+            "type": "string"
+          },
+          "openclaw": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageOpenClawCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "day",
+          "claude",
+          "openclaw",
+          "total_tokens"
+        ],
+        "type": "object"
+      },
+      "UsageMachine": {
+        "properties": {
+          "by_day": {
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "claude": {
+            "$ref": "#/components/schemas/UsageClaude"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "openclaw": {
+            "$ref": "#/components/schemas/UsageOpenClaw"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "receiver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageReceiver"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "receiver",
+          "claude",
+          "openclaw",
+          "total_tokens",
+          "partial"
+        ],
+        "type": "object"
+      },
+      "UsageOpenClaw": {
+        "properties": {
+          "counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageOpenClawCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "UsageOpenClawCounts": {
+        "properties": {
+          "failed": {
+            "type": "integer"
+          },
+          "last_ok": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ok": {
+            "type": "integer"
+          },
+          "runs": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": "integer"
+          },
+          "unknown_tokens": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "ok",
+          "failed",
+          "tokens",
+          "unknown_tokens",
+          "last_ok"
+        ],
+        "type": "object"
+      },
+      "UsageReceiver": {
+        "properties": {
+          "reported_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "reported_at"
+        ],
+        "type": "object"
+      },
+      "UsageReport": {
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "evaluated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/UsageMachine"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "evaluated_at",
+          "zone",
+          "days",
+          "from",
+          "to",
+          "machines",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "UsageTotals": {
+        "properties": {
+          "claude": {
+            "$ref": "#/components/schemas/UsageClaude"
+          },
+          "openclaw": {
+            "$ref": "#/components/schemas/UsageOpenClaw"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "total_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "claude",
+          "openclaw",
+          "total_tokens",
+          "partial"
+        ],
+        "type": "object"
+      },
       "VerifierDetailResult": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -29067,6 +29366,63 @@
         "x-clawctl-service-token": "allowed"
       }
     },
+    "/v1/operator/usage": {
+      "get": {
+        "operationId": "readClaudeCodeAndOpenclawUsageByMachine",
+        "parameters": [
+          {
+            "description": "UTC calendar days including today. Defaults to 7.",
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "maximum": 30,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Active machine ID. Includes daily counts.",
+            "in": "query",
+            "name": "machine",
+            "schema": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReport"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Read Claude Code and OpenClaw usage by machine",
+        "tags": [
+          "usage"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
     "/v1/operator/verifiers": {
       "get": {
         "operationId": "listVerifiers",
@@ -29748,6 +30104,9 @@
     },
     {
       "name": "updates"
+    },
+    {
+      "name": "usage"
     },
     {
       "name": "verifiers"

@@ -415,3 +415,19 @@ func TestEveryReportEntryCarriesThePinnedSentences(t *testing.T) {
 		})
 	}
 }
+
+func TestUsageReportIndex(t *testing.T) {
+	policy := store.DefaultRetention()
+	index := reportIndexAt(t, policy)
+	entry := reportEntry(t, index, ReportUsage)
+	if index.SchemaVersion != 7 || index.Entries[1].Kind != ReportTickets || index.Entries[2].Kind != ReportUsage ||
+		entry.Title != "AI usage" || entry.Scope != ReportScopeFleet || entry.Path != "/reports/usage" || entry.ExportPath != "/reports/usage.csv" ||
+		entry.Range != (ReportRange{DefaultDays: 7, MaxDays: 30}) || entry.Horizon != (ReportHorizon{Kind: ReportHorizonRetention, Days: 30}) ||
+		reportShapes[ReportUsage].retained(policy) != store.UsageRetention {
+		t.Fatalf("usage index %+v", index)
+	}
+	policy.Occupancy = 14 * 24 * time.Hour
+	if got := reportEntry(t, reportIndexAt(t, policy), ReportUsage).Horizon.Days; got != 14 {
+		t.Fatal(got)
+	}
+}

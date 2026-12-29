@@ -526,8 +526,8 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-475 operations (36 non-operator + 439 operator; 209 operator JSON + 230 HTML/BFF/CSV/download), and the exact auth tally is
-`view=167`/`operate=54`/`admin=218`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+478 operations (36 non-operator + 442 operator; 210 operator JSON + 232 HTML/BFF/CSV/download), and the exact auth tally is
+`view=170`/`operate=54`/`admin=218`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
@@ -597,6 +597,8 @@ Retention, the registry/state transition migration, and malformed or unplaceable
 contract. A source that the exact filters exclude, and that is therefore not read at all, is listed as `not_applicable`. The current-span
 projection of state can be overwritten within the same second, so Changes reads only the
 append-only transition event ledger that a trigger maintains. An upgrade backfills surviving spans, but it stays partial for same-second values that vanished before the upgrade.
+
+The AI usage report at `/reports/usage`, the machine page, `/reports/usage.csv`, `GET /v1/operator/usage`, `clawctl-hub report usage` and the operator agent tool `usage` share `operator.Service.UsageReport`. The report index uses schema version 7 and the usage response uses version 1. The report covers 1 to 30 UTC calendar days including today, default 7. The API returns one row per active machine. Selecting `machine` returns that machine with daily rows, newest first. An expected source without data or a scheduled run without a token count makes the total partial.
 
 Ticket usage read is shared by `/reports/tickets`, `/reports/tickets.csv`, `GET /v1/operator/tickets`, and
 `clawctl-hub tickets` through `operator.Service.ListTicketsContext`. The query is a transaction snapshot over a fixed

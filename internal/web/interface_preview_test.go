@@ -37,7 +37,7 @@ func TestInterfacePreview(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"dashboard", "enrollment", "devices", "device", "verifiers", "verifier", "compliance", "ai-policy", "ai-role", "configuration", "deployments", "reports", "software", "install", "profile", "errors", "error-records", "audit", "changes"} {
+	for _, name := range []string{"dashboard", "enrollment", "devices", "device", "verifiers", "verifier", "compliance", "ai-policy", "ai-role", "configuration", "deployments", "reports", "software", "install", "profile", "usage", "errors", "error-records", "audit", "changes"} {
 		if err := os.WriteFile(filepath.Join(dir, name+"-en.html"), []byte(getInLanguage(t, s, pages[name], "en")), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func interfacePreviewServer(t *testing.T) (*Server, map[string]string) {
 		"compliance": "/machines/compliance", "diagnostics": "/machines/diagnostics",
 		"ai-policy": "/ai-policy", "ai-role": "/ai-policy/roles/client",
 		"schedule-form": "/tenant/schedules/new", "software": "/reports/software", "install": "/reports/install", "update-report": "/reports/updates",
-		"profile": "/reports/profile", "changes": "/reports/changes", "tickets": "/reports/tickets",
+		"profile": "/reports/profile", "changes": "/reports/changes", "tickets": "/reports/tickets", "usage": "/reports/usage",
 		"disk-alerts": "/tenant/disk-alerts", "disk-policies": "/tenant/disk-policies", "disk-clean": "/tenant/disk-clean", "approvals": "/tenant/approvals",
 		"certificates": "/tenant/certificates", "tailnet": "/settings/tailnet", "loops": "/attention/loops",
 		"secrets": "/secrets", "updates": "/updates", "lifecycle": "/machines/lifecycle",

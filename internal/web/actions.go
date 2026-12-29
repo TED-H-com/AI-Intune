@@ -1313,6 +1313,7 @@ var actionNavs = map[string]string{
 	"/checks":                "checks",
 	"/reports/changes":       "changes",
 	"/reports/tickets":       "tickets",
+	"/reports/usage":         "usage-report",
 	"/reports/enrollment":    "enrollment-report",
 	"/reports/software":      "software-report",
 	"/reports/install":       "install-report",

@@ -29,6 +29,7 @@ type Hub interface {
 	Deployments(context.Context, operator.DeploymentListRequest) (operator.DeploymentListResult, error)
 	Deployment(context.Context, string) (operator.DeploymentDetailResult, error)
 	SoftwareReport(context.Context) (operator.SoftwareReport, error)
+	UsageReport(context.Context, string, int) (store.UsageReport, error)
 	AIPolicyReport(context.Context, string) (store.AIPolicyReport, error)
 	ComplianceBoard(context.Context) (operator.ComplianceBoardResult, error)
 	PreviewEnrollToken(context.Context, operatorclient.EnrollmentTokenPreviewRequest) (operatorclient.EnrollmentTokenPreviewResponse, error)

@@ -259,6 +259,8 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 		"POST /machines/{id}/keyed-installer",
 		"GET /ai-policy",
 		"GET /ai-policy/roles/{role}",
+		"GET /reports/usage",
+		"GET /reports/usage.csv",
 	}
 	mux.HandleFunc(patterns[0], s.dashboard)
 	mux.HandleFunc(patterns[1], s.dashboard)
@@ -302,6 +304,8 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	mux.HandleFunc(patterns[39], s.downloadKeyedInstaller)
 	mux.HandleFunc(patterns[40], s.aiPolicy)
 	mux.HandleFunc(patterns[41], s.aiRolePage)
+	mux.HandleFunc(patterns[42], s.usageReport)
+	mux.HandleFunc(patterns[43], s.usageReportCSV)
 	patterns = append(patterns, s.joinRoutes(mux)...)
 	patterns = append(patterns, s.checksRoutes(mux)...)
 	patterns = append(patterns, s.diskCleanRoutes(mux)...)
@@ -515,6 +519,7 @@ type page struct {
 	AIRoleReview       *aiRoleReviewPage
 	AIAssignmentReview *aiAssignmentReviewPage
 	MachineAIPolicy    *aiPolicyMachineView
+	MachineUsage       *machineUsageView
 
 	// Dashboard
 	DeviceNames  deviceNames
@@ -569,6 +574,7 @@ type page struct {
 	SoftwareReport   *softwareReportView
 	InstallReport    *installReportView
 	ErrorReport      *errorReportView
+	UsageReport      *usageReportView
 	ShowErrors       bool
 	DeviceErrors     *deviceErrorView
 	UpdateReport     *updateReportView
@@ -1579,6 +1585,16 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 			deviceAI = &row
 		}
 	}
+	var deviceUsage *machineUsageView
+	usage, err := s.operator.UsageReport(machine.Item.MachineID, 7, now)
+	if err != nil {
+		if !usageMachineNotFound(err) {
+			s.fail(w, r, "Read device AI usage", err)
+			return
+		}
+	} else {
+		deviceUsage = machineUsage(usage.Machines[0])
+	}
 	toolsBehind := s.machineToolsBehind(machine.Item.MachineID, now)
 	s.render(w, r, "machine.html", page{
 		MachineDisk:     machineDiskNextStep(cleanup, machine, latestMachineCheckin),
@@ -1603,6 +1619,7 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 			principal.Has(operatorauth.Admin), monitorOnly, machineView.RetiredAt != nil),
 		MachineCompliance:       deviceCompliance,
 		MachineAIPolicy:         deviceAI,
+		MachineUsage:            deviceUsage,
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
 		EnrollmentTickets:       tickets,

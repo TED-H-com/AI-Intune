@@ -7,6 +7,8 @@ import "github.com/TED-H-com/AI-Intune/internal/operator"
 // whose English is the operator's sentence word for word.
 
 func init() {
+	localizedTemplates["usage_report.html"] = true
+	funcs["usageState"] = usageStateText
 	funcs["reportIndexRow"] = reportIndexRowFor
 	funcs["installState"] = installStateText
 	funcs["toolRuntime"] = toolRuntimeText
@@ -121,6 +123,7 @@ type reportIndexRow struct {
 var reportKindTextIDs = map[operator.ReportKind]struct{ title, question, evidence string }{
 	operator.ReportChanges:         {"reports.kind.changes", "reports.kind.changes.question", "reports.kind.changes.evidence"},
 	operator.ReportTickets:         {"reports.kind.tickets", "reports.kind.tickets.question", "reports.kind.tickets.evidence"},
+	operator.ReportUsage:           {"reports.kind.usage", "reports.kind.usage.question", "reports.kind.usage.evidence"},
 	operator.ReportEnrollment:      {"reports.kind.enrollment", "reports.kind.enrollment.question", "reports.kind.enrollment.evidence"},
 	operator.ReportSoftware:        {"reports.kind.software", "reports.kind.software.question", "reports.kind.software.evidence"},
 	operator.ReportInstall:         {"reports.kind.install", "reports.kind.install.question", "reports.kind.install.evidence"},

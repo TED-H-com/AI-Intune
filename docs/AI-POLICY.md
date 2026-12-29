@@ -192,3 +192,18 @@ A window closes 90 seconds after its minute ends. The agent removes a batch when
 The agent uploads up to 10 batches per pass, oldest first, to `POST /v1/usage/batches` with the machine credential. Each batch holds up to 500 windows. The agent removes accepted batches (HTTP 201 or 200) and logs and removes refusals (400, 409 or 413). Other failures keep the batch queued. A 404 pauses uploads for one hour. A 401 or 403 pauses them for 10 minutes. Other failures start a one-minute pause that doubles on each retry up to 30 minutes. A successful upload resets the delay.
 
 Each observation reports `usage_receiver` to the Hub. The state is `off` when no verified role enables collection, `listening` when the receiver is ready, or `unavailable` when it cannot start. If another process uses port 19877, the state stays `unavailable` until the port is free and the agent binds it. The agent retries every five minutes.
+
+## Usage report
+
+Open **Reports > AI usage** at `/reports/usage` to see every active machine and the fleet totals. Choose **Today**, **7 days**, **14 days** or **30 days** and select **Show**. The report covers 1 to 30 UTC calendar days including today, with 7 days by default. It includes measurements from midnight on the first day up to, but excluding, midnight after the last day.
+
+Select a machine to open **AI usage** on its page. **Usage collection** shows whether the agent's local Claude Code receiver is collecting, unavailable, off or has never reported. The table shows the last seven days, newest first. **Export CSV** gives one row per machine from the fleet report or one row per day from the machine page. Empty cells mean there was no measurement. A measured zero appears as 0.
+
+- **Claude Code** adds uncached input, cache reads, cache writes and output tokens for windows that start in the period. Sessions count distinct non-empty references on each machine. A session that spans midnight counts once in each day's row and once in the period total. The Hub expects metrics when the effective AI role enables `requirements.usage.claude_code_metrics`. A machine role or an explicit `none` takes precedence over the channel role.
+- **OpenClaw** counts scheduled runs, failed runs and measured tokens. Each job at a given time on a machine counts once across both run logs. The Hub prefers a measured token count, then the SQLite run log. Only `error` counts as failed and only `ok` updates the last success time. The Hub expects runs when the latest OpenClaw tool observation shows it installed.
+
+**Data** means at least one window or run occurred in the period. An expected source without measurements shows **No data**. Otherwise Claude Code shows **Off** and OpenClaw shows **Not installed** or **Not reported**, depending on the last software observation.
+
+The total adds the available token counts. **Partial** means an expected source has no data or a run has an unknown token count. The fleet total is partial if any machine is partial. With neither source measured, the total is **No data** if a source was expected and **Not collected** otherwise.
+
+Use `clawctl-hub report usage` for the fleet or `clawctl-hub report usage --machine ID --days 14` for daily rows. Add `--json` or `--csv` to select the format. The same report is available through `GET /v1/operator/usage` with optional `days` and `machine` query parameters and the read-only operator agent tool `usage` with optional `days` and `machine_id`.

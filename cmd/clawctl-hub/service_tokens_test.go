@@ -278,7 +278,7 @@ func TestServiceTokenManagementRejectsAdminScope(t *testing.T) {
 }
 
 func TestServiceTokenManifestEligibility(t *testing.T) {
-	for _, route := range []string{"GET /v1/operator/jobs-summary", "GET /v1/operator/approvals-summary", "GET /v1/operator/hub-status"} {
+	for _, route := range []string{"GET /v1/operator/jobs-summary", "GET /v1/operator/approvals-summary", "GET /v1/operator/hub-status", "GET /v1/operator/usage"} {
 		policy, exists := operatorRoutePolicies[route]
 		if !exists || policy.Permission != operatorauth.View || policy.ServiceTokenEligible != serviceEligible || !operatorPolicyAdmissible(route, policy) {
 			t.Errorf("supervision view route lost token eligibility: %s", route)

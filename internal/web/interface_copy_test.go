@@ -20,6 +20,10 @@ import (
 )
 
 var forbiddenInterfaceCopy = []string{
+	"cost is not",
+	"not computed",
+	"usage alerts are not",
+	"no lights yet",
 	"\u5373\u5c07\u63a8\u51fa",
 	"helper not yet",
 	"helper \u5c1a\u672a\u63d0\u4f9b",

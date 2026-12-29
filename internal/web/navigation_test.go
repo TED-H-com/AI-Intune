@@ -249,6 +249,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	reportsNav := map[string]string{
 		"/reports": "報告總覽", "/reports/changes": "變更", "/checks": "檢查",
 		"/reports/tickets": "票證使用量", "/reports/enrollment": "註冊",
+		"/reports/usage":    "AI \u7528\u91cf",
 		"/reports/software": "軟體清查", "/reports/install": "安裝狀態", "/reports/updates": "更新狀態",
 		"/reports/profile": "發佈與指派", "/audit": "稽核記錄", "/reports/daily": "每日報告",
 	}
@@ -273,6 +274,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, "/secrets", "租用戶子選單", "密鑰管理", tenantNav)
 	assertSubNavigation(t, s, "/reports/changes", "報告子選單", "變更", reportsNav)
 	assertSubNavigation(t, s, "/reports/tickets", "報告子選單", "票證使用量", reportsNav)
+	assertSubNavigation(t, s, "/reports/usage", "\u5831\u544a\u5b50\u9078\u55ae", "AI \u7528\u91cf", reportsNav)
 	assertSubNavigation(t, s, "/reports/enrollment", "報告子選單", "註冊", reportsNav)
 	assertSubNavigation(t, s, "/reports/software", "報告子選單", "軟體清查", reportsNav)
 	assertSubNavigation(t, s, "/reports/install", "報告子選單", "安裝狀態", reportsNav)

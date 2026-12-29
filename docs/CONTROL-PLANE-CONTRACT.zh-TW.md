@@ -505,8 +505,8 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
 
 目前 production surface 固定為
-475（36 non-operator＋439 operator；209 operator JSON＋230 HTML/BFF/CSV/download），exact auth tally 是
-`view=167`／`operate=54`／`admin=218`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+478（36 non-operator＋442 operator；210 operator JSON＋232 HTML/BFF/CSV/download），exact auth tally 是
+`view=170`／`operate=54`／`admin=218`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
 
 管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、
@@ -578,6 +578,8 @@ Retention、registry/state transition migration 與 malformed/unplaceable timest
 contract 的一部分；被 exact filters 排除、實際未讀取的來源明列 `not_applicable`。State current-span
 projection 可在同秒覆寫，Changes 因此只讀 trigger 維護的
 append-only transition event ledger；升級會回填 surviving spans，但對升級前已消失的同秒值保持 partial。
+
+「AI 用量」報表、機器頁面、`/reports/usage.csv`、`GET /v1/operator/usage`、`clawctl-hub report usage` 和操作員 Agent 的 `usage` 工具共用 `operator.Service.UsageReport`。報表清單版本為 7，用量回應版本為 1。`/reports/usage` 依機器彙總含今天的 1 至 30 個 UTC 日，預設 7 天。API 指定 `machine` 時，回傳該機器每天的明細，從最新一天開始。應收集的來源沒有資料或排程執行缺少詞元數時，總計標為「不完整」。
 
 Ticket usage read 由 `/reports/tickets`、`/reports/tickets.csv`、`GET /v1/operator/tickets` 與
 `clawctl-hub tickets` 共用 `operator.Service.ListTicketsContext`。查詢採 Hub `received_at` 的固定

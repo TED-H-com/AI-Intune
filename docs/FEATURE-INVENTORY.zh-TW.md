@@ -51,12 +51,12 @@ Hub schema 已平台中立：`internal/store/schema.sql` 的 `machine_registry.o
 
 [AI 角色與傳遞](AI-POLICY.md) 支援發佈不可變更的版本、按裝置或通道指派，以及查詢傳遞回條。
 
-## 475 個 production operations 基線
+## 478 個 production operations 基線
 
-此數字按 HTTP method + route 計數：36 個 non-operator operations、439 個 operator
-operations；其中 209 個為 operator JSON、230 個為 HTML/BFF/CSV/download。Operator 另按 exact
-capability 分成 `view=167`、`operate=54`、`admin=218`。這組數字由 route/API/service/Web/CLI
-合約測試固定；475-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
+此數字按 HTTP method + route 計數：36 個 non-operator operations、442 個 operator
+operations；其中 210 個為 operator JSON、232 個為 HTML/BFF/CSV/download。Operator 另按 exact
+capability 分成 `view=170`、`operate=54`、`admin=218`。這組數字由 route/API/service/Web/CLI
+合約測試固定；478-operation surface 包含受 operator view 保護的 Agent bootstrap download、Tailnet Settings、Maintenance、Disk cleanup、Ticket usage、AI 用量報表、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名及名冊備註、管理中心導覽語言偏好、Agent credential rotation and revocation，
 以及只開兩條 route 的 verifier transport；
 這是 repo 的 route manifest 基線，live binary 的實機紀錄是私人工作筆記，不在這個公開倉庫，兩者在部署前本來就可能不同。
 新增、移除或改 method 時，須同步更新本節與 route manifest 測試。
@@ -111,7 +111,7 @@ resolver 在 `cmd/clawctl-hub/verifier_api.go`。
 | 442 | `GET /api/v1/errors/limits` | `cmd/clawctl-hub/errors_api.go` | 否 | 查詢各裝置每小時的錯誤記錄限制。 |
 | 384 | `POST /v1/agent/credential` | `cmd/clawctl-hub/agent_credential_api.go` | No; Agent exchanges its credential | Machine bearer; answers only while an operator-requested rotation waits (`409 CREDENTIAL_ROTATION_NOT_REQUESTED` otherwise); returns the new credential once, `no-store`; the Hub keeps only its hash and switches when the Agent first uses it |
 
-### Operator HTML/BFF 與 JSON（439）
+### Operator HTML/BFF 與 JSON（442）
 
 | # | Method / route | 類型 | 人工 action | 備註 |
 |---:|---|---|---|---|
@@ -373,7 +373,7 @@ HTML/BFF handlers 見 `internal/web/web.go`、`internal/web/actions.go`、
 `internal/web/terminal_open.go`、
 `internal/web/verifier_assignment_actions.go`、`internal/web/assigned_user.go`；
 終端連線見 `cmd/clawctl-hub/operator_terminal_socket.go`；
-209 條 operator JSON 路由（Secrets 狀態由 `internal/web/secrets.go` 提供）見 `cmd/clawctl-hub/operator_api.go`、`cmd/clawctl-hub/operator_disk_clean_api.go`、
+210 條 operator JSON 路由（Secrets 狀態由 `internal/web/secrets.go` 提供）見 `cmd/clawctl-hub/operator_api.go`、`cmd/clawctl-hub/operator_disk_clean_api.go`、
 `cmd/clawctl-hub/operator_assigned_user_api.go`、
 `cmd/clawctl-hub/operator_deployment_api.go`、`cmd/clawctl-hub/operator_artifact_api.go`、
 `cmd/clawctl-hub/operator_artifact_fetch_api.go`、`cmd/clawctl-hub/operator_update_api.go` 與
@@ -579,6 +579,9 @@ domain service 見 `internal/operator/`。
 | 473 | `POST /ai-policy/roles` | HTML form | 是 | `admin` · 輸入角色名稱以發佈修訂。 |
 | 474 | `POST /ai-policy/assignment-preview` | HTML form | 是，預覽 | `admin` · 檢閱指派前後的角色與傳遞資格。 |
 | 475 | `POST /ai-policy/assignments` | HTML form | 是 | `admin` · 輸入範圍 ID 以確認指派。 |
+| 476 | `GET /reports/usage` | HTML | 讀取 | `view`。按機器查看 Claude Code 與 OpenClaw 的 AI 用量和機隊總計。 |
+| 477 | `GET /reports/usage.csv` | CSV | 讀取／下載 | `view`。每台機器一列，指定 `machine` 時每天一列。 |
+| 478 | `GET /v1/operator/usage` | JSON | 讀取 | `view`。查詢 1 至 30 個 UTC 日的用量，預設 7 天。指定 `machine` 可查看每日明細。`clawctl-hub report usage`。 |
 
 ## Workload / submenu parity matrix
 
@@ -838,6 +841,7 @@ Enrollment 明確只有 ignored count/提示，見 `internal/web/templates/enrol
 | 功能 | Native source / API | UI | Operator API | CLI | 人工 action | 下一步 / 依賴 |
 |---|---|---:|---:|---:|---|---|
 | Tickets ledger | `operator.Service.ListTicketsContext`；`internal/operator/ticket_read.go` | ✅ Intune-style filter/table/detail/CSV | ✅ `GET /v1/operator/tickets` | ✅ HTTP-first text/JSON/CSV；明示 `--db` 才進 fenced break-glass | 讀取／export | 固定 `[from,to]` received-time snapshot、7/14/30 UI window、1..30 API bound、opaque provider filter、成本上限與 safe evidence projection 已交付 |
+| AI 用量 | `operator.Service.UsageReport` | 機隊報表、機器頁面和 CSV | `GET /v1/operator/usage` | `report usage` 文字、JSON 或 CSV | 讀取／匯出 | 依機器彙總詞元，標示不完整的總計。 |
 | Audit ledger | `operator.Service.ListAudit`；`internal/store/audit_read.go` | ✅ 完整 filters／paging | ✅ safe read | ✅ HTTP／break-glass | 讀取 | 已交付 explicit allowlist、malformed evidence、creation-ceiling keyset 與 bounded denial sampling；跨 restore/VACUUM 須重開 traversal |
 | Changes typed read | `operator.Service.ListChanges`；`internal/operator/change_read.go` | ✅ `/reports/changes` | ✅ `GET /v1/operator/changes` | ✅ `report changes` HTTP；bare `report` 保留 daily preview | 讀取 | Registry/state 是逐筆 transition；observations 是 `(from,to]` endpoint delta；Hub clock、bounded paging、safe DTO 與 retention/malformed coverage 已交付 |
 
@@ -898,6 +902,7 @@ tracking 與 malformed/unplaceable timestamp 都列入 coverage；未被 filter 
 | `machine identity` | 預覽並接受重建或更換後的裝置身分。稽核記錄、時間軸及其 CSV 會列出身分、回報時間與次數，並標示保留的身分。若無身分衝突，預覽與套用都會指出裝置並說明沒有變更。 | 裝置動作 > 接受裝置身分 |
 | `machine lifecycle`；`retire` alias | read/preview/apply active/retired | Machine detail > 生命週期；preview 每項影響各一句（裝置總數、Agent 登入、歷史、待兌換的註冊票證；retire 另列當下開啟的終端工作階段），最後一行是完整的 `Apply:` 指令；apply 只印一句（`Retired <name> (<id>).`、`Restored <name> (<id>).` 或 `No change: …`）；回應遺失的 apply 會印出完整的 `Retry:` 指令；兩方向都要 typed confirm/reason；僅明示 `--db` 進 stopped-service canonical service |
 | `report`, `report changes`, `tickets` | legacy daily preview、typed Changes、typed Ticket usage text/JSON/CSV；`tickets` 預設 discovery HTTP，明示 `--db` 才進 stopped-service fenced break-glass | Reports |
+| `report usage` | 查看機隊用量或指定 `--machine ID` 查看每日明細，支援文字、JSON 和 CSV | 報告 |
 | `tailnet` | reconcile、stable-ID ignore/unignore；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Endpoint security > Tailnet |
 | `prune` | retention preview/apply；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Tenant administration > Maintenance |
 | `restore-drill` | restore preview/run/list/show；預設 HTTP，明示 `--db` 才進 stopped-service canonical service | Tenant administration > Maintenance；durable async operation/status 與 writer-fenced break-glass 已收斂 |

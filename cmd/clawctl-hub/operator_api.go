@@ -405,6 +405,8 @@ func (h *hub) operatorRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc("POST /v1/operator/ai-role-assignments", h.handleAssignAIRole)
 	patterns = append(patterns, "GET /v1/operator/ai-policy")
 	mux.HandleFunc("GET /v1/operator/ai-policy", h.handleAIPolicyReport)
+	patterns = append(patterns, "GET /v1/operator/usage")
+	mux.HandleFunc("GET /v1/operator/usage", h.handleUsageReport)
 	patterns = append(patterns, h.agentCredentialOperatorRoutes(mux)...)
 	patterns = append(patterns, h.packageRemovalOperatorRoutes(mux)...)
 	patterns = append(patterns, "GET /v1/operator/fleet-health")

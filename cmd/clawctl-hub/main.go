@@ -262,6 +262,11 @@ func main() {
 				cmdReportSoftware(os.Args[3:])
 			case len(os.Args) > 2 && os.Args[2] == "install":
 				cmdReportInstall(os.Args[3:])
+			case len(os.Args) > 2 && os.Args[2] == "usage":
+				if err := runUsageReportCommand(context.Background(), os.Args[3:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(1)
+				}
 			case len(os.Args) > 2 && os.Args[2] == "errors":
 				if err := runErrorReportCommand(context.Background(), os.Args[3:], os.Stdout, os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
 					fmt.Fprintln(os.Stderr, err)
@@ -485,7 +490,7 @@ var hubCommands = []struct{ name, summary string }{
 	{"ai-policy", "generate a signing key or report AI policy delivery"},
 	{"compliance", "publish and assign compliance policies"},
 	{"offline-alerts", "show or set how long a machine is unreachable before an alert"},
-	{"report", "show the daily report and fleet reports"},
+	{"report", "show the daily report and fleet reports, including AI usage with report usage"},
 	{"findings", "list, acknowledge, defer or reopen health findings"},
 	{"audit", "list audit records"},
 	{"tickets", "show AI provider runs for recent days"},

@@ -468,6 +468,7 @@ The worker copies the pinned backup into a private temporary file, validates it 
 - **Reports → Update status** shows, for each device, the OpenClaw version its ring asks for, the one it last reported running, where the newest OpenClaw deployment stands for it, and what holds it back: no ring, monitor only, a compliance action, a paused ring, a deployment that paused before its batch, or a plan that left it out. Held devices come first, and **Held back only** and the ring links narrow the list. A device already running the version it was asked for is not held by the deployment.
 - **Reports → Error records** appears when error ingest is on. Choose 24 hours, 7 days or 30 days of Hub receipts. Filter by device ID or component, then open a fingerprint to read its messages and context. **Not stored** shows totals across all components and the latest affected UTC hour for each device. A device page links its 24-hour count to the filtered report. See [Error records](ERROR_API.md#operator-reads) for paging and JSON output.
 - **Reports → Ticket usage** shows data received by the Hub. Choose 7, 14 or 30 days, or open a link such as `/reports/tickets?days=2`. The picker, **Apply** and **Export** keep any requested period from 1 to 30 days. You can also filter by provider.
+- **Reports > AI usage** shows Claude Code tokens and sessions, OpenClaw runs, failures and measured tokens, and the combined total for each active machine. Choose **Today** or a period of up to 30 UTC calendar days. Select a machine for seven days of daily counts and the collection state. **Partial** means an expected source has no data or a run has an unknown token count. **Export CSV** downloads the displayed period. See [Usage report](AI-POLICY.md#usage-report).
 - A machine's page has an **Independent verification** section after its jobs. It lists each of those jobs that a verifier in another failure domain reported on or was assigned to, with what the verifier reported and each assignment's state. `clawctl-hub job evidence JOB_ID` prints the same for one job.
 - A machine's **Event timeline** lists registry changes, health verdicts, jobs, and operator actions for that machine, newest first. Choose **Last day**, **Last 7 days** (default) or **Last 30 days**. A link with another valid period, such as `?days=2`, selects **Last 2 days** for **Apply** and **Export**. The one-day total starts with **Last day:**.
   Each source shows its row count and whether it covers the period. For incomplete operator actions, select **Read every operator action for this period in Audit** and page through the results. `clawctl-hub machine timeline` prints the matching `clawctl-hub audit list --machine … --from … --to … --denials all` command instead. For other incomplete sources, choose a shorter period. At **Last day**, check the count of recent state changes or events from the newest jobs.
@@ -479,6 +480,8 @@ The worker copies the pinned backup into a private temporary file, validates it 
 clawctl-hub job list
 clawctl-hub job evidence JOB_ID
 clawctl-hub report list
+clawctl-hub report usage --days 1
+clawctl-hub report usage --machine MACHINE_ID --days 7 --csv
 clawctl-hub report enrollment --csv
 clawctl-hub report software --csv
 clawctl-hub report install --csv

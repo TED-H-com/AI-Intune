@@ -178,11 +178,11 @@ example.com/cap/clawctl-admin
 
 另外一條 non-operator route 是 opt-in signed chat webhook `POST /v1/channels/{id}/inbound`，有獨立 provider authentication；見 [CHANNELS.md](CHANNELS.md)。
 
-目前 code route manifest 固定為 475 operations：36 條 non-operator，加上 439 條 operator
-routes；operator manifest 的 exact capability tally 是 `view=167`、`operate=54`、`admin=218`，
-其中 `/v1/operator/*` JSON routes 共 209 條、HTML/BFF/CSV/download 共 230 條。這些數字由 route manifest 測試固定，不能靠
+目前 code route manifest 固定為 478 operations：36 條 non-operator，加上 442 條 operator
+routes；operator manifest 的 exact capability tally 是 `view=170`、`operate=54`、`admin=218`，
+其中 `/v1/operator/*` JSON routes 共 210 條、HTML/BFF/CSV/download 共 232 條。這些數字由 route manifest 測試固定，不能靠
 較高 capability 的隱含繼承湊數。
-475-operation boundary 包含 machine-bearer bootstrap readiness receipt 與 Agent credential exchange、operator-only bundle download、Tailnet Settings、Retention Maintenance、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、Agent credential 輪替與撤銷、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布、預覽執行、金絲雀、繼續與放棄。
+478-operation boundary 包含 machine-bearer bootstrap readiness receipt 與 Agent credential exchange、operator-only bundle download、Tailnet Settings、Retention Maintenance、AI 用量報表、資料揭露面、註冊報告、每日早報預覽、註冊上限、軟體清查、每機安裝狀態、發佈與指派對照、Hub 名冊重新命名／備註、Agent credential 輪替與撤銷、verifier registry 與派工、disk-clean 摘要與發布，以及磁碟清理主控台頁的看板、發布、預覽執行、金絲雀、繼續與放棄。
 
 Disk policy and approval-decision JSON applies accept boundary-authorized human
 Tailscale admins or local admins with a current session MFA proof, checked before
@@ -541,6 +541,8 @@ Hub receipt/transition time。DTO 不含 raw payload、hostname/account、path�
 malformed timestamp coverage；未被 exact filters 選取的 source 回 `not_applicable`。State Changes 讀
 append-only event ledger；升級前被 current-span 同秒覆寫
 而已遺失的值不會被虛構回填。
+
+具備 `view` 權限的操作員可從 `/reports/usage`、機器頁面、`/reports/usage.csv` 和 `clawctl-hub report usage` 讀取 AI 用量。服務權杖的允許清單須包含 `GET /v1/operator/usage` 才能讀取 JSON 或使用操作員 Agent 的 `usage` 工具。網頁和 CSV 下載供登入的操作員使用。
 
 `/reports/tickets`、`/reports/tickets.csv`、`GET /v1/operator/tickets` 與 `clawctl-hub tickets`
 共用同一個 typed ticket-usage read。HTTP routes 要求 exact `view`，不接受 ETag 或 idempotency replay。

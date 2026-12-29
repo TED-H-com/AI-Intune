@@ -161,6 +161,28 @@ func (s *Service) Call(ctx context.Context, name string, raw json.RawMessage) (a
 		return s.deploymentGet(ctx, raw)
 	case "software_report":
 		return s.softwareReport(ctx, raw)
+	case "usage":
+		var args struct {
+			MachineID string `json:"machine_id"`
+			Days      *int   `json:"days"`
+		}
+		if err := decodeSupervisionArgs(raw, &args); err != nil {
+			return nil, err
+		}
+		if args.MachineID != "" {
+			if err := requireID("machine_id", args.MachineID); err != nil {
+				return nil, err
+			}
+		}
+		days := 0
+		if args.Days != nil {
+			days = *args.Days
+			if days < 1 || days > operator.MaxUsageReportDays {
+				return nil, &CallError{Code: "invalid_arguments", Message: "Set days to an integer from 1 to 30."}
+			}
+		}
+		result, err := s.Hub.UsageReport(ctx, args.MachineID, days)
+		return result, hubErr(err)
 	case "ai_policy":
 		var args struct {
 			MachineID string `json:"machine_id"`

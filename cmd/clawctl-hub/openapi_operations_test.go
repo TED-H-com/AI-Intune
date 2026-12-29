@@ -243,6 +243,8 @@ func operatorOpenAPIOperations() []openAPIOperation {
 		{Pattern: "POST /v1/operator/ai-role-assignments/preview", Summary: "Preview an AI role assignment", Full: true, Response: store.AIAssignmentPreview{}, Success: successPreview, Body: store.AIAssignmentRequest{}},
 		{Pattern: "POST /v1/operator/ai-role-assignments", Summary: "Assign an AI role", Full: true, Response: store.AIAssignmentResult{}, Success: successApply201, Body: store.AIAssignmentRequest{}},
 		{Pattern: "GET /v1/operator/ai-policy", Summary: "Read AI policy delivery receipts", Full: true, Response: store.AIPolicyReport{}, Success: successRead, Query: []openAPIParam{queryString("machine", "Machine ID. Includes the latest issue.", 64)}},
+		{Pattern: "GET /v1/operator/usage", Summary: "Read Claude Code and OpenClaw usage by machine", Full: true, Response: store.UsageReport{}, Success: successRead,
+			Query: []openAPIParam{queryInt("days", "UTC calendar days including today. Defaults to 7.", 1, operator.MaxUsageReportDays), queryString("machine", "Active machine ID. Includes daily counts.", 256)}},
 		{Pattern: "GET /v1/operator/compliance", Summary: "Get the compliance board", Response: operator.ComplianceBoardResult{}, Full: true},
 		{Pattern: "POST /v1/operator/compliance-policies/preview", Summary: "Preview a compliance policy", Body: compliancePolicyPreviewOperatorRequest{}, Response: operator.CompliancePolicyPreviewResult{}, Success: successPreview},
 		{Pattern: "POST /v1/operator/compliance-policies", Summary: "Publish a compliance policy", Body: compliancePolicyPublishOperatorRequest{}, Response: operator.CompliancePolicyPublishResult{}, Success: successApply201},
