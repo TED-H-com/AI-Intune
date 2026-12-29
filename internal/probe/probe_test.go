@@ -1250,6 +1250,77 @@ func TestOccupancyFromSplitLayoutJSONL(t *testing.T) {
 	}
 }
 
+func TestOccupancyTokensFromSQLite(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "runs.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE cron_run_logs (ts INTEGER, provider TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	if _, err := db.Exec(`INSERT INTO cron_run_logs VALUES (?, 'openai')`, now); err != nil {
+		t.Fatal(err)
+	}
+	var old model.OpenClawDB
+	if err := readOccupancyFromDB(t.Context(), db, &old); err != nil {
+		t.Fatal(err)
+	}
+	checkOccupancyTokens(t, old.Occupancy, nil)
+
+	// The existing row gets NULL when the column is added.
+	if _, err := db.Exec(`ALTER TABLE cron_run_logs ADD COLUMN total_tokens INTEGER`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO cron_run_logs VALUES
+		(?, 'openai', 0), (?, 'openai', 20901), (?, 'openai', -5), (?, 'openai', 1000000000001)`,
+		now-1, now-2, now-3, now-4); err != nil {
+		t.Fatal(err)
+	}
+	var d model.OpenClawDB
+	if err := readOccupancyFromDB(t.Context(), db, &d); err != nil {
+		t.Fatal(err)
+	}
+	checkOccupancyTokens(t, d.Occupancy, nil, new(0), new(20901), nil, nil)
+}
+
+func TestOccupancyTokensFromJSONL(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now().UnixMilli()
+	lines := fmt.Sprintf(`{"ts":%d,"provider":"openai","usage":{"total_tokens":0}}
+{"ts":%d,"provider":"openai"}
+{"ts":%d,"provider":"openai","usage":{"total_tokens":null}}
+{"ts":%d,"provider":"openai","usage":{"total_tokens":20901}}
+{"ts":%d,"provider":"openai","usage":{"total_tokens":-5}}
+{"ts":%d,"provider":"openai","usage":{"total_tokens":1000000000001}}
+`, now, now-1, now-2, now-3, now-4, now-5)
+	if err := os.WriteFile(filepath.Join(dir, "runs.jsonl"), []byte(lines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var d model.OpenClawDB
+	readOccupancyFromJSONL(dir, &d)
+	checkOccupancyTokens(t, d.Occupancy, new(0), nil, nil, new(20901), nil, nil)
+}
+
+func checkOccupancyTokens(t *testing.T, rows []model.OccupancyEvidence, want ...*int) {
+	t.Helper()
+	if len(rows) != len(want) {
+		t.Fatalf("got %d runs, want %d", len(rows), len(want))
+	}
+	for i, w := range want {
+		got := rows[i].TotalTokens
+		switch {
+		case got == nil && w != nil:
+			t.Errorf("run %d: total_tokens = nil, want %d", i, *w)
+		case got != nil && w == nil:
+			t.Errorf("run %d: total_tokens = %d, want nil", i, *got)
+		case got != nil && *got != *w:
+			t.Errorf("run %d: total_tokens = %d, want %d", i, *got, *w)
+		}
+	}
+}
+
 type cronRow struct {
 	jobID      string
 	age        time.Duration

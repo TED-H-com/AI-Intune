@@ -2046,7 +2046,7 @@ func prepareOccupancy(machineID string, d *model.OpenClawDB, receivedAt string) 
 			continue
 		}
 		rows = append(rows, []any{occupancyID(machineID, e.Source, e.JobID, e.At), machineID, e.Provider, nullStr(e.Model),
-			fmtTime(e.At), receivedAt, e.SessionKey, nullStr(e.JobID), nullStr(e.AgentID), nullStr(e.Status), nullInt(e.TotalTokens), nullStr(e.ErrorText), e.Source})
+			fmtTime(e.At), receivedAt, e.SessionKey, nullStr(e.JobID), nullStr(e.AgentID), nullStr(e.Status), occupancyTokens(e.TotalTokens), nullStr(e.ErrorText), e.Source})
 	}
 	return rows
 }
@@ -2078,8 +2078,12 @@ func occupancyID(machineID, source, jobID string, at time.Time) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-func nullInt(n int) any {
-	if n == 0 {
+func occupancyTokens(p *int) any {
+	if p == nil {
+		return nil
+	}
+	n := int64(*p)
+	if n < 0 || n > 1_000_000_000_000 {
 		return nil
 	}
 	return n

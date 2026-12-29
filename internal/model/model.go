@@ -1130,7 +1130,8 @@ type OccupancyEvidence struct {
 	// 列的任何一類。所以這裡只存原文，分類等上游給出結構化訊號再說。
 	ErrorText string `json:"error_text,omitempty"`
 
-	TotalTokens int `json:"total_tokens,omitempty"`
+	// TotalTokens is nil when the source had no count. A value of 0 is a measured zero.
+	TotalTokens *int `json:"total_tokens,omitempty"`
 }
 
 type RunSummary struct {

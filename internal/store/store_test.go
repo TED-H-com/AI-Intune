@@ -1910,7 +1910,7 @@ func TestOccupancyLedgerIsAppendOnlyAndIdempotent(t *testing.T) {
 			Source: "cron_run_logs", JobID: "j1", At: at, Status: "ok",
 			Provider: "openai", Model: "gpt-5.5",
 			SessionKey: "agent:cnode-network:cron:j1:run:r1",
-			AgentID:    "cnode-network", TotalTokens: 20901,
+			AgentID:    "cnode-network", TotalTokens: new(20901),
 		}},
 	}
 
