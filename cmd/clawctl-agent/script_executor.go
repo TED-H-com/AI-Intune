@@ -31,19 +31,12 @@ func (executor scriptExecutor) Run(ctx context.Context, job model.JobResponse) (
 	reject := func() ([]model.JobVerificationRequest, error) {
 		return nil, &rejectError{Code: deploy.PreconditionFailed, Detail: "script catalog identity, hash, args, OS or timeout mismatch"}
 	}
-	spec, err := scriptcatalog.Decode(job.Spec)
-	if err != nil {
-		return reject()
-	}
-	e, ok := scriptcatalog.Lookup(spec.ScriptID)
-	if !ok || spec.ScriptSHA256 != e.SHA256 || scriptcatalog.Digest(e.Bytes) != spec.ScriptSHA256 || !e.AllowsOS(runtime.GOOS) || job.ResourceKind != scriptcatalog.Kind || job.ResourceID != e.ID || job.ExecutionTimeout < 1 || job.ExecutionTimeout > e.MaxTimeout || (job.Irreversible && !scriptcatalog.IsDiskAction(e.ID)) {
+	spec, e, ok := scriptcatalog.CheckAgentJob(scriptcatalog.AgentJob{ResourceKind: job.ResourceKind, ResourceID: job.ResourceID, Spec: job.Spec, ExecutionTimeout: job.ExecutionTimeout, Irreversible: job.Irreversible}, runtime.GOOS)
+	if !ok {
 		return reject()
 	}
 	if os.Geteuid() == 0 {
 		return nil, &rejectError{Code: deploy.PreconditionFailed, Detail: "script_v1 refuses root execution in phase 1"}
-	}
-	if scriptcatalog.IsDisk(e.ID) && spec.ExecutionMode != e.Mode {
-		return reject()
 	}
 	if scriptcatalog.IsDisk(e.ID) {
 		_, canonical, digest, policyErr := diskpolicy.CanonicalDiskPolicy(spec.Policy)

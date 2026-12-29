@@ -60,12 +60,13 @@ func (h *hub) handleNextJob(w http.ResponseWriter, r *http.Request, machineID st
 			h.writeStoreError(w, "script job spec integrity", machineID, errors.New("invalid script job spec or digest"))
 			return
 		}
-		if spec.ExecutionMode != "" {
-			// Approval/disclosure mode is Hub metadata. Keep the persisted spec
-			// intact, but retain the old wire shape for agents with strict JSON
-			// decoders. The wire digest covers exactly the delivered bytes.
-			spec.ExecutionMode = ""
-			agentSpec, err = json.Marshal(spec)
+		if wire := scriptcatalog.AgentWireSpec(spec); wire.ExecutionMode != spec.ExecutionMode {
+			// Keep the persisted spec intact and deliver the Agent wire shape:
+			// non-disk scripts without execution_mode for Agents with strict
+			// decoders that predate the field, disk scripts as stored because
+			// the Agent refuses a disk script whose mode differs from its
+			// catalog entry. The wire digest covers exactly the delivered bytes.
+			agentSpec, err = json.Marshal(wire)
 			if err != nil {
 				h.writeStoreError(w, "script job projection", machineID, errors.New("script job projection failed"))
 				return
