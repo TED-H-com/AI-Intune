@@ -238,6 +238,20 @@ func TestInspectGrowth(t *testing.T) {
 	readState(t, fs, Path{"file"}, Rule{}, TooLarge)
 }
 
+func TestRejectExplicitOwner(t *testing.T) {
+	root := testRoot(t)
+	fs := Rooted(root)
+	must(t, os.Mkdir(filepath.Join(root, "inbox"), 0o700))
+	put(t, filepath.Join(root, "inbox", "bundle"), "bundle")
+	for _, home := range []Path{nil, {"inbox"}} {
+		rule := Rule{Home: home, Owner: "S-1-5-18"}
+		if d, state := fs.OpenDir(Path{"inbox"}, rule); d != nil || state != Unreadable {
+			t.Fatalf("OpenDir with explicit owner returned (%v, %s)", d, state)
+		}
+		readState(t, fs, Path{"inbox", "bundle"}, rule, Unreadable)
+	}
+}
+
 func TestInboxRule(t *testing.T) {
 	root := testRoot(t)
 	fs := Rooted(root)

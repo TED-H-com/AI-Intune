@@ -24,6 +24,8 @@ const MaxBytes = 64 << 10
 var (
 	ErrExist       = errors.New("safefile: name exists")
 	ErrNotExist    = errors.New("safefile: name does not exist")
+	ErrBusy        = errors.New("safefile: file in use")
+	ErrNotEmpty    = errors.New("safefile: directory not empty")
 	ErrLockTimeout = errors.New("safefile: lock timeout")
 	ErrInvalidName = errors.New("safefile: invalid name")
 )
@@ -32,11 +34,13 @@ var (
 // different from "." and "..", and contain neither "/" nor NUL.
 type Path []string
 
-// Rule requires the trusted owner throughout the walk. At a non-empty Home
-// and below it, the owner of Home is also allowed. Neither rule permits
-// group or other writes.
+// Rule permits a delegated user at Home and below it. On Unix this user
+// is the owner of Home. Above Home only the root rule applies.
 type Rule struct {
 	Home Path
+	// Owner is the delegated user's SID string on Windows, required
+	// with a non-empty Home. On Unix it must be empty.
+	Owner string
 }
 
 // Allowed checks the owner and mode of one component under the current rule.

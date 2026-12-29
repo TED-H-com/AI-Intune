@@ -76,7 +76,7 @@ const dirFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLO
 // OpenDir checks the root and each directory down to p, holding only the
 // last descriptor on success.
 func (fs *FS) OpenDir(p Path, r Rule) (*Dir, State) {
-	if !strings.HasPrefix(fs.root, "/") || !validPath(p) || !validPath(r.Home) {
+	if r.Owner != "" || !strings.HasPrefix(fs.root, "/") || !validPath(p) || !validPath(r.Home) {
 		return nil, Unreadable
 	}
 	fd, err := unix.Open(fs.root, dirFlags, 0)
@@ -486,19 +486,22 @@ func (d *Dir) Chown(name string, uid, gid int) error {
 }
 
 // RemoveDir removes the empty directory name. It returns ErrNotExist when
-// name is absent and another error when name is not an empty directory.
+// name is absent and ErrNotEmpty when the directory still has entries.
 func (d *Dir) RemoveDir(name string) error {
 	if !validName(name) {
 		return ErrInvalidName
 	}
 	err := unix.Unlinkat(d.fd, name, unix.AT_REMOVEDIR)
-	if err == unix.ENOENT {
+	switch err {
+	case unix.ENOENT:
 		return ErrNotExist
-	}
-	if err != nil {
+	case unix.ENOTEMPTY, unix.EEXIST:
+		return ErrNotEmpty
+	case nil:
+		return d.Sync()
+	default:
 		return err
 	}
-	return d.Sync()
 }
 
 // Lock holds an exclusive flock until Release.

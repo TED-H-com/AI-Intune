@@ -199,46 +199,68 @@ func TestAIPolicyInbox(t *testing.T) {
 	if err := os.Mkdir(inbox, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(inbox, aipolicy.InboxBundleName)
+	checkAIPolicyInbox(t, a, signer, now, safefile.Rule{Home: layout.Inbox})
+}
+
+func checkAIPolicyInbox(t *testing.T, a *aiPolicyAgent, signer aiPolicySigner, now time.Time, rule safefile.Rule) {
+	t.Helper()
+	layout, _ := aipolicy.HelperLayout(a.goos)
+	bundle := append(layout.Inbox, aipolicy.InboxBundleName)
+	path := aiTestPath(a, bundle)
 	d := signer.issue(t, now, 1)
 	d.Bundle = append(d.Bundle, '\n')
 	a.Accept(now, aiPolicyMachine, d)
-	requirePrivateBytes(t, path, d.Bundle)
-	info := func() (string, int64) {
+	info := func(want []byte) (string, int64) {
 		t.Helper()
-		f, err := a.fs.Read(append(layout.Inbox, aipolicy.InboxBundleName), safefile.Rule{Home: layout.Inbox})
+		if a.goos == "darwin" {
+			requirePrivateBytes(t, path, want)
+		}
+		f, err := a.fs.Read(bundle, rule)
 		if err != nil || f.State != safefile.Regular {
 			t.Fatal("cannot inspect inbox bundle")
 		}
 		defer f.Close()
+		if !bytes.Equal(f.Data, want) {
+			t.Fatal("inbox bundle bytes differ")
+		}
 		return f.Identity, f.ChangeTime
 	}
 	active := model.AIPolicyReport{State: "active", Digest: d.Digest}
-	id, changed := info()
+	id, changed := info(d.Bundle)
 	for range 2 {
 		requireAIPolicyReport(t, a, now, active)
-		if gotID, gotChanged := info(); gotID != id || gotChanged != changed {
+		if gotID, gotChanged := info(d.Bundle); gotID != id || gotChanged != changed {
 			t.Fatal("identical inbox bundle rewritten")
 		}
 	}
 	writeAITestFile(t, path, []byte("other"))
 	requireAIPolicyReport(t, a, now, active)
-	requirePrivateBytes(t, path, d.Bundle)
+	replaced, _ := info(d.Bundle)
+	if replaced == id {
+		t.Fatal("different inbox contents were changed in place")
+	}
 
 	writeAIConfig(t, a, d.PublicKey)
 	next := signer.issue(t, now.Add(11*time.Minute), 2)
 	a.Accept(now, aiPolicyMachine, next)
-	requirePrivateBytes(t, path, d.Bundle)
+	info(d.Bundle)
 	requireAIPolicyReport(t, a, now.Add(time.Minute), model.AIPolicyReport{State: "active", Digest: next.Digest})
-	requirePrivateBytes(t, path, next.Bundle)
+	if nextID, _ := info(next.Bundle); nextID == replaced {
+		t.Fatal("new bundle did not replace the previous file")
+	}
 	requireAIPolicyState(t, a, aiPolicyState{PublicKey: d.PublicKey, HelperKey: d.PublicKey})
 	writeAIConfig(t, a, newAIPolicySigner(t).issue(t, now, 1).PublicKey)
 	requireAIRejection(t, a, now, "", next.Digest, aipolicy.CodeKeyMismatch)
-	requirePrivateBytes(t, path, next.Bundle)
+	info(next.Bundle)
 }
 
 func TestAIPolicyInboxAbsent(t *testing.T) {
 	a, signer, now := newAIHelperTest(t, "darwin")
+	checkAIPolicyInboxAbsent(t, a, signer, now)
+}
+
+func checkAIPolicyInboxAbsent(t *testing.T, a *aiPolicyAgent, signer aiPolicySigner, now time.Time) {
+	t.Helper()
 	layout, _ := aipolicy.HelperLayout(a.goos)
 	d := signer.issue(t, now, 1)
 	a.Accept(now, aiPolicyMachine, d)

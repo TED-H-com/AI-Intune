@@ -3,8 +3,6 @@
 package main
 
 import (
-	"syscall"
-
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy/safefile"
 )
@@ -103,7 +101,7 @@ func purgeChild(parent *safefile.Dir, name string, clean func(*safefile.Dir) err
 		return err
 	}
 	switch parent.RemoveDir(name) {
-	case nil, safefile.ErrNotExist, syscall.ENOTEMPTY, syscall.EEXIST:
+	case nil, safefile.ErrNotExist, safefile.ErrNotEmpty:
 		return nil
 	default:
 		return errWrite

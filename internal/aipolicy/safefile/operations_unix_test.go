@@ -277,8 +277,8 @@ func TestRemoveDir(t *testing.T) {
 	}
 	file := filepath.Join(dir, "file")
 	put(t, file, "kept")
-	if err := d.RemoveDir("dir"); err == nil {
-		t.Fatal("RemoveDir accepted a non-empty directory")
+	if err := d.RemoveDir("dir"); err != ErrNotEmpty {
+		t.Fatalf("non-empty directory returned %v, want ErrNotEmpty", err)
 	}
 	checkContent(t, file, "kept")
 	must(t, os.Remove(file))

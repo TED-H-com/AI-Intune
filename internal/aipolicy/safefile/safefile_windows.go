@@ -21,8 +21,9 @@ type FS struct {
 	roots map[aipolicy.WindowsRoot]string
 	user  *windows.SID
 
-	// Per-view owner override used only by in-package tests.
-	owner func(name string, owner *windows.SID) *windows.SID
+	// Per-view overrides used only by in-package tests.
+	owner       func(name string, owner *windows.SID) *windows.SID
+	afterCreate func() error
 }
 
 // System resolves the known folders once. A failed lookup leaves that
@@ -71,8 +72,9 @@ func validPath(p Path) bool {
 
 // Dir holds the final handle of a checked directory walk.
 type Dir struct {
-	fs     *FS
-	handle windows.Handle
+	fs       *FS
+	handle   windows.Handle
+	delegate *windows.SID
 }
 
 const (
@@ -84,8 +86,16 @@ const (
 
 // OpenDir opens the root by path and each subsequent directory by handle.
 func (fs *FS) OpenDir(p Path, r Rule) (*Dir, State) {
-	if len(p) == 0 || !validPath(p) || len(r.Home) != 0 {
+	if len(p) == 0 || !validPath(p) || len(r.Home) > len(p) || !slices.Equal(p[:len(r.Home)], r.Home) {
 		return nil, Unreadable
+	}
+	var delegate *windows.SID
+	if len(r.Home) != 0 {
+		sid, err := windows.StringToSid(r.Owner)
+		if err != nil {
+			return nil, Unreadable
+		}
+		delegate = sid
 	}
 	root := fs.roots[aipolicy.WindowsRoot(p[0])]
 	if root == "" {
@@ -100,17 +110,23 @@ func (fs *FS) OpenDir(p Path, r Rule) (*Dir, State) {
 	if err != nil {
 		return nil, openFailure(err)
 	}
-	d, state := fs.checkedDir(h, p[0])
-	if state != OK {
-		return nil, state
-	}
-	for _, name := range p[1:] {
-		next, state := d.Sub(name)
-		d.Close()
-		if state != OK {
+	d := &Dir{fs: fs, handle: h}
+	for i, name := range p {
+		if i != 0 {
+			h, err = d.open(name, dirAccess, dirShare)
+			d.Close()
+			if err != nil {
+				return nil, openFailure(err)
+			}
+			d.handle = h
+		}
+		if i == len(r.Home)-1 {
+			d.delegate = delegate
+		}
+		if state := d.checkDir(name); state != OK {
+			d.Close()
 			return nil, state
 		}
-		d = next
 	}
 	return d, OK
 }
@@ -131,25 +147,35 @@ func (d *Dir) Sub(name string) (*Dir, State) {
 	if err != nil {
 		return nil, openFailure(err)
 	}
-	return d.fs.checkedDir(h, name)
+	child := &Dir{fs: d.fs, handle: h, delegate: d.delegate}
+	if state := child.checkDir(name); state != OK {
+		child.Close()
+		return nil, state
+	}
+	return child, OK
 }
 
 // Leave the type unrestricted until we have checked for a reparse point.
 func (d *Dir) open(name string, access, share uint32) (windows.Handle, error) {
+	return d.ntCreate(name, access, share, windows.FILE_OPEN, 0, nil)
+}
+
+func (d *Dir) ntCreate(name string, access, share, disposition, options uint32, sd *windows.SECURITY_DESCRIPTOR) (windows.Handle, error) {
 	component, err := windows.NewNTUnicodeString(name)
 	if err != nil {
 		return 0, err
 	}
 	oa := windows.OBJECT_ATTRIBUTES{
-		Length:        uint32(unsafe.Sizeof(windows.OBJECT_ATTRIBUTES{})),
-		RootDirectory: d.handle,
-		ObjectName:    component,
-		Attributes:    windows.OBJ_CASE_INSENSITIVE,
+		Length:             uint32(unsafe.Sizeof(windows.OBJECT_ATTRIBUTES{})),
+		RootDirectory:      d.handle,
+		ObjectName:         component,
+		Attributes:         windows.OBJ_CASE_INSENSITIVE,
+		SecurityDescriptor: sd,
 	}
 	var h windows.Handle
 	var status windows.IO_STATUS_BLOCK
-	err = windows.NtCreateFile(&h, access, &oa, &status, nil, 0, share, windows.FILE_OPEN,
-		windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+	err = windows.NtCreateFile(&h, access, &oa, &status, nil, 0, share, disposition,
+		options|windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
 	return h, err
 }
 
@@ -163,31 +189,30 @@ func openFailure(err error) State {
 	}
 }
 
-func (fs *FS) checkedDir(h windows.Handle, name string) (*Dir, State) {
-	if _, state := fs.check(h, name, true); state != OK {
-		windows.CloseHandle(h)
-		return nil, state
-	}
-	return &Dir{fs: fs, handle: h}, OK
+func (d *Dir) checkDir(name string) State {
+	_, state, _ := d.fs.check(d.handle, name, objectRule{directory: true, delegate: d.delegate})
+	return state
 }
 
-func (fs *FS) check(h windows.Handle, name string, directory bool) (*windows.ByHandleFileInformation, State) {
+// Reads report a typed state. Writers also need the native error to
+// distinguish a busy handle from a permission mismatch.
+func (fs *FS) check(h windows.Handle, name string, rule objectRule) (*windows.ByHandleFileInformation, State, error) {
 	var info windows.ByHandleFileInformation
-	if windows.GetFileInformationByHandle(h, &info) != nil {
-		return nil, Unreadable
+	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
+		return nil, Unreadable, err
 	}
 	if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-		return nil, Symlink
+		return nil, Symlink, nil
 	}
-	if (info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0) != directory {
-		return nil, NotRegular
+	if (info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0) != rule.directory {
+		return nil, NotRegular, nil
 	}
 	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT,
 		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
-	if err != nil || sd == nil || !fs.allowed(name, sd, directory) {
-		return nil, UnsafePermissions
+	if err != nil || sd == nil || !fs.allowed(name, sd, rule) {
+		return nil, UnsafePermissions, err
 	}
-	return &info, OK
+	return &info, OK, nil
 }
 
 // Read opens the parent of p, inspects the leaf and closes the parent.
@@ -240,14 +265,14 @@ func (id fileIDInfo) identity() string {
 	return fmt.Sprintf("w:%x:%x", id.VolumeSerialNumber, id.FileID)
 }
 
-func readIdentity(h windows.Handle) (string, State) {
+func readIdentity(h windows.Handle) (string, error) {
 	var id fileIDInfo
 	err := windows.GetFileInformationByHandleEx(h, windows.FileIdInfo,
 		(*byte)(unsafe.Pointer(&id)), uint32(unsafe.Sizeof(id)))
 	if err != nil {
-		return "", Unreadable
+		return "", err
 	}
-	return id.identity(), OK
+	return id.identity(), nil
 }
 
 func readChangeTime(h windows.Handle) (int64, State) {
@@ -274,16 +299,16 @@ func (d *Dir) InspectLimit(name string, limit int64) (*File, error) {
 	if err != nil {
 		return &File{State: openFailure(err)}, nil
 	}
-	return d.fs.inspectHandle(h, name, limit), nil
+	return d.inspectHandle(h, name, limit), nil
 }
 
 // inspectHandle takes ownership of h. Only a regular file keeps it open.
-func (fs *FS) inspectHandle(h windows.Handle, name string, limit int64) *File {
+func (d *Dir) inspectHandle(h windows.Handle, name string, limit int64) *File {
 	reject := func(state State) *File {
 		windows.CloseHandle(h)
 		return &File{State: state}
 	}
-	info, state := fs.check(h, name, false)
+	info, state, _ := d.fs.check(h, name, objectRule{delegate: d.delegate})
 	if state != OK {
 		return reject(state)
 	}
@@ -294,9 +319,9 @@ func (fs *FS) inspectHandle(h windows.Handle, name string, limit int64) *File {
 	if size > limit {
 		return reject(TooLarge)
 	}
-	id, state := readIdentity(h)
-	if state != OK {
-		return reject(state)
+	id, err := readIdentity(h)
+	if err != nil {
+		return reject(Unreadable)
 	}
 	changeTime, state := readChangeTime(h)
 	if state != OK {

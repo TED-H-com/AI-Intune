@@ -34,11 +34,18 @@ func (a *aiPolicyAgent) pin() string {
 }
 
 func (a *aiPolicyAgent) publish(raw []byte) {
-	if a.goos != "darwin" {
+	if a.goos != "darwin" && a.goos != "windows" {
 		return
 	}
 	layout, _ := aipolicy.HelperLayout(a.goos)
-	dir, state := a.fs.OpenDir(layout.Inbox, safefile.Rule{Home: layout.Inbox})
+	rule := safefile.Rule{Home: layout.Inbox}
+	if a.goos == "windows" {
+		rule.Owner = safefile.ProcessUserSID()
+		if rule.Owner == "" {
+			return
+		}
+	}
+	dir, state := a.fs.OpenDir(layout.Inbox, rule)
 	if state != safefile.OK {
 		return
 	}
@@ -51,13 +58,7 @@ func (a *aiPolicyAgent) publish(raw []byte) {
 	if f.State == safefile.Regular && bytes.Equal(f.Data, raw) {
 		return
 	}
-	// WriteDurable is part of the Unix directory API.
-	type inboxWriter interface {
-		WriteDurable(string, []byte, uint32) error
-	}
-	if writer, ok := any(dir).(inboxWriter); ok {
-		_ = writer.WriteDurable(aipolicy.InboxBundleName, raw, 0o600)
-	}
+	_ = dir.WriteDurable(aipolicy.InboxBundleName, raw, 0o600)
 }
 
 func (a *aiPolicyAgent) applyReport() model.AIPolicyApply {

@@ -40,7 +40,7 @@ func put(t *testing.T, path, data string) {
 	must(t, os.WriteFile(path, []byte(data), 0o600))
 }
 
-func testTree(t *testing.T) (*FS, tree) {
+func testRoot(t *testing.T) string {
 	t.Helper()
 	tmp := t.TempDir()
 	// Give the test tree a predictable inherited DACL even in a shared TEMP.
@@ -51,7 +51,12 @@ func testTree(t *testing.T) (*FS, tree) {
 	acl, _, err := sd.DACL()
 	must(t, err)
 	setDACL(t, tmp, acl)
+	return tmp
+}
 
+func testTree(t *testing.T) (*FS, tree) {
+	t.Helper()
+	tmp := testRoot(t)
 	var w tree
 	w.root = filepath.Join(tmp, "ProgramData")
 	w.a = filepath.Join(w.root, "a")
@@ -206,11 +211,12 @@ func TestIdentityEncoding(t *testing.T) {
 
 func TestReadFailures(t *testing.T) {
 	fs, w := testTree(t)
-	if _, state := fs.check(windows.InvalidHandle, leafName, false); state != Unreadable {
+	d := openDir(t, fs, testPath[:3])
+	if _, state, _ := fs.check(windows.InvalidHandle, leafName, objectRule{}); state != Unreadable {
 		t.Fatalf("invalid handle returned %s", state)
 	}
-	if _, state := readIdentity(windows.InvalidHandle); state != Unreadable {
-		t.Fatalf("failed FileIdInfo query returned %s", state)
+	if _, err := readIdentity(windows.InvalidHandle); err == nil {
+		t.Fatal("FileIdInfo query accepted an invalid handle")
 	}
 	if _, state := readChangeTime(windows.InvalidHandle); state != Unreadable {
 		t.Fatalf("failed FileBasicInfo query returned %s", state)
@@ -218,9 +224,9 @@ func TestReadFailures(t *testing.T) {
 	// Without READ_CONTROL the security query fails. Without FILE_READ_DATA
 	// the metadata is accessible but reading the contents fails.
 	h := openHandle(t, w.leaf, windows.FILE_READ_ATTRIBUTES, 0, 0)
-	checkState(t, fs.inspectHandle(h, leafName, MaxBytes), UnsafePermissions)
+	checkState(t, d.inspectHandle(h, leafName, MaxBytes), UnsafePermissions)
 	h = openHandle(t, w.leaf, windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL|windows.SYNCHRONIZE, 0, 0)
-	checkState(t, fs.inspectHandle(h, leafName, MaxBytes), Unreadable)
+	checkState(t, d.inspectHandle(h, leafName, MaxBytes), Unreadable)
 }
 
 // 2. Test each reparse point with an otherwise readable target.
@@ -266,12 +272,13 @@ func TestAlias(t *testing.T) {
 // 4. Both inspection and subsequent reads enforce the supplied bound.
 func TestLimits(t *testing.T) {
 	fs, w := testTree(t)
+	d := openDir(t, fs, testPath[:3])
 	data := bytes.Repeat([]byte{0xab}, MaxBytes+1)
 	must(t, os.WriteFile(w.leaf, data, 0o600))
 	readState(t, fs, testPath, TooLarge)
 	// Size must be checked before the first read, which this handle denies.
 	h := openHandle(t, w.leaf, windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL|windows.SYNCHRONIZE, 0, 0)
-	checkState(t, fs.inspectHandle(h, leafName, MaxBytes), TooLarge)
+	checkState(t, d.inspectHandle(h, leafName, MaxBytes), TooLarge)
 	f, err := fs.ReadLimit(testPath, Rule{}, MaxBytes+1)
 	must(t, err)
 	checkState(t, f, Regular)
@@ -281,7 +288,6 @@ func TestLimits(t *testing.T) {
 	}
 
 	put(t, w.leaf, contents)
-	d := openDir(t, fs, testPath[:3])
 	const limit = int64(len(contents))
 	f, err = d.InspectLimit(leafName, limit-1)
 	must(t, err)
@@ -297,7 +303,7 @@ func TestLimits(t *testing.T) {
 	// Inspect excludes other writers. Give the test's own handle write
 	// access so it can grow the file without opening a second handle.
 	h = openHandle(t, w.leaf, leafAccess|windows.FILE_WRITE_DATA, leafShare, 0)
-	held := fs.inspectHandle(h, leafName, limit)
+	held := d.inspectHandle(h, leafName, limit)
 	checkState(t, held, Regular)
 	defer held.Close()
 	must(t, held.file.Truncate(limit+1))
@@ -437,16 +443,16 @@ func TestAccessMasks(t *testing.T) {
 		{windows.GENERIC_READ | windows.GENERIC_EXECUTE, true, true},
 	} {
 		ace.Mask = tc.mask
-		if fs.allowedACE(ace, true) != tc.dir || fs.allowedACE(ace, false) != tc.leaf {
+		if fs.allowedACE(ace, objectRule{directory: true}) != tc.dir || fs.allowedACE(ace, objectRule{}) != tc.leaf {
 			t.Errorf("wrong permissions for Everyone mask %#x", tc.mask)
 		}
 	}
 	ace.Header.AceType = 2 // SYSTEM_AUDIT_ACE_TYPE
-	if fs.allowedACE(ace, false) {
+	if fs.allowedACE(ace, objectRule{}) {
 		t.Fatal("unexpected ACE type accepted")
 	}
 	ace.Header.AceFlags = windows.INHERIT_ONLY_ACE
-	if !fs.allowedACE(ace, false) {
+	if !fs.allowedACE(ace, objectRule{}) {
 		t.Fatal("inherit-only ACE applied to the object")
 	}
 }
@@ -468,7 +474,7 @@ func TestSecurityDescriptors(t *testing.T) {
 	} {
 		sd, err := windows.SecurityDescriptorFromString(tc.sddl)
 		must(t, err)
-		if fs.allowed(leafName, sd, false) != tc.want {
+		if fs.allowed(leafName, sd, objectRule{}) != tc.want {
 			t.Errorf("wrong permissions for %q", tc.sddl)
 		}
 	}
@@ -606,6 +612,32 @@ func TestInvalidName(t *testing.T) {
 		if f, err := fs.Read(testPath, Rule{Home: Path{name}}); f != nil || err != ErrInvalidName {
 			t.Errorf("Read with Home %q returned (%v, %v)", name, f, err)
 		}
+		_, create := d.CreateFile(name, nil, 0o600)
+		_, finishFrom := d.FinishLink(name, "to", "")
+		_, finishTo := d.FinishLink("from", name, "")
+		_, removeIf := d.RemoveIf(name, "")
+		_, lock := d.Lock(name, 0)
+		for op, err := range map[string]error{
+			"CreateFile":           create,
+			"Rename from":          d.Rename(name, "to"),
+			"Rename to":            d.Rename("from", name),
+			"RenameNoReplace from": d.RenameNoReplace(name, "to"),
+			"RenameNoReplace to":   d.RenameNoReplace("from", name),
+			"FinishLink from":      finishFrom,
+			"FinishLink to":        finishTo,
+			"Remove":               d.Remove(name),
+			"RemoveIf":             removeIf,
+			"WriteDurable":         d.WriteDurable(name, nil, 0o600),
+			"RemoveDurable":        d.RemoveDurable(name),
+			"Mkdir":                d.Mkdir(name, 0o644),
+			"MkdirDelegated":       d.MkdirDelegated(name, "bad-sid"),
+			"RemoveDir":            d.RemoveDir(name),
+			"Lock":                 lock,
+		} {
+			if err != ErrInvalidName {
+				t.Errorf("%s with %q returned %v", op, name, err)
+			}
+		}
 	}
 }
 
@@ -624,6 +656,9 @@ func TestOpenFailure(t *testing.T) {
 	} {
 		if openFailure(err) != Unreadable {
 			t.Errorf("%v should give Unreadable", err)
+		}
+		if writeError(err) != ErrBusy {
+			t.Errorf("%v should give ErrBusy on write", err)
 		}
 	}
 }
