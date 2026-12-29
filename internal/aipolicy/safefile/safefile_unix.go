@@ -20,9 +20,10 @@ type FS struct {
 	root    string
 	trusted uint32
 
-	// Per-view overrides used only by in-package tests.
-	owner     func(*unix.Stat_t) uint32
-	renameat2 func(int, string, int, string, uint) error
+	// Per-view overrides used only by tests.
+	owner       func(*unix.Stat_t) uint32
+	renameat2   func(int, string, int, string, uint) error
+	afterCreate func() error
 }
 
 // System starts at "/" and trusts uid 0.
@@ -160,6 +161,11 @@ func openFailure(parent int, name string, err error) State {
 
 // Read opens the parent of p, inspects the leaf and closes the parent.
 func (fs *FS) Read(p Path, r Rule) (*File, error) {
+	return fs.ReadLimit(p, r, MaxBytes)
+}
+
+// ReadLimit is Read with another size limit.
+func (fs *FS) ReadLimit(p Path, r Rule, limit int64) (*File, error) {
 	if len(p) == 0 || !validPath(p) || !validPath(r.Home) {
 		return nil, ErrInvalidName
 	}
@@ -168,7 +174,7 @@ func (fs *FS) Read(p Path, r Rule) (*File, error) {
 		return &File{State: state}, nil
 	}
 	defer d.Close()
-	return d.Inspect(p[len(p)-1])
+	return d.InspectLimit(p[len(p)-1], limit)
 }
 
 // File holds the inspection result and, for Regular, the open file.
@@ -179,6 +185,7 @@ type File struct {
 	ChangeTime int64
 	Size       int64
 	file       *os.File
+	limit      int64
 }
 
 func identity(st *unix.Stat_t) string {
@@ -188,6 +195,12 @@ func identity(st *unix.Stat_t) string {
 // Inspect opens name once and uses the same descriptor for all checks and
 // reads. The caller closes a Regular file.
 func (d *Dir) Inspect(name string) (*File, error) {
+	return d.InspectLimit(name, MaxBytes)
+}
+
+// InspectLimit is Inspect with another size limit. Reread of the returned
+// file uses the same limit.
+func (d *Dir) InspectLimit(name string, limit int64) (*File, error) {
 	if !validName(name) {
 		return nil, ErrInvalidName
 	}
@@ -206,7 +219,7 @@ func (d *Dir) Inspect(name string) (*File, error) {
 		state = UnsafePermissions
 	case st.Nlink > 1:
 		state = Alias
-	case st.Size > MaxBytes:
+	case st.Size > limit:
 		state = TooLarge
 	default:
 		f := &File{
@@ -215,6 +228,7 @@ func (d *Dir) Inspect(name string) (*File, error) {
 			ChangeTime: st.Ctim.Nano(),
 			Size:       st.Size,
 			file:       os.NewFile(uintptr(fd), name),
+			limit:      limit,
 		}
 		f.Data, state = f.Reread()
 		if state == Regular {
@@ -241,11 +255,11 @@ func (f *File) Reread() ([]byte, State) {
 	if f.file == nil {
 		return nil, Unreadable
 	}
-	data, err := io.ReadAll(io.NewSectionReader(f.file, 0, MaxBytes+1))
+	data, err := io.ReadAll(io.NewSectionReader(f.file, 0, f.limit+1))
 	if err != nil {
 		return nil, Unreadable
 	}
-	if len(data) > MaxBytes {
+	if int64(len(data)) > f.limit {
 		return nil, TooLarge
 	}
 	return data, Regular
@@ -264,7 +278,7 @@ func (f *File) Version(key []byte) string {
 }
 
 // CreateFile exclusively creates and flushes a file, leaving the directory
-// flush to the caller.
+// flush to the caller. On error, the call has left no file at name.
 func (d *Dir) CreateFile(name string, data []byte, perm uint32) (string, error) {
 	if !validName(name) {
 		return "", ErrInvalidName
@@ -285,7 +299,15 @@ func (d *Dir) writeFile(name string, data []byte, perm uint32, flag int) (id str
 		if closeErr := f.Close(); closeErr != nil && err == nil {
 			id, err = "", closeErr
 		}
+		if err != nil && flag == unix.O_EXCL {
+			unix.Unlinkat(d.fd, name, 0)
+		}
 	}()
+	if flag == unix.O_EXCL && d.fs.afterCreate != nil {
+		if err := d.fs.afterCreate(); err != nil {
+			return "", err
+		}
+	}
 	if err := unix.Fchmod(fd, perm); err != nil {
 		return "", err
 	}
@@ -323,6 +345,36 @@ func (d *Dir) RenameNoReplace(from, to string) error {
 		return ErrExist
 	}
 	return err
+}
+
+// FinishLink completes a rename that stopped between link and unlink: when
+// from and to name the same allowed regular file with exactly two links and
+// identity expected, it removes from and flushes d. It reports whether it
+// removed from.
+func (d *Dir) FinishLink(from, to, expected string) (bool, error) {
+	if !validName(from) || !validName(to) {
+		return false, ErrInvalidName
+	}
+	var src, dst unix.Stat_t
+	if unix.Fstatat(d.fd, from, &src, unix.AT_SYMLINK_NOFOLLOW) != nil ||
+		unix.Fstatat(d.fd, to, &dst, unix.AT_SYMLINK_NOFOLLOW) != nil {
+		return false, nil
+	}
+	for _, st := range []*unix.Stat_t{&src, &dst} {
+		if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 2 || !d.allowed(d.fs.uid(st), st) {
+			return false, nil
+		}
+	}
+	if src.Dev != dst.Dev || src.Ino != dst.Ino || identity(&src) != expected {
+		return false, nil
+	}
+	if err := unix.Unlinkat(d.fd, from, 0); err != nil {
+		return false, err
+	}
+	if err := unix.Fsync(d.fd); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // Remove unlinks a single non-directory name.

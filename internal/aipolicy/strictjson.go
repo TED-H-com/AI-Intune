@@ -14,6 +14,10 @@ var (
 	errJSON     = errors.New("invalid JSON document")
 )
 
+// DecodeStrict decodes one JSON document whose keys all match the document
+// key pattern, rejecting unknown fields, duplicate keys and trailing data.
+func DecodeStrict(b []byte, v any) error { return decodeStrict(b, v) }
+
 func decodeStrict(b []byte, v any) error {
 	if !validJSON(b, true) {
 		return errJSON
