@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy/safefile"
@@ -17,6 +19,7 @@ const (
 	MaxStateBytes = 256 << 10
 	stateSchema   = "ai-policy-helper-state/v2"
 	backupSlots   = 5
+	maxJobs       = 64
 )
 
 type helperState struct {
@@ -25,6 +28,20 @@ type helperState struct {
 	Floors  []floor       `json:"floors"`
 	Files   []fileRecord  `json:"files"`
 	Backups []backupIndex `json:"backups"`
+	Jobs    []jobRecord   `json:"jobs"`
+}
+
+type jobRecord struct {
+	JobID        string `json:"job_id"`
+	Outcome      string `json:"outcome"`
+	VersionAfter string `json:"version_after"`
+	FinishedAt   string `json:"finished_at"`
+}
+
+func (j jobRecord) result() aipolicy.RestoreResult {
+	return aipolicy.RestoreResult{
+		Schema: aipolicy.RestoreResultSchema, JobID: j.JobID, Outcome: j.Outcome, VersionAfter: j.VersionAfter,
+	}
 }
 
 type floor struct {
@@ -53,7 +70,7 @@ var (
 )
 
 func emptyState() helperState {
-	return helperState{stateSchema, "", []floor{}, []fileRecord{}, []backupIndex{}}
+	return helperState{stateSchema, "", []floor{}, []fileRecord{}, []backupIndex{}, []jobRecord{}}
 }
 
 func writable(id string) bool {
@@ -113,7 +130,48 @@ func (s *helperState) valid() bool {
 		}
 		backups[slot.FileID] = true
 	}
+	if len(s.Jobs) > maxJobs {
+		return false
+	}
+	jobs := make(map[string]bool)
+	for _, j := range s.Jobs {
+		finished, err := time.Parse(time.RFC3339, j.FinishedAt)
+		if err != nil || aipolicy.FormatTime(finished) != j.FinishedAt || jobs[j.JobID] ||
+			!slices.Contains(aipolicy.RestoreTerminalOutcomes, j.Outcome) || aipolicy.ValidateRestoreResult(j.result()) != nil {
+			return false
+		}
+		jobs[j.JobID] = true
+	}
 	return true
+}
+
+func (s *helperState) job(id string) *jobRecord {
+	for i := range s.Jobs {
+		if s.Jobs[i].JobID == id {
+			return &s.Jobs[i]
+		}
+	}
+	return nil
+}
+
+func (r *runner) recordJob(id, outcome, version string) {
+	if r.state.job(id) == nil && slices.Contains(aipolicy.RestoreTerminalOutcomes, outcome) {
+		r.state.Jobs = append(r.state.Jobs, jobRecord{id, outcome, version, aipolicy.FormatTime(r.now())})
+	}
+}
+
+func (s *helperState) pruneJobs(now time.Time) {
+	cutoff := now.Add(-24 * time.Hour)
+	s.Jobs = slices.DeleteFunc(s.Jobs, func(j jobRecord) bool {
+		finished, _ := time.Parse(time.RFC3339, j.FinishedAt)
+		return finished.Before(cutoff)
+	})
+	if len(s.Jobs) > maxJobs {
+		// Canonical UTC timestamps sort in time order. Keep insertion
+		// order for jobs that finished in the same second.
+		slices.SortStableFunc(s.Jobs, func(a, b jobRecord) int { return strings.Compare(a.FinishedAt, b.FinishedAt) })
+		s.Jobs = s.Jobs[len(s.Jobs)-maxJobs:]
+	}
 }
 
 func (s *helperState) record(id string) *fileRecord {
@@ -183,6 +241,9 @@ func (r *runner) loadState() {
 		if s.Backups == nil {
 			s.Backups = []backupIndex{}
 		}
+		if s.Jobs == nil {
+			s.Jobs = []jobRecord{}
+		}
 		for i := range s.Files {
 			if s.Files[i].Owned == nil {
 				s.Files[i].Owned = []string{}
@@ -195,6 +256,9 @@ func (r *runner) loadState() {
 // A transaction always records durably. At a pass boundary only outstanding
 // changes, such as an adoption or loss of authority, need a write.
 func (r *runner) saveState(force bool) error {
+	if len(r.state.Jobs) > 0 {
+		r.state.pruneJobs(r.now())
+	}
 	data, err := json.Marshal(r.state)
 	if err != nil || len(data) > MaxStateBytes {
 		return errWrite

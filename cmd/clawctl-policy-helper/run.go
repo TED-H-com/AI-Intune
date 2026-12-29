@@ -5,6 +5,7 @@ package main
 import (
 	"crypto/ed25519"
 	"encoding/base64"
+	"slices"
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy/safefile"
@@ -28,10 +29,13 @@ type runner struct {
 
 type pass struct {
 	*runner
-	v       aipolicy.Verified
-	token   string
-	writeOK bool
-	restart bool
+	v          aipolicy.Verified
+	token      string
+	grantToken string
+	active     aipolicy.FileID
+	result     *aipolicy.RestoreResult
+	writeOK    bool
+	restart    bool
 }
 
 func (r *runner) run(config *safefile.Dir) error {
@@ -72,15 +76,27 @@ func (r *runner) run(config *safefile.Dir) error {
 		if err := r.writeStatus(s); err != nil {
 			return err
 		}
-		if _, token := r.readInbox(); token == p.token || repeated {
+		if p.result != nil {
+			if err := r.writeReport(aipolicy.HelperRestoreName, p.result); err != nil {
+				return err
+			}
+		}
+		if repeated {
+			return nil
+		}
+		_, token := r.readInbox(aipolicy.InboxBundleName)
+		_, grantToken := r.readInbox(aipolicy.InboxGrantName)
+		if token == p.token && grantToken == p.grantToken {
 			return nil
 		}
 		repeated = true
 	}
 }
 
-func (r *runner) readInbox() (*safefile.File, string) {
-	f, _ := r.fs.Read(r.inbox, r.rule)
+func (r *runner) readInbox(name string) (*safefile.File, string) {
+	path := slices.Clone(r.inbox)
+	path[len(path)-1] = name
+	f, _ := r.fs.Read(path, r.rule)
 	f.Close()
 	if f.State == safefile.Regular {
 		return f, aipolicy.ContentToken(r.key, f.Data)
@@ -114,8 +130,9 @@ func (r *runner) held() aipolicy.Verified {
 }
 
 func (p *pass) execute() (helperStatus, error) {
-	f, token := p.readInbox()
-	p.token = token
+	f, token := p.readInbox(aipolicy.InboxBundleName)
+	slot, grantToken := p.readInbox(aipolicy.InboxGrantName)
+	p.token, p.grantToken = token, grantToken
 	switch f.State {
 	case safefile.Regular:
 		v, err := p.verify(f.Data, false)
@@ -150,6 +167,11 @@ func (p *pass) execute() (helperStatus, error) {
 		s.State = "monitor_only"
 	default:
 		p.writeOK = !p.halted
+	}
+	if slot.State == safefile.Regular {
+		if err := p.restore(slot.Data); err != nil || p.restart {
+			return helperStatus{}, err
+		}
 	}
 	for _, target := range aipolicy.Targets() {
 		if !target.Writable() {

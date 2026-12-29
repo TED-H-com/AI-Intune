@@ -795,6 +795,7 @@ func advertiseJobCapabilities(checkin *model.Checkin) {
 	}
 	checkin.DeviceSyncV1 = true
 	checkin.AIPolicyV1 = true
+	checkin.AIFileRestoreV1 = true
 	checkin.CollectDiagnosticsV1 = true
 	checkin.ScriptV1 = (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && os.Geteuid() != 0
 	checkin.MaintenanceDiskCleanV1 = true

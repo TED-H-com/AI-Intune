@@ -13,6 +13,8 @@ const (
 	CodeRevisionRollback Code = "revision_rollback"
 	CodeNotYetValid      Code = "not_yet_valid"
 	CodeExpired          Code = "expired"
+	CodeGrantInvalid     Code = "grant_invalid"
+	CodeGrantExpired     Code = "grant_expired"
 )
 
 // Error identifies a failure by code and, for document errors, field path.

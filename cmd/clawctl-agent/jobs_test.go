@@ -551,13 +551,27 @@ func TestArtifactDigestMismatchIsPreconditionFailure(t *testing.T) {
 	}
 }
 
+func watermarkRejection(id string) hubStep {
+	const want = "The agent could not record this job's watermarks. Check the agent log."
+	step := rejectStep(id, deploy.PreconditionFailed, 1, want)
+	check := step.Check
+	step.Check = func(t *testing.T, got requestRecord) {
+		check(t, got)
+		var req model.JobRejectRequest
+		if json.Unmarshal(got.Body, &req) != nil || req.Detail != want {
+			t.Errorf("unexpected watermark rejection detail %q", req.Detail)
+		}
+	}
+	return step
+}
+
 func TestJournalWriteFailureIsNeverSwallowed(t *testing.T) {
 	base := t.TempDir()
 	journal := filepath.Join(base, "agent-journal.json")
 	job := testJob("writefail", 9, "noop", specDigest([]byte(`{"kind":"noop"}`)))
 	var calls atomic.Int64
 	hub := &scriptedHub{t: t, steps: []hubStep{nextStep(job), claimStep(job.JobID),
-		rejectStep(job.JobID, deploy.PreconditionFailed, 1, "cannot write watermark journal"), noJobStep()}}
+		watermarkRejection(job.JobID), noJobStep()}}
 	server := newHubServer(t, hub)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -826,7 +840,7 @@ func TestJournalWriteFailureStillAdvancesMaxSeenInMemory(t *testing.T) {
 	var calls atomic.Int64
 	hub := &scriptedHub{t: t, steps: []hubStep{
 		nextStep(job43), claimStep(job43.JobID),
-		rejectStep(job43.JobID, deploy.PreconditionFailed, 1, "cannot write watermark journal"),
+		watermarkRejection(job43.JobID),
 		nextStep(job42), claimStep(job42.JobID),
 		rejectStep(job42.JobID, deploy.StaleRevision, 1, "has seen revision 43, got 42"),
 		noJobStep(),

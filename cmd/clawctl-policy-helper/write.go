@@ -74,10 +74,12 @@ func (t *targetFile) write(leaf *safefile.File, op string, data []byte, before, 
 		}
 	}
 	result := "applied"
-	if t.v.Role == nil {
+	if t.grant != nil {
+		result = "restored"
+	} else if t.v.Role == nil {
 		result = "removed"
 	}
-	return result, tx.finish()
+	return result, tx.finish(result)
 }
 
 type transaction struct {
@@ -92,6 +94,10 @@ func (t *targetFile) transaction(op string, leaf *safefile.File, data []byte, af
 	if leaf != nil {
 		before = journalBefore{leaf.Identity, leaf.Version(t.key)}
 	}
+	var job *journalJob
+	if g := t.grant; g != nil {
+		job = &journalJob{JobID: g.JobID, TupleDigest: g.TupleDigest}
+	}
 	return &transaction{
 		targetFile: t,
 		data:       data,
@@ -101,6 +107,7 @@ func (t *targetFile) transaction(op string, leaf *safefile.File, data []byte, af
 			FileID:      t.id,
 			Before:      before,
 			RAfter:      after,
+			Job:         job,
 			BackupsNext: next,
 		},
 	}
@@ -248,16 +255,26 @@ func (tx *transaction) commitWithRetry() (string, error) {
 }
 
 func (tx *transaction) admit() string {
-	if aipolicy.Expired(tx.v, tx.now()) {
+	now := tx.now()
+	if tx.grant != nil && aipolicy.RestoreGrantExpired(*tx.grant, now) {
+		return string(aipolicy.CodeGrantExpired)
+	}
+	if aipolicy.Expired(tx.v, now) {
 		tx.writeOK = false
+		if tx.grant != nil {
+			return "assignment_changed"
+		}
 		return "out_of_date"
 	}
-	if _, token := tx.readInbox(); token != tx.token {
+	if _, token := tx.readInbox(aipolicy.InboxBundleName); token != tx.token {
 		if tx.restarts < 2 {
 			tx.restarts++
 			tx.restart = true
 		} else {
 			tx.writeOK, tx.halted = false, true
+		}
+		if tx.grant != nil {
+			return "assignment_changed"
 		}
 		return "out_of_date"
 	}
@@ -284,6 +301,9 @@ func (tx *transaction) expected(f *safefile.File) bool {
 // After a commit, even a failed verification consumes the backup slot.
 func (tx *transaction) keepBefore() error {
 	tx.state.setNext(tx.id, tx.j.BackupsNext)
+	if tx.j.Job != nil {
+		tx.recordJob(tx.j.Job.JobID, "concurrent_change", "")
+	}
 	if err := tx.saveState(true); err != nil {
 		return err
 	}
@@ -303,7 +323,7 @@ func (tx *transaction) lostEdit(edited []byte, before *fileRecord) (string, erro
 		return "", err
 	}
 	if tx.backup(slot, edited) != nil {
-		return "write_failed", tx.finish()
+		return "write_failed", tx.finish("write_failed")
 	}
 	if err := tx.event("lost_edit_kept"); err != nil {
 		return "", err
@@ -325,11 +345,11 @@ func (tx *transaction) lostEdit(edited []byte, before *fileRecord) (string, erro
 			return "", err
 		}
 	}
-	return "concurrent_change", tx.finish()
+	return "concurrent_change", tx.finish("concurrent_change")
 }
 
-func (tx *transaction) finish() error {
-	if err := tx.recordJournal(&tx.j, "recorded"); err != nil {
+func (tx *transaction) finish(outcome string) error {
+	if err := tx.recordJournal(&tx.j, "recorded", outcome, tx.version); err != nil {
 		return err
 	}
 	if err := tx.removeJournal(); err != nil {

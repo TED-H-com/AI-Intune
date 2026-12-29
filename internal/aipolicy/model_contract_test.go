@@ -14,6 +14,9 @@ import (
 // The model package carries the wire sets without importing aipolicy.
 // These checks keep the two in step.
 func TestModelContract(t *testing.T) {
+	if model.AIFileRestoreJobKind != aipolicy.RestoreJobKind {
+		t.Fatalf("restore kind %q, model %q", aipolicy.RestoreJobKind, model.AIFileRestoreJobKind)
+	}
 	var ids []string
 	for _, target := range aipolicy.Targets() {
 		ids = append(ids, string(target.ID))

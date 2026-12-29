@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/maintenance"
 	"github.com/TED-H-com/AI-Intune/internal/model"
@@ -74,6 +75,11 @@ func (e kindExecutor) withKind(kind string, exec executor) kindExecutor {
 }
 
 func (e kindExecutor) Run(ctx context.Context, job model.JobResponse) ([]model.JobVerificationRequest, error) {
+	if job.ResourceKind == model.AIFileRestoreJobKind {
+		if _, err := aipolicy.ParseRestoreJobSpec(job.Spec); err != nil {
+			return nil, &rejectError{Code: deploy.PreconditionFailed, Detail: restoreInvalid}
+		}
+	}
 	if err := validateUniqueJSONFields(job.Spec); err != nil {
 		return nil, &rejectError{Code: deploy.PreconditionFailed, Detail: "duplicate job spec field: " + err.Error()}
 	}
@@ -610,7 +616,8 @@ func newJobsRunner(opts jobsOptions) (*jobsRunner, error) {
 	if opts.Executor == nil {
 		openclaw, nodeRuntime, hermes, claude, codex, grok, batServer, antigravity := executorsForGOOS(runtime.GOOS, opts.HubURL, opts.Token, opts.Now)
 		opts.Executor = newKindExecutor(noopExecutor{now: opts.Now}, deviceSyncExecutor{now: opts.Now},
-			openclaw, nodeRuntime, hermes).withKind(agentadapter.ExecutorKindClaudeCode, claude).withKind(agentadapter.ExecutorKindCodex, codex).withKind(agentadapter.ExecutorKindGrok, grok).withKind(agentadapter.ExecutorKindBATServer, batServer).withKind(agentadapter.ExecutorKindAntigravity, antigravity).withKind(maintenance.JobKind, maintenanceExecutor{}).withKind(scriptcatalog.Kind, scriptExecutor{hubURL: opts.HubURL, token: opts.Token}).withKind(model.PackageRemovalJobKind, defaultPackageRemovalExecutor(opts.Now)).withKind(model.CollectDiagnosticsJobKind, diagnosticsExecutor{now: opts.Now, journalPath: opts.JournalPath})
+			openclaw, nodeRuntime, hermes).withKind(agentadapter.ExecutorKindClaudeCode, claude).withKind(agentadapter.ExecutorKindCodex, codex).withKind(agentadapter.ExecutorKindGrok, grok).withKind(agentadapter.ExecutorKindBATServer, batServer).withKind(agentadapter.ExecutorKindAntigravity, antigravity).withKind(maintenance.JobKind, maintenanceExecutor{}).withKind(scriptcatalog.Kind, scriptExecutor{hubURL: opts.HubURL, token: opts.Token}).withKind(model.PackageRemovalJobKind, defaultPackageRemovalExecutor(opts.Now)).withKind(model.CollectDiagnosticsJobKind, diagnosticsExecutor{now: opts.Now, journalPath: opts.JournalPath}).
+			withKind(model.AIFileRestoreJobKind, newAIFileRestoreExecutor(opts))
 	}
 	if opts.Guard != nil {
 		opts.Executor = policyExecutor{inner: opts.Executor, guard: opts.Guard}
@@ -810,6 +817,9 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 	if !admission.Accepted {
 		detail := fmt.Sprintf("%s/%s has seen revision %d, got %d",
 			scope.Kind, scope.ID, currentWatermarks.MaxSeen, revision)
+		if job.ResourceKind == model.AIFileRestoreJobKind {
+			detail = string(deploy.StaleRevision)
+		}
 		r.reject(ctx, job.JobID, lease.LeaseToken, 1, deploy.StaleRevision, detail)
 		return
 	}
@@ -819,13 +829,18 @@ func (r *jobsRunner) process(ctx context.Context, job model.JobResponse, lease m
 	r.watermarks.set(scope, nextWatermarks)
 	// ⚠ MaxSeen 必須先可靠落地才可執行；吞掉寫入錯誤會讓重啟後的 43→42 降版成功。
 	if err := saveWatermarkJournal(r.journalPath, r.watermarks); err != nil {
-		detail := fmt.Sprintf("cannot write watermark journal: %v", err)
+		log.Printf("cannot write watermark journal: %v", err)
+		const detail = "The agent could not record this job's watermarks. Check the agent log."
 		r.reject(ctx, job.JobID, lease.LeaseToken, 1, deploy.PreconditionFailed, detail)
 		return
 	}
 
 	if err := model.CheckJobDigest(job.ArtifactDigest, job.Spec); err != nil {
-		r.reject(ctx, job.JobID, lease.LeaseToken, 1, deploy.PreconditionFailed, err.Error())
+		detail := err.Error()
+		if job.ResourceKind == model.AIFileRestoreJobKind {
+			detail = restoreInvalid
+		}
+		r.reject(ctx, job.JobID, lease.LeaseToken, 1, deploy.PreconditionFailed, detail)
 		return
 	}
 

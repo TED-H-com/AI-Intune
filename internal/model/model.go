@@ -185,6 +185,8 @@ type Checkin struct {
 	// AIPolicyV1 says this process accepts AI policy envelopes. The Hub
 	// decides whether to issue one; omission means unsupported.
 	AIPolicyV1 bool `json:"ai_policy_v1,omitempty"`
+	// AIFileRestoreV1 advertises the signed restore grant executor.
+	AIFileRestoreV1 bool `json:"ai_file_restore_v1,omitempty"`
 	// AIPolicy reports the envelope this process holds.
 	AIPolicy *AIPolicyReport `json:"ai_policy,omitempty"`
 

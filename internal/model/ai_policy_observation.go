@@ -6,6 +6,11 @@ import (
 	"time"
 )
 
+const (
+	AIFileRestoreJobKind    = "ai-file-restore"
+	AIFileRestoreCapability = "ai_file_restore_v1"
+)
+
 // Policy helper installation states relayed in ai_policy_apply.
 const (
 	AIHelperInstalled      = "installed"

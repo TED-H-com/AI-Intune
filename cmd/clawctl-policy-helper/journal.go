@@ -21,9 +21,15 @@ type journal struct {
 	Temp         string        `json:"temp"`
 	Before       journalBefore `json:"before"`
 	RAfter       *fileRecord   `json:"r_after"`
+	Job          *journalJob   `json:"job"`
 	BackupsNext  int           `json:"backups_next"`
 	TempIdentity string        `json:"temp_identity,omitempty"`
 	LostEdit     bool          `json:"lost_edit,omitempty"`
+}
+
+type journalJob struct {
+	JobID       string `json:"job_id"`
+	TupleDigest string `json:"tuple_digest"`
 }
 
 type journalBefore struct {
@@ -44,7 +50,12 @@ func (j *journal) decode(data []byte, goos string) bool {
 	if rec := j.RAfter; rec != nil && (rec.FileID != j.FileID || !rec.valid(true)) {
 		return false
 	}
-	if j.LostEdit && (j.RAfter == nil || j.RAfter.Identity == "") {
+	if job := j.Job; job != nil && (!aipolicy.ValidRestoreID(job.JobID) || !digestPattern.MatchString(job.TupleDigest) ||
+		j.Op == "delete" || !j.LostEdit && (j.RAfter == nil || j.RAfter.Authority == "none")) {
+		return false
+	}
+	// A takeover can encounter a lost edit without any previous record.
+	if j.LostEdit && (j.RAfter == nil && j.Job == nil || j.RAfter != nil && j.RAfter.Identity == "") {
 		return false
 	}
 	switch j.Op {
@@ -87,7 +98,7 @@ func (r *runner) removeJournal() error {
 
 // The journal supplies the absolute next slot. Replaying it, including
 // after a crash between recording and unlinking, cannot advance it twice.
-func (r *runner) recordJournal(j *journal, point string) error {
+func (r *runner) recordJournal(j *journal, point, outcome, version string) error {
 	if rec := j.RAfter; rec != nil && !j.LostEdit {
 		if rec.Identity == "" {
 			rec.Identity = j.TempIdentity
@@ -98,6 +109,12 @@ func (r *runner) recordJournal(j *journal, point string) error {
 	}
 	r.state.setRecord(j.FileID, j.RAfter)
 	r.state.setNext(j.FileID, j.BackupsNext)
+	if j.Job != nil {
+		if !aipolicy.RestorePassed(outcome) {
+			version = ""
+		}
+		r.recordJob(j.Job.JobID, outcome, version)
+	}
 	if err := r.saveState(true); err != nil {
 		return err
 	}
@@ -114,6 +131,7 @@ func (r *runner) recoverJournal() error {
 	if f.State != safefile.Regular || !j.decode(f.Data, r.goos) {
 		return r.removeJournal()
 	}
+	outcome, version := "concurrent_change", ""
 	target, _ := aipolicy.TargetByID(aipolicy.FileID(j.FileID))
 	path, _ := target.Path(r.goos)
 	last := len(path) - 1
@@ -125,10 +143,10 @@ func (r *runner) recoverJournal() error {
 		}
 	case safefile.OK:
 		defer d.Close()
-		committed := false
+		committed, missing := false, false
 		if j.Op != "delete" {
 			var err error
-			committed, err = j.recoverTemp(d, path[last])
+			committed, missing, err = j.recoverTemp(d, path[last])
 			if err != nil {
 				return errWrite
 			}
@@ -143,6 +161,27 @@ func (r *runner) recoverJournal() error {
 		if d.Sync() != nil {
 			return errWrite
 		}
+		if j.Job != nil && r.state.job(j.Job.JobID) != nil {
+			// The same durable write already recorded R and this job.
+			return r.removeJournal()
+		}
+		if j.Job != nil && !j.LostEdit {
+			if committed {
+				leaf, _ := d.Inspect(path[last])
+				defer leaf.Close()
+				if leaf.State == safefile.Regular && leaf.Identity == j.TempIdentity {
+					outcome, version = "restored", leaf.Version(r.key)
+				} else {
+					committed, missing = false, true
+				}
+			}
+			if missing {
+				r.recordJob(j.Job.JobID, "concurrent_change", "")
+				if err := r.saveState(true); err != nil {
+					return err
+				}
+			}
+		}
 		if !committed && !j.LostEdit {
 			return r.removeJournal()
 		}
@@ -150,7 +189,7 @@ func (r *runner) recoverJournal() error {
 		r.halted = true
 		return nil
 	}
-	if err := r.recordJournal(&j, "recovery_recorded"); err != nil {
+	if err := r.recordJournal(&j, "recovery_recorded", outcome, version); err != nil {
 		return err
 	}
 	return r.removeJournal()
@@ -158,20 +197,20 @@ func (r *runner) recoverJournal() error {
 
 // recoverTemp reports a committed rename or cleans up the scratch file.
 // A lost edit already has a known outcome, independent of the target.
-func (j *journal) recoverTemp(d *safefile.Dir, name string) (bool, error) {
+func (j *journal) recoverTemp(d *safefile.Dir, name string) (committed, missing bool, err error) {
 	if j.TempIdentity != "" {
 		if !j.LostEdit {
 			leaf, _ := d.Inspect(name)
 			leaf.Close()
 			if leaf.State == safefile.Regular && leaf.Identity == j.TempIdentity {
-				return true, nil
+				return true, false, nil
 			}
 		}
 		finished, err := d.FinishLink(j.Temp, name, j.TempIdentity)
 		if err != nil || finished {
-			return finished, err
+			return finished, false, err
 		}
 	}
-	_, err := d.RemoveIf(j.Temp, j.TempIdentity)
-	return false, err
+	removed, err := d.RemoveIf(j.Temp, j.TempIdentity)
+	return false, j.TempIdentity != "" && !removed, err
 }

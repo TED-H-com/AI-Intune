@@ -19,13 +19,22 @@ type targetFile struct {
 	name    string
 	parent  *safefile.Dir
 	version string
+	grant   *aipolicy.RestoreGrant
 }
 
-func (p *pass) apply(target aipolicy.Target) (fileStatus, error) {
+func (p *pass) openTarget(target aipolicy.Target) (*targetFile, safefile.State) {
 	path, _ := target.Path(p.goos)
 	last := len(path) - 1
 	d, state := p.fs.OpenDir(path[:last], safefile.Rule{})
-	t := targetFile{pass: p, id: string(target.ID), mode: target.Mode, name: path[last], parent: d}
+	return &targetFile{pass: p, id: string(target.ID), mode: target.Mode, name: path[last], parent: d}, state
+}
+
+func (t *targetFile) canApply() bool {
+	return t.writeOK && t.id != string(t.active)
+}
+
+func (p *pass) apply(target aipolicy.Target) (fileStatus, error) {
+	t, state := p.openTarget(target)
 	s := fileStatus{FileID: t.id, Result: string(state)}
 	var err error
 	switch state {
@@ -33,7 +42,7 @@ func (p *pass) apply(target aipolicy.Target) (fileStatus, error) {
 		t.version = aipolicy.VersionAbsent
 		s.Result, err = t.absent()
 	case safefile.OK:
-		defer d.Close()
+		defer t.parent.Close()
 		leaf := t.inspect()
 		defer leaf.Close()
 		switch leaf.State {
@@ -69,7 +78,7 @@ func (t *targetFile) absent() (string, error) {
 	if t.state.record(t.id) != nil {
 		return "drifted", nil
 	}
-	if !t.writeOK {
+	if !t.canApply() {
 		return "out_of_date", nil
 	}
 	if t.parent == nil {
@@ -96,12 +105,17 @@ func matches(doc *aipolicy.Object, want aipolicy.Projection, previous []string) 
 	return err == nil && aipolicy.Matches(p, want, previous), err
 }
 
-func (t *targetFile) present(leaf *safefile.File) (string, error) {
+func (t *targetFile) presentRecord(leaf *safefile.File) *fileRecord {
 	rec := t.state.record(t.id)
 	if rec != nil && rec.Identity != leaf.Identity {
 		t.state.setRecord(t.id, nil)
-		rec = nil
+		return nil
 	}
+	return rec
+}
+
+func (t *targetFile) present(leaf *safefile.File) (string, error) {
+	rec := t.presentRecord(leaf)
 	doc, err := aipolicy.ParseObject(leaf.Data)
 	if err != nil {
 		return "parse_failed", nil
@@ -159,7 +173,7 @@ func (t *targetFile) present(leaf *safefile.File) (string, error) {
 	if rec == nil || rec.Authority == "none" {
 		return "takeover_required", nil
 	}
-	if !t.writeOK {
+	if !t.canApply() {
 		return "out_of_date", nil
 	}
 	return t.assign(leaf, doc, rec.Authority, rec)
@@ -198,7 +212,7 @@ func (t *targetFile) revoke(leaf *safefile.File, doc *aipolicy.Object, rec *file
 	if digest != rec.ProjectionDigest {
 		return "drifted", nil
 	}
-	if !t.writeOK {
+	if !t.canApply() {
 		return "out_of_date", nil
 	}
 	if t.mode == aipolicy.ModeOwnedKeys {

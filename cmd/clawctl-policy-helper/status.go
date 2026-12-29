@@ -63,14 +63,18 @@ func (r *runner) status(v aipolicy.Verified) helperStatus {
 }
 
 func (r *runner) writeStatus(s helperStatus) error {
+	s.CheckedAt = aipolicy.FormatTime(r.now())
+	return r.writeReport(aipolicy.HelperStatusName, s)
+}
+
+func (r *runner) writeReport(name string, report any) error {
 	d, state := r.fs.OpenDir(r.layout.StatusDir, safefile.Rule{})
 	if state != safefile.OK {
 		return errWrite
 	}
 	defer d.Close()
-	s.CheckedAt = aipolicy.FormatTime(r.now())
-	data, err := json.Marshal(s)
-	if err != nil || d.WriteDurable(aipolicy.HelperStatusName, append(data, '\n'), 0o644) != nil {
+	data, err := json.Marshal(report)
+	if err != nil || d.WriteDurable(name, append(data, '\n'), 0o644) != nil {
 		return errWrite
 	}
 	return nil
