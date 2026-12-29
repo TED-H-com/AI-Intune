@@ -16,7 +16,7 @@ var metricsSettings = []struct{ path, value string }{
 	{"env.CLAUDE_CODE_ENABLE_TELEMETRY", "1"},
 	{"env.OTEL_METRICS_EXPORTER", "otlp"},
 	{"env.OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "http/json"},
-	{"env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "http://127.0.0.1:19877/v1/metrics"},
+	{"env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "http://" + UsageReceiverAddr + UsageReceiverPath},
 	{"env.OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE", "delta"},
 	{"env.OTEL_METRICS_INCLUDE_ACCOUNT_UUID", "false"},
 	{"env.OTEL_METRICS_INCLUDE_REPOSITORY", "false"},

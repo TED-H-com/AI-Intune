@@ -1,9 +1,20 @@
 package aipolicy
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
+
+func TestUsageProjectionEndpoint(t *testing.T) {
+	var role Role
+	role.Requirements.Usage.ClaudeCodeMetrics = true
+	raw := ClaudeTarget(&role).Values["env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"]
+	var endpoint string
+	if err := json.Unmarshal(raw, &endpoint); err != nil || endpoint != "http://"+UsageReceiverAddr+UsageReceiverPath {
+		t.Fatalf("unexpected metrics endpoint %s", raw)
+	}
+}
 
 func TestUsageModelNormalization(t *testing.T) {
 	for _, tc := range []struct{ raw, want string }{

@@ -27,6 +27,7 @@ type aiPolicySigner struct {
 	machine   string
 	execution string
 	revoked   bool
+	metrics   bool
 	mcp       aipolicy.MCP
 }
 
@@ -57,6 +58,7 @@ func (s aiPolicySigner) issue(t *testing.T, at time.Time, revision int64) model.
 	if !s.revoked {
 		r := aipolicy.Role{Schema: aipolicy.RoleSchema, Role: "tester", Revision: 1}
 		r.Requirements.MCP = s.mcp
+		r.Requirements.Usage.ClaudeCodeMetrics = s.metrics
 		var err error
 		role, err = aipolicy.Canonical(r)
 		if err != nil {
@@ -136,6 +138,53 @@ func TestWritePrivateFileDurable(t *testing.T) {
 		}
 		requirePrivateBytes(t, path, body)
 	}
+}
+
+func TestUsagePolicy(t *testing.T) {
+	a, signer, now := newAIPolicyTest(t)
+	a.usageChanged = make(chan struct{}, 1)
+	check := func(on, wake bool) {
+		t.Helper()
+		select {
+		case <-a.usageChanged:
+			if !wake {
+				t.Fatal("unexpected usage wakeup")
+			}
+		default:
+			if wake {
+				t.Fatal("missing usage wakeup")
+			}
+		}
+		if a.usage.Load() != on {
+			t.Fatalf("want metrics enabled = %t", on)
+		}
+	}
+	signer.metrics = true
+	role := signer.issue(t, now, 1)
+	a.Accept(now, aiPolicyMachine, role)
+	check(true, true)
+	a.Accept(now, aiPolicyMachine, role)
+	check(true, false)
+	a = &aiPolicyAgent{dir: a.dir, usageChanged: make(chan struct{}, 1)}
+	a.Report(now, aiPolicyMachine)
+	check(true, true)
+	now = now.Add(time.Hour)
+	a.Report(now, aiPolicyMachine)
+	check(true, false)
+	signer.revoked = true
+	a.Accept(now, aiPolicyMachine, signer.issue(t, now, 2))
+	check(false, true)
+
+	signer.revoked = false
+	signer.execution = aipolicy.ExecutionMonitorOnly
+	future := now.Add(time.Hour)
+	a.Accept(now, aiPolicyMachine, signer.issue(t, future, 3))
+	check(false, false)
+	a.Report(future, aiPolicyMachine)
+	check(true, true)
+	signer.metrics = false
+	a.Accept(future, aiPolicyMachine, signer.issue(t, future, 4))
+	check(false, true)
 }
 
 func TestAIPolicyReports(t *testing.T) {

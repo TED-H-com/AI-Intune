@@ -595,11 +595,14 @@ func runAgent() {
 	go startExecutionLoops(ctx, cfg, observationNudge)
 
 	aiPolicy := &aiPolicyAgent{
-		dir:  filepath.Join(filepath.Dir(configPath()), "ai-policy"),
-		fs:   safefile.System(),
-		goos: runtime.GOOS,
-		rand: rand.Reader,
+		dir:          filepath.Join(filepath.Dir(configPath()), "ai-policy"),
+		fs:           safefile.System(),
+		goos:         runtime.GOOS,
+		rand:         rand.Reader,
+		usageChanged: make(chan struct{}, 1),
 	}
+	usage := newUsageAgent(cfg, aiPolicy)
+	go usage.run(ctx)
 
 	// --- 心跳 goroutine。
 	go func() {
@@ -744,7 +747,7 @@ func runAgent() {
 		// 那時候送空的 Artifacts 是對的：我們**還不知道**要量什麼，
 		// 而不是「量過了，沒有東西要量」。Hub 那邊分得出來（見 Detail.Expectations）。
 		applyWorkloadPolicy(&obs, policy.Load())
-		obs.AIPolicyApply, obs.AIFileCheck = aiPolicy.observe(time.Now())
+		addAIObservations(&obs, aiPolicy, usage, time.Now())
 
 		postErr := postJSON(ctx, cfg.HubURL+"/v1/observations:batch", cfg.AgentToken, obs, nil)
 		if postErr == nil {
@@ -775,6 +778,11 @@ func runAgent() {
 			return
 		}
 	}
+}
+
+func addAIObservations(obs *model.ObservationBatch, aiPolicy *aiPolicyAgent, usage *usageAgent, now time.Time) {
+	obs.AIPolicyApply, obs.AIFileCheck = aiPolicy.observe(now)
+	obs.UsageReceiver = usage.State()
 }
 
 func advertiseJobCapabilities(checkin *model.Checkin) {

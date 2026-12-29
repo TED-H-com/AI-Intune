@@ -5,6 +5,11 @@ import (
 	"strings"
 )
 
+const (
+	UsageReceiverAddr = "127.0.0.1:19877"
+	UsageReceiverPath = "/v1/metrics"
+)
+
 // UsageModelOther is the model of every usage record whose identifier is not
 // a recognised Claude model.
 const UsageModelOther = "other"

@@ -6,6 +6,17 @@ import (
 	"time"
 )
 
+func TestValidUsageReceiver(t *testing.T) {
+	for s, want := range map[string]bool{
+		"off": true, "listening": true, "unavailable": true,
+		"": false, "Listening": false, "on": false,
+	} {
+		if ValidUsageReceiver(s) != want {
+			t.Errorf("ValidUsageReceiver(%q) should be %t", s, want)
+		}
+	}
+}
+
 func TestUsageBatchDigest(t *testing.T) {
 	b := UsageBatch{
 		Schema: UsageBatchSchema, Source: UsageSourceClaudeCode, BatchSeq: 1767000000123,

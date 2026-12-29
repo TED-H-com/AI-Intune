@@ -9,10 +9,14 @@ import (
 
 type aiPolicyObservation struct {
 	applyJSON, applyKey, checkJSON string
+	usageReceiver                  string
 }
 
-func prepareAIPolicyObservation(apply *model.AIPolicyApply, check *model.AIFileCheck) (aiPolicyObservation, error) {
+func prepareAIPolicyObservation(apply *model.AIPolicyApply, check *model.AIFileCheck, receiver string) (aiPolicyObservation, error) {
 	var obs aiPolicyObservation
+	if model.ValidUsageReceiver(receiver) {
+		obs.usageReceiver = receiver
+	}
 	if apply != nil && apply.Valid() {
 		report := *apply
 		raw, err := json.Marshal(report)
@@ -61,6 +65,16 @@ func (obs aiPolicyObservation) record(tx dbTx, machineID, now string) error {
  check_since=CASE WHEN ai_policy_machine_state.check_json=excluded.check_json THEN ai_policy_machine_state.check_since ELSE excluded.check_since END,
  check_json=excluded.check_json, check_received_at=excluded.check_received_at`,
 			machineID, obs.checkJSON, now, now)
+		if err != nil {
+			return err
+		}
+	}
+	if obs.usageReceiver != "" {
+		_, err := tx.Exec(`INSERT INTO ai_policy_machine_state(machine_id,usage_receiver,usage_receiver_at)
+ VALUES(?,?,?)
+ ON CONFLICT(machine_id) DO UPDATE SET
+ usage_receiver=excluded.usage_receiver, usage_receiver_at=excluded.usage_receiver_at`,
+			machineID, obs.usageReceiver, now)
 		return err
 	}
 	return nil

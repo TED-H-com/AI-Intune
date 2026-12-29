@@ -170,3 +170,25 @@ Attention uses file checks and helper file results from issues for this device's
 | `config.ai-file-secret` | File ID + `@` + `check_token[3:15]` | The check reports `found` with a non-empty token on any of the three files, including `codex/requirements`, in either execution mode. | Remove the credential from the file and rotate it. |
 
 Acknowledgements and deferrals bind to the machine and the finding key (`Kind|Code|Subject`). A changed file that contains a credential has a new token and opens a new finding. An earlier acknowledgement or deferral does not carry over.
+
+## Claude Code usage collection
+
+When the stored role enables `claude_code_metrics`, the agent receives Claude Code's OTLP/JSON metrics at `http://127.0.0.1:19877/v1/metrics`. This applies in managed and monitor-only modes. The receiver stays on after the issue expires. Revoking the role or turning off metrics stops the receiver. The agent still finishes and uploads open windows.
+
+The agent keeps only token counts for uncached input, output, cache reads and cache writes, grouped by UTC minute, model and a keyed session reference. Unrecognized models become `other`. The agent converts a session UUID to a reference with a private HMAC key. A missing or invalid UUID gives an empty reference. The agent discards the raw ID, every other attribute, prompts and all other metrics. The key stays on the device.
+
+The key is in `<config>/usage/hmac.key`. The agent queues batches in `<cache>/usage/spool/` and saves the last batch sequence in `<cache>/usage/state.json`. The default directories belong to the account running the agent.
+
+| System | `<config>` | `<cache>` |
+|---|---|---|
+| Linux | `~/.config/clawctl` | `~/.cache/clawctl` |
+| macOS | `~/Library/Application Support/clawctl` | `~/Library/Caches/clawctl` |
+| Windows | `%APPDATA%\clawctl` | `%LOCALAPPDATA%\clawctl` |
+
+On Linux, `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` override the default base directories. When `CLAWCTL_CONFIG` specifies a configuration file, its parent directory is `<config>`.
+
+A window closes 90 seconds after its minute ends. The agent removes a batch when its oldest window starts more than 7 days ago. If the spool exceeds 10 MiB, the agent removes the oldest batches first.
+
+The agent uploads up to 10 batches per pass, oldest first, to `POST /v1/usage/batches` with the machine credential. Each batch holds up to 500 windows. The agent removes accepted batches (HTTP 201 or 200) and logs and removes refusals (400, 409 or 413). Other failures keep the batch queued. A 404 pauses uploads for one hour. A 401 or 403 pauses them for 10 minutes. Other failures start a one-minute pause that doubles on each retry up to 30 minutes. A successful upload resets the delay.
+
+Each observation reports `usage_receiver` to the Hub. The state is `off` when no verified role enables collection, `listening` when the receiver is ready, or `unavailable` when it cannot start. If another process uses port 19877, the state stays `unavailable` until the port is free and the agent binds it. The agent retries every five minutes.

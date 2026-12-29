@@ -2225,7 +2225,7 @@ func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, re
 		return err
 	}
 	occupancy := prepareOccupancy(machineID, b.OpenClaw.DB, recv)
-	ai, err := prepareAIPolicyObservation(b.AIPolicyApply, b.AIFileCheck)
+	ai, err := prepareAIPolicyObservation(b.AIPolicyApply, b.AIFileCheck, b.UsageReceiver)
 	if err != nil {
 		return err
 	}

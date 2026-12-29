@@ -10,6 +10,16 @@ import (
 )
 
 const (
+	UsageReceiverOff         = "off"
+	UsageReceiverListening   = "listening"
+	UsageReceiverUnavailable = "unavailable"
+)
+
+func ValidUsageReceiver(s string) bool {
+	return s == UsageReceiverOff || s == UsageReceiverListening || s == UsageReceiverUnavailable
+}
+
+const (
 	UsageBatchSchema      = "usage-batch/v1"
 	UsageSourceClaudeCode = "claude-code-otel"
 	UsageBatchMaxRecords  = 500

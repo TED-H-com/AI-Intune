@@ -649,6 +649,9 @@ type ObservationBatch struct {
 	// every 6 hours. A batch without them leaves the previous ones in place.
 	AIPolicyApply *AIPolicyApply `json:"ai_policy_apply,omitempty"`
 	AIFileCheck   *AIFileCheck   `json:"ai_file_check,omitempty"`
+
+	// UsageReceiver reports the local Claude Code metrics receiver on every observation.
+	UsageReceiver string `json:"usage_receiver,omitempty"`
 }
 
 // BAT 是這台機器上的 bat-server —— 也就是 Phase 3 那個「連上去」的目標。

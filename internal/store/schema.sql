@@ -2209,7 +2209,8 @@ CREATE TABLE IF NOT EXISTS ai_policy_machine_state (
   reported_at TEXT,
   apply_json TEXT NOT NULL DEFAULT '', apply_key TEXT NOT NULL DEFAULT '',
   apply_received_at TEXT, apply_since TEXT,
-  check_json TEXT NOT NULL DEFAULT '', check_received_at TEXT, check_since TEXT
+  check_json TEXT NOT NULL DEFAULT '', check_received_at TEXT, check_since TEXT,
+  usage_receiver TEXT NOT NULL DEFAULT '', usage_receiver_at TEXT
 );
 CREATE TRIGGER IF NOT EXISTS ai_role_immutable BEFORE UPDATE ON ai_roles
 BEGIN SELECT RAISE(ABORT, 'immutable AI role'); END;

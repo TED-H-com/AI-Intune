@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
@@ -27,12 +28,27 @@ type aiPolicyAgent struct {
 	goos string
 	rand io.Reader
 
+	usage        atomic.Bool
+	usageChanged chan struct{}
+
 	mu        sync.Mutex
 	lastState string
 	lastError string
 	applySent aiPolicySend
 	checkSent aiPolicySend
 	check     aiFileCheckCache
+}
+
+// noteUsage records whether the stored role turns on Claude Code metrics and
+// wakes the usage loop when that changes.
+func (a *aiPolicyAgent) noteUsage(v aipolicy.Verified) {
+	on := v.Role != nil && v.Role.Requirements.Usage.ClaudeCodeMetrics
+	if a.usage.Swap(on) != on {
+		select {
+		case a.usageChanged <- struct{}{}:
+		default:
+		}
+	}
 }
 
 type aiPolicyState struct {
@@ -215,6 +231,7 @@ func (a *aiPolicyAgent) Accept(now time.Time, machineID string, d model.AIPolicy
 	switch code {
 	case "":
 		if a.install(v, key, pin) == nil {
+			a.noteUsage(v)
 			a.publish(v.Raw)
 		}
 		return
@@ -302,5 +319,6 @@ func (a *aiPolicyAgent) Report(now time.Time, machineID string) *model.AIPolicyR
 		}
 		a.lastState, a.lastError = r.State, r.Error
 	}
+	a.noteUsage(v)
 	return &r
 }

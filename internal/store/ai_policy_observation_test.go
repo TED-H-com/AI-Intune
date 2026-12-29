@@ -169,3 +169,50 @@ func TestAIPolicyObservationScan(t *testing.T) {
 		t.Fatal("invalid stored reports accepted")
 	}
 }
+
+func TestAIPolicyObservationUsageReceiver(t *testing.T) {
+	f := newAIFixture(t)
+	send := func(receiver string, reports bool) {
+		t.Helper()
+		b := model.ObservationBatch{MeasuredAt: f.now.Add(-time.Minute), UsageReceiver: receiver}
+		if reports {
+			b.AIPolicyApply = aiTestApply(1, digestOf("first"))
+			b.AIFileCheck = aiTestFileCheck(1, digestOf("first"))
+		}
+		if err := f.s.RecordObservation(f.id, b, f.now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want, received, reportsAt string) {
+		t.Helper()
+		var receiver, at, applyAt, checkAt string
+		err := f.s.db.QueryRow(`SELECT usage_receiver, usage_receiver_at,
+ ifnull(apply_received_at,''), ifnull(check_received_at,'') FROM ai_policy_machine_state WHERE machine_id=?`,
+			f.id).Scan(&receiver, &at, &applyAt, &checkAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if receiver != want || at != received || applyAt != reportsAt || checkAt != reportsAt {
+			t.Fatalf("receiver %q at %q, apply at %q, check at %q", receiver, at, applyAt, checkAt)
+		}
+	}
+
+	send("invalid", false)
+	f.count("SELECT count(*) FROM ai_policy_machine_state", 0)
+	first := fmtTime(f.now)
+	send("listening", false)
+	check("listening", first, "")
+	f.now = f.now.Add(time.Minute)
+	send("", true)
+	check("listening", first, fmtTime(f.now))
+	f.now = f.now.Add(time.Minute)
+	second := fmtTime(f.now)
+	send("unavailable", true)
+	check("unavailable", second, second)
+	f.now = f.now.Add(time.Minute)
+	send("Listening", true)
+	check("unavailable", second, fmtTime(f.now))
+	f.now = f.now.Add(time.Minute)
+	send("off", false)
+	check("off", fmtTime(f.now), fmtTime(f.now.Add(-time.Minute)))
+}
