@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -78,7 +79,24 @@ var (
 		"--cron", "*/5 * * * *", "--reason", "parity", "--confirm-name", "parity"}
 )
 
+var parityAIFileRestore = []string{"ai-policy", "restore", "--machine", "{machine}", "--file", "claude-code/managed-settings", "--confirm", "{machine}"}
+var parityAIRolePublish = []string{"ai-role", "publish", "--file", "{ai-draft}", "--confirm", "client"}
+var parityAIRoleAssign = []string{"ai-role", "assign", "--machine", "{machine}", "--none", "--confirm", "{machine}"}
+
 var operatorOperationPlanes = map[string]operationPlanes{
+	"GET /v1/operator/ai-roles":                  {console: []string{"GET /ai-policy"}, cli: []string{"ai-role", "list"}},
+	"GET /v1/operator/ai-roles/{role}":           {console: []string{"GET /ai-policy/roles/{role}"}, cli: []string{"ai-role", "show", "client"}, setup: [][]string{parityAIRolePublish}},
+	"POST /v1/operator/ai-file-restores/preview": {console: []string{"POST /machines/{id}/ai-files/{file}/restore/preview"}, cli: parityAIFileRestore},
+	"POST /v1/operator/ai-file-restores":         {console: []string{"POST /machines/{id}/ai-files/{file}/restore"}, cli: parityAIFileRestore},
+	"GET /v1/operator/ai-file-restores":          {console: []string{"GET /machines/{id}"}, cli: []string{"ai-policy", "restores", "--machine", "{machine}"}},
+	"GET /v1/operator/ai-policy":                 {console: []string{"GET /ai-policy", "GET /machines/{id}"}, cli: []string{"ai-policy", "report"}},
+	"GET /v1/operator/usage":                     {console: []string{"GET /reports/usage", "GET /reports/usage.csv", "GET /machines/{id}"}, cli: []string{"report", "usage"}},
+	"GET /v1/operator/ai-policy/helper-install": {cli: []string{"ai-policy", "helper-install", "--machine", "{machine}"},
+		gap: "the Admin-only install command is a section of GET /machines/{id}, a View route"},
+	"POST /v1/operator/ai-roles/preview":            {console: []string{"POST /ai-policy/role-preview"}, cli: parityAIRolePublish},
+	"POST /v1/operator/ai-roles":                    {console: []string{"POST /ai-policy/roles"}, cli: parityAIRolePublish},
+	"POST /v1/operator/ai-role-assignments/preview": {console: []string{"POST /ai-policy/assignment-preview"}, cli: parityAIRoleAssign},
+	"POST /v1/operator/ai-role-assignments":         {console: []string{"POST /ai-policy/assignments"}, cli: parityAIRoleAssign},
 	// Machines
 	"GET /v1/operator/machines": {console: []string{"GET /machines"}, cli: []string{"machines", "list"}},
 	"GET /v1/operator/stale-machines": {console: []string{"GET /machines/lifecycle"},
@@ -362,6 +380,11 @@ var operatorOperationPlanes = map[string]operationPlanes{
 		cli: []string{"offline-alerts", "--set-minutes", "15", "--reason", "parity", "--preview"}},
 	"POST /v1/operator/offline-alert-settings": {console: []string{"POST /tenant/offline-alerts/apply"},
 		cli: []string{"offline-alerts", "--set-minutes", "15", "--reason", "parity", "--confirm", "OFFLINE ALERTS"}},
+	"GET /v1/operator/usage-alerts": {console: []string{"GET /tenant/usage-alerts"}, cli: []string{"usage-alerts"}},
+	"POST /v1/operator/usage-alerts/preview": {console: []string{"POST /tenant/usage-alerts/preview"},
+		cli: []string{"usage-alerts", "--daily-budget", "15", "--reason", "parity", "--preview"}},
+	"POST /v1/operator/usage-alerts": {console: []string{"POST /tenant/usage-alerts/apply"},
+		cli: []string{"usage-alerts", "--daily-budget", "15", "--reason", "parity", "--confirm", "USAGE ALERTS"}},
 
 	// Tenant administration: certificates, channels, sign-ins, secrets
 	"GET /v1/operator/certificates":             {console: []string{"GET /tenant/certificates"}, gap: gapCertificate},
@@ -473,6 +496,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		return runVerifierCommand, argv[1:], nil
 	case "settings":
 		return runSettingsCommand, argv[1:], nil
+	case "ai-role", "ai-policy":
+		return runAICommand, argv, nil
 	case "compliance":
 		return runComplianceCommand, argv[1:], nil
 	case "updates":
@@ -491,6 +516,10 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 		return func(ctx context.Context, args []string, out, errOut io.Writer) error {
 			return runOfflineAlertsCommand(ctx, args, out, errOut, productionMachineCommandDeps())
 		}, argv[1:], nil
+	case "usage-alerts":
+		return func(ctx context.Context, args []string, out, errOut io.Writer) error {
+			return runUsageAlertsCommand(ctx, args, out, errOut, productionMachineCommandDeps())
+		}, argv[1:], nil
 	case "report":
 		switch second {
 		case "changes":
@@ -507,6 +536,8 @@ func parityCommand(argv []string) (func(context.Context, []string, io.Writer, io
 			return runUpdateReportCommand, argv[2:], nil
 		case "errors":
 			return runErrorReportCommand, argv[2:], nil
+		case "usage":
+			return runUsageReportCommand, argv[2:], nil
 		case "profile":
 			return runProfileReportCommand, argv[2:], nil
 		}
@@ -625,7 +656,24 @@ func parityProbe(t *testing.T, routes *http.ServeMux, row operationPlanes) ([]st
 		receipt = writeParityFetchReceipt(t, state, "http://"+authority)
 	}
 
-	replacer := strings.NewReplacer("{machine}", f.machine.id, "{name}", "cnode-operator", "{job}", job,
+	draft := ""
+	if strings.Contains(all, "{ai-draft}") {
+		draft = filepath.Join(state, "draft.json")
+		if err := os.WriteFile(draft, []byte(`{"schema":"ai-role/v1","role":"client"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if row.cli[0] == "ai-policy" && row.cli[1] == "restore" {
+		seedAIFileRestore(t, f)
+	}
+	if row.cli[0] == "ai-role" && row.cli[1] == "assign" {
+		_, key, err := ed25519.GenerateKey(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.store.ConfigureAIPolicySigner(key)
+	}
+	replacer := strings.NewReplacer("{ai-draft}", draft, "{machine}", f.machine.id, "{name}", "cnode-operator", "{job}", job,
 		"{node}", node, "{fetch-receipt}", receipt)
 	var finding findingCLIPreview
 	var summary strings.Builder

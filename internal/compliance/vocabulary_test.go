@@ -19,6 +19,9 @@ func TestTheComplianceVocabularySaysTheseExactWords(t *testing.T) {
 		RuleSettingsApplied:    "Settings applied",
 		RuleDiskFreeMinPercent: "Free disk space",
 		RuleJobsEnabled:        "Accepts jobs",
+		RuleSoftwareAssignment: "Software assignment",
+		RuleAIPolicyDelivered:  "AI policy delivered",
+		RuleAIPolicyInEffect:   "AI policy in effect",
 		RuleKind("nope"):       "nope",
 	}
 	ruleBounds := []struct {
@@ -32,6 +35,9 @@ func TestTheComplianceVocabularySaysTheseExactWords(t *testing.T) {
 		{name: "disk free minimum", rule: Rule{Kind: RuleDiskFreeMinPercent, MinFreePercent: 20}, want: "at least 20%"},
 		{name: "settings applied", rule: Rule{Kind: RuleSettingsApplied}, want: ""},
 		{name: "jobs enabled", rule: Rule{Kind: RuleJobsEnabled}, want: ""},
+		{name: "software assignment", rule: Rule{Kind: RuleSoftwareAssignment}, want: ""},
+		{name: "AI policy delivered", rule: Rule{Kind: RuleAIPolicyDelivered}, want: ""},
+		{name: "AI policy in effect", rule: Rule{Kind: RuleAIPolicyInEffect}, want: ""},
 	}
 	actionLabels := map[ActionKind]string{
 		ActionBlockJobs:    "Withhold jobs",

@@ -901,6 +901,10 @@ agent_installer_complete_fixture() (
 	install_agent="$fixture/install-agent.sh"
 	sed -e "s#/usr/bin/podman#$mock/podman#g" -e "s#/sys/fs/selinux/enforce#$fixture/selinux-enforce#g" "$INSTALL_AGENT" >"$install_agent"
 	chmod 0755 "$install_agent"
+	# The fixture account's passwd home is the fixture home in both modes.
+	printf '#!/usr/bin/env bash\nprintf "fixture:x:%%s:%%s::%%s:/bin/bash\\n" "$(id -u)" "$(id -g)" "$AGENT_TEST_HOME"\n' >"$mock/getent"
+	chmod 0755 "$mock/getent"
+	export AGENT_TEST_HOME="$home"
 	if [[ ${1:-} == root ]]; then
 		# Exercise root dispatch without requiring root or touching a host account.
 		printf '%s\n' '#!/usr/bin/env bash' 'exit 93' >"$mock/sudo"
@@ -910,11 +914,9 @@ agent_installer_complete_fixture() (
 			'shift 3; exec "$@"' >"$mock/runuser"
 		chmod 0755 "$mock/runuser"
 		sed -i 's/\[\[ $EUID == 0 \&\&/[[ 0 == 0 \&\&/' "$install_agent"
-		printf '#!/usr/bin/env bash\nprintf "fixture:x:%%s:%%s::%%s:/bin/bash\\n" "$(id -u)" "$(id -g)" "$AGENT_TEST_HOME"\n' >"$mock/getent"
 		printf '%s\n' '#!/usr/bin/env bash' 'args=(); while (($#)); do case "$1" in -o|-g) shift 2 ;; *) args+=("$1"); shift ;; esac; done; exec /usr/bin/install "${args[@]}"' >"$mock/install"
 		printf '%s\n' '#!/usr/bin/env bash' 'if [[ ${1:-} == TARGET_USER=* ]]; then exit 0; fi; exec /usr/bin/env "$@"' >"$mock/env"
-		chmod 0755 "$mock/getent" "$mock/install" "$mock/env"
-		export AGENT_TEST_HOME="$home"
+		chmod 0755 "$mock/install" "$mock/env"
 		install_flags=(--user "$(id -un)")
 	fi
 
@@ -932,14 +934,12 @@ agent_installer_complete_fixture() (
 	[[ ! -e "$home/.config/systemd/user/clawctl-agent.service" ]] || return 98
 	grep -Fq "User=$(id -un)" "$system_unit_dir/clawctl-agent.service" || return 99
 	! grep -Fq 'CLAWCTL_AGENT_' "$system_unit_dir/clawctl-agent.service" || return 100
-	# The rendered unit starts without the two OpenClaw paths; the agent's own stay required.
-	local unit_home
-	unit_home=$(readlink -f "$home")
-	grep -Fxq "ReadWritePaths=$unit_home/.config/clawctl -$unit_home/.config/systemd/user/openclaw-gateway.service.d $unit_home/.cache/clawctl $unit_home/.local/share/clawctl -$unit_home/.openclaw" \
-		"$system_unit_dir/clawctl-agent.service" || return 89
+	# The rendered unit names the agent's home once, by its resolved path.
+	grep -Fxq "ReadWritePaths=$(readlink -f "$home")" "$system_unit_dir/clawctl-agent.service" || return 89
 	[[ -f "$home/.config/systemd/user/clawctl-hermes.service" ]] || return 96
 	[[ -f "$home/.config/systemd/user/openclaw-gateway.service" ]] || return 97
 	[[ -x "$fixture/system-bin/clawctl-agent" ]] || return 92
+	[[ -z $(find "$fixture" -name 'clawctl-policy-helper*' -print -quit) ]] || return 92
 	[[ -d "$home/.local/share/clawctl/hermes/data" && -d "$home/.local/share/containers" ]] || return 97
 	grep -Fq 'enroll --hub http://100.64.0.1:8787 --token-file' "$log" || return 93
 	grep -Fq 'verify --hub http://100.64.0.1:8787 --since ' "$log" || return 94
@@ -1353,6 +1353,31 @@ install_agent_user_account_fixture() {
 		"$install_agent" --user "$account" --hub http://100.64.0.1:8787
 }
 
+# A HOME that is not the account's passwd home, or a home another account owns,
+# stops the installer before it writes a file or calls sudo.
+agent_installer_home_fixture() (
+	local fixture="$TMP/agent-installer-home-$1" mock home passwd_home rc=0
+	mock="$fixture/mock"
+	rm -rf "$fixture"
+	mkdir -p "$mock" "$fixture/home" "$fixture/passwd-home"
+	chmod 0700 "$fixture/home" "$fixture/passwd-home"
+	case "$1" in
+		caller-home) home="$fixture/home" passwd_home="$fixture/passwd-home" ;;
+		unowned-home) home=/etc passwd_home=/etc ;;
+		*) return 99 ;;
+	esac
+	printf '%s\n' '#!/usr/bin/env bash' 'printf "sudo %s\n" "$*" >>"$AGENT_TEST_LOG"' >"$mock/sudo"
+	printf '#!/usr/bin/env bash\nprintf "fixture:x:%%s:%%s::%%s:/bin/bash\\n" "$(id -u)" "$(id -g)" "$AGENT_TEST_HOME"\n' >"$mock/getent"
+	chmod 0755 "$mock/sudo" "$mock/getent"
+	HOME="$home" USER="fixture-user" AGENT_TEST_LOG="$fixture/calls" AGENT_TEST_HOME="$passwd_home" PATH="$mock:$PATH" \
+		CLAWCTL_SYSTEM_BIN_DIR="$fixture/system-bin" CLAWCTL_SYSTEM_UNIT_DIR="$fixture/system-unit" \
+		"$INSTALL_AGENT" --hub http://100.64.0.1:8787 >"$fixture/output" 2>&1 || rc=$?
+	[[ ! -e "$fixture/calls" && ! -e "$fixture/system-bin" && ! -e "$fixture/system-unit" ]] || return 98
+	[[ -z "$(find "$fixture/home" "$fixture/passwd-home" -mindepth 1 -print -quit)" ]] || return 97
+	cat "$fixture/output"
+	return "$rc"
+)
+
 # Write the smallest agent binary whose header the publisher accepts for OS/ARCH.
 write_agent_stub() {
 	local os=$1 arch=$2 out=$3 payload=${4:-one} machine
@@ -1625,6 +1650,77 @@ built_bundles_publish_fixture() {
 	[[ -z "$(ls -A "$temp_dir")" ]] || return 94
 }
 
+# Check helper files separately from the unchanged agent archives. Exercise
+# the smoke check on a local image tree, without a container runtime.
+helper_release_fixture() (
+	local mode=$1 fixture="$TMP/helpers-$1" version=helpers
+	local build="$fixture/root/build" state="$fixture/state" seed="$fixture/seed"
+	local dir="$seed/agent-bootstrap/$version" name os arch suffix
+	local image_test="$ROOT/ops/docker/test-agent-bootstrap-image.sh"
+	local -a publish=("$PUBLISH_AGENT_BUNDLES" --version "$version" --source-dir "$build" --state-dir "$state")
+	mkdir -p "$dir" "$state" "$fixture/bin"
+	chmod 0700 "$state"
+	printf '#!/bin/sh\nexit 0\n' >"$fixture/bin/chown"
+	chmod 0755 "$fixture/bin/chown"
+	local -a init=(env PATH="$fixture/bin:$PATH" CLAWCTL_DATA="$fixture/data" CLAWCTL_SEED="$seed"
+		CLAWCTL_VERSION="$version" sh "$ROOT/ops/docker/hub-data-init.sh")
+	# shellcheck disable=SC1090
+	source <(sed -n '/^check_bundle_tree() ($/,/^)/p' "$ROOT/ops/docker/smoke-build.sh")
+	build_fixture_bundles "$fixture/root" "$version" || return
+	cp "$build"/clawctl-agent-bootstrap-* "$dir/"
+	(cd "$dir" && sha256sum -- clawctl-agent-bootstrap-{linux,windows,darwin}-{amd64,arm64}.tar.gz >SHA256SUMS) || return
+	if [[ $mode == absent ]]; then
+		"${publish[@]}" && "${init[@]}" && check_bundle_tree "$dir" || return 91
+		if bash "$image_test" "$dir"; then return 92; fi
+		return 0
+	fi
+	for os in linux windows darwin; do
+		suffix=''
+		if [[ $os == windows ]]; then suffix=.exe; fi
+		for arch in amd64 arm64; do
+			name="clawctl-policy-helper-$os-$arch"
+			write_agent_stub "$os" "$arch" "$build/$name" || return
+			chmod 0755 "$build/$name"
+			install -m 0644 "$build/$name" "$dir/$name$suffix"
+			(cd "$dir" && sha256sum "$name$suffix" >>SHA256SUMS) || return
+		done
+	done
+	case $mode in
+		partial|symlink|directory)
+			for name in "$build/clawctl-policy-helper-windows-arm64" "$dir/clawctl-policy-helper-windows-arm64.exe"; do
+				mv "$name" "$name.saved"
+				case $mode in
+					symlink) ln -s "$name.saved" "$name" ;;
+					directory) mkdir "$name" ;;
+				esac
+			done
+			if "${publish[@]}"; then return 93; fi
+			if "${init[@]}"; then return 94; fi
+			if check_bundle_tree "$dir"; then return 95; fi
+			if bash "$image_test" "$dir"; then return 96; fi
+			;;
+		valid|independent)
+			if [[ $mode == independent ]]; then
+				rm "$build"/clawctl-agent-bootstrap-darwin-* "$dir"/clawctl-agent-bootstrap-darwin-*
+				rm "$build"/clawctl-policy-helper-linux-* "$dir"/clawctl-policy-helper-linux-*
+				sed -i '/bootstrap-darwin-/d; /helper-linux-/d' "$dir/SHA256SUMS"
+				check_bundle_tree "$dir" || return 97
+			else
+				check_bundle_tree "$dir" && bash "$image_test" "$dir" || return 97
+			fi
+			"${publish[@]}" && "${publish[@]}" && "${init[@]}" && "${init[@]}" || return 98
+			for name in "$state/agent-bootstrap/$version" "$fixture/data/agent-bootstrap/$version"; do
+				(cd "$name" && sha256sum --quiet -c SHA256SUMS) || return 99
+				for helper in "$dir"/clawctl-policy-helper-*; do
+					cmp "$helper" "$name/${helper##*/}" || return 100
+					[[ $(stat -c %a "$name/${helper##*/}") == 644 ]] || return 101
+					grep -Fq "  ${helper##*/}" "$name/SHA256SUMS" || return 102
+				done
+			done
+			;;
+	esac
+)
+
 # Repack the real Linux amd64 bundle with one bad entry; nothing may publish.
 bad_entry_bundle_publish_fixture() {
 	local mode=$1 fixture="$TMP/bad-entry-bundle-$1" version=bad-entry
@@ -1792,8 +1888,29 @@ expect 'install-agent shell syntax valid' 0 is_silent
 run bash -n "$BUILD_AGENT_BUNDLES"
 expect 'agent bundle builder shell syntax valid' 0 is_silent
 
+for os in linux darwin windows; do
+	entry=clawctl-policy-helper
+	if [[ $os == windows ]]; then entry+=.exe; fi
+	for arch in amd64 arm64; do
+		file="clawctl-policy-helper-$os-$arch"
+		run awk -v file="$file" -v entry="$entry" '
+			$1 == file ".tar.gz" && $2 == file && $3 == entry && NF == 3 { count++ }
+			END { exit count != 1 }
+		' "$ROOT/ops/build-release-assets.sh"
+		expect "release asset table lists $file.tar.gz with $entry" 0 is_silent
+	done
+done
+
 run bash -n "$PUBLISH_AGENT_BUNDLES"
 expect 'agent bundle publisher shell syntax valid' 0 is_silent
+
+for helper_case in absent valid independent partial symlink directory; do
+	run helper_release_fixture "$helper_case"
+	expect "helper pairs in published releases, seeds and images: $helper_case" 0 true
+done
+
+run grep -F 'clawctl-policy-helper' "$ROOT/ops/join/join.sh" "$INSTALL_AGENT" "$UPGRADE_AGENT" "$AGENT_BUNDLE_LAYOUT"
+expect 'Linux join, install, upgrade and bundle layout leave policy helper installation to an administrator' 1 is_silent
 
 run agent_bundle_publisher_fixture
 expect 'agent bundle publisher atomically admits one immutable complete release' 0 has 'different bytes'
@@ -1827,8 +1944,8 @@ expect 'upgrade-agent shell syntax valid' 0 is_silent
 run grep -Fq 'build -buildvcs=false -trimpath' "$ROOT/Makefile"
 expect 'release binaries exclude ambient VCS state from reproducible bytes' 0 is_silent
 
-run grep -Fxq 'ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl -@@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl -@@CLAWCTL_AGENT_HOME@@/.openclaw' "$AGENT_UNIT"
-expect 'agent unit grants the exact managed write roots and starts without the OpenClaw paths' 0 is_silent
+run grep -Fxq 'ReadWritePaths=@@CLAWCTL_AGENT_HOME@@' "$AGENT_UNIT"
+expect 'agent unit makes the agent home writable as one mount' 0 is_silent
 
 run grep -Fq 'User=@@CLAWCTL_AGENT_USER@@' "$AGENT_UNIT"
 expect 'agent unit renders an explicit unprivileged service user' 0 is_silent
@@ -1946,6 +2063,11 @@ expect 'root install names a --user account that does not exist and how to conti
 	test "$output" = 'Account absent-agent does not exist on this host. Create it, or run the command again with --user and an existing account.'
 run install_agent_user_account_fixture root
 expect 'root install refuses root as the --user account' 1 test "$output" = 'Choose a non-root agent account'
+run agent_installer_home_fixture caller-home
+expect 'agent installer refuses a HOME that is not the account passwd home' 1 \
+	test "$output" = "HOME=$TMP/agent-installer-home-caller-home/home is not the home directory of $(id -un). Sign in as $(id -un) and run the installer again."
+run agent_installer_home_fixture unowned-home
+expect 'agent installer refuses a home the account does not own' 1 test "$output" = 'Choose an account that owns its home directory.'
 
 upgrade_agent_sudo_fixture() (
   local mode=$1 fixture="$TMP/upgrade-sudo-$1" script
@@ -1956,7 +2078,14 @@ upgrade_agent_sudo_fixture() (
   chmod 0600 "$HOME/.config/clawctl/agent.json"
   touch "$HOME/.local/bin/clawctl-agent.new" "$HOME/.config/systemd/user/clawctl-hermes.service.new" "$HOME/.config/systemd/user/openclaw-gateway.service.new"
   cp "$AGENT_UNIT" "$HOME/.local/share/clawctl/clawctl-agent.service.new"
-  eval "$(sed -n '/^remote_script() {$/,/^upgrade_local() {$/p' "$UPGRADE_AGENT" | sed '$d')"
+  # The account's passwd home: another folder, or a link to a folder the
+  # account does not own, for the two refusals.
+  export UPGRADE_PASSWD_HOME="$HOME"
+  case "$mode" in
+    caller-home) mkdir -p "$fixture/passwd-home"; UPGRADE_PASSWD_HOME="$fixture/passwd-home" ;;
+    unowned-home) ln -s /etc "$fixture/etc-home"; HOME="$fixture/etc-home" UPGRADE_PASSWD_HOME="$fixture/etc-home" ;;
+  esac
+  eval "$(sed -n '/^agent_home_contract() {$/,/^upgrade_local() {$/p' "$UPGRADE_AGENT" | sed '$d')"
   # Run the actual remote body, which the local path also uses. Stop after the
   # service restart: the remaining checks concern Hub readiness, not sudo.
   script="$(remote_script)"
@@ -2006,8 +2135,24 @@ upgrade_agent_sudo_fixture() (
   timeout() { [[ $# == 3 && $1 == 5 && $2 == "$HOME/.local/bin/clawctl-agent.new" && $3 == version ]] || return 90; echo test-version; }
   selinuxenabled() { return 1; }
   restorecon() { echo 'Unexpected restorecon' >&2; return 90; }
-  export -f sudo cmp systemctl id timeout selinuxenabled restorecon
-  local result=0
+  getent() {
+    [[ $# == 2 && $1 == passwd && $2 == agenttest ]] || return 90
+    printf 'agenttest:x:1001:1001::%s:/bin/bash\n' "$UPGRADE_PASSWD_HOME"
+  }
+  export -f sudo cmp systemctl id timeout selinuxenabled restorecon getent
+  local result=0 refusal
+  if [[ $mode == caller-home || $mode == unowned-home ]]; then
+    refusal="HOME is not the agent account's home directory: $HOME"
+    [[ $mode == caller-home ]] || refusal="Agent home is not a directory the agent account owns: $HOME"
+    # The preflight before any transfer and the remote body both stop before
+    # sudo and before they create a folder.
+    bash -s <<<"$(current_agent_contract)" >"$fixture/contract-output" 2>&1 && return 114
+    [[ "$(cat "$fixture/contract-output")" == "$refusal" ]] || return 115
+    bash -s test-version <<<"$script" >"$fixture/output" 2>&1 && return 116
+    [[ "$(cat "$fixture/output")" == "$refusal" ]] || return 117
+    [[ ! -e "$UPGRADE_SUDO_LOG" && ! -e "$fixture/home/.local/share/clawctl/openclaw" ]] || return 118
+    return 0
+  fi
   bash -s test-version <<<"$script" >"$fixture/output" 2>&1 || result=$?
   [[ ! -e "$UPGRADE_SUDO_LOG.unexpected" ]] || return 90
   if [[ $mode == denied || $mode == mv-denied || $mode == reload-failed || $mode == load-mismatch ]]; then
@@ -2032,11 +2177,8 @@ upgrade_agent_sudo_fixture() (
     grep -Fxq -- '-n systemctl daemon-reload' "$UPGRADE_SUDO_LOG" || return 97
     grep -Fq 'requires sudo authorization' "$fixture/output" || return 98
     appears_before '-n systemctl daemon-reload' '-n install -m 0755 -o root -g root' "$UPGRADE_SUDO_LOG" || return 110
-    # The upgraded unit starts without the two OpenClaw paths; ~/.cache/clawctl is absent here.
-    local unit_home
-    unit_home=$(readlink -f "$HOME")
-    grep -Fxq "ReadWritePaths=$unit_home/.config/clawctl -$unit_home/.config/systemd/user/openclaw-gateway.service.d $HOME/.cache/clawctl $unit_home/.local/share/clawctl -$unit_home/.openclaw" \
-      "$UPGRADE_SUDO_LOG.unit" || return 113
+    # The upgraded unit names the agent's home once, by its resolved path.
+    grep -Fxq "ReadWritePaths=$(readlink -f "$HOME")" "$UPGRADE_SUDO_LOG.unit" || return 113
   else
     ! grep -Fq 'install -m 0644' "$UPGRADE_SUDO_LOG" || return 99
     ! grep -Fq '/etc/systemd/system/clawctl-agent.service.new' "$UPGRADE_SUDO_LOG" || return 100
@@ -2054,7 +2196,7 @@ upgrade_agent_sudo_fixture() (
   fi
   grep -Fxq -- '-n systemctl restart clawctl-agent.service' "$UPGRADE_SUDO_LOG" || return 104
 )
-for upgrade_mode in identical changed disabled denied mv-denied reload-failed load-mismatch pending-reload; do
+for upgrade_mode in identical changed disabled denied mv-denied reload-failed load-mismatch pending-reload caller-home unowned-home; do
   run upgrade_agent_sudo_fixture "$upgrade_mode"
   expect "agent upgrade narrow sudo contract: $upgrade_mode" 0 is_silent
 done
@@ -2124,15 +2266,20 @@ expect 'agent upgrade validates the enrolled service account before transfer' 0 
 run grep -Fq 'writable_roots="$(systemctl show clawctl-agent.service -p ReadWritePaths --value)"' "$UPGRADE_AGENT"
 expect 'agent upgrade verifies the live writable-root contract' 0 is_silent
 
-# systemd reports ReadWritePaths as the unit writes them, a leading "-" included.
+# systemd reports ReadWritePaths as the rendered unit writes them. Render the
+# agent unit's line for a symlinked home with the upgrade's own resolver.
 upgrade_agent_writable_roots_fixture() (
-	local HOME=/home/sample-agent expected_roots='' reported
-	# Sets openclaw_dropin, which expected_roots names.
-	eval "$(grep -x 'openclaw_dropin=.*' "$UPGRADE_AGENT")"
+	local fixture HOME expected_roots='' reported
+	fixture=$(mktemp -d "$TMP/writable-roots.XXXXXX")
+	mkdir -p "$fixture/data/agent"
+	ln -s "$fixture/data/agent" "$fixture/home"
+	HOME=$fixture/home
+	sed -n '/^resolve_unit_rw_paths() {/,/^}/p' "$UPGRADE_AGENT" >"$fixture/rw.sh"
+	grep '^ReadWritePaths=' "$AGENT_UNIT" | sed "s|@@CLAWCTL_AGENT_HOME@@|$HOME|g" >"$fixture/unit"
+	bash -c 'set -euo pipefail; source "$1"; resolve_unit_rw_paths "$2"' _ "$fixture/rw.sh" "$fixture/unit" || return 21
+	reported=$(sed -n 's/^ReadWritePaths=//p' "$fixture/unit")
 	eval "$(grep -x 'expected_roots=.*' "$UPGRADE_AGENT")"
-	reported=$(sed -n 's/^ReadWritePaths=//p' "$AGENT_UNIT")
-	reported=${reported//@@CLAWCTL_AGENT_HOME@@/$HOME}
-	[[ -n "$expected_roots" && "$reported" == "$expected_roots" ]]
+	[[ -n "$expected_roots" && "$reported" == "$expected_roots" && "$reported" != "$HOME" ]]
 )
 run upgrade_agent_writable_roots_fixture
 expect 'agent upgrade expects the writable roots systemd reports for the agent unit' 0 is_silent
@@ -3479,7 +3626,7 @@ for suite in "$ROOT"/ops/test-*.sh "$ROOT"/ops/*/test-*.sh; do
 	[ -f "$suite" ] || continue
 	suite=${suite#"$ROOT"/}
 	[ "$suite" = ops/test-ops.sh ] && continue
-	grep -q -F "$suite" "$ROOT/ops/test-ops.sh" "$ROOT/.github/workflows/ci.yml" || unwired="$unwired $suite"
+	grep -q -F "$suite" "$ROOT/ops/test-ops.sh" "$ROOT/.github/workflows/ci.yml" "$ROOT/.github/workflows/ai-policy-lab.yml" || unwired="$unwired $suite"
 done
 if [ -z "$unwired" ]; then
 	passed=$((passed + 1))

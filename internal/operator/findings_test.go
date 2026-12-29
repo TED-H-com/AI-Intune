@@ -2,12 +2,16 @@ package operator
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
 
@@ -60,6 +64,12 @@ func TestFindingActionKinds(t *testing.T) {
 		"workload.artifact":           {"open_terminal", "device_sync"},
 		"workload.events":             {"open_terminal", "device_sync"},
 		"credential.health":           {"open_terminal", "device_sync"},
+		"config.ai-file-unsafe":       {"open_terminal", "device_sync"},
+		"config.ai-file-unreadable":   {"open_terminal", "device_sync"},
+		"config.ai-file-takeover":     {"device_sync"},
+		"config.ai-file-drifted":      {"device_sync"},
+		"config.ai-file-secret":       {"open_terminal", "device_sync"},
+		"config.ai-policy-rejected":   {"open_terminal", "device_sync", "collect_diagnostics"},
 	} {
 		t.Run(code, func(t *testing.T) {
 			for _, grant := range []MachineActionGrant{{}, {Admin: true}, {Operate: true}, allGrants()} {
@@ -90,6 +100,127 @@ func TestFindingActionKinds(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFindingNextStepsAIFileRestore(t *testing.T) {
+	svc, st, id, now := machineActionsFixture(t, "restore-host", enabledCheckin())
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.ConfigureAIPolicySigner(key)
+	admin := Actor{AuthSubject: "admin"}
+	role := store.AIRoleRequest{Draft: json.RawMessage(`{"schema":"ai-role/v1","role":"client","tools":["claude"]}`)}
+	publish, err := svc.PreviewAIRole(role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	role.ExpectedRevision, role.PreviewDigest = &publish.CurrentRevision, publish.PreviewDigest
+	if _, err := svc.PublishAIRole(admin, "publish", role); err != nil {
+		t.Fatal(err)
+	}
+	assignment := store.AIAssignmentRequest{ScopeType: "machine", ScopeID: id, Mode: "role", Role: "client", RoleRevision: 1}
+	assign, err := svc.PreviewAIAssignment(assignment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assignment.ExpectedAssignmentRevision, assignment.PreviewDigest = &assign.CurrentRevision, assign.PreviewDigest
+	if _, err := svc.AssignAIRole(admin, "assign", assignment); err != nil {
+		t.Fatal(err)
+	}
+	answer, err := st.RecordCheckinAnswer(id, model.Checkin{SentAt: now, JobsEnabled: enabledCheckin(),
+		DeviceSyncV1: true, AIPolicyV1: true, AIFileRestoreV1: true}, now)
+	if err != nil || answer.AIPolicy == nil {
+		t.Fatal("missing AI policy", err)
+	}
+	const version = "ver:0123456789abcdef0123456789abcdef"
+	status := &model.AIHelperStatus{Schema: "ai-policy-status/v2", HelperVersion: "1.2.3", State: "partial", Enabled: true,
+		IssueRevision: now.UnixMilli(), EnvelopeDigest: answer.AIPolicy.Digest, CheckedAt: aipolicy.FormatTime(now),
+		Files: []model.AIHelperFile{
+			{FileID: string(aipolicy.FileClaudeSettings), Result: "drifted", Authority: "created", Version: version},
+			{FileID: string(aipolicy.FileRole), Result: "takeover_required", Authority: "none", Version: version},
+		}}
+	observe := func() {
+		t.Helper()
+		now = now.Add(time.Second)
+		batch := model.ObservationBatch{MeasuredAt: now, AIPolicyApply: &model.AIPolicyApply{Helper: model.AIHelperInstalled, Status: status}}
+		if err := st.RecordObservation(id, batch, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	observe()
+	items := []store.FindingItem{
+		{MachineID: id, Code: "config.ai-file-drifted", Subject: status.Files[0].FileID, Status: "needs-action"},
+		{MachineID: id, Code: "config.ai-file-unsafe", Subject: status.Files[0].FileID, Status: "needs-action"},
+		{MachineID: id, Code: "config.ai-file-takeover", Subject: status.Files[1].FileID, Status: "quiet"},
+		{MachineID: id, Code: "config.ai-file-takeover", Subject: status.Files[1].FileID, Status: "resolved"},
+	}
+	steps := func(grant MachineActionGrant) []FindingItem {
+		t.Helper()
+		rows, err := svc.FindingNextSteps(t.Context(), items, FindingActionContext{Now: now, Granted: grant})
+		if err != nil || len(rows) != len(items) {
+			t.Fatalf("next steps: %d items, %v", len(rows), err)
+		}
+		return rows
+	}
+	check := func(grant MachineActionGrant, drift, takeover string) {
+		t.Helper()
+		rows := steps(grant)
+		for i, want := range []string{drift, "", takeover, ""} {
+			row := rows[i]
+			wantSync := grant.Operate && items[i].Status != "resolved"
+			if row.AIFileRestore != want || row.ActionsUnavailable || slices.Contains(row.ActionKinds, MachineActionDeviceSync) != wantSync {
+				t.Errorf("grant %+v row %d: restore %q, unavailable %t, actions %v, want restore %q", grant, i, row.AIFileRestore, row.ActionsUnavailable, row.ActionKinds, want)
+			}
+			data, err := json.Marshal(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]any
+			if err := json.Unmarshal(data, &fields); err != nil {
+				t.Fatal("invalid finding JSON", err)
+			}
+			if op, present := fields["ai_file_restore"]; present != (want != "") || present && op != want {
+				t.Errorf("row %d: ai_file_restore = %v, want %q", i, op, want)
+			}
+		}
+	}
+	check(MachineActionGrant{Admin: true}, "restore", "takeover")
+	check(MachineActionGrant{Operate: true}, "", "")
+	// A device whose actions cannot be read (here: no evaluation time) gets
+	// no restore step either, although its preview would succeed.
+	unreadable, err := svc.FindingNextSteps(t.Context(), items, FindingActionContext{Granted: MachineActionGrant{Admin: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, row := range unreadable {
+		if row.AIFileRestore != "" || row.ActionsUnavailable != (items[i].Status != "resolved") {
+			t.Errorf("row %d with unreadable actions: restore %q, unavailable %t", i, row.AIFileRestore, row.ActionsUnavailable)
+		}
+	}
+	status.Files[0].Version = aipolicy.VersionAbsent
+	observe()
+	check(allGrants(), "recreate", "takeover")
+
+	status.Files[0].Result, status.Files[0].Version = "applied", version
+	observe()
+	_, err = svc.PreviewAIFileRestore(store.AIFileRestoreRequest{MachineID: id, FileID: aipolicy.FileClaudeSettings})
+	var refusal *store.OperatorRequestError
+	if !errors.As(err, &refusal) || refusal.Code != "nothing_to_restore" {
+		t.Fatalf("expected a real nothing_to_restore refusal, got %v", err)
+	}
+	check(allGrants(), "", "takeover")
+
+	// Only the open takeover needs to read the restore ledger.
+	if _, err := st.DB().Exec("ALTER TABLE ai_file_restores RENAME TO unavailable_restores"); err != nil {
+		t.Fatal(err)
+	}
+	for i, row := range steps(allGrants()) {
+		if row.ActionsUnavailable != (i == 2) || row.AIFileRestore != "" || (i == 2 && len(row.ActionKinds) != 0) {
+			t.Errorf("row %d: unexpected preview error state %+v", i, row)
+		}
+	}
+	check(MachineActionGrant{Operate: true}, "", "")
 }
 
 func TestFindingRetireLifecycle(t *testing.T) {

@@ -37,6 +37,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/agenthub"
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy/safefile"
 	"github.com/TED-H-com/AI-Intune/internal/catalog"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/probe"
@@ -593,6 +594,16 @@ func runAgent() {
 	cfg.execution = newExecutionGuard(cfg.ExecutionPolicy)
 	go startExecutionLoops(ctx, cfg, observationNudge)
 
+	aiPolicy := &aiPolicyAgent{
+		dir:          filepath.Join(filepath.Dir(configPath()), "ai-policy"),
+		fs:           safefile.System(),
+		goos:         runtime.GOOS,
+		rand:         rand.Reader,
+		usageChanged: make(chan struct{}, 1),
+	}
+	usage := newUsageAgent(cfg, aiPolicy)
+	go usage.run(ctx)
+
 	// --- 心跳 goroutine。
 	go func() {
 		notifyReady()
@@ -617,6 +628,7 @@ func runAgent() {
 			jobsEnabled := cfg.JobsEnabled && cfg.executionAllowed()
 			hb.JobsEnabled = &jobsEnabled
 			advertiseJobCapabilities(&hb)
+			hb.AIPolicy = aiPolicy.Report(time.Now(), cfg.MachineID)
 			hb.CredentialRotationV1 = true
 			hb.ExecutionPolicyV1 = true
 			hb.MonitorOnlySupported = monitorOnlyRootSafe()
@@ -644,6 +656,9 @@ func runAgent() {
 			}
 			rtt := time.Since(callStart)
 			if postErr == nil {
+				if resp.AIPolicy != nil {
+					aiPolicy.Accept(time.Now(), cfg.MachineID, *resp.AIPolicy)
+				}
 				policyErr := adoptExecutionPolicy(cfg, resp.ExecutionPolicy)
 				if policyErr != nil {
 					reportFailure(failureRuntime, "Execution remains blocked: policy could not be accepted")
@@ -732,9 +747,11 @@ func runAgent() {
 		// 那時候送空的 Artifacts 是對的：我們**還不知道**要量什麼，
 		// 而不是「量過了，沒有東西要量」。Hub 那邊分得出來（見 Detail.Expectations）。
 		applyWorkloadPolicy(&obs, policy.Load())
+		addAIObservations(&obs, aiPolicy, usage, time.Now())
 
 		postErr := postJSON(ctx, cfg.HubURL+"/v1/observations:batch", cfg.AgentToken, obs, nil)
 		if postErr == nil {
+			aiPolicy.sent(obs, time.Now())
 			now := time.Now()
 			lastObs.Store(&now)
 			observationProgress.Add(1)
@@ -763,6 +780,11 @@ func runAgent() {
 	}
 }
 
+func addAIObservations(obs *model.ObservationBatch, aiPolicy *aiPolicyAgent, usage *usageAgent, now time.Time) {
+	obs.AIPolicyApply, obs.AIFileCheck = aiPolicy.observe(now)
+	obs.UsageReceiver = usage.State()
+}
+
 func advertiseJobCapabilities(checkin *model.Checkin) {
 	// Script support is non-root on Linux and Darwin; catalog entries constrain
 	// the platforms allowed for each script.
@@ -772,6 +794,8 @@ func advertiseJobCapabilities(checkin *model.Checkin) {
 		checkin.DiskTimers = observeDiskTimers(time.Now().UTC())
 	}
 	checkin.DeviceSyncV1 = true
+	checkin.AIPolicyV1 = true
+	checkin.AIFileRestoreV1 = true
 	checkin.CollectDiagnosticsV1 = true
 	checkin.ScriptV1 = (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && os.Geteuid() != 0
 	checkin.MaintenanceDiskCleanV1 = true

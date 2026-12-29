@@ -589,6 +589,7 @@ var safeWritePreviewWrites = map[string]string{
 	"POST /tenant/disk-policies/preview":                         "audits a refused request only",
 	"POST /tenant/maintenance/retention/prune-preview":           "keeps the prune report the apply is bound to",
 	"POST /tenant/offline-alerts/preview":                        "audits a refused request only",
+	"POST /tenant/usage-alerts/preview":                          "audits a refused request only",
 	"POST /tenant/schedules/preview":                             "audits a refused request only",
 	"POST /v1/operator/disk-clean/abandonment-preview":           "settles rollouts whose deadline passed before reading them",
 	"POST /v1/operator/disk-clean/continuation-preview":          "settles rollouts whose deadline passed before reading them",
@@ -600,6 +601,7 @@ var safeWritePreviewWrites = map[string]string{
 	"POST /v1/operator/disk-ops/restores/preview":                "shares the apply handler; audits a refused request",
 	"POST /v1/operator/maintenance/retention/prune-preview":      "keeps the prune report the apply is bound to",
 	"POST /v1/operator/offline-alert-settings/preview":           "shares the apply handler; audits a refused request",
+	"POST /v1/operator/usage-alerts/preview":                     "shares the apply handler; audits a refused request",
 	"POST /v1/operator/script-runs/preview":                      "shares the apply handler; audits a refused request",
 }
 

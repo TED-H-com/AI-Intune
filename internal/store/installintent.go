@@ -22,29 +22,12 @@ import (
 	"sort"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/installstate"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
-// InstallIntent 是一個 scope 上、一個資源的最後一筆安裝意圖。
-//
-// ⚠ 這裡刻意不帶機器名字，也不帶「裝到了沒有」。名字要從名冊來，執行的那一半
-// 在 jobs 上；把它們塞進同一個查詢，就等於讓「有意圖的」變成分母，而這份報告
-// 真正要看見的是**沒有意圖的那幾台**。
-type InstallIntent struct {
-	ScopeType    string `json:"scope_type"` // "machine" 或 "channel"
-	ScopeID      string `json:"scope_id"`
-	ResourceKind string `json:"resource_kind"`
-	ResourceID   string `json:"resource_id"`
-	DesiredID    string `json:"desired_id"`
-	Revision     int64  `json:"revision"`
-	// Kind 是 spec 的 kind，永遠不會是 "noop"。
-	Kind string `json:"kind"`
-	// Version 是 spec 自己講的版號；沒講就是空字串，那是一個要照實顯示的狀態，
-	// 不是可以拿別的欄位補上去的空格。
-	Version   string    `json:"version,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	CreatedBy string    `json:"created_by"`
-}
+// InstallIntent is the last install assignment for one scope and resource.
+type InstallIntent = installstate.Intent
 
 // FleetInstallIntents 回每一個 scope × 每一個資源的最後一筆安裝意圖。
 //
@@ -52,10 +35,23 @@ type InstallIntent struct {
 // 適用 —— 因為一個掛著機器卻一列意圖都沒有的 channel，本身就是要被看見的發現，
 // 而那個發現在「先挑機器再查」的形狀裡永遠查不出來。
 func (s *Store) FleetInstallIntents() ([]InstallIntent, error) {
-	rows, err := s.rdb.Query(`
+	return s.installIntents("", "")
+}
+
+func (s *Store) installIntents(machineID, channel string) ([]InstallIntent, error) {
+	query := `
 SELECT scope_type, scope_id, resource_kind, resource_id, desired_id, revision, spec, created_at, created_by
-  FROM desired_state
- ORDER BY revision DESC, rowid DESC`)
+  FROM desired_state`
+	var args []any
+	if machineID != "" {
+		query += ` WHERE (scope_type = 'machine' AND scope_id = ?)`
+		args = append(args, machineID)
+		if channel != "" {
+			query += ` OR (scope_type = 'channel' AND scope_id = ?)`
+			args = append(args, channel)
+		}
+	}
+	rows, err := s.rdb.Query(query+` ORDER BY revision DESC, rowid DESC`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read fleet install intents: %w", err)
 	}

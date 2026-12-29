@@ -505,8 +505,12 @@ Web、operator JSON、strict Go client 與 HTTP CLI 共用同一套 preview/dige
 在 mutation 前建立 private canonical recovery receipt，ambiguous response 以原 request 精確重放。
 
 目前 production surface 固定為
-392（34 non-operator＋358 operator；169 operator JSON＋189 HTML/BFF/CSV/download），exact auth tally 是
-`view=134`／`operate=34`／`admin=190`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+492（38 non-operator＋454 operator；217 operator JSON＋237 HTML/BFF/CSV/download），exact auth tally 是
+`view=173`／`operate=54`／`admin=227`。這是由 manifest 測試固定的 contract；實機紀錄是私人工作筆記，不在這個公開倉庫。
+
+`GET /v1/operator/ai-policy/helper-install?machine=ID` 是僅限管理員的唯讀操作，回應使用 `Cache-Control: no-store`。查詢只接受一個非空白的 `machine` 值。回應包含平台、檔名、大小、SHA-256、簽署網址、到期時間及安裝指令。
+
+`GET /v1/ai-policy/helper/{target}` 只接受各一個 `expires` 和 `sig`。Hub 會驗證平台、期限和簽章，並再次核對檔案大小和 SHA-256。拒絕下載時回傳 HTTP 404。
 
 管理中心導覽語言是 browser presentation preference，不是 fleet state。右上角是同源 form
 `POST /preferences/navigation-language`，只接受 `zh-Hant`／`en`，以 HttpOnly、SameSite=Lax、
@@ -528,10 +532,12 @@ product bar、workload/resource navigation、breadcrumb 與 document title。主
 
 Retention Maintenance 由 Web、operator JSON、strict client 與 HTTP-first CLI 共用同一個
 operator service。Status 明列 active policy、revision 與最近一次清理；preview 固定 Hub
-evaluation time、秒級 policy、revision、五張表的 exact boundary/deleted/protected-newest counts
+evaluation time、秒級 policy、revision、十張表的 exact boundary/deleted/protected-newest counts
 與 `DELETE N ROWS`。Apply 重新計算同一份 preview，stale scope/revision fail closed，並在一個
 transaction 提交 deletion、每表 retention ledger、immutable idempotency receipt 與 structured
-audit。Zero-row preview 不建立 apply action；明示 direct DB 仍須通過 stopped-service writer fence。
+audit。`ai_usage_windows` 與 `ai_usage_batches` 各自依 Hub 的 `received_at` 清除超過 90 天的資料，保留每台裝置最新接收時間的所有記錄。Zero-row preview 不建立 apply action；明示 direct DB 仍須通過 stopped-service writer fence。
+
+`ai_usage_alert_settings` 儲存租用戶的設定和修訂。Hub 每分鐘檢查一次，關閉已退役裝置的警示，並從 `ai_usage_alert_episodes` 清除關閉超過 30 天的記錄。新增預約時會從 `ai_usage_alert_reservations` 清除超過 48 小時的記錄。兩張裝置資料表皆列入 AI 用量揭露。
 
 Audit read 由 `/audit`、`GET /v1/operator/audit-events` 與 `clawctl-hub audit [list]` 共用
 `operator.Service.ListAudit`。輸出採 explicit safe allowlist；畸形時間／結果以 `null` 加 `issues`
@@ -579,6 +585,10 @@ contract 的一部分；被 exact filters 排除、實際未讀取的來源明�
 projection 可在同秒覆寫，Changes 因此只讀 trigger 維護的
 append-only transition event ledger；升級會回填 surviving spans，但對升級前已消失的同秒值保持 partial。
 
+「AI 用量」報表、機器頁面、`/reports/usage.csv`、`GET /v1/operator/usage`、`clawctl-hub report usage` 和操作員 Agent 的 `usage` 工具共用 `operator.Service.UsageReport`。報表清單版本為 7，用量回應版本為 2。`/reports/usage` 依機器彙總含今天的 1 至 30 個以日界時區計算的日曆日，預設 7 天。API 指定 `machine` 時，回傳該機器每天的明細，從最新一天開始。應收集的來源沒有資料或排程執行缺少詞元數時，總計標為「不完整」。
+
+報表包含 `settings_revision`、`zone` 時區的起訖日 `first_day` 和 `last_day`，以及每台裝置的日預算、速率和空轉燈號。具備 `view` 權限可從 `GET /v1/operator/usage-alerts` 讀取六項設定。具備 `admin` 權限可從 `POST /v1/operator/usage-alerts/preview` 預覽，並以 `Idempotency-Key` 透過 `POST /v1/operator/usage-alerts` 套用。`/tenant/usage-alerts` 和 `clawctl-hub usage-alerts` 共用預覽、修訂檢查與 `usage-alert-settings` 稽核動作。
+
 Ticket usage read 由 `/reports/tickets`、`/reports/tickets.csv`、`GET /v1/operator/tickets` 與
 `clawctl-hub tickets` 共用 `operator.Service.ListTicketsContext`。查詢採 Hub `received_at` 的固定
 `[from,to]` 交易快照，預設 7 天、最多 30 天，可用 SHA-256 opaque provider reference 精確下鑽。
@@ -591,14 +601,13 @@ error text。所有文字使用共用 scrub/truncation metadata，完成回合�
 資料揭露由 `/tenant/data`、`/machines/{id}/data`、`/machines/{id}/data.csv`、
 `GET /v1/operator/data-disclosure`、`GET /v1/operator/machines/{id}/data`、`clawctl-hub data` 與
 `clawctl-hub machine data` 共用同一份目錄。它回答的是「這個 Hub 手上有這台機器的什麼」：
-20 類資料涵蓋 71 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。
+20 類資料涵蓋 70 張存有裝置資料的表，其中 10 類會按時間清除部分或全部資料。
 每類列出來源、內容、自由文字、保留期、退役後的影響和查看頁面。
-目錄涵蓋兩個資料庫，包含從屬與共用資料。每張表只計一次，用量核准和磁碟核准只計入各自的類別。
+目錄涵蓋兩個資料庫，包含從屬與共用資料。每張表只計一次。
 
 - **錯誤紀錄**包含經 Hub 遮蔽敏感內容的裝置警告與錯誤，依指紋和裝置時間各存一筆。每台裝置在任一小時內最多儲存 240 筆，超出上限而未儲存的紀錄筆數和發生次數，以世界協調時間按裝置逐小時統計。紀錄自收到起保留 30 天，統計自收到當小時的整點起保留 30 天，最新一筆也會到期。
 - **磁碟清理**的已完成報告和磁碟壓力紀錄自建立起保留 30 天，未完成的上傳保留 24 小時。每台裝置每個範圍的計時器歷史最多 10 筆，保留 14 天，最新一筆永遠保留。告警清除後保留 90 天。金絲雀測試結果按世界協調時間保留 90 個日曆日，包含今天。預留新通知名額時，清除超過 48 小時的通知預算紀錄。成長樣本自收到起保留 25 小時。核准、清單、隔離與還原紀錄、到期工作、摘要、指派、權責、最後收到計時器回報的時間、未清除的告警和最新掛載點速率不按時間清除。
 - **無進展迴圈證據**依目前的取樣視窗清除。Hub 收到任一裝置的活動回報時，會清除已滿一個視窗的樣本與閒置超過 24 小時的串流基準。有進展或事件解決時會清除對應樣本。事件歷史不按時間清除。
-- **AI 用量**依各組現行原則中最長的保留期計算。沒有已發佈的原則時，每日總計、帳號和上傳收據分別自當日、最後出現或收到時起保留 400 天。每小時的用量自該小時起保留 30 天。工作階段、工作單、建議和相關核准分別自最後更新、當日或建立時起保留 90 天。建議延後處理期間，若預定重新開啟時間較晚，建議和目前的核准改從該時間起算。重新開啟後就清除該時間。保留檔案重送檢查點，不儲存任務標籤。
 - **指派**包含裝置就緒設定、機隊就緒設定檔和各台 Linux 主機共用的設定檔。
 
 單機頁計入所有列，只有帶有 Hub 時間的列才列入最舊與最新時間。
@@ -808,7 +817,7 @@ hub-01 就是那一格——版號量在 login copy 上，在跑的是 `releases
 ⚠ 版號比大小與軟體清查共用同一個點分數字比較器，理由一樣：字串比會說 1.0.3 比 1.0.13 新。觀
 測到的版號可以是它自己講的，也可以是從 `package.json` 讀的，後者在每一個平面都標示出處。分母
 是名冊上沒有退役的台數，跟註冊報告與軟體清查共用同一份投影；超過 2,000 台或超過 200 個資源時
-拒絕回一份少算的報告。`desired_state` 不在 prune 的五張表裡，所以指派那一側沒有保留期問題；觀
+拒絕回一份少算的報告。`desired_state` 不在 prune 的十張表裡，所以指派那一側沒有保留期問題；觀
 測那一側跟軟體清查一樣是 `newest_kept`。
 
 發佈與指派由 `/reports/profile`、`/reports/profile.csv`、`GET /v1/operator/profile-report` 與
@@ -1399,7 +1408,7 @@ are human Admin forms with fresh local MFA and CSRF checks. Sessions are bound t
 one machine/CLI/slot, single active, and expire in 15 minutes. URL/device-code
 projections and once-delivered pasted codes are volatile, never SQL or audit
 payloads. Agent delivery uses the existing link or the check-in response. Linux
-login PTYs run as user-manager services outside the agent home sandbox; each
+login PTYs run as user-manager services outside the agent sandbox; each
 service has a hard runtime limit and control-group cleanup. The read-only
 `GET /v1/operator/signins` and MCP `signins_list` expose status without URLs or
 codes. No MCP write tools are added. Notification settings default off and reuse

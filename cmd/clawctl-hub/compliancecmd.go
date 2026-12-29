@@ -27,6 +27,11 @@ func runComplianceCommand(ctx context.Context, argv []string, out, errOut io.Wri
 	return runComplianceCommandWithDeps(ctx, argv, out, errOut, productionMachineCommandDeps())
 }
 
+const (
+	aiPolicyDeliveredHelp = "checks that the device holds the assigned AI policy and never withholds jobs"
+	aiPolicyInEffectHelp  = "checks that the helper applied the AI policy and managed files match it, and never withholds jobs"
+)
+
 func runComplianceCommandWithDeps(ctx context.Context, argv []string, out, errOut io.Writer,
 	deps machineCommandDeps,
 ) error {
@@ -34,8 +39,11 @@ func runComplianceCommandWithDeps(ctx context.Context, argv []string, out, errOu
 		fmt.Fprintln(errOut, "Usage: clawctl-hub compliance list")
 		fmt.Fprintln(errOut, "       clawctl-hub compliance publish --policy ID [rule flags] [--preview]")
 		fmt.Fprintln(errOut, "       clawctl-hub compliance assign --scope machine|channel --scope-id ID --policy ID --revision N [--preview]")
-		fmt.Fprintln(errOut, "rule flags: --checkin-max-age DUR, --agent-version VER, --disk-free-min-percent N, --settings-applied, --jobs-enabled")
-		fmt.Fprintln(errOut, "action flags: --block-jobs-after DUR (0 means stop dispatching jobs immediately upon noncompliant verdict)")
+		fmt.Fprintln(errOut, "rule flags: --checkin-max-age DUR, --agent-version VER, --disk-free-min-percent N, --settings-applied, --jobs-enabled, --software-assignment, --ai-policy-delivered, --ai-policy-in-effect")
+		fmt.Fprintln(errOut, "--software-assignment reports differences and never withholds jobs.")
+		fmt.Fprintln(errOut, "--ai-policy-delivered", aiPolicyDeliveredHelp+".")
+		fmt.Fprintln(errOut, "--ai-policy-in-effect", aiPolicyInEffectHelp+".")
+		fmt.Fprintln(errOut, "action flags: --block-jobs-after DUR (requires an enforceable rule, 0 means immediate)")
 	}
 	if len(argv) == 0 || argv[0] == "-h" || argv[0] == "--help" {
 		usage()
@@ -186,11 +194,14 @@ func complianceActionSummary(p compliance.Policy) string {
 // complianceRuleFlags is the CLI's rule vocabulary. Each rule kind appears at
 // most once, so a duplicate rule is not expressible from this plane either.
 type complianceRuleFlags struct {
-	checkinMaxAge   *time.Duration
-	agentVersion    *string
-	diskFreePercent *int
-	settingsApplied *bool
-	jobsEnabled     *bool
+	checkinMaxAge      *time.Duration
+	agentVersion       *string
+	diskFreePercent    *int
+	settingsApplied    *bool
+	jobsEnabled        *bool
+	softwareAssignment *bool
+	aiPolicyDelivered  *bool
+	aiPolicyInEffect   *bool
 	// blockJobsAfter is -1 when the operator did not ask for the action at
 	// all. Zero is a real answer — it means the moment the verdict says
 	// noncompliant — so absent and zero cannot be the same value.
@@ -209,6 +220,10 @@ func addComplianceRuleFlags(fs *flag.FlagSet) complianceRuleFlags {
 			"require device to report settings matching those assigned by Hub"),
 		jobsEnabled: fs.Bool("jobs-enabled", false,
 			"require device to report that it accepts jobs"),
+		softwareAssignment: fs.Bool("software-assignment", false,
+			"compare installed software with assignments without withholding jobs"),
+		aiPolicyDelivered: fs.Bool("ai-policy-delivered", false, aiPolicyDeliveredHelp),
+		aiPolicyInEffect:  fs.Bool("ai-policy-in-effect", false, aiPolicyInEffectHelp),
 		blockJobsAfter: fs.Duration("block-jobs-after", -1,
 			"duration of continuous non-compliance before blocking jobs (0 means immediate, up to 24h, whole seconds)"),
 	}
@@ -255,6 +270,15 @@ func (f complianceRuleFlags) rules() ([]operatorclient.ComplianceRule, error) {
 	}
 	if *f.jobsEnabled {
 		out = append(out, operatorclient.ComplianceRule{Kind: string(compliance.RuleJobsEnabled)})
+	}
+	if *f.softwareAssignment {
+		out = append(out, operatorclient.ComplianceRule{Kind: string(compliance.RuleSoftwareAssignment)})
+	}
+	if *f.aiPolicyDelivered {
+		out = append(out, operatorclient.ComplianceRule{Kind: string(compliance.RuleAIPolicyDelivered)})
+	}
+	if *f.aiPolicyInEffect {
+		out = append(out, operatorclient.ComplianceRule{Kind: string(compliance.RuleAIPolicyInEffect)})
 	}
 	if len(out) == 0 {
 		return nil, errors.New("compliance publish: at least one rule flag must be specified")

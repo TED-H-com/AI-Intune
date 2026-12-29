@@ -140,26 +140,26 @@ type dataCategoryText struct {
 // holds, its free text ("" when it has none) and, for a category that keeps
 // only its latest rows of one kind, the sentence that says so.
 var dataCategoryIDs = map[operator.DataCategoryKey]struct{ title, holds, freeText, ring string }{
-	operator.DataCategoryRegistry:             {"timeline.category.registry", "timeline.category.registry.holds", "timeline.category.registry.free_text", ""},
-	operator.DataCategoryIdentity:             {"timeline.category.identity", "timeline.category.identity.holds", "", ""},
-	operator.DataCategoryCheckins:             {"timeline.category.checkins", "timeline.category.checkins.holds", "", ""},
-	operator.DataCategoryObservations:         {"timeline.category.observations", "timeline.category.observations.holds", "timeline.category.observations.free_text", ""},
-	operator.DataCategoryObservedLatest:       {"timeline.category.observed_latest", "timeline.category.observed_latest.holds", "timeline.category.observed_latest.free_text", ""},
-	operator.DataCategoryTickets:              {"timeline.category.tickets", "timeline.category.tickets.holds", "timeline.category.tickets.free_text", ""},
-	operator.DataCategoryCredentials:          {"timeline.category.credentials", "timeline.category.credentials.holds", "timeline.category.credentials.free_text", ""},
-	operator.DataCategoryVerifications:        {"timeline.category.verifications", "timeline.category.verifications.holds", "timeline.category.verifications.free_text", ""},
-	operator.DataCategoryErrorRecords:         {"timeline.category.error_records", "timeline.category.error_records.holds", "timeline.category.error_records.free_text", ""},
-	operator.DataCategoryState:                {"timeline.category.state", "timeline.category.state.holds", "timeline.category.state.free_text", ""},
-	operator.DataCategoryWorkload:             {"timeline.category.workload", "timeline.category.workload.holds", "", ""},
-	operator.DataCategoryFindings:             {"timeline.category.findings", "timeline.category.findings.holds", "timeline.category.findings.free_text", ""},
-	operator.DataCategoryCanary:               {"timeline.category.canary", "timeline.category.canary.holds", "timeline.category.canary.free_text", ""},
-	operator.DataCategoryLoops:                {"timeline.category.loops", "timeline.category.loops.holds", "", ""},
-	operator.DataCategoryJobs:                 {"timeline.category.jobs", "timeline.category.jobs.holds", "", ""},
-	operator.DataCategoryDiskClean:            {"timeline.category.disk_clean", "timeline.category.disk_clean.holds", "timeline.category.disk_clean.free_text", ""},
-	operator.DataCategoryAssignments:          {"timeline.category.assignments", "timeline.category.assignments.holds", "timeline.category.assignments.free_text", ""},
-	operator.DataCategoryUsageRecords:         {"timeline.category.usage_records", "timeline.category.usage_records.holds", "", ""},
-	operator.DataCategoryUsageRecommendations: {"timeline.category.usage_recommendations", "timeline.category.usage_recommendations.holds", "timeline.category.usage_recommendations.free_text", ""},
-	operator.DataCategoryAudit:                {"timeline.category.audit", "timeline.category.audit.holds", "timeline.category.audit.free_text", "timeline.category.audit.ring"},
+	operator.DataCategoryRegistry:       {"timeline.category.registry", "timeline.category.registry.holds", "timeline.category.registry.free_text", ""},
+	operator.DataCategoryIdentity:       {"timeline.category.identity", "timeline.category.identity.holds", "", ""},
+	operator.DataCategoryCheckins:       {"timeline.category.checkins", "timeline.category.checkins.holds", "", ""},
+	operator.DataCategoryObservations:   {"timeline.category.observations", "timeline.category.observations.holds", "timeline.category.observations.free_text", ""},
+	operator.DataCategoryObservedLatest: {"timeline.category.observed_latest", "timeline.category.observed_latest.holds", "timeline.category.observed_latest.free_text", ""},
+	operator.DataCategoryTickets:        {"timeline.category.tickets", "timeline.category.tickets.holds", "timeline.category.tickets.free_text", ""},
+	operator.DataCategoryUsage:          {"timeline.category.ai_usage", "timeline.category.ai_usage.holds", "", ""},
+	operator.DataCategoryCredentials:    {"timeline.category.credentials", "timeline.category.credentials.holds", "timeline.category.credentials.free_text", ""},
+	operator.DataCategoryVerifications:  {"timeline.category.verifications", "timeline.category.verifications.holds", "timeline.category.verifications.free_text", ""},
+	operator.DataCategoryErrorRecords:   {"timeline.category.error_records", "timeline.category.error_records.holds", "timeline.category.error_records.free_text", ""},
+	operator.DataCategoryState:          {"timeline.category.state", "timeline.category.state.holds", "timeline.category.state.free_text", ""},
+	operator.DataCategoryWorkload:       {"timeline.category.workload", "timeline.category.workload.holds", "", ""},
+	operator.DataCategoryAIPolicy:       {"timeline.category.ai_policy", "timeline.category.ai_policy.holds", "", ""},
+	operator.DataCategoryFindings:       {"timeline.category.findings", "timeline.category.findings.holds", "timeline.category.findings.free_text", ""},
+	operator.DataCategoryCanary:         {"timeline.category.canary", "timeline.category.canary.holds", "timeline.category.canary.free_text", ""},
+	operator.DataCategoryLoops:          {"timeline.category.loops", "timeline.category.loops.holds", "", ""},
+	operator.DataCategoryJobs:           {"timeline.category.jobs", "timeline.category.jobs.holds", "", ""},
+	operator.DataCategoryDiskClean:      {"timeline.category.disk_clean", "timeline.category.disk_clean.holds", "timeline.category.disk_clean.free_text", ""},
+	operator.DataCategoryAssignments:    {"timeline.category.assignments", "timeline.category.assignments.holds", "timeline.category.assignments.free_text", ""},
+	operator.DataCategoryAudit:          {"timeline.category.audit", "timeline.category.audit.holds", "timeline.category.audit.free_text", "timeline.category.audit.ring"},
 }
 
 var dataSourceIDs = map[operator.DataSource]string{
@@ -169,11 +169,11 @@ var dataSourceIDs = map[operator.DataSource]string{
 }
 
 var dataRetirementIDs = map[operator.DataRetentionKind]string{
-	operator.DataRetentionTimed:       "timeline.data.retirement.timed",
-	operator.DataRetentionKept:        "timeline.data.retirement.kept",
-	operator.DataRetentionUsagePolicy: "timeline.data.retirement.usage_policy",
-	operator.DataRetentionDiskClean:   "timeline.data.retirement.disk_clean",
-	operator.DataRetentionLoops:       "timeline.data.retirement.loops",
+	operator.DataRetentionTimed:     "timeline.data.retirement.timed",
+	operator.DataRetentionKept:      "timeline.data.retirement.kept",
+	operator.DataRetentionDiskClean: "timeline.data.retirement.disk_clean",
+	operator.DataRetentionLoops:     "timeline.data.retirement.loops",
+	operator.DataRetentionUsage:     "timeline.data.retirement.ai_usage",
 }
 
 func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
@@ -211,10 +211,10 @@ func dataCategoryTextOf(category operator.DataCategory) dataCategoryText {
 		retention = localized("timeline.data.retention.kept")
 	case operator.DataRetentionDiskClean:
 		retention = localized("timeline.data.retention.disk_clean", category.Retention.PeriodArgs()...)
+	case operator.DataRetentionUsage:
+		retention = localized("timeline.data.retention.ai_usage", category.Retention.PeriodArgs()...)
 	case operator.DataRetentionLoops:
 		retention = localized("timeline.data.retention.loops", category.Retention.PeriodArgs()...)
-	case operator.DataRetentionUsagePolicy:
-		retention = localized("timeline.data.retention.usage_policy", category.Retention.PeriodArgs()...)
 	default:
 		text.Retention = verbatimText(category.Retention.Kind)
 		return text

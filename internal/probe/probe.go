@@ -671,6 +671,13 @@ const occupancyLimit = 200
 // 帳本要回答的是「現在哪張票在被用」，三十天前的事沒有幫助。
 const occupancyWindow = 30 * 24 * time.Hour
 
+func occupancyTokenCount(n int64) *int {
+	if n < 0 || n > 1_000_000_000_000 {
+		return nil
+	}
+	return new(int(n))
+}
+
 // readOccupancyFromDB 讀 consolidated layout 的 cron_run_logs。
 //
 // ⚠ 先確認欄位存在再查。`cron_run_logs` 的 schema 會隨 OpenClaw 版本變 ——
@@ -724,7 +731,10 @@ SELECT %s, ts, %s, provider, %s, %s, %s, %s
 			Source: "cron_run_logs", JobID: jobID.String,
 			Status: status.String, Provider: provider.String, Model: mdl.String,
 			SessionKey: sessionKey.String, AgentID: agentFromSessionKey(sessionKey.String),
-			ErrorText: truncRunes(errText.String, maxSummaryRunes), TotalTokens: int(tokens.Int64),
+			ErrorText: truncRunes(errText.String, maxSummaryRunes),
+		}
+		if tokens.Valid {
+			e.TotalTokens = occupancyTokenCount(tokens.Int64)
 		}
 		if ts.Valid {
 			e.At = *msToTime(ts.Int64)
@@ -777,7 +787,10 @@ func readOccupancyFromJSONL(dir string, d *model.OpenClawDB) {
 				Source: "cron_runs_jsonl", JobID: r.JobID, At: *msToTime(r.TS),
 				Status: r.Status, Provider: r.Provider, Model: r.Model,
 				SessionKey: r.SessionKey, AgentID: agentFromSessionKey(r.SessionKey),
-				ErrorText: truncRunes(r.Error, maxSummaryRunes), TotalTokens: r.Usage.TotalTokens,
+				ErrorText: truncRunes(r.Error, maxSummaryRunes),
+			}
+			if r.Usage.TotalTokens != nil {
+				e.TotalTokens = occupancyTokenCount(*r.Usage.TotalTokens)
 			}
 			all = append(all, e)
 		}
@@ -802,7 +815,7 @@ type cronRunLine struct {
 	SessionKey string `json:"sessionKey"`
 	Error      string `json:"error"`
 	Usage      struct {
-		TotalTokens int `json:"total_tokens"`
+		TotalTokens *int64 `json:"total_tokens"`
 	} `json:"usage"`
 }
 

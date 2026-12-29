@@ -52,6 +52,9 @@ func judgeJobs(jobs []store.ReapableJob, now time.Time, lease time.Duration) []j
 // reapJobs 執行一輪判決。判決與 agent 撞在同一瞬間時，舊狀態守衛會讓
 // AdvanceJobByHub 回 ErrJobNotFound；那代表 agent 已經先落地，不是 reaper 壞了。
 func (h *hub) reapJobs(now time.Time) {
+	if err := h.store.ExpireAIFileRestores(now); err != nil {
+		log.Printf("job reaper: expire AI file restores: %v", err)
+	}
 	jobs, err := h.store.ReapableJobs()
 	if err != nil {
 		log.Printf("job reaper: failed to read jobs for verdict: %v", err)

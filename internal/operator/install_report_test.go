@@ -1228,3 +1228,77 @@ func TestEveryStateThatCarriesTheRuntimeAxisIsAStateTheHubAssigned(t *testing.T)
 		t.Errorf("有 %d 種狀態帶得出這一軸，這支測試認得的是 6 種", present)
 	}
 }
+
+func TestInstallReportAgreesWithComplianceSoftwareFacts(t *testing.T) {
+	fleet := installFixture(t)
+	id := fleet.ids["samplehub1"]
+	for _, name := range []string{"absent", "unknown", "beta", "missing", "versionless", "claude-code", "codex", "grok"} {
+		spec := `{"kind":"package","version":"1.2"}`
+		switch name {
+		case "versionless":
+			spec = `{"kind":"package"}`
+		case "codex", "grok":
+			spec = `{"kind":"package-removal"}`
+		}
+		fleet.assign(t, "machine", id, "package", name, spec, fleet.now.Add(-time.Hour))
+	}
+	if err := fleet.store.RecordObservation(id, model.ObservationBatch{
+		SchemaVersion: model.SchemaVersion, MeasuredAt: fleet.now,
+		CLITools: []model.CLITool{
+			{Name: "absent"},
+			{Name: "unknown", Present: true},
+			{Name: "beta", Present: true, VersionReported: "1.2-beta"},
+			{Name: "versionless", Present: true, VersionReported: "1"},
+			{Name: "claude", Present: true, VersionPackageJSON: "1.2.0"},
+		},
+		ManagedPackages: []model.ManagedPackage{
+			{PackageID: "codex", Root: "/home/example-user/.local/share/clawctl/codex"},
+			{PackageID: "grok", Root: "/home/example-user/.local/share/clawctl/grok", Error: "unreadable"},
+		},
+	}, fleet.now); err != nil {
+		t.Fatal(err)
+	}
+
+	report := installReportOf(t, fleet)
+	roster, err := New(fleet.store).Roster()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[InstallState]bool{}
+	for _, machine := range installMachinesFrom(roster) {
+		facts, err := fleet.store.MachineSoftwareFacts(machine.MachineID, machine.Channel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]InstallState{}
+		for _, fact := range facts {
+			got[fact.Resource] = InstallState(fact.State)
+		}
+		if len(got) != len(facts) {
+			t.Fatalf("%s: duplicate resources %+v", machine.DisplayName, facts)
+		}
+		for _, resource := range report.Resources {
+			row := installRowFor(t, resource, machine.DisplayName)
+			seen[row.State] = true
+			state, ok := got[resource.Name]
+			if !ok {
+				state = InstallUnassigned
+			}
+			if state != row.State {
+				t.Errorf("%s %s: compliance %s, report %s", row.MachineID, resource.Name, state, row.State)
+			}
+			delete(got, resource.Name)
+		}
+		if len(got) != 0 {
+			t.Errorf("%s: extra compliance rows %v", machine.MachineID, got)
+		}
+	}
+	for _, state := range InstallStates() {
+		if !seen[state] {
+			t.Errorf("fixture missing %s", state)
+		}
+	}
+	if row := installRowFor(t, installResourceNamed(t, report, "package/claude-code"), "samplehub1"); row.State != InstallMatches || !row.FromDisk {
+		t.Errorf("probe mapping and package.json: %+v", row)
+	}
+}

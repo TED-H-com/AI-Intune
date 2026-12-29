@@ -113,8 +113,6 @@ func (p RetentionPolicy) Validate() error {
 // 在 SQLite 上是執行期才會炸的 —— 而它炸的時候，人正在等它刪東西。
 type pruneJob struct {
 	table string
-	// Usage rows expire completely under UsagePolicy, including the newest row.
-	usageHorizon time.Duration
 	// cutCol 是圈時間用的欄位。**一律是 Hub 自己的鐘。**
 	//
 	// ⚠ 不可以用 measured_at。一台時鐘慢兩年的機器，它剛剛送上來的觀測
@@ -147,9 +145,13 @@ const (
 	RetentionObservations RetentionClass = "observations"
 	RetentionCheckins     RetentionClass = "checkins"
 	RetentionOccupancy    RetentionClass = "occupancy"
+	RetentionAIPolicy     RetentionClass = "ai_policy_issues"
+	RetentionUsage        RetentionClass = "ai_usage"
 	RetentionFindings     RetentionClass = "findings"
 	RetentionErrorRecords RetentionClass = "error_records"
 )
+
+const UsageRetention = 90 * 24 * time.Hour
 
 func (c RetentionClass) horizon(p RetentionPolicy) time.Duration {
 	switch c {
@@ -157,7 +159,9 @@ func (c RetentionClass) horizon(p RetentionPolicy) time.Duration {
 		return p.Observations
 	case RetentionCheckins:
 		return p.Checkins
-	case RetentionFindings:
+	case RetentionUsage:
+		return UsageRetention
+	case RetentionFindings, RetentionAIPolicy:
 		return 90 * 24 * time.Hour
 	case RetentionErrorRecords:
 		return ErrorRetention
@@ -192,7 +196,7 @@ func RetentionClassOf(table string) (RetentionClass, bool) {
 // RetentionHorizon 是一個類別在這份政策下的保留長度。
 func RetentionHorizon(class RetentionClass, policy RetentionPolicy) (time.Duration, bool) {
 	switch class {
-	case RetentionObservations, RetentionCheckins, RetentionOccupancy, RetentionFindings, RetentionErrorRecords:
+	case RetentionObservations, RetentionCheckins, RetentionOccupancy, RetentionFindings, RetentionAIPolicy, RetentionUsage, RetentionErrorRecords:
 		return class.horizon(policy), true
 	default:
 		return 0, false
@@ -257,6 +261,18 @@ var pruneJobs = []pruneJob{{
 	table: "finding_items", cutCol: "resolved_at", protectExpr: "resolved_at IS NOT NULL", class: RetentionFindings,
 }, {
 	table: "finding_decisions", cutCol: "ended_at", protectExpr: "ended_at IS NOT NULL", class: RetentionFindings,
+}, {
+	table: "ai_policy_issues", cutCol: "issued_at", newestCols: []string{"issue_revision"},
+	groupBy: "o2.machine_id = ai_policy_issues.machine_id", class: RetentionAIPolicy,
+}, {
+	table: "ai_file_restores", cutCol: "created_at", newestCols: []string{"created_at"},
+	groupBy: "o2.machine_id = ai_file_restores.machine_id", class: RetentionAIPolicy,
+}, {
+	table: "ai_usage_windows", cutCol: "received_at", newestCols: []string{"received_at"},
+	groupBy: "o2.machine_id = ai_usage_windows.machine_id", class: RetentionUsage,
+}, {
+	table: "ai_usage_batches", cutCol: "received_at", newestCols: []string{"received_at"},
+	groupBy: "o2.machine_id = ai_usage_batches.machine_id", class: RetentionUsage,
 }}
 
 // where 生出「該刪的」與「過界但留下來的」兩條 WHERE。
@@ -293,17 +309,6 @@ func (j pruneJob) where() (del, kept string) {
 
 	// ⚠ 兩條從同一個字串生出來，一個是另一個的 NOT。
 	// 各自手寫的兩句 SQL 會慢慢漂開，然後「留了幾筆」就開始說謊。
-	if j.usageHorizon != 0 {
-		if j.table == "usage_recommendations" {
-			return `julianday(MAX(created_at, COALESCE(reopen_at, created_at))) < julianday(?)`, `julianday(MAX(created_at, COALESCE(reopen_at, created_at))) < julianday(?) AND 0`
-		}
-		if j.table == "ops_approvals" {
-			// Match recommendation expiry in previews as well as deletion runs.
-			stamp := `MAX(ops_approvals.created_at, COALESCE((SELECT r.reopen_at FROM usage_recommendations r LEFT JOIN usage_recommendation_cycles c ON c.recommendation_id=r.id WHERE COALESCE(c.approval_id,r.id)=ops_approvals.id), ops_approvals.created_at))`
-			return fmt.Sprintf(`julianday(%s) < julianday(?) AND (%s)`, stamp, keep), fmt.Sprintf(`julianday(%s) < julianday(?) AND 0`, stamp)
-		}
-		return fmt.Sprintf(`julianday(%s.%s) < julianday(?) AND (%s)`, j.table, j.cutCol, keep), fmt.Sprintf(`julianday(%s.%s) < julianday(?) AND NOT (%s)`, j.table, j.cutCol, keep)
-	}
 	return fmt.Sprintf(`%s.%s < ? AND (%s)`, j.table, j.cutCol, keep),
 		fmt.Sprintf(`%s.%s < ? AND NOT (%s)`, j.table, j.cutCol, keep)
 }
@@ -406,17 +411,13 @@ func (s *Store) pruneBatched(now time.Time, p RetentionPolicy) (PruneReport, err
 		return counted, err
 	}
 	rep := PruneReport{At: now, DryRun: false}
-	jobs, err := allPruneJobs(s.rdb)
-	if err != nil {
-		return rep, err
-	}
-	for i, j := range jobs {
+	for i, j := range pruneJobs {
 		kept := int64(0)
 		if i < len(counted.Counts) {
 			kept = counted.Counts[i].Kept
 		}
 		rep.KeptNewest += kept
-		older := now.Add(-j.horizon(p))
+		older := now.Add(-j.class.horizon(p))
 		cut := fmtTime(older)
 		del, _ := j.where()
 		var deleted int64
@@ -501,12 +502,8 @@ func (s *Store) checkpointPrune() (busy, frames, checkpointed int, err error) {
 // WHERE clauses.
 func pruneReportTx(tx dbTx, now time.Time, p RetentionPolicy, dryRun bool) (PruneReport, error) {
 	rep := PruneReport{At: now.UTC(), DryRun: dryRun}
-	jobs, err := allPruneJobs(tx)
-	if err != nil {
-		return rep, err
-	}
-	for _, j := range jobs {
-		cut := fmtTime(rep.At.Add(-j.horizon(p)))
+	for _, j := range pruneJobs {
+		cut := fmtTime(rep.At.Add(-j.class.horizon(p)))
 		del, kpt := j.where()
 
 		// 先數「過界、但因為是那一組最新的一筆而留下來」的有幾列 —— 規則 1 的證據。
@@ -534,7 +531,7 @@ func pruneReportTx(tx dbTx, now time.Time, p RetentionPolicy, dryRun bool) (Prun
 			n, _ = res.RowsAffected()
 		}
 		rep.Counts = append(rep.Counts, PruneCount{
-			Table: j.table, Deleted: n, Kept: kept, Older: rep.At.Add(-j.horizon(p)),
+			Table: j.table, Deleted: n, Kept: kept, Older: rep.At.Add(-j.class.horizon(p)),
 		})
 	}
 	return rep, nil

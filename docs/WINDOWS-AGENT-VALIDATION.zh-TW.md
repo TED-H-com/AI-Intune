@@ -100,6 +100,20 @@ enrollment，卻在註冊 scheduled task 時失敗，下載並解壓修正後的
 `%APPDATA%\clawctl\agent.json` 已存在時，installer 會略過 enrollment，重新安裝並啟動
 scheduled task，最後驗證 Hub readiness。無需新的 enrollment token。
 
+## CI 驗收 AI 政策輔助程式
+
+移除 OpenClaw 後，`--windows-installer --ai-policy` 驗收使用 Hub 提供的安裝指令安裝政策輔助程式，
+套用 `acceptance` 角色。驗收會逐一比對位元組，確認取得還原授權前，管理員建立的 Claude Code
+受管理設定檔保持原樣。接管後，驗收會核對檔案中的兩份 MCP 清單，並確認 Hub 顯示角色已生效。
+`ai-policy:` 記錄包含排程工作的 SYSTEM 帳號、服務帳號登入類型、最高執行權限、開機與每分鐘觸發程序，
+以及兩次讀取的 `LastRunTime` 和 `LastTaskResult`。第二次執行時間必須較晚，間隔不得超過 90 秒，兩次結果均須為零。
+驗收也會記錄 Windows 組建版本、系統磁碟區的 NTFS 檔案系統、
+`%ProgramData%`、`%ProgramFiles%`、輔助程式收件匣與 `%ProgramFiles%\ClaudeCode` 的 SDDL，
+以及接管前後設定檔的 SDDL。驗收會分別量測角色指派、還原授權與角色撤銷從送達收件匣到產生結果的時間，每次均不得超過 90 秒。
+撤銷後，兩個 MCP 鍵與角色檔都會移除，`permissions` 保持不變。驗收會記錄兩個檔案的處理結果，
+以 `uninstall --purge` 解除安裝輔助程式，確認排程工作、執行檔、組態檔、狀態目錄、回報目錄與收件匣均已移除，
+且 Hub 顯示 `not_installed`，最後刪除測試設定檔。若 `ClaudeCode` 目錄由本次驗收建立，也會一併刪除。
+
 ## 實機 profile 驗收
 
 以這台已報到的 Windows 預覽一個只含 exact Node runtime 版本的 profile，

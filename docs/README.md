@@ -11,6 +11,8 @@ Every document under `docs/`, grouped by purpose. The [README](../README.md) nam
 
 ## Guides and references
 
+- [AI roles and policy delivery](AI-POLICY.md)
+- [AI policy lab](AI-POLICY-LAB.md) · [繁體中文](AI-POLICY-LAB.zh-TW.md)
 - [App Catalog and machine profiles](APP-CATALOG.md)
 - [Channels phase 3](CHANNELS.md)
 - [Deploy clawctl-hub on Fly.io](DEPLOY-FLY.md)
@@ -55,12 +57,12 @@ Every document under `docs/`, grouped by purpose. The [README](../README.md) nam
 
 ## Design notes
 
+- [AI Group Policy v1: roles, policy helper, receipts and usage](design/ai-group-policy.md)
 - [Design: Fleet error logging, Hub upload, and automatic GitHub Issues](design/fleet-error-logging.md)
 - [Hub as hands: moving bot procedures onto the Hub](design/HUB-AS-HANDS.md)
 - [Hub Phase 2: Standard Operations](design/HUB-PHASE2-STANDARD-OPS.md)
 - [Onboarding v2: add a machine in one action](design/ONBOARDING-V2.md)
 - [Hub-Controlled Stable-Release Updates](design/stable-release-updates.md)
-- [Token and Model Usage Monitoring for AI Coding CLIs](design/token-usage-monitoring.md)
 
 ## Runbooks
 

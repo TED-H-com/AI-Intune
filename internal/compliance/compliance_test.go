@@ -2,6 +2,8 @@ package compliance
 
 import (
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -286,5 +288,131 @@ func TestEveryRuleKindHasAnOrderALabelAndAnEvaluation(t *testing.T) {
 		if Label(v) == string(v) {
 			t.Errorf("verdict %s 沒有給操作員看的名字", v)
 		}
+	}
+}
+
+func TestSoftwareAssignmentRowOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		state   string
+		outcome Outcome
+		finding Finding
+	}{
+		{"removal_pending", OutcomeFail, FindingSoftwareDiffers},
+		{"removed", OutcomePass, FindingSoftwareMatches},
+		{"matches", OutcomePass, FindingSoftwareMatches},
+		{"assigned_no_version", OutcomePass, FindingSoftwareMatches},
+		{"assigned_newer", OutcomeFail, FindingSoftwareDiffers},
+		{"assigned_older", OutcomeFail, FindingSoftwareDiffers},
+		{"incomparable", OutcomeFail, FindingSoftwareDiffers},
+		{"absent", OutcomeFail, FindingSoftwareDiffers},
+		{"observed_no_version", OutcomeUnmeasured, FindingSoftwareUnmeasured},
+		{"unobserved", OutcomeUnmeasured, FindingSoftwareUnmeasured},
+		{"unreported", OutcomeUnmeasured, FindingSoftwareUnmeasured},
+		{"unassigned", OutcomeUnmeasured, FindingSoftwareUnassigned},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			facts := Facts{EverCheckedIn: true, SoftwareLoaded: true,
+				Software: []SoftwareFact{{Resource: "tool", State: tc.state}}}
+			got := Evaluate(policy(rule(RuleSoftwareAssignment)), facts)[0]
+			count := int64(1)
+			if tc.state == "unassigned" {
+				count = 0
+			}
+			if got.Outcome != tc.outcome || got.Finding != tc.finding || got.Observed != count {
+				t.Fatalf("result = %+v", got)
+			}
+		})
+	}
+}
+
+func TestSoftwareAssignmentAggregation(t *testing.T) {
+	r := rule(RuleSoftwareAssignment)
+	for _, tc := range []struct {
+		rows     []string
+		outcome  Outcome
+		finding  Finding
+		observed int64
+		detail   string
+	}{
+		{nil, OutcomeUnmeasured, FindingSoftwareUnassigned, 0, "No software is assigned"},
+		{[]string{"removed", "unassigned", "assigned_no_version", "matches"},
+			OutcomePass, FindingSoftwareMatches, 3, "All 3 assigned software items match"},
+		{[]string{"matches", "unobserved", "removed", "unreported"},
+			OutcomeUnmeasured, FindingSoftwareUnmeasured, 2, "2 assigned software items are not measured"},
+		{[]string{"unassigned", "observed_no_version", "absent", "matches", "removal_pending", "unobserved"},
+			OutcomeFail, FindingSoftwareDiffers, 2, "2 of 5 assigned software items differ"},
+	} {
+		f := Facts{EverCheckedIn: true, SoftwareLoaded: true}
+		for _, state := range tc.rows {
+			f.Software = append(f.Software, SoftwareFact{Resource: state, State: state})
+		}
+		got := r.evaluate(f)
+		if got.Outcome != tc.outcome || got.Finding != tc.finding || got.Observed != tc.observed || got.Detail != tc.detail {
+			t.Errorf("%v: %+v", tc.rows, got)
+		}
+	}
+	if got := r.evaluate(Facts{EverCheckedIn: true}); got.Finding != FindingSoftwareUnmeasured || got.Outcome != OutcomeUnmeasured {
+		t.Errorf("unloaded = %+v", got)
+	}
+	if got := r.evaluate(Facts{SoftwareLoaded: true}); got.Finding != FindingNeverReported {
+		t.Errorf("no check-in = %+v", got)
+	}
+}
+
+func TestSoftwareAssignmentPolicy(t *testing.T) {
+	for _, r := range []Rule{
+		{Kind: RuleSoftwareAssignment, AgentVersion: "1"},
+		{Kind: RuleSoftwareAssignment, MinFreePercent: 5},
+		{Kind: RuleSoftwareAssignment, MaxAgeSeconds: 60},
+	} {
+		if err := policy(r).Validate(); !errors.Is(err, ErrInvalid) {
+			t.Errorf("allowed parameter on %+v: %v", r, err)
+		}
+	}
+	want := []RuleKind{RuleCheckinMaxAge, RuleAgentVersion, RuleSettingsApplied, RuleDiskFreeMinPercent, RuleJobsEnabled, RuleSoftwareAssignment, RuleAIPolicyDelivered, RuleAIPolicyInEffect}
+	if !slices.Equal(RuleKinds(), want) || MaxRules != 8 {
+		t.Fatalf("order %v, limit %d", RuleKinds(), MaxRules)
+	}
+	p := policy(rule(RuleSoftwareAssignment))
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	p.Actions = []Action{{Kind: ActionBlockJobs}}
+	const reason = "block_jobs needs at least one of these rules: checkin_max_age, agent_version, settings_applied, disk_free_min_percent, jobs_enabled"
+	for _, invalid := range []Policy{p, {SchemaVersion: SchemaVersion, Actions: p.Actions},
+		{SchemaVersion: SchemaVersion, Rules: []Rule{rule(RuleAIPolicyDelivered)}, Actions: p.Actions},
+		{SchemaVersion: SchemaVersion, Rules: []Rule{rule(RuleAIPolicyInEffect)}, Actions: p.Actions},
+	} {
+		if err := invalid.Validate(); !errors.Is(err, ErrInvalid) || err.Error() != ErrInvalid.Error()+": "+reason {
+			t.Fatalf("action without enforceable rules: %v", err)
+		}
+	}
+	p.Rules = append(p.Rules, rule(RuleJobsEnabled))
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	p.Normalize()
+	if p.Rules[0].Kind != RuleJobsEnabled || p.Rules[1].Kind != RuleSoftwareAssignment {
+		t.Fatalf("order %v", p.Rules)
+	}
+}
+
+func TestEnforceableExcludesAdvisoryKinds(t *testing.T) {
+	kinds := AdvisoryKinds()
+	if len(kinds) != 3 || !kinds[RuleSoftwareAssignment] || !kinds[RuleAIPolicyDelivered] || !kinds[RuleAIPolicyInEffect] {
+		t.Fatalf("advisory kinds %v", kinds)
+	}
+	delete(kinds, RuleSoftwareAssignment)
+	p := policy(rule(RuleSoftwareAssignment), rule(RuleJobsEnabled), checkinRule(900), rule(RuleAIPolicyDelivered), rule(RuleAIPolicyInEffect))
+	p.Actions = []Action{{Kind: ActionBlockJobs, GraceSeconds: 60}}
+	got := Enforceable(p)
+	if !slices.Equal(got.Rules, []Rule{rule(RuleJobsEnabled), checkinRule(900)}) ||
+		got.SchemaVersion != p.SchemaVersion || !slices.Equal(got.Actions, p.Actions) {
+		t.Fatalf("enforceable = %+v", got)
+	}
+	got.Rules[0].Kind = RuleAgentVersion
+	got.Actions[0].GraceSeconds = 0
+	if !slices.Equal(p.Rules, []Rule{rule(RuleSoftwareAssignment), rule(RuleJobsEnabled), checkinRule(900), rule(RuleAIPolicyDelivered), rule(RuleAIPolicyInEffect)}) || p.Actions[0].GraceSeconds != 60 {
+		t.Fatalf("changed original policy: %+v", p)
 	}
 }

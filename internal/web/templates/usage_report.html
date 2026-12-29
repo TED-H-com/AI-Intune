@@ -1,0 +1,56 @@
+{{define "usage_report.html"}}{{template "head" .}}
+{{$p := .UsageReport}}{{$l := .Locale}}
+<div class="page-heading">
+  <h1>{{$l.T "usage.title"}}</h1>
+  {{if $p.Rows}}
+  <div class="command-bar">
+    <a class="button secondary" href="{{$p.ExportHref}}">{{$l.T "usage.export"}}</a>
+  </div>
+  {{end}}
+</div>
+{{if $p.Rows}}
+<div class="panel report-filters">
+  <form method="get" action="/reports/usage" class="action-form" aria-label="{{$l.T "usage.period"}}">
+    <label><span class="field-label">{{$l.T "usage.period"}}</span>
+      <select name="days">
+        {{range $p.WindowOptions}}<option value="{{.Days}}"{{if .Selected}} selected{{end}}>{{if eq .Days 1}}{{$l.T "usage.period.today"}}{{else}}{{$l.T "usage.period.days" .Days}}{{end}}</option>{{end}}
+      </select>
+    </label>
+    <button type="submit">{{$l.T "usage.apply"}}</button>
+  </form>
+</div>
+<p>{{$l.T "usage.range" $p.First $p.Last $p.Zone}}</p>
+<div class="panel">
+  <div class="table-scroll" role="region" aria-label="{{$l.T "usage.table"}}" tabindex="0">
+  <table>
+    <caption class="sr-only">{{$l.T "usage.table"}}</caption>
+    <thead><tr>
+      <th>{{$l.T "usage.col.machine"}}</th><th>{{$l.T "usage.col.claude_tokens"}}</th><th>{{$l.T "usage.col.sessions"}}</th>
+      <th>{{$l.T "usage.col.openclaw_runs"}}</th><th>{{$l.T "usage.col.failed"}}</th><th>{{$l.T "usage.col.openclaw_tokens"}}</th>
+      <th>{{$l.T "usage.col.total"}}</th>
+      <th>{{$l.T "usage.light.budget"}}</th><th>{{$l.T "usage.light.rate"}}</th><th>{{$l.T "usage.light.stall"}}</th>
+    </tr></thead>
+    <tbody>
+    {{range $p.Rows}}
+    <tr>
+      <th scope="row">{{if .MachineID}}<a href="/machines/{{.MachineID}}#ai-usage">{{.DisplayName}}</a>{{else}}{{$l.T "usage.totals"}}{{end}}</th>
+      {{with .Claude.Counts}}<td>{{.Total}}</td><td>{{.Sessions}}</td>
+      {{else}}<td colspan="2">{{$l.Text (usageState .Claude.State)}}</td>{{end}}
+      {{with .OpenClaw.Counts}}<td>{{.Runs}}</td><td>{{.Failed}}</td><td>{{.Tokens}}</td>
+      {{else}}<td colspan="3">{{$l.Text (usageState .OpenClaw.State)}}</td>{{end}}
+      <td>{{if .TotalTokens}}{{.TotalTokens}}{{if .Partial}} <span>{{$l.T "usage.state.partial"}}</span>{{end}}{{else if .Partial}}{{$l.T "usage.state.no_data"}}{{else}}{{$l.T "usage.state.not_collected"}}{{end}}</td>
+      {{with .Lights}}
+      <td>{{$l.UsageLight .Budget.State}}</td>
+      <td>{{$l.UsageLight .Rate.State}}</td>
+      <td>{{$l.UsageLight .Stall.State}}</td>
+      {{else}}<td></td><td></td><td></td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</div>
+{{else}}
+<p class="empty">{{$l.T "usage.empty"}}</p>
+{{end}}
+{{template "foot" .}}{{end}}

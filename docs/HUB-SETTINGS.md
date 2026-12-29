@@ -20,6 +20,7 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 
 | Flag | Variable | Default | Effect |
 |---|---|---|---|
+| `--ai-policy-signing-key` | `CLAWCTL_AI_POLICY_SIGNING_KEY` | none | Path to a regular Ed25519 PKCS#8 PEM file, mode `0600`, at most 4 KiB. A symlink or invalid file stops startup. Without a key the Hub accepts publication and disables assignment and issuance. See [AI policy](AI-POLICY.md). |
 | `--db` | `CLAWCTL_DB` | `~/.local/share/clawctl/clawctl.sqlite` | The SQLite database. The path must resolve to a clean absolute path. |
 | `--keep-observations` | `CLAWCTL_KEEP_OBSERVATIONS` | `720h` | How long observations, silent canary failures and notifications are kept; longer than `168h`. A variable that is not a duration stops the Hub, even when the flag is set. |
 | `--keep-checkins` | — | `336h` | How long check-ins are kept; longer than `168h`. |
@@ -44,13 +45,12 @@ default. The systemd unit `ops/clawctl-hub.service` reads the variables from
 | `--disk-ops-v2-writes` | — | off | Enables disk handoff, policy apply, approval writes and cleanup jobs. Policy and approval previews and rollback remain available when off ([MAINTENANCE-DISK-CLEAN.md](MAINTENANCE-DISK-CLEAN.md)). |
 | `--disk-manifest-signing-key` | — | none | A 0600 RSA private key (PEM, 2048–4096 bits, exponent 65537) that signs disk action manifests. Without it, an approval that would dispatch a disk action fails. |
 
-### Terminal, usage and diagnostics
+### Terminal and diagnostics
 
 | Flag | Variable | Default | Effect |
 |---|---|---|---|
 | `--terminal-idle-timeout` | `CLAWCTL_TERMINAL_IDLE_TIMEOUT` | `30m` | An idle operator terminal closes after this long: 1m–24h in whole seconds, not longer than the maximum lifetime. |
 | `--terminal-max-lifetime` | `CLAWCTL_TERMINAL_MAX_LIFETIME` | `12h` | An operator terminal closes after this long: 1m–720h in whole seconds. |
-| `--usage-tool-call-limit` | `CLAWCTL_USAGE_TOOL_CALL_LIMIT` | `1000` | Maximum tool-call entries in one usage upload; a larger upload is rejected. |
 | `--pprof` | `CLAWCTL_HUB_PPROF` | off; on when the variable is `1` | Serves Go profiles at `/debug/pprof/` to admins. |
 
 ## Variables without a flag

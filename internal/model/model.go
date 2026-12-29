@@ -182,6 +182,14 @@ type Checkin struct {
 	// the Hub sends no such job to an older Agent.
 	CollectDiagnosticsV1 bool `json:"collect_diagnostics_v1,omitempty"`
 
+	// AIPolicyV1 says this process accepts AI policy envelopes. The Hub
+	// decides whether to issue one; omission means unsupported.
+	AIPolicyV1 bool `json:"ai_policy_v1,omitempty"`
+	// AIFileRestoreV1 advertises the signed restore grant executor.
+	AIFileRestoreV1 bool `json:"ai_file_restore_v1,omitempty"`
+	// AIPolicy reports the envelope this process holds.
+	AIPolicy *AIPolicyReport `json:"ai_policy,omitempty"`
+
 	// 本機狀態檔的年齡。心跳成功但這個一直變大 = Agent 在線但沒在觀測。
 	ObservationAgeSeconds *int64 `json:"observation_age_seconds,omitempty"`
 
@@ -211,6 +219,10 @@ type CheckinResponse struct {
 	ReceivedAt                 time.Time `json:"received_at"`
 	CheckinIntervalSeconds     int       `json:"checkin_interval_seconds"`
 	ObservationIntervalSeconds int       `json:"observation_interval_seconds"`
+
+	// AIPolicy is the latest AI policy envelope for this machine, present only
+	// when it differs from what the Agent reported.
+	AIPolicy *AIPolicyDelivery `json:"ai_policy,omitempty"`
 
 	// Expectations 是 Hub 要這台機器去量的東西。
 	//
@@ -634,6 +646,14 @@ type ObservationBatch struct {
 	// installed under the managed root. Old Agents omit it; the Hub then has
 	// no measurement and must not read omission as "absent".
 	ManagedPackages []ManagedPackage `json:"managed_packages,omitempty"`
+
+	// AIPolicyApply and AIFileCheck are sent when they change and at least
+	// every 6 hours. A batch without them leaves the previous ones in place.
+	AIPolicyApply *AIPolicyApply `json:"ai_policy_apply,omitempty"`
+	AIFileCheck   *AIFileCheck   `json:"ai_file_check,omitempty"`
+
+	// UsageReceiver reports the local Claude Code metrics receiver on every observation.
+	UsageReceiver string `json:"usage_receiver,omitempty"`
 }
 
 // BAT 是這台機器上的 bat-server —— 也就是 Phase 3 那個「連上去」的目標。
@@ -1120,7 +1140,8 @@ type OccupancyEvidence struct {
 	// 列的任何一類。所以這裡只存原文，分類等上游給出結構化訊號再說。
 	ErrorText string `json:"error_text,omitempty"`
 
-	TotalTokens int `json:"total_tokens,omitempty"`
+	// TotalTokens is nil when the source had no count. A value of 0 is a measured zero.
+	TotalTokens *int `json:"total_tokens,omitempty"`
 }
 
 type RunSummary struct {

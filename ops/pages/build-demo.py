@@ -68,6 +68,9 @@ PAGE_TEXT = {
     "compliance": ("Compliance", "合規性",
                    "Policies judged only on facts the Hub measures itself.",
                    "只用 Hub 自己量到的事實來判定的原則。"),
+    "ai-policy": ("AI policy", "AI 政策",
+                  "AI roles, their assignments and the devices where each role is in effect.",
+                  "AI 角色、角色的指派，以及角色已生效的裝置。"),
     "updates": ("Updates", "更新",
                 "Update channels and which machines run which release.",
                 "更新通道，以及每台機器跑的版本。"),
@@ -86,6 +89,9 @@ PAGE_TEXT = {
     "error-records": ("Error records", "錯誤記錄",
                       "The errors Agents upload: the most frequent ones, the machines they affect and each record.",
                       "Agent 上傳的錯誤：最常發生的錯誤、受影響的機器，以及每一筆記錄。"),
+    "usage": ("AI usage", "AI 用量",
+              "Claude Code and OpenClaw token counts, daily budgets, 15-minute rates and suspected stalls by device.",
+              "各裝置的 Claude Code 與 OpenClaw 詞元用量、日預算、15 分鐘速率及疑似空轉狀態。"),
     "software": ("Software report", "軟體報表",
                  "Every AI CLI version each machine reports.",
                  "每台機器回報的每個 AI CLI 版本。"),
@@ -120,6 +126,14 @@ INERT_FORMS = (
     "var f=e.target;if(f&&f.dataset&&f.dataset.demoHref){location.href=f.dataset.demoHref;}});</script>"
 )
 
+BANNER_CSS = """
+.demo-banner{
+  position:relative;z-index:1000;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;
+  padding:8px 16px;background:var(--accent-soft);border-bottom:1px solid var(--accent);
+  font-size:var(--text-small);line-height:1.5;
+}
+"""
+
 
 def out_name(name, lang):
     return f"{name}{LANGUAGES[lang]['out']}.html"
@@ -128,15 +142,11 @@ def out_name(name, lang):
 def banner(name, lang):
     text = LANGUAGES[lang]
     other = text["other"]
-    return (f'<div role="note" class="demo-banner" lang="{lang}" style="position:relative;z-index:1000;'
-            "display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 16px;background:#eff6fc;"
-            "border-bottom:1px solid #006fc9;color:#201f1e;font:13px/1.5 -apple-system,BlinkMacSystemFont,"
-            "'Segoe UI','Noto Sans TC','PingFang TC','Microsoft JhengHei',Arial,sans-serif\">\n"
+    return (f'<div role="note" class="demo-banner" lang="{lang}">\n'
             f"{text['banner']}\n"
-            f'<a href="index.html" style="color:#006fc9">{text["index"]}</a>\n'
-            f'<a href="{out_name(name, other)}" hreflang="{text["switch_lang"]}" lang="{text["switch_lang"]}" '
-            f'style="color:#006fc9">{text["switch"]}</a>\n'
-            f'<a href="../" style="color:#006fc9">{text["home"]}</a>\n'
+            f'<a href="index.html">{text["index"]}</a>\n'
+            f'<a href="{out_name(name, other)}" hreflang="{text["switch_lang"]}" lang="{text["switch_lang"]}">{text["switch"]}</a>\n'
+            f'<a href="../">{text["home"]}</a>\n'
             "</div>")
 
 
@@ -196,7 +206,7 @@ def rewrite_page(source, name, lang, routes, ids_by_file):
         out.append(text)
         if i + 1 < len(parts):
             out.append(parts[i + 1])
-    page = "".join(out)
+    page = "".join(out).replace("</style>", BANNER_CSS + "</style>", 1)
     other = out_name(name, LANGUAGES[lang]["other"])
     head = ('<meta name="robots" content="noindex">\n'
             f'<link rel="alternate" hreflang="{LANGUAGES[lang]["switch_lang"]}" href="{other}">\n</head>')
@@ -294,7 +304,12 @@ def check(out, pages, routes):
             if 'class="demo-banner"' not in text:
                 problems.append(f"{name} has no demo banner")
     for name, text in files.items():
-        for match in URL_ATTR.finditer(RAW_TEXT.sub("", text)):
+        markup = RAW_TEXT.sub("", text)
+        if len(re.findall(r"<h1\b", markup, re.I)) != 1:
+            problems.append(f"{name} must have exactly one h1")
+        if re.search(r"<[a-z][^>]*\sstyle\s*=", markup, re.I):
+            problems.append(f"{name} has an inline style")
+        for match in URL_ATTR.finditer(markup):
             url = html.unescape(match.group(2))
             if url.startswith(("http://", "https://", "mailto:", "?", "../")) or url == "":
                 continue

@@ -103,37 +103,56 @@
 
 ### 2.4 Agent 跑在哪個身分（實測決定，不是偏好）
 
-**`systemd --user` unit，跟 OpenClaw 同一個 user。**
+**systemd system unit，以明確的非特權 `User=` 執行，跟 OpenClaw 同一個 user。**
 
-原因（PHASE0 §2.6，私人工作筆記，不在這個公開倉庫）：所有 CLI 憑證都是 `0600` 且屬於該使用者。root daemon 讀得到（root 讀什麼都行），但那是不必要的權限擴張，而且判斷「現在是哪個帳號在用」本來就需要使用者的 session 脈絡。
+原因（PHASE0 §2.6，私人工作筆記，不在這個公開倉庫）：所有 CLI 憑證都是 `0600` 且屬於該使用者。root daemon 讀得到（root 讀什麼都行），但那是不必要的權限擴張，而且判斷「現在是哪個帳號在用」本來就需要使用者的 session 脈絡。用 system unit，是為了讓 system manager 套用 `ProtectSystem=strict` 與 `ProtectHome=read-only`；user manager 可能略過它們。
 
-⚠️ **必須 `loginctl enable-linger <user>`**，否則使用者登出時 unit 會被停掉，然後 Hub 會顯示一整排 Unreachable 而機器其實好好的。這條要寫在 bootstrap 的第一步，不是註腳。
+⚠️ **必須 `loginctl enable-linger <user>`。** Agent 把 Hermes、OpenClaw 與 BAT 當成該使用者的 user service 管理。沒有 linger，使用者登出時 user manager 會停掉，那些服務跟著停，而機器其實好好的。`ops/install-agent.sh` 在自己的步驟（`user manager persistence`）啟用 linger 並啟動 user manager，然後才啟動 Agent 服務。這是一個步驟，不是註腳。
 
 ### 2.5 systemd unit
 
+這是省略大部分註解的 `ops/clawctl-agent.service`。`ops/install-agent.sh` 與 `ops/upgrade-agent.sh` 先填入 `@@...@@` 佔位，再把 unit 寫進 `/etc/systemd/system`。
+
 ```ini
 [Unit]
-Description=clawctl agent
+Description=clawctl agent (fleet observation)
 After=network-online.target
+Wants=network-online.target
+After=user@__CLAWCTL_AGENT_UID__.service
+Wants=user@__CLAWCTL_AGENT_UID__.service
 
 [Service]
 Type=notify
-ExecStart=/home/%u/.local/share/clawctl/current/clawctl-agent
-WatchdogSec=90
+NotifyAccess=main
+User=@@CLAWCTL_AGENT_USER@@
+Environment=HOME=@@CLAWCTL_AGENT_HOME@@
+Environment=XDG_RUNTIME_DIR=/run/user/@@CLAWCTL_AGENT_UID@@
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@@CLAWCTL_AGENT_UID@@/bus
+ExecStart=@@CLAWCTL_AGENT_BIN@@
 Restart=always
 RestartSec=5
+WatchdogSec=90
 
-# ⚠ 沒有這行，installing 途中被 kill 會留下孤兒 wget/tar 佔著檔案
+# ⚠ 沒有這行，安裝途中被 kill 會留下孤兒 wget/tar 佔著檔案
 KillMode=control-group
 
 NoNewPrivileges=true
-PrivateTmp=false          # 要讀 /tmp/openclaw/ 的輔助線索
 ProtectSystem=strict
-ReadWritePaths=%h/.local/share/clawctl %h/.local/state/clawctl
+ProtectHome=read-only
+ReadWritePaths=@@CLAWCTL_AGENT_HOME@@
+PrivateTmp=false          # 要讀 /tmp/openclaw/ 的輔助線索
+RestrictSUIDSGID=true
+LockPersonality=true
+
+CPUQuota=20%
+MemoryHigh=224M
+MemoryMax=256M
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
 ```
+
+`ReadWritePaths` 只列 Agent 使用者的 home，而且是一個掛載點。核准的磁碟隔離把 home 裡的項目 rename 到 `~/.local/state/ai-intune/quarantine`，跨掛載點的 rename 會被核心拒絕。`ProtectHome=read-only` 讓其他使用者的 home、`/root` 與 `/run/user` 維持唯讀。`install-agent.sh` 與 `upgrade-agent.sh` 依帳號的 passwd 項目渲染 home：`HOME` 與它不同，或解析後的目錄不屬於該帳號時，兩者在任何變更之前停止。
 
 `WatchdogSec` **只認心跳 goroutine**。心跳與工作執行分成兩條 goroutine：工作那條 deadlock 時，心跳仍然要能報「我卡在 job X 的 phase Y 已經 N 秒」，而不是整個 unit 被 watchdog 打死然後看起來像正常重啟。
 
@@ -559,6 +578,7 @@ authority=`dependency_graph` 的 `DEPENDENCY_FAILED` 事件。相同 resource �
 | `GET`  | `/v1/capabilities` | Hub 支援哪些 resource kind / adapter 版本 |
 | `POST` | `/v1/checkins` | 心跳（2 分鐘）。**UPSERT-only**；同一筆帶 nullable executor capability，舊 agent 的 `device_sync_v1` 維持未回報 |
 | `POST` | `/v1/observations:batch` | observed state（10 分鐘）批次。一批超過 64 筆憑證、任一筆憑證的 JSON 超過 16 KiB（16384 bytes）、同一個 provider 出現兩次，或新的 provider 會讓這台裝置超過 64 個，整批拒收（400 `invalid credential evidence`），不寫入任何內容 |
+| `POST` | `/v1/usage/batches` | 以機器 Bearer 憑證上傳 Claude Code 用量，每批上限 256 KiB。正文含 `schema`（`usage-batch/v1`）、`source`（`claude-code-otel`）、正整數 `batch_seq` 與 1 至 500 筆 `records`。每筆含 UTC 分鐘起點 `window_start`、`model`、`session_ref` 和四種權杖數 `input_uncached`、`cache_read`、`cache_write`、`output`。新批次回傳 201 和收據（`batch_seq`、`records` 筆數、`received_at`）。重送相同批次回傳 200、原收據與 `Idempotency-Replayed: true`。同一序號的摘要不同時回傳 409 `DIGEST_CONFLICT`。超過任一上限回傳 413 `BATCH_TOO_LARGE`。JSON 或序號無效時回傳 400 `BAD_REQUEST`，不支援的結構或來源回傳 400 `SCHEMA_UNSUPPORTED`，記錄為空或無效時回傳 400 `WINDOW_INVALID`。 |
 | `GET`  | `/v1/jobs/next` | 拉工作單（pull-based） |
 | `POST` | `/v1/jobs/{id}/claims` | 取得 lease + fencing token |
 | `POST` | `/v1/jobs/{id}/lease:renew` | 續租 |

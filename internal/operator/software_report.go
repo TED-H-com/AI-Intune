@@ -16,10 +16,9 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
-	"strings"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/installstate"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
@@ -436,7 +435,7 @@ func softwareToolFor(name string, machines []softwareMachine,
 		if row.State != SoftwareBehind {
 			continue
 		}
-		switch cmp, ok := compareSoftwareVersions(row.Version, tool.Newest); {
+		switch cmp, ok := installstate.CompareVersions(row.Version, tool.Newest); {
 		case !ok:
 			row.State = SoftwareIncomparable
 		case cmp >= 0:
@@ -488,7 +487,7 @@ func softwareTimes(observation softwareObservation) (*time.Time, *time.Time) {
 func newestSoftwareVersion(distinct map[string]int) string {
 	candidates := make([]string, 0, len(distinct))
 	for version := range distinct {
-		if _, ok := compareSoftwareVersions(version, version); !ok {
+		if _, ok := installstate.CompareVersions(version, version); !ok {
 			continue
 		}
 		candidates = append(candidates, version)
@@ -500,7 +499,7 @@ func newestSoftwareVersion(distinct map[string]int) string {
 			newest = version
 			continue
 		}
-		if cmp, ok := compareSoftwareVersions(version, newest); ok && cmp > 0 {
+		if cmp, ok := installstate.CompareVersions(version, newest); ok && cmp > 0 {
 			newest = version
 		}
 	}
@@ -515,12 +514,12 @@ func sortedSoftwareVersions(distinct map[string]int) []string {
 		out = append(out, version)
 	}
 	sort.Slice(out, func(i, j int) bool {
-		cmp, ok := compareSoftwareVersions(out[i], out[j])
+		cmp, ok := installstate.CompareVersions(out[i], out[j])
 		if ok && cmp != 0 {
 			return cmp > 0
 		}
-		_, iComparable := compareSoftwareVersions(out[i], out[i])
-		_, jComparable := compareSoftwareVersions(out[j], out[j])
+		_, iComparable := installstate.CompareVersions(out[i], out[i])
+		_, jComparable := installstate.CompareVersions(out[j], out[j])
 		if iComparable != jComparable {
 			return iComparable
 		}
@@ -536,60 +535,6 @@ func sortedSoftwareNames(names map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// compareSoftwareVersions 比兩個點分數字版號，回 (-1/0/+1, 比得出來嗎)。
-//
-// ⚠⚠ 不可以用字串比大小。實測 samplehub1 的 grok 自報 1.0.3、sampleagent2 是 1.0.13——
-// 字串比會說 1.0.3 比較新，於是畫面會叫人把 sampleagent2 那台**降級**。openclaw 用日期
-// 版號（2026.6.10、2026.5.20），同一套數字比法剛好也對。
-//
-// ⚠⚠ 比不出來就回 false，不准挑一個順序。這裡是整份報告唯一「憑空生出一個答案」
-// 的機會，而一個猜出來的「落後」會讓人動手改一台其實沒問題的機器。
-func compareSoftwareVersions(a, b string) (int, bool) {
-	as, aok := softwareVersionParts(a)
-	bs, bok := softwareVersionParts(b)
-	if !aok || !bok {
-		return 0, false
-	}
-	for i := 0; i < len(as) || i < len(bs); i++ {
-		// ⚠ 段數不同時把缺的當 0：2.1 跟 2.1.0 是同一版。
-		x, y := 0, 0
-		if i < len(as) {
-			x = as[i]
-		}
-		if i < len(bs) {
-			y = bs[i]
-		}
-		if x != y {
-			if x < y {
-				return -1, true
-			}
-			return 1, true
-		}
-	}
-	return 0, true
-}
-
-// softwareVersionParts 把 "2.1.258" 拆成 [2 1 258]。有任何一段不是純數字就不算數。
-//
-// ⚠ 刻意嚴格。"1.0.3-beta" 這種東西**不要**去猜它跟 1.0.3 誰新——那正是上游會拿來
-// 表達「這是 pre-release」的方式，而這個 Hub 沒有規則可以判。
-func softwareVersionParts(v string) ([]int, bool) {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return nil, false
-	}
-	segments := strings.Split(v, ".")
-	out := make([]int, 0, len(segments))
-	for _, segment := range segments {
-		n, err := strconv.Atoi(segment)
-		if err != nil || n < 0 || strconv.Itoa(n) != segment {
-			return nil, false
-		}
-		out = append(out, n)
-	}
-	return out, true
 }
 
 // SoftwareToolHeadline 是一個工具那一行字。

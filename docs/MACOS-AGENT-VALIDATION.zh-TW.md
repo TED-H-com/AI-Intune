@@ -224,6 +224,18 @@ catalog 原始／回放稽核。CLI 核對證據內容、量測及 Hub 收件時
 並確認終態清除 lease。此測試驗證 Hub 協定，沒有執行實際 Node／OpenClaw。
 完整收斂範圍及檢查記錄見私人工作筆記，不在這個公開倉庫。
 
+## CI 驗收 AI 政策輔助程式
+
+`--keyed-installer --ai-policy` 驗收使用 Hub 提供的安裝指令安裝政策輔助程式，套用 `acceptance` 角色。
+驗收會逐一比對位元組，確認取得還原授權前，管理員建立的 Claude Code 受管理設定檔保持原樣。
+接管後，驗收會核對檔案中的兩份 MCP 清單，並確認 Hub 顯示角色已生效。`ai-policy:` 會在首次套用後與接管後
+記錄 LaunchDaemon 的狀態、執行次數與上次結束代碼，也會記錄 SIP 狀態、`/Library/Application Support` 與其
+`ClaudeCode` 子目錄的旗標、接管前後設定檔的擁有者、權限與旗標，以及收件匣的擁有者與權限。
+驗收會分別量測角色指派、還原授權與角色撤銷從送達收件匣到產生結果的時間，每次均不得超過 20 秒。撤銷後，兩個 MCP 鍵與角色檔都會移除，
+`permissions` 保持不變。驗收會記錄兩個檔案的處理結果，以 `uninstall --purge` 解除安裝輔助程式，
+確認 launchd 工作、plist、執行檔、組態檔、狀態目錄、回報目錄與收件匣均已移除，且 Hub 顯示 `not_installed`，
+最後刪除測試設定檔。若 `ClaudeCode` 目錄由本次驗收建立，也會一併刪除。
+
 ## 實機 profile 驗收
 
 以這台已報到的 Mac 預覽一個只含 exact Node runtime 版本的 profile，

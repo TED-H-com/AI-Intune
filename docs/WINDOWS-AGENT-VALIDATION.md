@@ -269,6 +269,21 @@ be gone, the task must still be there, disabled, with the launcher the installer
 unregistered the tasks it ends the `node.exe` the gateway task started from AI-Intune's OpenClaw folder. The run
 prints an `openclaw:` line with the job IDs.
 
+## AI policy helper in CI acceptance
+
+After OpenClaw removal, the `--windows-installer --ai-policy` run uses the Hub's install command to install the
+policy helper and apply the `acceptance` role. It verifies that the administrator's Claude Code managed settings
+stay byte-for-byte unchanged until a restore grant authorizes takeover, then checks both MCP lists on disk and
+the Hub's **In effect** result. The `ai-policy:` lines record the SYSTEM account, service logon, highest run level,
+boot and one-minute triggers, and two task readings with advancing `LastRunTime` values at most 90 seconds apart
+and `LastTaskResult` equal to zero both times. They also record the Windows build, NTFS system volume, SDDL for
+`%ProgramData%`, `%ProgramFiles%`, the helper inbox and `%ProgramFiles%\ClaudeCode`, and the settings file's SDDL
+before and after takeover. The run measures the time from inbox delivery to helper result for the assignment,
+grant and revocation. Each must take at most 90 seconds. Revocation removes both MCP keys and the role file while
+preserving `permissions`. The run records both file results, uninstalls the helper with `--purge`, verifies that
+the task, executable, configuration, state, status and inbox are gone and the Hub reports `not_installed`, then
+deletes the test settings file and the `ClaudeCode` directory if it created that directory.
+
 ## Recovery when join enrolled the device but the scheduled task install failed
 
 First read the redacted installer diagnostics in `%ProgramData%\clawctl\join.log`. If join completed

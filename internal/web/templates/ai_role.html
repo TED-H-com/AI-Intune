@@ -1,0 +1,33 @@
+{{define "ai_role.html"}}{{template "head" .}}
+{{$l := $.Locale}}{{$v := .AIRole}}
+<div class="page-heading"><div>
+  <h1>{{$l.T "ai_role.heading" $v.Role}}</h1>
+  <p>{{if eq $v.Shown $v.Latest}}{{$l.T "ai_role.shown.latest" $v.Shown}}{{else}}{{$l.T "ai_role.shown.older" $v.Shown $v.Latest}}{{end}}</p>
+</div></div>
+
+{{template "ai_role_document" .}}
+{{template "ai_role_files" .}}
+
+<h2 id="revisions" class="section-anchor" tabindex="-1">{{$l.T "ai_role.revisions.heading"}}</h2>
+<div class="panel table-panel" role="region" aria-label="{{$l.T "ai_role.revisions.heading"}}" tabindex="0">
+<table>
+<caption class="sr-only">{{$l.T "ai_role.revisions.caption"}}</caption>
+<thead><tr>
+  <th>{{$l.T "ai_policy.roles.revision"}}</th><th>{{$l.T "ai_policy.roles.digest"}}</th><th>{{$l.T "ai_policy.roles.published"}}</th>
+</tr></thead>
+<tbody>
+{{range $v.Revisions}}
+  <tr>
+    <td><a href="?revision={{.Revision}}">{{.Revision}}</a>{{if eq .Revision $v.Shown}} <span class="dim">{{$l.T "ai_role.revisions.shown"}}</span>{{end}}</td>
+    <td class="mono">{{.Digest}}</td>
+    <td class="small">{{template "ai_time" .Published}}<span class="sub">{{$l.T "ai_policy.by" .CreatedBy}}</span></td>
+  </tr>
+{{end}}
+</tbody>
+</table>
+</div>
+
+{{template "ai_assignments" .}}
+{{template "ai_publish_form" .}}
+{{template "ai_assign_form" .}}
+{{template "foot" .}}{{end}}

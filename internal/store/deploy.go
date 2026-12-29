@@ -1341,6 +1341,9 @@ func (s *Store) measuredEvidenceDecision(jobID string) (wired, required, ready b
 		return false, false, false, err
 	}
 	switch kind {
+	case model.AIFileRestoreJobKind:
+		ready, err = s.aiFileRestoreEvidenceReady(jobID)
+		return true, true, ready, err
 	case agentadapter.ExecutorKindNodeRuntime:
 		required, ready, err = s.nodeRuntimeMeasuredEvidenceReady(jobID)
 		return true, required, ready, err

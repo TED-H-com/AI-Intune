@@ -1,0 +1,27 @@
+{{define "ai_restore_review.html"}}{{template "head" .}}
+{{$l := $.Locale}}{{$r := .AIRestoreReview}}{{$p := $r.Plan}}
+<div class="page-heading"><div><h1>{{$l.Title}}</h1></div></div>
+<div class="panel">
+  <div class="table-scroll" role="region" aria-label="{{$l.Title}}" tabindex="0">
+    <table class="detail-table">
+      <caption class="sr-only">{{$l.Title}}</caption>
+      <tbody>
+        <tr><th class="col-190">{{$l.T "ai_restore.machine"}}</th><td>{{$p.DisplayName}}<span class="sub mono">{{$p.MachineID}}</span></td></tr>
+        <tr><th>{{$l.T "ai_restore.file"}}</th><td>{{$l.Text $r.File}}<span class="sub mono">{{$r.Path}}</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>{{$l.Text $r.Effect}}</p>
+  {{with $r.Drift}}<p>{{$l.T "ai_restore.changed" .}}</p>{{end}}
+  {{if $p.SecretFound}}<p>{{$l.T "ai_restore.rotate"}}</p>{{end}}
+  <form method="post" action="{{$r.Action}}" class="review-form action-form">
+    <input type="hidden" name="preview_digest" value="{{$p.PreviewDigest}}">
+    <input type="hidden" name="idempotency_key" value="{{$r.IdempotencyKey}}">
+    <label><span class="field-label">{{$l.T "ai_restore.confirm" $p.MachineID}}</span><input name="confirm_machine_id" required autocomplete="off"></label>
+    <div class="command-bar form-actions">
+      <button type="submit">{{$l.Text $r.Operation}}</button>
+      <a class="button secondary" href="{{$r.Back}}">{{$l.T "compliance.review.cancel"}}</a>
+    </div>
+  </form>
+</div>
+{{template "foot" .}}{{end}}

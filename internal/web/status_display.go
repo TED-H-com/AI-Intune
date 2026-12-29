@@ -274,6 +274,12 @@ func (parts judgeParts) render(locale navigationLocale) (string, error) {
 				args[i] = durationText(d)
 				continue
 			}
+			if file, ok := arg.(string); ok && strings.HasPrefix(string(part.Code), "ai_file_") {
+				if label, ok := aiFileLabel(file); ok {
+					args[i] = label
+					continue
+				}
+			}
 			args[i] = arg
 		}
 		text, err := locale.text(id, args...)
@@ -466,6 +472,37 @@ var judgeAttentionIDs = map[phrase.Code]string{
 
 // judgeSentenceIDs names the catalog text of each judge sentence part.
 var judgeSentenceIDs = map[phrase.Code]string{
+	"ai_file_symlink":                      "judge.ai_file_symlink",
+	"ai_file_alias":                        "judge.ai_file_alias",
+	"ai_file_not_regular":                  "judge.ai_file_not_regular",
+	"ai_file_too_large":                    "judge.ai_file_too_large",
+	"ai_file_unsafe_permissions":           "judge.ai_file_unsafe_permissions",
+	"ai_file_unreadable":                   "judge.ai_file_unreadable",
+	"ai_file_helper_unreadable":            "judge.ai_file_helper_unreadable",
+	"ai_file_parse_failed":                 "judge.ai_file_parse_failed",
+	"ai_file_write_failed":                 "judge.ai_file_write_failed",
+	"ai_file_concurrent_change":            "judge.ai_file_concurrent_change",
+	"ai_file_takeover":                     "judge.ai_file_takeover",
+	"ai_file_drifted":                      "judge.ai_file_drifted",
+	"ai_file_secret":                       "judge.ai_file_secret",
+	"ai_agent_rejected_bundle_invalid":     "judge.ai_agent_rejected_bundle_invalid",
+	"ai_agent_rejected_signature_invalid":  "judge.ai_agent_rejected_signature_invalid",
+	"ai_agent_rejected_key_mismatch":       "judge.ai_agent_rejected_key_mismatch",
+	"ai_agent_rejected_machine_mismatch":   "judge.ai_agent_rejected_machine_mismatch",
+	"ai_agent_rejected_revision_rollback":  "judge.ai_agent_rejected_revision_rollback",
+	"ai_agent_rejected_not_yet_valid":      "judge.ai_agent_rejected_not_yet_valid",
+	"ai_agent_rejected_expired":            "judge.ai_agent_rejected_expired",
+	"ai_agent_rejected_role_invalid":       "judge.ai_agent_rejected_role_invalid",
+	"ai_helper_rejected_config_invalid":    "judge.ai_helper_rejected_config_invalid",
+	"ai_helper_rejected_bundle_invalid":    "judge.ai_helper_rejected_bundle_invalid",
+	"ai_helper_rejected_signature_invalid": "judge.ai_helper_rejected_signature_invalid",
+	"ai_helper_rejected_key_mismatch":      "judge.ai_helper_rejected_key_mismatch",
+	"ai_helper_rejected_machine_mismatch":  "judge.ai_helper_rejected_machine_mismatch",
+	"ai_helper_rejected_revision_rollback": "judge.ai_helper_rejected_revision_rollback",
+	"ai_helper_rejected_not_yet_valid":     "judge.ai_helper_rejected_not_yet_valid",
+	"ai_helper_rejected_expired":           "judge.ai_helper_rejected_expired",
+	"ai_helper_rejected_role_invalid":      "judge.ai_helper_rejected_role_invalid",
+
 	"agent_crash_loop":                 "judge.agent_crash_loop",
 	"agent_restarts_manual":            "judge.agent_restarts_manual",
 	"agent_restarts_unknown":           "judge.agent_restarts_unknown",

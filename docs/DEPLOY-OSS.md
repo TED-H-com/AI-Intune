@@ -208,35 +208,46 @@ On startup Hub loads agent installers from
 `<directory of CLAWCTL_DB>/agent-bootstrap/<version>/` and requires the Linux
 `amd64` and `arm64` archives. `<version>` is the binary's `main.version`.
 There is no flag or env var for a different directory. The image build arg
-`CLAWCTL_VERSION` (default `dev`) is that version. The Dockerfile cross-compiles
-`clawctl-agent` with `CGO_ENABLED=0` for both Linux architectures, packs them
-with `ops/build-agent-bundles.sh`, and writes the release the same way
-`ops/publish-agent-bundles.sh` does for a Linux-only publish:
+`CLAWCTL_VERSION` (default `dev`) is that version. The image includes
+six agent bundles and six standalone policy helpers. The version directory
+has mode `0700` and its files have mode `0644`.
 
 ```text
 /var/lib/clawctl/agent-bootstrap/<CLAWCTL_VERSION>/
   clawctl-agent-bootstrap-linux-amd64.tar.gz
   clawctl-agent-bootstrap-linux-arm64.tar.gz
+  clawctl-agent-bootstrap-windows-amd64.tar.gz
+  clawctl-agent-bootstrap-windows-arm64.tar.gz
+  clawctl-agent-bootstrap-darwin-amd64.tar.gz
+  clawctl-agent-bootstrap-darwin-arm64.tar.gz
+  clawctl-policy-helper-linux-amd64
+  clawctl-policy-helper-linux-arm64
+  clawctl-policy-helper-windows-amd64.exe
+  clawctl-policy-helper-windows-arm64.exe
+  clawctl-policy-helper-darwin-amd64
+  clawctl-policy-helper-darwin-arm64
   SHA256SUMS
 ```
 
-`hub-data-init` copies that tree from the image into the volume when the
-version directory is absent, then sets the directory to owner 65532 and mode
-`0700`. It does not replace a directory that is already there. Darwin and
-Windows bundles are optional at startup and are not in the image.
+`hub-data-init` seeds the volume once per version and sets the owner to
+65532. Existing releases stay in place. Custom seeds and published releases
+can omit the Darwin or Windows bundle pair. For each OS, include both helper
+architectures or omit both, independently of its bundles. Without a helper
+pair the install command for that OS returns `HELPER_DOWNLOAD_UNAVAILABLE`.
+See [Install the policy helper](AI-POLICY.md#install-the-policy-helper).
 
 The same files are also in the Hub image at
 `/usr/local/share/clawctl/agent-bootstrap/<CLAWCTL_VERSION>/` so an image
 inspection can see them. Hub does not read that path.
 
-Pass a new `CLAWCTL_VERSION` when the agent bytes must change. Reusing a
+Pass a new `CLAWCTL_VERSION` when the agent or helper changes. Reusing a
 version string leaves the already seeded release in place.
 
 #### The CLAWCTL_VERSION trap
 
-`CLAWCTL_VERSION` defaults to `dev`. The initializer (`hub-data-init`) only copies agent bundles into `/var/lib/clawctl/agent-bootstrap/<version>/` when that version directory does **not** already exist on the volume. It **never** replaces or refreshes bundles for an already-seeded version string.
+`CLAWCTL_VERSION` defaults to `dev`. The initializer (`hub-data-init`) only copies agent bundles and policy helpers into `/var/lib/clawctl/agent-bootstrap/<version>/` when that version directory does **not** already exist on the volume. It **never** replaces or refreshes files for an already-seeded version string.
 
-If you rebuild or update the Hub while keeping `CLAWCTL_VERSION=dev` (or any reused version string), the running Hub will continue serving the old, stale agent bundles from the volume.
+If you rebuild or update the Hub while keeping `CLAWCTL_VERSION=dev` (or any reused version string), the running Hub will continue serving the existing bundles and helpers from the volume.
 
 Env files are not shell-expanded, so `CLAWCTL_VERSION=$(git rev-parse --short HEAD)` inside `hub.env` is taken literally. Put the value printed by `git rev-parse --short HEAD` into `hub.env` (e.g. `CLAWCTL_VERSION=d217deb`), or `export CLAWCTL_VERSION="$(git rev-parse --short HEAD)"` in the shell before compose:
 ```bash

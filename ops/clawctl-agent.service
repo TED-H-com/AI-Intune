@@ -50,8 +50,10 @@ KillMode=control-group
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
-# 開頭是「-」的兩個 OpenClaw 路徑不存在時，unit 照樣啟動；agent 自己的三個路徑必須存在。
-ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl -@@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl -@@CLAWCTL_AGENT_HOME@@/.openclaw
+# Agent 使用者的 home 整個可寫，而且只列這一個掛載點：核准的磁碟隔離把 home 裡的
+# 項目 rename 到 ~/.local/state/ai-intune/quarantine，跨掛載點的 rename 會被核心
+# 以 EXDEV 拒絕。其他使用者的 home、/root 與 /run/user 仍由 ProtectHome 保持唯讀。
+ReadWritePaths=@@CLAWCTL_AGENT_HOME@@
 # ⚠ PrivateTmp 必須是 false：OpenClaw 的 log 在 /tmp/openclaw/（tmpfs），
 # 那是輔助線索的來源。
 PrivateTmp=false

@@ -103,6 +103,37 @@ const (
 	sayOnlineTaskAhead               phrase.Code = "online_task_ahead"
 	sayOnlineTaskAgo                 phrase.Code = "online_task_ago"
 
+	sayAIFileSymlink                    phrase.Code = "ai_file_symlink"
+	sayAIFileAlias                      phrase.Code = "ai_file_alias"
+	sayAIFileNotRegular                 phrase.Code = "ai_file_not_regular"
+	sayAIFileTooLarge                   phrase.Code = "ai_file_too_large"
+	sayAIFileUnsafePermissions          phrase.Code = "ai_file_unsafe_permissions"
+	sayAIFileUnreadable                 phrase.Code = "ai_file_unreadable"
+	sayAIFileHelperUnreadable           phrase.Code = "ai_file_helper_unreadable"
+	sayAIFileParseFailed                phrase.Code = "ai_file_parse_failed"
+	sayAIFileWriteFailed                phrase.Code = "ai_file_write_failed"
+	sayAIFileConcurrentChange           phrase.Code = "ai_file_concurrent_change"
+	sayAIFileTakeover                   phrase.Code = "ai_file_takeover"
+	sayAIFileDrifted                    phrase.Code = "ai_file_drifted"
+	sayAIFileSecret                     phrase.Code = "ai_file_secret"
+	sayAIAgentRejectedBundleInvalid     phrase.Code = "ai_agent_rejected_bundle_invalid"
+	sayAIAgentRejectedSignatureInvalid  phrase.Code = "ai_agent_rejected_signature_invalid"
+	sayAIAgentRejectedKeyMismatch       phrase.Code = "ai_agent_rejected_key_mismatch"
+	sayAIAgentRejectedMachineMismatch   phrase.Code = "ai_agent_rejected_machine_mismatch"
+	sayAIAgentRejectedRevisionRollback  phrase.Code = "ai_agent_rejected_revision_rollback"
+	sayAIAgentRejectedNotYetValid       phrase.Code = "ai_agent_rejected_not_yet_valid"
+	sayAIAgentRejectedExpired           phrase.Code = "ai_agent_rejected_expired"
+	sayAIAgentRejectedRoleInvalid       phrase.Code = "ai_agent_rejected_role_invalid"
+	sayAIHelperRejectedConfigInvalid    phrase.Code = "ai_helper_rejected_config_invalid"
+	sayAIHelperRejectedBundleInvalid    phrase.Code = "ai_helper_rejected_bundle_invalid"
+	sayAIHelperRejectedSignatureInvalid phrase.Code = "ai_helper_rejected_signature_invalid"
+	sayAIHelperRejectedKeyMismatch      phrase.Code = "ai_helper_rejected_key_mismatch"
+	sayAIHelperRejectedMachineMismatch  phrase.Code = "ai_helper_rejected_machine_mismatch"
+	sayAIHelperRejectedRevisionRollback phrase.Code = "ai_helper_rejected_revision_rollback"
+	sayAIHelperRejectedNotYetValid      phrase.Code = "ai_helper_rejected_not_yet_valid"
+	sayAIHelperRejectedExpired          phrase.Code = "ai_helper_rejected_expired"
+	sayAIHelperRejectedRoleInvalid      phrase.Code = "ai_helper_rejected_role_invalid"
+
 	historyIdentityShared         phrase.Code = "history_identity_shared"
 	historyIdentityConflict       phrase.Code = "history_identity_conflict"
 	historyOnline                 phrase.Code = "history_online"
@@ -206,6 +237,37 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayOnline:                        "Checked in %v ago",
 	sayOnlineTaskAhead:               "; the last finished task is dated %v ahead of now",
 	sayOnlineTaskAgo:                 "; the last task finished %v ago",
+
+	sayAIFileSymlink:                    "%s or a folder above it is a symbolic link: replace the link with a regular file or folder",
+	sayAIFileAlias:                      "%s has more than one hard link: replace it with a copy that has a single link",
+	sayAIFileNotRegular:                 "%s is not a regular file: replace it with a regular file",
+	sayAIFileTooLarge:                   "%s is larger than 64 KiB: reduce it to 64 KiB or less",
+	sayAIFileUnsafePermissions:          "%s or a folder above it is owned or writable by a non-administrator: make administrators the owner and the only writers",
+	sayAIFileUnreadable:                 "The agent cannot read %s: make it readable by every user on this device",
+	sayAIFileHelperUnreadable:           "The policy helper cannot read %s: check the disk on this device",
+	sayAIFileParseFailed:                "%s cannot be parsed: correct its syntax",
+	sayAIFileWriteFailed:                "The policy helper could not write %s: check free disk space and folder permissions on this device",
+	sayAIFileConcurrentChange:           "%s keeps changing while the policy helper writes it: stop the other program that writes it",
+	sayAIFileTakeover:                   "%s was not written by the policy helper and differs from the role: review a takeover on the device page",
+	sayAIFileDrifted:                    "%s no longer matches the role: review a restore on the device page",
+	sayAIFileSecret:                     "%s contains a credential: remove it from the file and rotate that credential",
+	sayAIAgentRejectedBundleInvalid:     "The agent could not read the AI policy: upgrade this device's agent to the Hub's version",
+	sayAIAgentRejectedSignatureInvalid:  "The agent could not verify the AI policy signature: upgrade this device's agent to the Hub's version",
+	sayAIAgentRejectedKeyMismatch:       "The agent trusts a different AI policy signing key: re-run the policy helper install on this device",
+	sayAIAgentRejectedMachineMismatch:   "The AI policy names a different device than this agent: collect diagnostics from this device",
+	sayAIAgentRejectedRevisionRollback:  "The agent holds a newer AI policy than the Hub issued: check the Hub's clock",
+	sayAIAgentRejectedNotYetValid:       "The agent finds the AI policy not yet valid by this device's clock: correct this device's clock",
+	sayAIAgentRejectedExpired:           "The agent finds the AI policy expired by this device's clock: correct this device's clock",
+	sayAIAgentRejectedRoleInvalid:       "The agent refused the AI role document: upgrade this device's agent to the Hub's version",
+	sayAIHelperRejectedConfigInvalid:    "The policy helper configuration cannot be used: re-run the policy helper install on this device",
+	sayAIHelperRejectedBundleInvalid:    "The policy helper could not read the AI policy: re-install the policy helper at the Hub's version",
+	sayAIHelperRejectedSignatureInvalid: "The policy helper could not verify the AI policy signature: re-install the policy helper at the Hub's version",
+	sayAIHelperRejectedKeyMismatch:      "The policy helper trusts a different AI policy signing key: re-run the policy helper install on this device",
+	sayAIHelperRejectedMachineMismatch:  "The policy helper is installed for a different device: re-run the policy helper install on this device",
+	sayAIHelperRejectedRevisionRollback: "The policy helper holds a newer AI policy than the Hub issued: check the Hub's clock",
+	sayAIHelperRejectedNotYetValid:      "The policy helper finds the AI policy not yet valid by this device's clock: correct this device's clock",
+	sayAIHelperRejectedExpired:          "The policy helper finds the AI policy expired by this device's clock: correct this device's clock",
+	sayAIHelperRejectedRoleInvalid:      "The policy helper refused the AI role document: re-install the policy helper at the Hub's version",
 
 	historyIdentityShared:         "More than one device uses the same identity",
 	historyIdentityConflict:       "Identity conflict: more than one device uses the same device ID; both rows are kept",

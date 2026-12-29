@@ -139,7 +139,7 @@ KillMode=control-group
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl -@@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl -@@CLAWCTL_AGENT_HOME@@/.openclaw
+ReadWritePaths=@@CLAWCTL_AGENT_HOME@@
 PrivateTmp=false          # reads the auxiliary clues in /tmp/openclaw/
 RestrictSUIDSGID=true
 LockPersonality=true
@@ -151,6 +151,8 @@ MemoryMax=256M
 [Install]
 WantedBy=multi-user.target
 ```
+
+`ReadWritePaths` names only the agent user's home, as one mount. An approved disk quarantine renames items inside the home into `~/.local/state/ai-intune/quarantine`, and the kernel refuses a rename across mounts. `ProtectHome=read-only` keeps other users' homes, `/root` and `/run/user` read-only. `install-agent.sh` and `upgrade-agent.sh` render the home from the account's passwd entry: they stop before any change when `HOME` differs from it or the account does not own the resolved directory.
 
 `WatchdogSec` **trusts only the heartbeat goroutine**. Heartbeat and job execution are two separate goroutines. When the job goroutine deadlocks, the heartbeat must still be able to report "I have been stuck in phase Y of job X for N seconds". The watchdog must not kill the whole unit so that it looks like a normal restart.
 
@@ -581,6 +583,7 @@ Principle: **the Agent only makes outbound calls.** No API exists that the Hub c
 | `GET`  | `/v1/capabilities` | Which resource kinds / adapter versions the Hub supports |
 | `POST` | `/v1/checkins` | Heartbeat (2 minutes). **UPSERT-only**. The same row carries a nullable executor capability, and `device_sync_v1` from an old agent stays unreported |
 | `POST` | `/v1/observations:batch` | Observed state (10 minutes) in batches. A batch with more than 64 credentials, a credential larger than 16 KiB (16384 bytes) as JSON, a provider named twice, or a new provider that would give the device more than 64, is refused (400 `invalid credential evidence`) and nothing in it is stored |
+| `POST` | `/v1/usage/batches` | Upload up to 256 KiB of Claude Code usage with a machine bearer. Send `schema` = `usage-batch/v1`, `source` = `claude-code-otel`, a positive integer `batch_seq` and 1 to 500 `records`. Each record gives the UTC minute `window_start`, `model`, `session_ref` and four token counts (`input_uncached`, `cache_read`, `cache_write`, `output`). A new batch returns 201 with a receipt (`batch_seq`, the `records` count and `received_at`). A replay returns 200 with the original receipt and `Idempotency-Replayed: true`. A different digest for the same sequence returns 409 `DIGEST_CONFLICT`. Exceeding either limit returns 413 `BATCH_TOO_LARGE`. Invalid JSON or sequence returns 400 `BAD_REQUEST`, an unsupported schema or source returns 400 `SCHEMA_UNSUPPORTED`, and empty or invalid records return 400 `WINDOW_INVALID`. |
 | `GET`  | `/v1/jobs/next` | Pull a job (pull-based) |
 | `POST` | `/v1/jobs/{id}/claims` | Get a lease + fencing token |
 | `POST` | `/v1/jobs/{id}/lease:renew` | Renew the lease |

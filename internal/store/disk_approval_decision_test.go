@@ -169,19 +169,19 @@ func TestDiskApprovalDecisionReasonStoredSanitizedAndBound(t *testing.T) {
 	wantOperatorCode(t, "missing decision key", err, OperatorCodeIdempotencyKeyRequired)
 }
 
-func TestDiskPolicyRevisionRejectsUsagePolicy(t *testing.T) {
+func insertNonDiskPolicy(t *testing.T, s *Store) {
+	t.Helper()
+	if _, err := s.db.Exec(`INSERT INTO ops_policies(id,kind,revision,body,digest,created_by,created_at)
+		VALUES ('other','usage',1,'{}','digest','admin',?)`, fmtTime(s.now())); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDiskPolicyRevisionRejectsNonDiskPolicy(t *testing.T) {
 	s, req, disk, _ := diskPolicyFixture(t)
-	policy := DefaultUsagePolicy()
-	preview, err := UsagePolicyPreviewDigest("usage-default", 0, policy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	usage, err := s.PublishUsagePolicy("usage-default", 0, policy, preview, diskAdmin())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.DiskPolicyRevision(usage.ID, usage.Revision); err == nil {
-		t.Fatal("usage policy returned as disk policy revision")
+	insertNonDiskPolicy(t, s)
+	if _, err := s.DiskPolicyRevision("other", 1); err == nil {
+		t.Fatal("non-disk policy returned as disk policy revision")
 	} else if e, ok := err.(*OperatorRequestError); !ok || e.Code != OperatorCodeMaintenanceNotFound {
 		t.Fatalf("expected policy revision not found, got %v", err)
 	}
@@ -189,4 +189,23 @@ func TestDiskPolicyRevisionRejectsUsagePolicy(t *testing.T) {
 	if err != nil || got.Kind != "disk" || got.Digest != disk.Policy.Digest {
 		t.Fatalf("disk policy=%+v: %v", got, err)
 	}
+}
+
+func TestDiskApprovalsIgnoreUnregisteredOperation(t *testing.T) {
+	s, a, now := approvalFixture(t)
+	insertNonDiskPolicy(t, s)
+	if _, err := s.db.Exec(`INSERT INTO ops_approvals(id,state,actor,machine_id,operation,policy_id,policy_revision,policy_digest,item_digest,created_at,deadline)
+		VALUES ('other','pending','admin',?,'unregistered','other',1,'digest','items',?,?)`,
+		a.MachineID, fmtTime(now), fmtTime(now.Add(30*time.Minute))); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.OpsApprovals(now)
+	if err != nil || len(items) != 1 || items[0].ID != a.ID {
+		t.Fatalf("approvals = %+v, err = %v", items, err)
+	}
+	_, err = s.OpsApprovalsFiltered("", "", "unregistered", now)
+	wantOperatorCode(t, "unregistered operation", err, "BAD_REQUEST")
+	req := OpsApprovalDecisionRequest{ID: "other", Decision: "rejected", Reason: "review"}
+	_, err = s.OpsApprovalDecision(req, false, "", diskAdmin())
+	wantOperatorCode(t, "unregistered approval", err, OperatorCodeMaintenanceNotFound)
 }

@@ -3,9 +3,12 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/compliance"
+	"github.com/TED-H-com/AI-Intune/internal/installstate"
+	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 )
 
@@ -175,11 +178,51 @@ type MachineComplianceState struct {
 	ReportedAt  *time.Time                 `json:"reported_at,omitempty"`
 }
 
-// machineComplianceStatesSQL joins every machine that is not retired to its
+// MachineSoftwareFacts reads the assigned rows of the install report for one
+// machine. Resources outside its scopes are unassigned and have no fact.
+func (s *Store) MachineSoftwareFacts(machineID, channel string) ([]compliance.SoftwareFact, error) {
+	if machineID == "" {
+		return nil, ErrNotFound
+	}
+	intents, err := s.installIntents(machineID, channel)
+	if err != nil {
+		return nil, err
+	}
+	resolved := installstate.IndexIntents(intents).Resolve(machineID, channel)
+	if len(resolved) == 0 {
+		return nil, nil
+	}
+	tools, err := s.fleetTools(machineID)
+	if err != nil {
+		return nil, err
+	}
+	managed, err := s.MachineManagedPackages(machineID)
+	if err != nil {
+		return nil, err
+	}
+	observations := make(map[string]model.CLITool, len(tools))
+	for _, row := range tools {
+		observations[row.InstallResourceID()] = row.CLITool
+	}
+	packages := make(map[string]model.ManagedPackage, len(managed))
+	for _, row := range managed {
+		packages[row.PackageID] = row.ManagedPackage
+	}
+
+	facts := make([]compliance.SoftwareFact, 0, len(resolved))
+	for key, intent := range resolved {
+		state, _ := installstate.RowState(intent, observations[key.ID], len(tools) > 0, packages[key.ID])
+		facts = append(facts, compliance.SoftwareFact{Resource: key.Name(), State: string(state)})
+	}
+	sort.Slice(facts, func(i, j int) bool { return facts[i].Resource < facts[j].Resource })
+	return facts, nil
+}
+
+// machineComplianceBaseSQL joins every machine that is not retired to its
 // newest check-in. The newest check-in is the first entry of the machine's
 // range in ix_checkin_recent; check-ins that share that Hub time are ordered
 // by sent_at, which is unique per machine.
-const machineComplianceStatesSQL = `
+const machineComplianceBaseSQL = `
 SELECT m.machine_id, m.display_name, COALESCE(m.channel,''),
        c.received_at, c.agent_version, c.disk_free_bytes, c.disk_total_bytes,
        c.jobs_enabled, c.settings_digest
@@ -188,8 +231,9 @@ SELECT m.machine_id, m.display_name, COALESCE(m.channel,''),
     ON c.rowid = (SELECT x.rowid FROM machine_checkins x INDEXED BY ix_checkin_recent
                    WHERE x.machine_id = m.machine_id
                    ORDER BY x.received_at DESC, x.sent_at DESC LIMIT 1)
- WHERE m.retired_at IS NULL
- ORDER BY m.display_name`
+ WHERE m.retired_at IS NULL`
+
+const machineComplianceStatesSQL = machineComplianceBaseSQL + ` ORDER BY m.display_name`
 
 // MachineComplianceStates judges every machine still in the denominator.
 //
@@ -203,7 +247,21 @@ func (s *Store) MachineComplianceStates() ([]MachineComplianceState, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.rdb.Query(machineComplianceStatesSQL)
+	return s.machineComplianceStates(assignments, "", false)
+}
+
+// Dispatch reads only rules that can withhold jobs. The board and device
+// page keep the whole policy, including advisory evidence.
+func (s *Store) machineComplianceStates(assignments []compliance.Assignment, machineID string,
+	actionsOnly bool,
+) ([]MachineComplianceState, error) {
+	query := machineComplianceStatesSQL
+	var args []any
+	if machineID != "" {
+		query = machineComplianceBaseSQL + ` AND m.machine_id = ?`
+		args = append(args, machineID)
+	}
+	rows, err := s.rdb.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: list machine compliance states: %w", err)
 	}
@@ -256,7 +314,33 @@ func (s *Store) MachineComplianceStates() ([]MachineComplianceState, error) {
 		r.facts.SettingsApplied = applied
 		r.state.Effective = compliance.Resolve(r.state.MachineID, r.state.Channel, assignments)
 		if r.state.Effective.Assigned() {
-			r.state.Results = compliance.Evaluate(r.state.Effective.Policy, r.facts)
+			policy := r.state.Effective.Policy
+			if actionsOnly {
+				policy = compliance.Enforceable(policy)
+			}
+			for _, rule := range policy.Rules {
+				if !r.facts.EverCheckedIn {
+					break
+				}
+				switch rule.Kind {
+				case compliance.RuleSoftwareAssignment:
+					r.facts.Software, err = s.MachineSoftwareFacts(r.state.MachineID, r.state.Channel)
+					if err != nil {
+						return nil, err
+					}
+					r.facts.SoftwareLoaded = true
+				case compliance.RuleAIPolicyDelivered, compliance.RuleAIPolicyInEffect:
+					if r.facts.AIPolicyLoaded {
+						continue
+					}
+					r.facts.AIPolicy, err = s.machineAIPolicyFact(r.state.MachineID, now)
+					if err != nil {
+						return nil, err
+					}
+					r.facts.AIPolicyLoaded = true
+				}
+			}
+			r.state.Results = compliance.Evaluate(policy, r.facts)
 		}
 		r.state.Verdict = compliance.Judge(r.state.Effective.Assigned(),
 			r.facts.EverCheckedIn, r.state.Results)
@@ -266,7 +350,7 @@ func (s *Store) MachineComplianceStates() ([]MachineComplianceState, error) {
 				return nil, err
 			}
 			r.state.Actions, err = s.complianceActions(r.state.MachineID,
-				r.state.Effective.Policy, r.state.Verdict, judge, now)
+				r.state.Effective.Policy, r.facts, judge, now)
 			if err != nil {
 				return nil, err
 			}
@@ -326,7 +410,17 @@ func (s *Store) settingsAppliedJudge(cache map[string][]string, machineID string
 // ResolveMachineCompliance answers which rules judge one machine and how it
 // does under them right now.
 func (s *Store) ResolveMachineCompliance(machineID string) (MachineComplianceState, error) {
-	states, err := s.MachineComplianceStates()
+	assignments, err := s.complianceAssignments()
+	if err != nil {
+		return MachineComplianceState{}, err
+	}
+	return s.resolveMachineCompliance(machineID, assignments, false)
+}
+
+func (s *Store) resolveMachineCompliance(machineID string, assignments []compliance.Assignment,
+	actionsOnly bool,
+) (MachineComplianceState, error) {
+	states, err := s.machineComplianceStates(assignments, machineID, actionsOnly)
 	if err != nil {
 		return MachineComplianceState{}, err
 	}

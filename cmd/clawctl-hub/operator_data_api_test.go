@@ -104,16 +104,6 @@ func TestOperatorMachineDataAPICountsWhatIsThere(t *testing.T) {
 
 func TestOperatorDataAPIsReportMixedRetention(t *testing.T) {
 	f, _ := reportFixture(t)
-	p := store.DefaultUsagePolicy()
-	p.DailyRetentionDays, p.WindowRetentionDays, p.SessionRetentionDays = 115, 13, 35
-	digest, err := store.UsagePolicyPreviewDigest("usage", 0, p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	audit := store.AuditEntry{AuthSubject: "human-admin", AuthMethod: "local-account-session", AuthCapability: "admin", AuthDecision: "AUTHORIZED"}
-	if _, err := f.store.PublishUsagePolicy("usage", 0, p, digest, audit); err != nil {
-		t.Fatal(err)
-	}
 	loops, err := f.store.LoopPolicy()
 	if err != nil {
 		t.Fatal(err)
@@ -123,12 +113,9 @@ func TestOperatorDataAPIsReportMixedRetention(t *testing.T) {
 	if err := json.Unmarshal(reportGet(t, f, "/v1/operator/machines/"+f.machine.id+"/data").Body.Bytes(), &machine); err != nil {
 		t.Fatal(err)
 	}
-	usage := []string{"115 days", "13 days", "35 days", "35 days after the scheduled reopening time"}
 	want := map[operator.DataCategoryKey][]string{
-		operator.DataCategoryUsageRecords:         usage,
-		operator.DataCategoryUsageRecommendations: usage,
-		operator.DataCategoryDiskClean:            {fmt.Sprintf("%d days from creation", store.DiskReportRetentionDays), fmt.Sprintf("incomplete uploads %d hours", store.DiskUploadRetentionHours), "latest mount rates are not removed by age"},
-		operator.DataCategoryLoops:                {fmt.Sprintf("%d seconds", loops.WindowSeconds), fmt.Sprintf("%d hours", store.LoopStreamRetentionHours), "Episode history is not removed by age"},
+		operator.DataCategoryDiskClean: {fmt.Sprintf("%d days from creation", store.DiskReportRetentionDays), fmt.Sprintf("incomplete uploads %d hours", store.DiskUploadRetentionHours), "latest mount rates are not removed by age"},
+		operator.DataCategoryLoops:     {fmt.Sprintf("%d seconds", loops.WindowSeconds), fmt.Sprintf("%d hours", store.LoopStreamRetentionHours), "Episode history is not removed by age"},
 	}
 	if len(machine.Categories) != len(d.Categories) || d.Timed != 10 {
 		t.Fatalf("categories: %d machine, %d fleet, %d expiring", len(machine.Categories), len(d.Categories), d.Timed)

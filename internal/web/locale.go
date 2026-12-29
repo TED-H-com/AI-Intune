@@ -26,6 +26,11 @@ const (
 // localizedTemplates are the page templates whose every visible string comes
 // from the message catalog, so their main region follows the request locale.
 var localizedTemplates = map[string]bool{
+	"ai_policy.html":                 true,
+	"ai_role.html":                   true,
+	"ai_role_review.html":            true,
+	"ai_assignment_review.html":      true,
+	"ai_restore_review.html":         true,
 	"action.html":                    true,
 	"checks.html":                    true,
 	"apps.html":                      true,
@@ -90,6 +95,7 @@ var localizedTemplates = map[string]bool{
 	"schedule_preview.html": true,
 	"check_schedules.html":  true,
 	"offline_alerts.html":   true,
+	"usage_alerts.html":     true,
 
 	"reports.html":                             true,
 	"daily_report.html":                        true,

@@ -91,6 +91,13 @@
   <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.checkin.heading"}}" tabindex="0">
   <table class="detail-table">
   <tbody>
+    {{with .MachineCompliance}}
+    <tr><th><a href="/machines/compliance#devices">{{$.Locale.T "compliance.heading"}}</a></th><td>
+      <span class="st {{.Tone}}"><span class="dot {{.Tone}}" aria-hidden="true"></span>{{$.Locale.Text .Label}}</span>
+      <span class="mono">{{.PolicyID}}</span> <span class="dim">{{$.Locale.T "compliance.rev" .Revision}}</span>
+      {{range .Results}}<div class="small"><span class="dot {{outcomeTone .Outcome}}" aria-hidden="true"></span>{{$.Locale.T "compliance.devices.result" (complianceRuleLabel .Kind) (complianceFinding .)}}</div>{{end}}
+    </td></tr>
+    {{end}}
     <tr><th class="col-190">{{$.Locale.T "machine.checkin.last_received"}}</th><td>
       {{if $mon.EverCheckedIn}}{{$.Locale.Text (relativeTime (deref $mon.LastCheckinReceivedAt))}}{{$.Locale.NoteGap}}<span class="dim small">{{$.Locale.T "machine.checkin.received_at" ($mon.LastCheckinReceivedAt.Local.Format "2006-01-02 15:04:05")}}</span>
       {{else}}{{$.Locale.T "time.never"}}{{end}}
@@ -624,6 +631,136 @@
   {{if $md.Expectations.Rules.Invalid}}<p class="small dim">{{$.Locale.T "machine.expectations.rules_invalid" $md.Expectations.Rules.Invalid}}</p>{{end}}
 {{end}}
 </div>
+
+{{with .MachineAIPolicy}}
+<h2 id="ai-policy" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.ai_policy.heading"}}</h2>
+<div class="panel">
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.ai_policy.heading"}}" tabindex="0">
+  <table class="detail-table">
+  <caption class="sr-only">{{$.Locale.T "machine.ai_policy.heading"}}</caption>
+  <tbody>
+    <tr><th class="col-190">{{$.Locale.T "machine.ai_policy.role"}}</th><td>{{template "ai_role_link" (.Effective.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.source"}}</th><td>{{$.Locale.Text .Effective.Source}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.delivered"}}</th><td>{{template "ai_receipt" (.Delivered.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.applied"}}</th><td>{{template "ai_receipt" (.Applied.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.checked"}}</th><td>{{template "ai_receipt" (.Checked.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.in_effect"}}</th><td>{{template "ai_receipt" (.InEffect.In $.Locale)}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.helper"}}</th><td>
+      {{template "ai_receipt" (.Helper.Cell.In $.Locale)}}
+      {{with .Helper.Version}}<span class="sub">{{$.Locale.T "machine.ai_policy.helper.version" .}}</span>{{end}}
+      {{with .Helper.Reported}}<span class="sub">{{$.Locale.T "machine.ai_policy.helper.reported"}} {{template "ai_time" .}}</span>{{end}}
+    </td></tr>
+    {{with .Latest}}
+    <tr><th>{{$.Locale.T "machine.ai_policy.issued"}}</th><td>{{template "ai_time" .Issued}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.expires"}}</th><td>{{template "ai_time" .Expires}}</td></tr>
+    <tr><th>{{$.Locale.T "machine.ai_policy.execution"}}</th><td>{{$.Locale.Text .Execution}}</td></tr>
+    {{end}}
+  </tbody>
+  </table>
+  </div>
+  {{with .Install}}
+  <h3>{{$.Locale.T "machine.ai_policy.install"}}</h3>
+  <p>{{if eq .Platform.OS "windows"}}{{$.Locale.T "machine.ai_policy.install.windows"}}{{else if eq .Platform.OS "darwin"}}{{$.Locale.T "machine.ai_policy.install.darwin"}}{{else}}{{$.Locale.T "machine.ai_policy.install.linux"}}{{end}}</p>
+  <pre><code>{{.Command}}</code></pre>
+  <p class="dim">{{$.Locale.T "machine.ai_policy.install.expires" .ExpiresAt}}</p>
+  {{end}}
+  {{if .Files}}
+  <h3 id="ai-policy-files">{{$.Locale.T "machine.ai_policy.files"}}</h3>
+  <div class="table-scroll" role="region" aria-label="{{$.Locale.T "machine.ai_policy.files"}}" tabindex="0">
+  <table>
+  <caption class="sr-only">{{$.Locale.T "machine.ai_policy.files.caption"}}</caption>
+  <thead><tr>
+    <th>{{$.Locale.T "machine.ai_policy.files.file"}}</th><th>{{$.Locale.T "machine.ai_policy.files.helper"}}</th>
+    <th>{{$.Locale.T "machine.ai_policy.files.check"}}</th><th>{{$.Locale.T "machine.ai_policy.files.secret"}}</th>
+    <th>{{$.Locale.T "machine.ai_policy.files.next"}}</th>
+  </tr></thead>
+  <tbody>
+  {{range .Files}}
+    <tr>
+      <td class="name">{{$.Locale.Text .Label}}<span class="sub mono">{{.FileID}}</span></td>
+      <td>{{template "ai_receipt" (.Helper.In $.Locale)}}</td>
+      <td>{{template "ai_receipt" (.Check.In $.Locale)}}</td>
+      <td>{{template "ai_receipt" (.Secret.In $.Locale)}}</td>
+      <td>{{range .Next}}<div>{{$.Locale.Text .}}</div>{{end}}
+        {{if and $.Access.CanAdmin .RestoreURL}}
+        <form method="post" action="{{.RestoreURL}}/preview" class="action-form">
+          <button class="secondary" type="submit">{{$.Locale.Text .RestoreLabel}}</button>
+        </form>
+        {{end}}
+        {{with .LatestRestore}}<a class="sub" href="/jobs/{{.JobID}}">{{$.Locale.T "ai_restore.latest" .Operation .Outcome .Created}}</a>{{end}}
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+  </table>
+  </div>
+  {{end}}
+  {{if and $.Access.CanAdmin .Choices}}
+  <form class="form-grid" method="post" action="/ai-policy/assignment-preview">
+    <input type="hidden" name="scope" value="machine">
+    <input type="hidden" name="target" value="{{.MachineID}}">
+    <label><span class="field-label">{{$.Locale.T "machine.ai_policy.change"}}</span>
+      <select name="choice">{{range .Choices}}<option value="{{.Value}}">{{$.Locale.Text .Label}}</option>{{end}}</select>
+    </label>
+    <div class="command-bar form-actions"><button type="submit">{{$.Locale.T "ai_policy.assign.submit"}}</button></div>
+  </form>
+  {{end}}
+</div>
+{{end}}
+
+{{with .MachineUsage}}
+{{$usage := .}}{{$l := $.Locale}}
+<h2 id="ai-usage" class="section-anchor" tabindex="-1">{{$l.T "machine.usage.heading"}}</h2>
+<div class="panel">
+  <dl class="facts">
+    <dt>{{$l.T "machine.usage.collection"}}</dt><dd>{{$l.Text .Receiver}}</dd>
+    <dt>{{$l.T "machine.usage.claude"}}</dt><dd>{{$l.Text .Claude}}</dd>
+    <dt>{{$l.T "machine.openclaw.heading"}}</dt><dd>{{$l.Text .OpenClaw}}</dd>
+    <dt>{{$l.T "usage.light.budget"}}</dt><dd>{{$l.UsageLight .Lights.Budget.State}}{{if .BudgetDetail.ID}} {{"\u00b7"}} {{$l.Text .BudgetDetail}}{{end}}</dd>
+    <dt>{{$l.T "usage.light.rate"}}</dt><dd>{{$l.UsageLight .Lights.Rate.State}}{{if .RateDetail.ID}} {{"\u00b7"}} {{$l.Text .RateDetail}}{{end}}</dd>
+    <dt>{{$l.T "usage.light.stall"}}</dt><dd>{{$l.UsageLight .Lights.Stall.State}}{{with .Lights.Stall.Jobs}}<ul>{{range .}}<li>{{$l.T "usage.light.job" .}}</li>{{end}}</ul>{{end}}</dd>
+  </dl>
+  {{if .Rows}}
+  <div class="table-scroll" role="region" aria-label="{{$l.T "machine.usage.table"}}" tabindex="0">
+  <table>
+    <caption class="sr-only">{{$l.T "machine.usage.table"}}</caption>
+    <thead><tr>
+      <th>{{$l.T "usage.col.day"}}</th>
+      {{if .ShowClaude}}
+      <th>{{$l.T "usage.col.input"}}</th><th>{{$l.T "usage.col.cache_read"}}</th><th>{{$l.T "usage.col.cache_write"}}</th>
+      <th>{{$l.T "usage.col.output"}}</th><th>{{$l.T "usage.col.sessions"}}</th>
+      {{end}}
+      {{if .ShowOpenClaw}}
+      <th>{{$l.T "usage.col.runs"}}</th><th>{{$l.T "usage.col.failed"}}</th><th>{{$l.T "usage.col.tokens"}}</th>
+      {{end}}
+      <th>{{$l.T "usage.col.total"}}</th>
+    </tr></thead>
+    <tbody>
+    {{range .Rows}}
+    <tr>
+      <th scope="row">{{if .Day}}{{.Day}}{{else}}{{$l.T "usage.period_row"}}{{end}}</th>
+      {{if $usage.ShowClaude}}
+      {{with .Claude}}<td>{{.InputUncached}}</td><td>{{.CacheRead}}</td><td>{{.CacheWrite}}</td><td>{{.Output}}</td><td>{{.Sessions}}</td>
+      {{else}}<td colspan="5">{{$l.T "usage.state.no_data"}}</td>{{end}}
+      {{end}}
+      {{if $usage.ShowOpenClaw}}
+      {{with .OpenClaw}}<td>{{.Runs}}</td><td>{{.Failed}}</td><td>{{.Tokens}}</td>
+      {{else}}<td colspan="3">{{$l.T "usage.state.no_data"}}</td>{{end}}
+      {{end}}
+      <td>{{if .TotalTokens}}{{.TotalTokens}}{{else}}{{$l.T "usage.state.no_data"}}{{end}}{{if and (not .Day) $usage.Partial}} <span>{{$l.T "usage.state.partial"}}</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+  <div class="command-bar">
+    <a href="/tenant/usage-alerts">{{$l.T "usage.light.settings"}}</a>
+    <a href="/reports/usage">{{$l.T "machine.usage.report"}}</a>
+    <a class="button secondary" href="{{.ExportHref}}">{{$l.T "usage.export"}}</a>
+  </div>
+</div>
+{{end}}
 
 {{template "machine_checks" .}}
 <h2 id="jobs" class="section-anchor" tabindex="-1">{{$.Locale.T "machine.jobs.heading"}}</h2>

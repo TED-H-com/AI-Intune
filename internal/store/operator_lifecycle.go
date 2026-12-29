@@ -302,19 +302,20 @@ func operatorMachineLifecycleImpact(snapshot operatorMachineLifecycleSnapshot, d
 }
 
 // queuedDeviceActionJobs selects, among jobs j, the device actions queued for
-// j's device (sync device data, collect diagnostics and the diagnostic job)
+// j's device (sync, diagnostics and AI file restore)
 // that no device has claimed. A retirement withdraws them; every other
 // unfinished job keeps the device from being retired. Its arguments are
 // queuedDeviceActionJobArgs.
 const queuedDeviceActionJobs = `j.state=? AND j.lease_token IS NULL AND EXISTS (SELECT 1 FROM desired_state d
  WHERE d.desired_id=j.desired_id AND d.scope_type='machine' AND d.scope_id=j.machine_id
    AND ((d.resource_kind=? AND d.resource_id=?) OR (d.resource_kind=? AND d.resource_id=?)
-     OR (d.resource_kind=? AND d.resource_id=? AND d.spec=?)))`
+     OR d.resource_kind=? OR (d.resource_kind=? AND d.resource_id=? AND d.spec=?)))`
 
 func queuedDeviceActionJobArgs() []any {
 	return []any{deploy.NotStarted,
 		model.DeviceSyncResourceKind, model.DeviceSyncResourceID,
 		model.CollectDiagnosticsResourceKind, model.CollectDiagnosticsResourceID,
+		model.AIFileRestoreJobKind,
 		OperatorDiagnosticNoopResourceKind, OperatorDiagnosticNoopResourceID, OperatorDiagnosticNoopSpec}
 }
 

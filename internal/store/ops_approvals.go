@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/scriptcatalog"
@@ -65,7 +68,11 @@ func (s *Store) OpsApprovalsFiltered(state, machine, operation string, now time.
 	if operation != "" && !opsOperationValid(operation) {
 		return nil, operatorError("BAD_REQUEST", "invalid operation")
 	}
-	rows, err := s.rdb.Query(`SELECT `+opsApprovalColumns+` FROM ops_approvals WHERE (?='' OR machine_id=?) AND (?='' OR operation=?) AND (?='' OR CASE WHEN state IN ('pending','approved') AND store_time_key(deadline)<=store_time_key(?) THEN 'expired' ELSE state END=?) ORDER BY store_time_key(created_at) DESC,id LIMIT 500`, machine, machine, operation, operation, state, now.Format(time.RFC3339Nano), state)
+	rows, err := s.rdb.Query(`SELECT `+opsApprovalColumns+` FROM ops_approvals
+		WHERE `+registeredOpsPredicate+`
+		AND (?='' OR machine_id=?) AND (?='' OR operation=?)
+		AND (?='' OR CASE WHEN state IN ('pending','approved') AND store_time_key(deadline)<=store_time_key(?) THEN 'expired' ELSE state END=?)
+		ORDER BY store_time_key(created_at) DESC,id LIMIT 500`, machine, machine, operation, operation, state, now.Format(time.RFC3339Nano), state)
 	if err != nil {
 		return nil, err
 	}
@@ -89,8 +96,7 @@ func (s *Store) OpsApprovalsFiltered(state, machine, operation string, now time.
 	return out, nil
 }
 
-// The closed registry records policy domain and execution eligibility. Adding
-// advice never makes it eligible for disk dispatch or approval consumption.
+// The closed registry records policy domain and execution eligibility.
 type opsOperationSpec struct {
 	PolicyKind string
 	Executable bool
@@ -99,8 +105,10 @@ type opsOperationSpec struct {
 var opsOperationRegistry = map[string]opsOperationSpec{
 	"quarantine": {"disk", true}, "delete": {"disk", true},
 	"restore": {"disk", true}, "safe-clean": {"disk", true}, "reject": {"disk", true},
-	"usage-recommendation-v1": {"usage", false},
 }
+
+// Only names from the closed registry enter this SQL, never request filters.
+var registeredOpsPredicate = "operation IN ('" + strings.Join(slices.Sorted(maps.Keys(opsOperationRegistry)), "','") + "')"
 
 func opsOperationValid(op string) bool { _, ok := opsOperationRegistry[op]; return ok }
 func diskOperationValid(op string) bool {
@@ -124,11 +132,7 @@ func (s *Store) ConfigureDiskOpsV2Writes(enabled bool) { s.diskOpsV2Writes.Store
 // createOpsApproval is a trusted operator-service entry point reserved for
 // reviewed adapters. Caller supplies exact policy and report digests.
 func (s *Store) createOpsApproval(a OpsApproval, audit AuditEntry) (OpsApproval, error) {
-	if a.Operation == "usage-recommendation-v1" {
-		if err := humanDiskAdmin(audit); err != nil {
-			return a, err
-		}
-	} else if err := s.diskWriteScope(audit); err != nil {
+	if err := s.diskWriteScope(audit); err != nil {
 		return a, err
 	}
 	if !validJobReadStoredIdentifier(a.ID, 128) || !opsOperationValid(a.Operation) || a.PolicyRevision < 1 || !validLowerSHA256Digest(a.PolicyDigest) || !validLowerSHA256Digest(a.ItemDigest) {
@@ -158,34 +162,6 @@ func (s *Store) createOpsApproval(a OpsApproval, audit AuditEntry) (OpsApproval,
 	if n != 1 {
 		return a, operatorError("REVISION_CONFLICT", "policy revoked")
 	}
-	if a.Operation == "usage-recommendation-v1" {
-		existing, e := scanOpsApproval(tx.QueryRow(`SELECT `+opsApprovalColumns+` FROM ops_approvals WHERE id=?`, a.ID))
-		if e == nil {
-			if existing.Operation != a.Operation || existing.MachineID != a.MachineID || existing.Actor != a.Actor || existing.PolicyID != a.PolicyID || existing.PolicyRevision != a.PolicyRevision || existing.PolicyDigest != a.PolicyDigest || existing.ItemDigest != a.ItemDigest {
-				return a, ErrUsageConflict
-			}
-			audit.Action = AuditOpsApproval
-			audit.Subject = a.ID
-			audit.OK = true
-			audit.Detail = OperatorIdempotencyReplayPrefix + "usage advice receipt"
-			if err = s.recordAuditTx(tx, audit); err != nil {
-				return a, err
-			}
-			return existing, tx.Commit()
-		}
-		if !errors.Is(e, sql.ErrNoRows) {
-			return a, e
-		}
-	}
-	if a.Operation == "usage-recommendation-v1" {
-		var r UsageRecommendation
-		if err = tx.QueryRow(`SELECT r.id,r.evidence_digest,r.rule_version FROM usage_recommendations r LEFT JOIN usage_recommendation_cycles c ON c.recommendation_id=r.id WHERE COALESCE(c.approval_id,r.id)=? AND r.machine_id=? AND r.state='open'`, a.ID, a.MachineID).Scan(&r.ID, &r.EvidenceDigest, &r.RuleVersion); err != nil {
-			return a, err
-		}
-		if a.ItemDigest != UsageRecommendationItemDigest(r) {
-			return a, ErrUsageConflict
-		}
-	}
 	if _, err = tx.Exec(`INSERT INTO ops_approvals(id,state,actor,machine_id,operation,policy_id,policy_revision,policy_digest,item_digest,created_at,deadline) VALUES (?,'pending',?,?,?,?,?,?,?,?,?)`, a.ID, a.Actor, a.MachineID, a.Operation, a.PolicyID, a.PolicyRevision, a.PolicyDigest, a.ItemDigest, fmtTime(now), fmtTime(a.Deadline)); err != nil {
 		return a, err
 	}
@@ -207,7 +183,7 @@ func validLowerSHA256Digest(d string) bool {
 // policy revision and deadline. Service-token principals fail before any lookup.
 func (s *Store) decideOpsApproval(binding OpsApproval, approve bool, audit AuditEntry) (OpsApproval, error) {
 	if !diskOperationValid(binding.Operation) {
-		return OpsApproval{}, ErrUsageInvalid
+		return OpsApproval{}, operatorError("BAD_REQUEST", "invalid operation")
 	}
 	if err := s.diskWriteScope(audit); err != nil {
 		return OpsApproval{}, err
@@ -217,7 +193,7 @@ func (s *Store) decideOpsApproval(binding OpsApproval, approve bool, audit Audit
 		return OpsApproval{}, err
 	}
 	defer tx.Rollback()
-	a, err := scanOpsApproval(tx.QueryRow(`SELECT `+opsApprovalColumns+` FROM ops_approvals WHERE id=?`, binding.ID))
+	a, err := scanOpsApproval(tx.QueryRow(`SELECT `+opsApprovalColumns+` FROM ops_approvals WHERE `+registeredOpsPredicate+` AND id=?`, binding.ID))
 	if err != nil {
 		return a, err
 	}
@@ -278,7 +254,7 @@ func (s *Store) decideOpsApproval(binding OpsApproval, approve bool, audit Audit
 // adapters may wrap it. P2-01 deliberately exposes no arbitrary job factory API.
 func (s *Store) consumeOpsApproval(binding OpsApproval, key string, audit AuditEntry, createJob func(dbTx, OpsApproval) (string, error)) (out OpsApproval, err error) {
 	if !diskOperationValid(binding.Operation) {
-		return out, ErrUsageInvalid
+		return out, operatorError("BAD_REQUEST", "invalid operation")
 	}
 	audit.Action = AuditOpsApproval
 	audit.Subject = binding.ID
@@ -332,7 +308,7 @@ func (s *Store) consumeOpsApproval(binding OpsApproval, key string, audit AuditE
 	if !errors.Is(e, sql.ErrNoRows) {
 		return out, e
 	}
-	out, err = scanOpsApproval(tx.QueryRow(`SELECT `+opsApprovalColumns+` FROM ops_approvals WHERE id=?`, binding.ID))
+	out, err = scanOpsApproval(tx.QueryRow(`SELECT `+opsApprovalColumns+` FROM ops_approvals WHERE `+registeredOpsPredicate+` AND id=?`, binding.ID))
 	if err != nil {
 		return out, err
 	}

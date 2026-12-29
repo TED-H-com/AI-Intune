@@ -394,10 +394,10 @@ type Store struct {
 	errorReadSlots     chan struct{}
 	unchangedInterval  atomic.Int64
 	signins            signinMemory
-	usageToolCallLimit atomic.Int64
 	diskGrowthDefaults atomic.Pointer[DiskGrowthPolicy]
 	diskOpsV2Writes    atomic.Bool
 	diskManifestSigner atomic.Pointer[rsa.PrivateKey]
+	aiSigner           *aiPolicySigner
 	// totpSealer is set once by ConfigureTOTPKey before serving.
 	totpSealer totpSealer
 	// db is the single writer connection. rdb is the query-only reader pool,
@@ -629,10 +629,6 @@ func OpenWithClock(path string, clock func() time.Time) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: migrate disk timer evidence: %w", err)
 	}
-	if err := migrateUsagePolicyKind(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("store: migrate usage policy kind: %w", err)
-	}
 	if err := migrateArtifactSizeCeiling(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: migrate artifact size ceiling: %w", err)
@@ -651,9 +647,9 @@ func OpenWithClock(path string, clock func() time.Time) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: migrate: %w", err)
 	}
-	if err := migrateUsageSnapshotTimes(db); err != nil {
+	if err := dropUnusedUsageTables(db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("store: migrate usage snapshot times: %w", err)
+		return nil, fmt.Errorf("store: drop unused usage tables: %w", err)
 	}
 	if err := addMissingColumns(db); err != nil {
 		db.Close()
@@ -1765,7 +1761,7 @@ func (s *Store) RecordCheckin(machineID string, c model.Checkin, receivedAt time
 // assignment made after the check-in.
 func (s *Store) RecordCheckinAnswer(machineID string, c model.Checkin, receivedAt time.Time) (AgentSettingsAnswer, error) {
 	answer := s.AnswerAgentSettings(machineID)
-	if err := s.recordCheckin(machineID, c, receivedAt, answer.Digest); err != nil {
+	if err := s.recordCheckin(machineID, c, receivedAt, &answer); err != nil {
 		return AgentSettingsAnswer{}, err
 	}
 	return answer, nil
@@ -1780,7 +1776,7 @@ func (s *Store) RecordCheckinAnswer(machineID string, c model.Checkin, receivedA
 // ⚠ received_at 與 clock_skew_seconds 不在 DO UPDATE 裡：第一次收到的時間才是
 // 真的量測值。重試把它改成「現在」會讓時鐘偏移的量測失真，而那是我們用來判斷
 // 「這台回報的時間可不可信」的唯一依據。
-func (s *Store) recordCheckin(machineID string, c model.Checkin, receivedAt time.Time, answeredDigest string) error {
+func (s *Store) recordCheckin(machineID string, c model.Checkin, receivedAt time.Time, answer *AgentSettingsAnswer) error {
 	if err := ValidateLoopActivity(c.CallActivity); err != nil {
 		return err
 	}
@@ -1833,7 +1829,7 @@ ON CONFLICT(machine_id, sent_at) DO UPDATE SET
 VALUES (?,?,?,?)
 ON CONFLICT(machine_id) DO UPDATE SET sent_at = excluded.sent_at, received_at = excluded.received_at,
   settings_digest = excluded.settings_digest`,
-		machineID, fmtTime(c.SentAt), fmtTime(receivedAt), answeredDigest); err != nil {
+		machineID, fmtTime(c.SentAt), fmtTime(receivedAt), answer.Digest); err != nil {
 		return fmt.Errorf("store: record checkin answer: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities
@@ -1889,6 +1885,16 @@ ON CONFLICT(machine_id) DO UPDATE SET sent_at = excluded.sent_at, received_at = 
 	}
 	if err := recordCredentialRotationCapabilityTx(tx, machineID, c); err != nil {
 		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities WHERE machine_id=? AND sent_at=? AND capability=?`,
+		machineID, fmtTime(c.SentAt), model.AIFileRestoreCapability); err != nil {
+		return fmt.Errorf("store: replace AI file restore capability: %w", err)
+	}
+	if c.AIFileRestoreV1 {
+		if _, err := tx.Exec(`INSERT INTO machine_job_capabilities (machine_id,sent_at,capability,supported) VALUES (?,?,?,1)`,
+			machineID, fmtTime(c.SentAt), model.AIFileRestoreCapability); err != nil {
+			return fmt.Errorf("store: record AI file restore capability: %w", err)
+		}
 	}
 	if _, err := tx.Exec(`DELETE FROM machine_job_capabilities WHERE machine_id=? AND sent_at=? AND capability=?`,
 		machineID, fmtTime(c.SentAt), model.PackageRemovalCapability); err != nil {
@@ -2003,6 +2009,10 @@ ON CONFLICT(machine_id) DO UPDATE SET sent_at = excluded.sent_at, received_at = 
 		}
 	}
 
+	answer.AIPolicy, err = s.recordAIPolicy(tx, machineID, c, receivedAt)
+	if err != nil {
+		return fmt.Errorf("store: record AI policy: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit checkin: %w", err)
 	}
@@ -2046,7 +2056,7 @@ func prepareOccupancy(machineID string, d *model.OpenClawDB, receivedAt string) 
 			continue
 		}
 		rows = append(rows, []any{occupancyID(machineID, e.Source, e.JobID, e.At), machineID, e.Provider, nullStr(e.Model),
-			fmtTime(e.At), receivedAt, e.SessionKey, nullStr(e.JobID), nullStr(e.AgentID), nullStr(e.Status), nullInt(e.TotalTokens), nullStr(e.ErrorText), e.Source})
+			fmtTime(e.At), receivedAt, e.SessionKey, nullStr(e.JobID), nullStr(e.AgentID), nullStr(e.Status), occupancyTokens(e.TotalTokens), nullStr(e.ErrorText), e.Source})
 	}
 	return rows
 }
@@ -2078,8 +2088,12 @@ func occupancyID(machineID, source, jobID string, at time.Time) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-func nullInt(n int) any {
-	if n == 0 {
+func occupancyTokens(p *int) any {
+	if p == nil {
+		return nil
+	}
+	n := int64(*p)
+	if n < 0 || n > 1_000_000_000_000 {
 		return nil
 	}
 	return n
@@ -2221,6 +2235,10 @@ func (s *Store) RecordObservation(machineID string, b model.ObservationBatch, re
 		return err
 	}
 	occupancy := prepareOccupancy(machineID, b.OpenClaw.DB, recv)
+	ai, err := prepareAIPolicyObservation(b.AIPolicyApply, b.AIFileCheck, b.UsageReceiver)
+	if err != nil {
+		return err
+	}
 	tx, err := s.beginWrite(context.Background(), "record_observation")
 	if err != nil {
 		return fmt.Errorf("store: begin: %w", err)
@@ -2451,6 +2469,9 @@ UPDATE machine_registry SET machine_id_hint = ?
 	}
 	if err := recordWorkloadObservationWitnessTx(tx, machineID, verdict, receivedAt,
 		evidenceAt, b.OpenClaw.Present, runningVersion, b.WorkloadPolicyToken, policyValid); err != nil {
+		return err
+	}
+	if err := ai.record(tx, machineID, recv); err != nil {
 		return err
 	}
 
@@ -3593,6 +3614,9 @@ SELECT COUNT(DISTINCT agent_started_at), COUNT(agent_started_at) FROM machine_ch
 	sort.Slice(f.Credentials, func(i, j int) bool {
 		return f.Credentials[i].Provider < f.Credentials[j].Provider
 	})
+	if f.AIPolicy, err = s.aiPolicyFacts(machineID); err != nil {
+		return state.Facts{}, fmt.Errorf("store: ai policy facts: %w", err)
+	}
 	return f, nil
 }
 

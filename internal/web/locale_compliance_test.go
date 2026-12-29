@@ -85,7 +85,9 @@ func complianceLanguagePages(t *testing.T, acceptLanguage string) []complianceLa
 		"rule_agent_version": {"on"}, "agent_version": {"0.1.0"},
 		"rule_disk_free_min_percent": {"on"}, "min_free_percent": {"10"},
 		"rule_settings_applied": {"on"}, "rule_jobs_enabled": {"on"},
-		"action_block_jobs": {"on"}, "grace_block_jobs": {"3600"},
+		"rule_ai_policy_delivered": {"on"}, "rule_ai_policy_in_effect": {"on"},
+		"rule_software_assignment": {"on"},
+		"action_block_jobs":        {"on"}, "grace_block_jobs": {"3600"},
 	}
 	publishCompliancePolicyWeb(t, s, "job-floor", rules, "locale")
 	assignCompliancePolicyWeb(t, s, "machine", odd, "job-floor", 1, "locale")
@@ -114,6 +116,14 @@ func complianceLanguagePages(t *testing.T, acceptLanguage string) []complianceLa
 			localized("compliance.finding.version_malformed", "0.1.0"),
 			localized("compliance.finding.disk_missing"),
 			localized("compliance.finding.jobs_missing"),
+			localized("compliance.finding.software_unassigned"),
+			localized("compliance.rule.software_assignment"),
+			localized("compliance.rule.software_assignment.help"),
+			localized("compliance.rule.ai_policy_delivered"),
+			localized("compliance.rule.ai_policy_delivered.help"),
+			localized("compliance.rule.ai_policy_in_effect"),
+			localized("compliance.rule.ai_policy_in_effect.help"),
+			localized("compliance.finding.ai_role_unassigned"),
 			localized("compliance.source.channel"),
 			localized("compliance.rule.checkin_max_age"),
 			localized("compliance.action.block_jobs"),
@@ -170,6 +180,14 @@ func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 		f.EverCheckedIn = true
 		return f
 	}
+	software := compliance.Rule{Kind: compliance.RuleSoftwareAssignment}
+	observed := func(states ...string) compliance.Facts {
+		facts := compliance.Facts{EverCheckedIn: true, SoftwareLoaded: true}
+		for i, state := range states {
+			facts.Software = append(facts.Software, compliance.SoftwareFact{Resource: fmt.Sprint(i), State: state})
+		}
+		return facts
+	}
 	cases := []struct {
 		rule  compliance.Rule
 		facts compliance.Facts
@@ -190,6 +208,15 @@ func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 		{compliance.Rule{Kind: compliance.RuleJobsEnabled}, reported(compliance.Facts{})},
 		{compliance.Rule{Kind: compliance.RuleJobsEnabled}, reported(compliance.Facts{JobsEnabled: &yes})},
 		{compliance.Rule{Kind: compliance.RuleJobsEnabled}, reported(compliance.Facts{JobsEnabled: &no})},
+		{software, reported(compliance.Facts{})},
+		{software, observed()},
+		{software, observed("removed")},
+		{software, observed("matches", "assigned_no_version")},
+		{software, observed("absent")},
+		{software, observed("matches", "incomparable")},
+		{software, observed("absent", "assigned_older", "matches")},
+		{software, observed("unobserved")},
+		{software, observed("unreported", "observed_no_version")},
 		{compliance.Rule{Kind: "rule_from_a_newer_hub"}, reported(compliance.Facts{})},
 	}
 	seen := map[compliance.Finding]bool{}
@@ -199,7 +226,7 @@ func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 			seen[result.Finding] = true
 			shown := operator.ComplianceRuleResult{
 				Finding: result.Finding, Rule: result.Rule, Observed: result.Observed,
-				ReportedVersion: result.ReportedVersion, Detail: result.Detail,
+				SoftwareTotal: result.SoftwareTotal, ReportedVersion: result.ReportedVersion, Detail: result.Detail,
 			}
 			text := complianceFindingText(shown)
 			if got, err := text.render(navigationLocaleEnglish); err != nil || got != result.Detail {
@@ -211,6 +238,7 @@ func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 			}
 		}
 	}
+	checkAIPolicyFindings(t, seen)
 	for finding := range complianceFindingTextIDs {
 		if !seen[finding] {
 			t.Errorf("no case reaches finding %s", finding)
@@ -219,6 +247,51 @@ func TestComplianceFindingsSayWhatTheRuleDetailSays(t *testing.T) {
 	for finding := range seen {
 		if _, ok := complianceFindingTextIDs[finding]; !ok {
 			t.Errorf("finding %s has no catalog text", finding)
+		}
+	}
+}
+
+// AI findings use short board text even when the API includes an error or age.
+func checkAIPolicyFindings(t *testing.T, seen map[compliance.Finding]bool) {
+	t.Helper()
+	const (
+		delivered = compliance.RuleAIPolicyDelivered
+		effect    = compliance.RuleAIPolicyInEffect
+	)
+	for _, tc := range []struct {
+		kind    compliance.RuleKind
+		fact    compliance.AIPolicyFact
+		id      string
+		english string
+	}{
+		{delivered, compliance.AIPolicyFact{}, "ai_policy_unmeasured", "The AI policy is not measured"},
+		{delivered, compliance.AIPolicyFact{Delivered: "none"}, "ai_role_unassigned", "No AI role is assigned"},
+		{delivered, compliance.AIPolicyFact{Delivered: "agent_update_required"}, "ai_policy_unsupported", "The agent on this device needs an update"},
+		{delivered, compliance.AIPolicyFact{Delivered: "monitor_only"}, "ai_policy_monitor_only", "The device is monitor-only"},
+		{delivered, compliance.AIPolicyFact{Delivered: "pending"}, "ai_policy_unissued", "The AI policy is not issued"},
+		{delivered, compliance.AIPolicyFact{Issued: true, CheckinInterval: time.Minute}, "ai_policy_pending", "Waiting for the device to report"},
+		{delivered, compliance.AIPolicyFact{Issued: true, CheckinInterval: time.Minute, IssueAge: 2 * time.Minute},
+			"ai_policy_pending.late", "The device has not reported it in time"},
+		{delivered, compliance.AIPolicyFact{Delivered: "delivered"}, "ai_policy_delivered", "The device holds the assigned AI policy"},
+		{delivered, compliance.AIPolicyFact{Delivered: "rejected", DeliveredError: "expired"}, "ai_policy_rejected", "The device rejected the AI policy"},
+		{effect, compliance.AIPolicyFact{Role: "client", InEffect: true}, "ai_policy_in_effect", "The AI policy is in effect"},
+		{effect, compliance.AIPolicyFact{Role: "client", Applied: "helper_not_installed"}, "ai_helper_missing", "The policy helper is not installed"},
+		{effect, compliance.AIPolicyFact{Role: "client", Applied: "problem", AppliedError: "partial"},
+			"ai_policy_not_applied", "The policy helper has not applied the AI policy"},
+		{effect, compliance.AIPolicyFact{Role: "client", Checked: "problem"}, "ai_file_problem", "A managed file does not match the AI policy"},
+	} {
+		p := compliance.Policy{SchemaVersion: compliance.SchemaVersion, Rules: []compliance.Rule{{Kind: tc.kind}}}
+		f := compliance.Facts{EverCheckedIn: true, AIPolicyLoaded: tc.id != "ai_policy_unmeasured", AIPolicy: tc.fact}
+		r := compliance.Evaluate(p, f)[0]
+		seen[r.Finding] = true
+		text := complianceFindingText(operator.ComplianceRuleResult{Rule: r.Rule, Finding: r.Finding, Outcome: r.Outcome, Observed: r.Observed})
+		id := "compliance.finding." + tc.id
+		if text.ID != id || mustTextOf(t, text, navigationLocaleEnglish) != tc.english {
+			t.Errorf("%s: got %+v, want %q", id, text, tc.english)
+		}
+		zh := mustTextOf(t, text, navigationLocaleTraditionalChinese)
+		if zh != mustText(t, navigationLocaleTraditionalChinese, id) || strings.IndexFunc(zh, func(r rune) bool { return unicode.Is(unicode.Han, r) }) < 0 {
+			t.Errorf("%s in Traditional Chinese = %q", id, zh)
 		}
 	}
 }
@@ -246,6 +319,9 @@ func TestComplianceAndConfigurationLabelsKeepTheDomainWords(t *testing.T) {
 		{Kind: compliance.RuleDiskFreeMinPercent, MinFreePercent: 15},
 		{Kind: compliance.RuleSettingsApplied},
 		{Kind: compliance.RuleJobsEnabled},
+		{Kind: compliance.RuleSoftwareAssignment},
+		{Kind: compliance.RuleAIPolicyDelivered},
+		{Kind: compliance.RuleAIPolicyInEffect},
 	} {
 		want := compliance.RuleBound(rule)
 		bound := complianceRuleBound(rule)

@@ -117,7 +117,7 @@ func TestMessageCatalog(t *testing.T) {
 
 // localizedPartials are templates that a localized page includes. They are
 // not pages of their own, so they are not in localizedTemplates.
-var localizedPartials = []string{"machines_index.html", "disk_setup.html", "update_ring_pause_deployments.html"}
+var localizedPartials = []string{"ai_policy_parts.html", "machines_index.html", "disk_setup.html", "update_ring_pause_deployments.html"}
 
 // TestLocalizedTemplatesTakeEveryWordFromTheCatalog fails for a word typed
 // into the markup of the shell or of a localized page. Such a word renders in
@@ -205,12 +205,13 @@ var chineseCatalogEnglishWords = map[string]bool{
 	"bat-server": true, "clawctl": true, "clawctl-agent": true, "hub": true, "openclaw": true, "openclaw-gateway": true,
 	"Canary": true, "canary": true, "Stable": true, "stable": true,
 	"Cloudflare": true, "OAuth": true, "SQLite": true, "Tunnel": true, "Tailscale": true, "Tailnet": true, "tailnet": true, "Telegram": true,
-	"Linux": true, "macOS": true, "Windows": true, "Node": true, "node": true, "npm": true,
+	"Linux": true, "macOS": true, "Windows": true, "PowerShell": true, "Node": true, "node": true, "npm": true,
 	"Cron": true, "KillMode": true, "User-Agent": true, "active": true, "cgroup": true, "crash-loop": true,
 	"current": true, "drop-in": true, "linger": true, "machine-id": true, "memcg": true, "none": true,
 	"noop": true, "oomd": true, "root": true, "socket": true, "stderr": true, "stdout": true, "sudo": true,
 	"sudoers": true, "systemd": true, "systemctl": true, "daemon-reload": true, "true": true, "user": true, "local": true,
 	"LaunchAgent": true, "launchd": true,
+	"clawctl-policy-helper": true, "enable": true, "status": true,
 	"Bitwarden": true, "Secrets": true, "Manager": true, "bws": true, "Wi-Fi": true, "unattended-upgrades": true, "service": true,
 	"Docker": true, "Cargo": true, "uv": true, "MiB": true, "inode": true, "Discord": true, "Webhook": true, "env": true,
 	"direct-db-cli": true, "fast-fleet": true, "fleet-floor": true, "operator-api": true,

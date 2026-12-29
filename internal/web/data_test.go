@@ -115,34 +115,6 @@ func TestTheDisclosurePageFollowsAShortenedRetention(t *testing.T) {
 	}
 }
 
-func TestDisclosurePagesUsePublishedUsagePeriods(t *testing.T) {
-	s, st := newServer(t)
-	id := onlineMachine(t, st, "inventory")
-	p := store.DefaultUsagePolicy()
-	p.DailyRetentionDays, p.WindowRetentionDays, p.SessionRetentionDays = 125, 16, 47
-	digest, err := store.UsagePolicyPreviewDigest("usage", 0, p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	audit := store.AuditEntry{AuthSubject: "human-admin", AuthMethod: "local-account-session", AuthCapability: "admin", AuthDecision: "AUTHORIZED"}
-	if _, err := st.PublishUsagePolicy("usage", 0, p, digest, audit); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"/tenant/data", "/machines/" + id + "/data"} {
-		for lang, periods := range map[string][]string{
-			"en":      {"125 days", "16 days", "47 days", "47 days after the scheduled reopening time"},
-			"zh-Hant": {"125 天", "16 天", "47 天", "預定重新開啟時間過後 47 天"},
-		} {
-			body := getInLanguage(t, s, path, lang)
-			for _, period := range periods {
-				if strings.Count(body, period) < 2 {
-					t.Errorf("%s %s missing %q in both usage rows", path, lang, period)
-				}
-			}
-		}
-	}
-}
-
 func TestTheDisclosurePageRefusesAQuery(t *testing.T) {
 	s, _ := newServer(t)
 	if rec := webRequest(t, s, "/tenant/data?days=7"); rec.Code != http.StatusBadRequest {

@@ -16,27 +16,12 @@ func TestAgentUnitMakesManagedRuntimeStateWritable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// "-" lets the unit start when an OpenClaw path is absent; the agent's own
-	// three paths stay required.
-	want := []byte("\nReadWritePaths=@@CLAWCTL_AGENT_HOME@@/.config/clawctl -@@CLAWCTL_AGENT_HOME@@/.config/systemd/user/openclaw-gateway.service.d @@CLAWCTL_AGENT_HOME@@/.cache/clawctl @@CLAWCTL_AGENT_HOME@@/.local/share/clawctl -@@CLAWCTL_AGENT_HOME@@/.openclaw\n")
+	// One mount: an approved quarantine renames items inside the home into
+	// ~/.local/state/ai-intune/quarantine, and a rename across mounts fails.
+	want := []byte("\nReadWritePaths=@@CLAWCTL_AGENT_HOME@@\n")
 	if !bytes.Contains(raw, want) {
 		t.Fatalf("agent unit missing exact managed runtime write path: %s", want)
 	}
-}
-
-func TestAgentUnitMakesScriptCacheWritable(t *testing.T) {
-	raw := unitDirectives(t, "../../ops/clawctl-agent.service")
-	for _, line := range bytes.Split(raw, []byte("\n")) {
-		if !bytes.HasPrefix(line, []byte("ReadWritePaths=")) {
-			continue
-		}
-		for _, path := range bytes.Fields(bytes.TrimPrefix(line, []byte("ReadWritePaths="))) {
-			if string(path) == "@@CLAWCTL_AGENT_HOME@@/.cache/clawctl" {
-				return
-			}
-		}
-	}
-	t.Fatal("agent unit must allow writing HOME/.cache/clawctl for private script directories")
 }
 
 func TestAgentUnitIsRenderedAsAnUnprivilegedSystemService(t *testing.T) {

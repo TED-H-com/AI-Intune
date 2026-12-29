@@ -79,6 +79,7 @@ var allAuditActions = [...]AuditAction{
 	AuditVerificationAssign,
 	AuditSettingPolicy,
 	AuditSettingAssign,
+	AuditAIRolePublish, AuditAIRoleAssign, AuditAIFileRestore,
 	AuditCompliancePolicy,
 	AuditComplianceAssign,
 	AuditMaintenanceProfile,
@@ -89,7 +90,7 @@ var allAuditActions = [...]AuditAction{
 	AuditAgentCredentialRotate, AuditAgentCredentialRevoke, AuditAgentCredentialIssue, AuditAgentCredentialSwitch,
 	AuditPackageRemoval,
 	AuditOperatorDenied,
-	AuditUsagePolicyApply, AuditDiskPolicyPreview, AuditDiskPolicyApply, AuditOpsApproval,
+	AuditDiskPolicyPreview, AuditDiskPolicyApply, AuditOpsApproval,
 	AuditHubUserCreated, AuditHubUserDisabled, AuditHubUserEnabled, AuditHubUserRenamed, AuditHubUserEmailChanged, AuditHubUserRoleChanged,
 	AuditHubGuessing, AuditHubSetup, AuditHubLoginOK, AuditHubLoginFailed, AuditHubLockout, AuditHubLogout, AuditHubPasswordChanged,
 	AuditMFAEnabled, AuditMFADisabled, AuditMFAFailed, AuditRecoveryCodeUsed, AuditRecoveryCodesRegenerated,
@@ -104,6 +105,7 @@ var allAuditActions = [...]AuditAction{
 	AuditServiceTokenRequest, AuditServiceTokenHermesPresetMigrate, AuditChatCommand,
 	AuditChatApprovalRequest, AuditChatApprovalApprove, AuditChatApprovalDeny,
 	AuditOfflineAlertSettings,
+	AuditUsageAlertSettings,
 }
 
 // AuditActions returns a copy so callers cannot mutate validation or cursor

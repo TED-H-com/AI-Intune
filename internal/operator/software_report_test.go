@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/internal/installstate"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -245,7 +246,7 @@ func TestTheNewestVersionIsCountedNumericallyNotAsAString(t *testing.T) {
 		{"空字串比不出來", "", "1.0.0", 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := compareSoftwareVersions(tc.a, tc.b)
+			got, ok := installstate.CompareVersions(tc.a, tc.b)
 			if ok != tc.comparable || (ok && got != tc.want) {
 				t.Fatalf("compare(%q,%q)=(%d,%v) want (%d,%v)",
 					tc.a, tc.b, got, ok, tc.want, tc.comparable)

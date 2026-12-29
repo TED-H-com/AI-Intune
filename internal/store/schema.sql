@@ -1905,81 +1905,6 @@ CREATE TABLE IF NOT EXISTS disk_canary_days (
 CREATE INDEX IF NOT EXISTS disk_alert_banner_open ON disk_alerts(severity) WHERE cleared_at IS NULL;
 CREATE INDEX IF NOT EXISTS disk_canary_retention ON disk_canary_days(day);
 
--- U-01: latest complete per-file contributions. Rewrites replace, never add twice.
-CREATE TABLE IF NOT EXISTS usage_files (
- machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id), file_hmac TEXT NOT NULL,
- generation INTEGER NOT NULL CHECK(generation>=0), offset_to INTEGER NOT NULL CHECK(offset_to>=0),
- digest TEXT NOT NULL, PRIMARY KEY(machine_id,file_hmac)
-);
-CREATE TABLE IF NOT EXISTS usage_accounts (
- account_id TEXT NOT NULL, machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id),
- provider TEXT NOT NULL, plan TEXT NOT NULL, discovery_source TEXT NOT NULL,
- last_seen TEXT NOT NULL, last_seen_ns INTEGER NOT NULL, conflict INTEGER NOT NULL DEFAULT 0, pinned_plan TEXT,
- PRIMARY KEY(account_id,machine_id)
-);
-CREATE TABLE IF NOT EXISTS usage_daily (
- machine_id TEXT NOT NULL, file_hmac TEXT NOT NULL, tool TEXT NOT NULL, account_id TEXT NOT NULL,
- model TEXT NOT NULL, effort TEXT NOT NULL, effort_source TEXT NOT NULL, source_type TEXT NOT NULL,
- day TEXT NOT NULL, project_hmac TEXT NOT NULL DEFAULT '', metrics TEXT NOT NULL,
- PRIMARY KEY(machine_id,file_hmac,tool,account_id,model,effort,effort_source,source_type,day,project_hmac),
- FOREIGN KEY(machine_id,file_hmac) REFERENCES usage_files(machine_id,file_hmac) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS usage_daily_account ON usage_daily(account_id,day);
-CREATE TABLE IF NOT EXISTS usage_window (
- machine_id TEXT NOT NULL, file_hmac TEXT NOT NULL, tool TEXT NOT NULL, account_id TEXT NOT NULL,
- model TEXT NOT NULL, effort TEXT NOT NULL, effort_source TEXT NOT NULL, source_type TEXT NOT NULL,
- hour TEXT NOT NULL, project_hmac TEXT NOT NULL DEFAULT '', metrics TEXT NOT NULL,
- PRIMARY KEY(machine_id,file_hmac,tool,account_id,model,effort,effort_source,source_type,hour,project_hmac),
- FOREIGN KEY(machine_id,file_hmac) REFERENCES usage_files(machine_id,file_hmac) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS usage_window_account ON usage_window(account_id,hour);
-CREATE TABLE IF NOT EXISTS usage_sessions (
- machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id), session_hmac TEXT NOT NULL,
- body TEXT NOT NULL, updated_at TEXT NOT NULL, end_ns INTEGER NOT NULL, PRIMARY KEY(machine_id,session_hmac)
-);
-CREATE TABLE IF NOT EXISTS usage_jobs (
- machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id), fingerprint TEXT NOT NULL,
- day TEXT NOT NULL, body TEXT NOT NULL, last_seen_ns INTEGER NOT NULL, PRIMARY KEY(machine_id,fingerprint,day)
-);
-CREATE TABLE IF NOT EXISTS usage_recommendations (
- id TEXT PRIMARY KEY, rule_id TEXT NOT NULL, rule_version INTEGER NOT NULL CHECK(rule_version>0),
- machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id), scope TEXT NOT NULL,
- scope_hmac TEXT NOT NULL, evidence_digest TEXT NOT NULL, evidence_start TEXT NOT NULL, evidence_end TEXT NOT NULL,
- est_savings_tokens INTEGER NOT NULL CHECK(est_savings_tokens>=0), est_savings_usd REAL NOT NULL CHECK(est_savings_usd>=0),
- confidence TEXT NOT NULL CHECK(confidence IN ('high','medium','low')),
- state TEXT NOT NULL CHECK(state IN ('open','approved','dismissed','snoozed','expired','superseded')),
- reopen_at TEXT, proposer TEXT NOT NULL, created_at TEXT NOT NULL,
- UNIQUE(rule_id,rule_version,machine_id,scope,scope_hmac,evidence_digest)
-);
-CREATE TABLE IF NOT EXISTS usage_upload_receipts (
- machine_id TEXT NOT NULL, file_hmac TEXT NOT NULL, generation INTEGER NOT NULL,
- offset_from INTEGER NOT NULL, offset_to INTEGER NOT NULL, digest TEXT NOT NULL, received_at TEXT NOT NULL,
- PRIMARY KEY(machine_id,file_hmac,generation,offset_from,offset_to),
- FOREIGN KEY(machine_id,file_hmac) REFERENCES usage_files(machine_id,file_hmac) ON DELETE CASCADE
-);
-CREATE TRIGGER IF NOT EXISTS usage_recommendation_evidence_immutable
- BEFORE UPDATE OF id,rule_id,rule_version,machine_id,scope,scope_hmac,evidence_digest,evidence_start,evidence_end,est_savings_tokens,est_savings_usd,confidence,proposer,created_at ON usage_recommendations
- BEGIN SELECT RAISE(ABORT,'immutable usage recommendation evidence'); END;
-CREATE TRIGGER IF NOT EXISTS usage_recommendation_state_transition BEFORE UPDATE OF state ON usage_recommendations
- WHEN NOT (NEW.state=OLD.state OR
- (OLD.state='open' AND NEW.state IN ('approved','dismissed','snoozed','expired','superseded')) OR
- (OLD.state='snoozed' AND NEW.state IN ('open','expired','superseded')))
- BEGIN SELECT RAISE(ABORT,'invalid usage recommendation transition'); END;
-
--- Separate lifecycle identities preserve every prior approval receipt.
-CREATE TABLE IF NOT EXISTS usage_recommendation_cycles (
- recommendation_id TEXT PRIMARY KEY REFERENCES usage_recommendations(id) ON DELETE CASCADE,
- generation INTEGER NOT NULL CHECK(generation>0), approval_id TEXT NOT NULL UNIQUE
-);
-CREATE TRIGGER IF NOT EXISTS usage_recommendation_reopen_cycle
- AFTER UPDATE OF state ON usage_recommendations
- WHEN OLD.state='snoozed' AND NEW.state='open'
- BEGIN
- INSERT INTO usage_recommendation_cycles VALUES (NEW.id,1,NEW.id || ':reopen:1')
- ON CONFLICT(recommendation_id) DO UPDATE SET
- generation=generation+1, approval_id=NEW.id || ':reopen:' || (generation+1);
- END;
-
 -- Outbound channel configuration contains credential references only.
 CREATE TABLE IF NOT EXISTS outbound_channels (
  id TEXT PRIMARY KEY, kind TEXT NOT NULL,
@@ -2243,3 +2168,178 @@ BEGIN
 END;
 INSERT INTO finding_closures SELECT * FROM finding_closure_values
  WHERE item_id NOT IN (SELECT item_id FROM finding_closures);
+
+-- Immutable AI role revisions, scope history and signed check-in issues.
+CREATE TABLE IF NOT EXISTS ai_roles (
+  role TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0),
+  body TEXT NOT NULL, digest TEXT NOT NULL,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY(role, revision)
+);
+CREATE TABLE IF NOT EXISTS ai_role_assignments (
+  scope_type TEXT NOT NULL CHECK(scope_type IN ('machine','channel')),
+  scope_id TEXT NOT NULL,
+  assignment_revision INTEGER NOT NULL CHECK(assignment_revision>0),
+  mode TEXT NOT NULL CHECK(mode IN ('role','none','inherit')),
+  role TEXT, role_revision INTEGER,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL, superseded_at TEXT,
+  PRIMARY KEY(scope_type, scope_id, assignment_revision),
+  FOREIGN KEY(role, role_revision) REFERENCES ai_roles(role, revision),
+  CHECK((mode='role') = (role IS NOT NULL AND role_revision IS NOT NULL)),
+  CHECK(mode!='inherit' OR scope_type='machine')
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ai_role_assignment_current
+  ON ai_role_assignments(scope_type, scope_id) WHERE superseded_at IS NULL;
+CREATE TABLE IF NOT EXISTS ai_policy_issues (
+  machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id) ON DELETE CASCADE,
+  issue_revision INTEGER NOT NULL CHECK(issue_revision>0),
+  payload TEXT NOT NULL, signature TEXT NOT NULL, envelope_digest TEXT NOT NULL,
+  execution TEXT NOT NULL CHECK(execution IN ('managed','monitor_only')),
+  role TEXT, role_revision INTEGER NOT NULL, role_digest TEXT NOT NULL,
+  scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, assignment_revision INTEGER NOT NULL,
+  issued_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+  PRIMARY KEY(machine_id, issue_revision)
+);
+CREATE INDEX IF NOT EXISTS ai_policy_issues_digest ON ai_policy_issues(machine_id, envelope_digest);
+CREATE TABLE IF NOT EXISTS ai_policy_machine_state (
+  machine_id TEXT PRIMARY KEY REFERENCES machine_registry(machine_id) ON DELETE CASCADE,
+  capability INTEGER NOT NULL DEFAULT 0,
+  reported_digest TEXT NOT NULL DEFAULT '', reported_state TEXT NOT NULL DEFAULT '',
+  reported_error TEXT NOT NULL DEFAULT '', reported_rejected_digest TEXT NOT NULL DEFAULT '',
+  reported_at TEXT,
+  apply_json TEXT NOT NULL DEFAULT '', apply_key TEXT NOT NULL DEFAULT '',
+  apply_received_at TEXT, apply_since TEXT,
+  check_json TEXT NOT NULL DEFAULT '', check_received_at TEXT, check_since TEXT,
+  usage_receiver TEXT NOT NULL DEFAULT '', usage_receiver_at TEXT
+);
+CREATE TABLE IF NOT EXISTS ai_file_restores (
+  restore_id TEXT PRIMARY KEY,
+  machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id) ON DELETE CASCADE,
+  file_id TEXT NOT NULL,
+  operation TEXT NOT NULL CHECK(operation IN ('restore','takeover','recreate')),
+  precondition TEXT NOT NULL, target_digest TEXT NOT NULL,
+  issue_revision INTEGER NOT NULL CHECK(issue_revision>0),
+  role TEXT NOT NULL, role_revision INTEGER NOT NULL, role_digest TEXT NOT NULL,
+  tuple_digest TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL, deadline TEXT NOT NULL,
+  job_id TEXT NOT NULL UNIQUE REFERENCES jobs(job_id),
+  outcome TEXT, finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ai_file_restores_machine ON ai_file_restores(machine_id, created_at);
+CREATE TRIGGER IF NOT EXISTS ai_file_restore_immutable BEFORE UPDATE ON ai_file_restores
+WHEN OLD.outcome IS NOT NULL
+  OR NEW.restore_id IS NOT OLD.restore_id OR NEW.machine_id IS NOT OLD.machine_id
+  OR NEW.file_id IS NOT OLD.file_id OR NEW.operation IS NOT OLD.operation
+  OR NEW.precondition IS NOT OLD.precondition OR NEW.target_digest IS NOT OLD.target_digest
+  OR NEW.issue_revision IS NOT OLD.issue_revision OR NEW.role IS NOT OLD.role
+  OR NEW.role_revision IS NOT OLD.role_revision OR NEW.role_digest IS NOT OLD.role_digest
+  OR NEW.tuple_digest IS NOT OLD.tuple_digest OR NEW.actor IS NOT OLD.actor
+  OR NEW.created_at IS NOT OLD.created_at OR NEW.deadline IS NOT OLD.deadline
+  OR NEW.job_id IS NOT OLD.job_id
+BEGIN SELECT RAISE(ABORT, 'immutable AI file restore'); END;
+
+CREATE TRIGGER IF NOT EXISTS ai_file_restore_outcome AFTER UPDATE OF state ON jobs
+WHEN NEW.state IN ('succeeded','failed','rejected','lease_expired','manual_intervention')
+ AND OLD.state NOT IN ('succeeded','failed','rejected','lease_expired','manual_intervention')
+BEGIN
+  UPDATE ai_file_restores SET outcome = COALESCE((
+    SELECT CASE WHEN stdout_excerpt IN (
+      'alias','assignment_changed','concurrent_change','grant_expired','grant_invalid',
+      'grant_unavailable','helper_not_installed','helper_timeout','monitor_only','no_role',
+      'not_needed','not_regular','parse_failed','precondition_changed','restored','symlink',
+      'target_changed','too_large','unreadable','unsafe_permissions','write_failed'
+    ) THEN stdout_excerpt ELSE 'invalid_report' END
+    FROM verification_results
+    WHERE job_id=NEW.job_id AND machine_id=NEW.machine_id AND rule_id='ai_file_restore'
+      AND producer_kind='executor_agent' AND evidence_role='executor' AND authority='machine_bearer_lease'
+  ), CASE NEW.state WHEN 'rejected' THEN 'job_rejected'
+                   WHEN 'lease_expired' THEN 'lease_expired' ELSE 'job_failed' END),
+  finished_at = NEW.terminal_at WHERE job_id=NEW.job_id AND outcome IS NULL;
+END;
+
+CREATE TRIGGER IF NOT EXISTS ai_role_immutable BEFORE UPDATE ON ai_roles
+BEGIN SELECT RAISE(ABORT, 'immutable AI role'); END;
+CREATE TRIGGER IF NOT EXISTS ai_issue_immutable BEFORE UPDATE ON ai_policy_issues
+BEGIN SELECT RAISE(ABORT, 'immutable AI issue'); END;
+CREATE TRIGGER IF NOT EXISTS ai_assignment_immutable BEFORE UPDATE OF
+  scope_type,scope_id,assignment_revision,mode,role,role_revision,created_by,created_at ON ai_role_assignments
+BEGIN SELECT RAISE(ABORT, 'immutable AI assignment'); END;
+CREATE TRIGGER IF NOT EXISTS ai_assignment_machine_delete AFTER DELETE ON machine_registry
+BEGIN DELETE FROM ai_role_assignments WHERE scope_type='machine' AND scope_id=OLD.machine_id; END;
+
+-- One receipt per machine, source and batch sequence. received_at is the Hub clock.
+CREATE TABLE IF NOT EXISTS ai_usage_batches (
+  machine_id   TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  source       TEXT NOT NULL CHECK (source IN ('claude-code-otel')),
+  batch_seq    INTEGER NOT NULL CHECK (batch_seq > 0),
+  batch_digest TEXT NOT NULL,
+  received_at  TEXT NOT NULL,
+  record_count INTEGER NOT NULL CHECK (record_count BETWEEN 1 AND 500),
+  PRIMARY KEY (machine_id, source, batch_seq)
+);
+CREATE INDEX IF NOT EXISTS ix_ai_usage_batches_prune ON ai_usage_batches(machine_id, received_at);
+
+-- One minute of model and session counts in a batch. received_at is the Hub clock.
+-- batch_seq has no foreign key so each table can age out on its own.
+CREATE TABLE IF NOT EXISTS ai_usage_windows (
+  machine_id     TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  source         TEXT NOT NULL CHECK (source IN ('claude-code-otel')),
+  batch_seq      INTEGER NOT NULL,
+  received_at    TEXT NOT NULL,
+  window_start   TEXT NOT NULL,
+  model          TEXT NOT NULL,
+  session_ref    TEXT NOT NULL,
+  input_uncached INTEGER NOT NULL CHECK (input_uncached >= 0),
+  cache_read     INTEGER NOT NULL CHECK (cache_read >= 0),
+  cache_write    INTEGER NOT NULL CHECK (cache_write >= 0),
+  output         INTEGER NOT NULL CHECK (output >= 0)
+);
+CREATE INDEX IF NOT EXISTS ix_ai_usage_windows_recent ON ai_usage_windows(machine_id, window_start);
+CREATE INDEX IF NOT EXISTS ix_ai_usage_windows_prune ON ai_usage_windows(machine_id, received_at);
+
+CREATE TABLE IF NOT EXISTS ai_usage_alert_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  day_zone TEXT NOT NULL,
+  daily_budget_tokens INTEGER CHECK (daily_budget_tokens BETWEEN 1 AND 1000000000000),
+  rate_15m_tokens INTEGER CHECK (rate_15m_tokens BETWEEN 1 AND 1000000000000),
+  stall_runs INTEGER NOT NULL CHECK (stall_runs BETWEEN 1 AND 20),
+  stall_failures INTEGER NOT NULL CHECK (stall_failures BETWEEN 1 AND 20),
+  stall_hours INTEGER NOT NULL CHECK (stall_hours BETWEEN 1 AND 168),
+  revision INTEGER NOT NULL CHECK (revision >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS ai_usage_alert_episodes (
+  episode_id TEXT PRIMARY KEY,
+  machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  light TEXT NOT NULL CHECK (light IN ('budget','rate','stall')),
+  subject TEXT NOT NULL,
+  opened_at TEXT NOT NULL,
+  value INTEGER NOT NULL,
+  threshold INTEGER NOT NULL,
+  runs INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0,
+  anchor_at TEXT NOT NULL DEFAULT '',
+  below_since TEXT NOT NULL DEFAULT '',
+  evaluated_at TEXT NOT NULL,
+  closed_at TEXT,
+  closed_reason TEXT CHECK (closed_reason IS NULL OR closed_reason IN
+    ('recovered','day_ended','light_off','threshold_changed','no_data','machine_retired')),
+  raise_delivered_at TEXT,
+  recovery_delivered_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_usage_alert_open
+  ON ai_usage_alert_episodes(machine_id, light, subject) WHERE closed_at IS NULL;
+CREATE INDEX IF NOT EXISTS ix_usage_alert_closed
+  ON ai_usage_alert_episodes(closed_at) WHERE closed_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS ai_usage_alert_reservations (
+  sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+  machine_id TEXT NOT NULL REFERENCES machine_registry(machine_id),
+  episode_id TEXT NOT NULL,
+  lane TEXT NOT NULL CHECK (lane IN ('raise','recovery')),
+  reserved_at TEXT NOT NULL,
+  completed INTEGER NOT NULL DEFAULT 0,
+  delivered INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_usage_alert_lane ON ai_usage_alert_reservations(episode_id, lane, reserved_at);
+CREATE INDEX IF NOT EXISTS ix_usage_alert_machine ON ai_usage_alert_reservations(machine_id, reserved_at);
+CREATE INDEX IF NOT EXISTS ix_usage_alert_reserved ON ai_usage_alert_reservations(reserved_at);

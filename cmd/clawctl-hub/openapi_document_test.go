@@ -26,6 +26,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/localauth"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/store"
@@ -269,7 +270,7 @@ A change is a pair of requests. The preview request changes nothing and returns 
 - Without a preview the apply returns 428 PREVIEW_REQUIRED. With a stale preview it returns 412.
 - The same Idempotency-Key with a different body returns 409 IDEMPOTENCY_CONFLICT.
 - A replay returns the recorded result with Idempotency-Replayed: true. A replayed rejection keeps its original error.
-- Request bodies are JSON objects of at most 64 KiB sent with Content-Type: application/json. Unknown fields, repeated fields and top-level null values are rejected with 400 BAD_REQUEST.
+- Request bodies are JSON objects of at most 64 KiB sent with Content-Type: application/json. Unknown fields and repeated fields are rejected with 400 BAD_REQUEST. Only the daily budget and rate thresholds in usage alert settings accept null.
 - Browser writes must come from the Hub's own origin; other origins get 403 CROSS_ORIGIN_REQUEST.
 
 ## Errors
@@ -335,6 +336,39 @@ func buildOpenAPIOperation(schemas *openAPISchemas, op openAPIOperation, policy 
 		body := op.BodySchema
 		if body == nil {
 			body = schemas.request(reflect.TypeOf(op.Body))
+			switch op.Body.(type) {
+			case store.UsageAlertValues, store.UsageAlertSettingsRequest:
+				op.BodyDescription = "Send all six settings. Set daily_budget_tokens or rate_15m_tokens to null to turn that light off."
+				required := []string{"day_zone", "daily_budget_tokens", "rate_15m_tokens", "stall_runs", "stall_failures", "stall_hours"}
+				if op.Success.apply() {
+					required = append(required, "expected_revision", "preview_digest", "reason", "confirm")
+				}
+				body["required"] = required
+				props := body["properties"].(map[string]any)
+				for _, name := range []string{"daily_budget_tokens", "rate_15m_tokens"} {
+					props[name] = map[string]any{"type": []string{"integer", "null"}, "minimum": 1, "maximum": store.UsageAlertTokenMax}
+				}
+			case store.AIRoleRequest:
+				draft := schemas.request(reflect.TypeFor[aipolicy.Role]())
+				fields := draft["properties"].(map[string]any)
+				fields["revision"].(map[string]any)["const"] = 0
+				fields["schema"].(map[string]any)["const"] = aipolicy.RoleSchema
+				draft["required"] = []string{"schema", "role"}
+				body["properties"].(map[string]any)["draft"] = draft
+				body["required"] = []string{"draft"}
+				if op.Success.apply() {
+					body["required"] = []string{"draft", "expected_revision", "preview_digest"}
+				}
+			case store.AIAssignmentRequest:
+				fields := body["properties"].(map[string]any)
+				fields["scope_type"].(map[string]any)["enum"] = []string{"machine", "channel"}
+				fields["mode"].(map[string]any)["enum"] = []string{"role", "none", "inherit"}
+				required := []string{"scope_type", "scope_id", "mode"}
+				if op.Success.apply() {
+					required = append(required, "expected_assignment_revision", "preview_digest")
+				}
+				body["required"] = required
+			}
 		}
 		description := op.BodyDescription
 		if description == "" {
@@ -482,6 +516,7 @@ func openAPIServiceTokenRule(e serviceTokenEligibility) string {
 }
 
 var openAPIPathParamDescriptions = map[string]map[string]any{
+	"role":       {"description": "AI role name.", "schema": map[string]any{"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}},
 	"id":         {"description": "Identifier of the resource named by the path.", "schema": map[string]any{"type": "string", "minLength": 1}},
 	"machine_id": {"description": "Machine ID.", "schema": map[string]any{"type": "string", "minLength": 1}},
 	"sha256":     {"description": "Artifact SHA-256 digest as 64 lowercase hexadecimal characters.", "schema": map[string]any{"type": "string", "pattern": "^[0-9a-f]{64}$"}},
@@ -937,6 +972,8 @@ func (s *openAPISchemas) object(t reflect.Type, mode openAPISchemaMode) map[stri
 	}
 	schema := map[string]any{"type": "object", "properties": props}
 	switch t {
+	case reflect.TypeFor[store.UsageStallLight]():
+		props["jobs"] = withoutOpenAPINull(props["jobs"].(map[string]any))
 	case reflect.TypeFor[store.FindingTarget]():
 		schema["description"] = "In a preview, current_decision and active_until show the active decision and deadline now. In an applied receipt they show the state after the request. Reopening omits both fields. Only an applied receipt includes replaced_decision, and only if the request ended an active decision."
 	case reflect.TypeFor[operator.FindingStateError]():

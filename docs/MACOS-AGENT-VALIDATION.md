@@ -345,6 +345,20 @@ must still be there.
 The run prints an `openclaw:` line with the job IDs. It refuses a Mac where `ai.openclaw.gateway` is already loaded or
 port 18789 is taken, and unloads the job it installed if the run ends before the removal. The Linux and Windows legs do not run it.
 
+## AI policy helper in CI acceptance
+
+The `--keyed-installer --ai-policy` run uses the Hub's install command to install the policy helper and
+apply the `acceptance` role. It verifies that the administrator's Claude Code managed settings stay byte-for-byte
+unchanged until a restore grant authorizes takeover, then checks both MCP lists on disk and the Hub's **In effect**
+result. The `ai-policy:` lines record the LaunchDaemon state, run count and last exit code after the first apply
+and after takeover. They also record SIP status, flags on `/Library/Application Support` and its `ClaudeCode`
+directory, the settings file's owner, mode and flags before and after takeover, and the inbox owner and mode.
+The run measures the time from inbox delivery to helper result for the assignment, grant and revocation.
+Each must take at most 20 seconds. Revocation removes both MCP keys and the role file while preserving
+`permissions`. The run records both file results, uninstalls the helper with `--purge`, verifies that the job,
+plist, executable, configuration, state, status and inbox are gone and the Hub reports `not_installed`, then
+deletes the test settings file and the `ClaudeCode` directory if it created that directory.
+
 ## Real-machine profile acceptance
 
 On this checked-in Mac, preview a profile that contains only an exact Node runtime version,

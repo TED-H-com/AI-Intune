@@ -117,7 +117,7 @@ func windowsJobAllowed(raw string) bool {
 		return false
 	}
 	switch spec.Kind {
-	case "noop", model.DeviceSyncJobKind, model.CollectDiagnosticsJobKind:
+	case "noop", model.DeviceSyncJobKind, model.CollectDiagnosticsJobKind, model.AIFileRestoreJobKind:
 		return true
 	case model.PackageRemovalJobKind:
 		// A removal names its package; the adapter registry says on which

@@ -12,7 +12,7 @@ For the recommended local-admin + public HTTPS path, use the standalone [Autopil
 ### Locked architecture
 
 - Keep **clawctl-hub (Go + SQLite)** — do **not** rewrite to Vercel/Workers.
-- Docker Compose + volume `clawctl-data` for SQLite/state. `hub-data-init` sets that volume to uid **65532** (distroless nonroot) and mode **0700** before Hub starts, and seeds Linux agent bundles on first use.
+- Docker Compose + volume `clawctl-data` for SQLite/state. `hub-data-init` sets that volume to uid **65532** (distroless nonroot) and mode **0700** before Hub starts, and seeds agent bundles and policy helpers on first use.
 - **Operator auth = Tailscale app capabilities** (join a free tailnet; see [docs/OPERATOR-AUTH.md](../../docs/OPERATOR-AUTH.md)).
 - Optional **Cloudflare Tunnel** for experimental agent ingress only — Hub does **not** trust `X-Forwarded-*` for operator identity; operator UI stays on the Tailscale IP.
 - Storage split: SQLite = state and digests; optional R2/S3 = large blobs when configured; GitHub = code only.
@@ -33,9 +33,9 @@ For the recommended local-admin + public HTTPS path, use the standalone [Autopil
 1. Join Tailscale on the VPS; note `tailscale ip -4`.
 2. Save grants (`-view` / `-operate` / `-admin`) for that destination. See [docs/OPERATOR-AUTH.md#quick-start-english](../../docs/OPERATOR-AUTH.md#quick-start-english).
 3. `cp ops/docker/hub.env.example ops/docker/hub.env` and set `CLAWCTL_LISTEN` + `CLAWCTL_OPERATOR_CAPABILITY_PREFIX`.  
-   **Version note**: Env files are not shell-expanded, so `CLAWCTL_VERSION=$(git rev-parse --short HEAD)` inside `hub.env` is taken literally. Put the value printed by `git rev-parse --short HEAD` into `hub.env` (e.g. `CLAWCTL_VERSION=d217deb`), or `export CLAWCTL_VERSION="$(git rev-parse --short HEAD)"` in the shell before compose. Default `dev` or reusing a version never refreshes agent bundles in the volume. Always pass the git short SHA for real deploys.
+   **Version note**: Env files are not shell-expanded, so `CLAWCTL_VERSION=$(git rev-parse --short HEAD)` inside `hub.env` is taken literally. Put the value printed by `git rev-parse --short HEAD` into `hub.env` (e.g. `CLAWCTL_VERSION=d217deb`), or `export CLAWCTL_VERSION="$(git rev-parse --short HEAD)"` in the shell before compose. Default `dev` or reusing a version never refreshes agent bundles or policy helpers in the volume. Always pass the git short SHA for real deploys.
 4. `docker compose -f ops/docker/docker-compose.yml --env-file ops/docker/hub.env up -d --build`  
-   Build arg `CLAWCTL_VERSION` (default `dev`) is `main.version`. Hub requires both Linux bundles at `/var/lib/clawctl/agent-bootstrap/<that version>/`. The image builds them (`CGO_ENABLED=0`, amd64 and arm64) and `hub-data-init` copies them into the volume when that directory is absent. It does not replace an existing release.
+   Build arg `CLAWCTL_VERSION` (default `dev`) is `main.version`. Hub requires both Linux bundles at `/var/lib/clawctl/agent-bootstrap/<that version>/`. The [image seed](../../docs/DEPLOY-OSS.md#volume-owner-and-agent-bundles) contains agent bundles and separate policy helpers for Linux, macOS and Windows (amd64 and arm64), plus `SHA256SUMS`. The initializer copies them into the volume when that directory is absent. It does not replace an existing release.
 5. **First login**: Open `http://<CLAWCTL_LISTEN>/` from an authorized tailnet browser. Verify operator identity in the top bar. See [OPERATOR-AUTH quick start](../../docs/OPERATOR-AUTH.md#quick-start-english).
 6. **Enroll**: create ticket in UI → install agent on the machine → outbound check-in. To move existing agents to this Hub, see [docs/MOVE-AGENTS.md](../../docs/MOVE-AGENTS.md).
 7. Optional tunnel — extra compose file, not `--profile tunnel`. Compose v5 interpolates profile-disabled services, so the token must not live in `docker-compose.yml`.  
@@ -99,11 +99,11 @@ The Hub **does not trust** `X-Forwarded-*` or `Forwarded` for operator identity.
    # CLAWCTL_OPERATOR_CAPABILITY_PREFIX=example.com/cap/clawctl
    # CLAWCTL_VERSION=d217deb                  # hub.env is not shell-expanded; put the literal output of git rev-parse --short HEAD here, or run export CLAWCTL_VERSION="$(git rev-parse --short HEAD)" in the shell
    ```
-4. **Build and start** (from the repo root). `hub-data-init` first sets the volume `clawctl-data` to uid **65532** and mode **0700**, and on first start seeds the Linux agent bundles into `/var/lib/clawctl/agent-bootstrap/<version>/`. Only then does the Hub start:
+4. **Build and start** (from the repo root). `hub-data-init` first sets the volume `clawctl-data` to uid **65532** and mode **0700**, and on first start seeds the agent bundles and policy helpers into `/var/lib/clawctl/agent-bootstrap/<version>/`. Only then does the Hub start:
    ```bash
    docker compose -f ops/docker/docker-compose.yml --env-file ops/docker/hub.env up -d --build
    ```
-   The version comes from build arg `CLAWCTL_VERSION` (default `dev`), which is written both into the Hub's `main.version` and into the bundle directory name. At startup the Hub always reads the linux amd64 and arm64 bundles from `<db directory>/agent-bootstrap/<version>`; no other path can be set. Reusing the same version name does not overwrite the bundles already in the volume.
+   The version comes from build arg `CLAWCTL_VERSION` (default `dev`), which is written both into the Hub's `main.version` and into the bundle directory name. At startup the Hub loads the bundles and policy helpers from `<db directory>/agent-bootstrap/<version>`; no other path can be set. Reusing the same version name does not overwrite the files already in the volume.
 5. **First login**: From an **authorized tailnet device**, open `http://<CLAWCTL_LISTEN>/` and check that the top bar shows your login and capability.
 6. **Enroll the first device**: open an enrollment ticket in the UI → run the agent installer on the target device → the agent checks in outbound. To move existing endpoints to this Hub, see [docs/MOVE-AGENTS.md](../../docs/MOVE-AGENTS.md).
 7. (Optional) Cloudflare Tunnel. Do not use `--profile tunnel`: Compose v5 interpolates services whose profile is off, so a token in the main file would make every command fail. Put the token only in the overlay:

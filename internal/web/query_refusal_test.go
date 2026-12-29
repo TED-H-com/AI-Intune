@@ -102,6 +102,7 @@ var consoleQuerySamples = map[string]map[string]string{
 	"GET /machines/enrollment":       {"name": ""},
 	"GET /machines/host-profile":     {"saved": ""},
 	"GET /machines/join":             {"rejected": ""},
+	"GET /ai-policy/roles/{role}":    {"revision": "0"},
 	"GET /readiness":                 {"machine": "missing"},
 	"GET /machines/lifecycle":        {"cursor": "bad"},
 	"GET /updates":                   {"section": "bad", "cursor": "bad"},
@@ -114,6 +115,7 @@ var consoleQuerySamples = map[string]map[string]string{
 	"GET /checks":                    {"cursor": "bad", "target": ""},
 	"GET /reports/changes":           {"machine_id": " ", "kind": "bad", "subject": " ", "from": "bad", "to": "bad", "limit": "0", "cursor": "bad"},
 	"GET /reports/tickets":           {"days": "0", "provider_ref": " "},
+	"GET /reports/usage":             {"days": "07", "machine": "m"},
 	"GET /reports/errors":            {"since": "bad", "machine": "%repeat", "component": "%repeat", "cursor": "bad", "fingerprint": "bad"},
 	"GET /reports/errors/records":    {"since": "bad", "machine": "%repeat", "component": "%repeat", "fingerprint": "%repeat", "cursor": "bad"},
 	"GET /reports/updates":           {"ring": "bad", "held": "bad"},
@@ -170,7 +172,9 @@ func TestConsoleQueryCoverage(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := verifiedWebRequest(httptest.NewRequest("GET", u.Path+"?"+q.Encode(), nil), "example.com/cap/clawctl-admin")
 			mux.ServeHTTP(rec, req)
-			if rec.Code >= 400 && rec.Code < 500 {
+			if pattern == "GET /ai-policy/roles/{role}" {
+				checkAIRoleQueryRefusal(t, rec, q.Encode())
+			} else if rec.Code >= 400 && rec.Code < 500 {
 				if u.Path == errorRecordsPath {
 					if key == "cursor" {
 						checkErrorRecordRefusal(t, rec, path, "Open the first page", "")

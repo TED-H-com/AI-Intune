@@ -25,14 +25,12 @@ func retentionClientPreview(now time.Time) operator.RetentionPrunePreview {
 			{Table: "notifications", Older: now.Add(-30 * 24 * time.Hour)},
 			{Table: "finding_items", Older: now.Add(-90 * 24 * time.Hour)},
 			{Table: "finding_decisions", Older: now.Add(-90 * 24 * time.Hour)},
+			{Table: "ai_policy_issues", Older: now.Add(-90 * 24 * time.Hour)},
+			{Table: "ai_file_restores", Older: now.Add(-90 * 24 * time.Hour)},
+			{Table: "ai_usage_windows", Older: now.Add(-90 * 24 * time.Hour)},
+			{Table: "ai_usage_batches", Older: now.Add(-90 * 24 * time.Hour)},
 		},
 		TotalDeleted: 8, KeptNewest: 3, Confirmation: "DELETE 8 ROWS",
-	}
-	for _, spec := range []struct {
-		table string
-		days  int
-	}{{"usage_daily", 400}, {"usage_window", 30}, {"usage_sessions", 90}, {"usage_jobs", 90}, {"usage_accounts", 400}, {"usage_upload_receipts", 400}, {"usage_recommendations", 90}, {"ops_approvals", 90}} {
-		result.Counts = append(result.Counts, store.PruneCount{Table: spec.table, Older: now.Add(-time.Duration(spec.days) * 24 * time.Hour)})
 	}
 	copy := result
 	copy.PreviewDigest = ""
@@ -358,7 +356,7 @@ func TestRetentionClientTreatsAnOmittedEvaluationDifferentlyFromAZeroOne(t *test
 	}
 }
 
-func TestRetentionUsageCountsContractWithoutSockets(t *testing.T) {
+func TestRetentionCountsContractWithoutSockets(t *testing.T) {
 	now := time.Date(2026, 10, 13, 0, 0, 0, 0, time.UTC)
 	preview := retentionClientPreview(now)
 	if err := validateRetentionCounts(preview.Counts, now, preview.Policy, preview.TotalDeleted, preview.KeptNewest); err != nil {
@@ -367,19 +365,22 @@ func TestRetentionUsageCountsContractWithoutSockets(t *testing.T) {
 	for _, mutate := range []func([]store.PruneCount){
 		func(rows []store.PruneCount) { rows[5].Older = now.Add(-89 * 24 * time.Hour) },
 		func(rows []store.PruneCount) { rows[6].Older = now.Add(-91 * 24 * time.Hour) },
-		func(rows []store.PruneCount) { rows[7].Table = "usage_window" },
-		func(rows []store.PruneCount) { rows[8].Older = now },
-		func(rows []store.PruneCount) { rows[9].Older = now.Add(-25 * time.Hour) },
-		func(rows []store.PruneCount) { rows[10].Deleted++ },
-		func(rows []store.PruneCount) { rows[11].Kept = -1 },
+		func(rows []store.PruneCount) { rows[0].Table = "machine_checkins" },
+		func(rows []store.PruneCount) { rows[1].Older = now },
+		func(rows []store.PruneCount) { rows[2].Older = now.Add(-25 * time.Hour) },
+		func(rows []store.PruneCount) { rows[3].Deleted++ },
+		func(rows []store.PruneCount) { rows[4].Kept = -1 },
 	} {
 		rows := append([]store.PruneCount(nil), preview.Counts...)
 		mutate(rows)
 		if err := validateRetentionCounts(rows, now, preview.Policy, preview.TotalDeleted, preview.KeptNewest); err == nil {
-			t.Fatal("accepted inconsistent usage counts", rows)
+			t.Fatal("accepted inconsistent retention counts", rows)
 		}
 	}
-	if err := validateRetentionCounts(preview.Counts[:7], now, preview.Policy, preview.TotalDeleted, preview.KeptNewest); err == nil {
-		t.Fatal("accepted missing usage counts")
+	if err := validateRetentionCounts(preview.Counts[:6], now, preview.Policy, preview.TotalDeleted, preview.KeptNewest); err == nil {
+		t.Fatal("accepted missing retention counts")
+	}
+	if err := validateRetentionCounts(append(preview.Counts, store.PruneCount{}), now, preview.Policy, preview.TotalDeleted, preview.KeptNewest); err == nil {
+		t.Fatal("accepted extra retention counts")
 	}
 }

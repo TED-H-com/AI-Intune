@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -67,8 +66,8 @@ func wslHub(argv []string) (launcher []string, db string, err error) {
 
 // openClawTaskRunsHere says whether --openclaw-task can run with these
 // options: on Windows, after --windows-installer, with a Hub in WSL.
-func openClawTaskRunsHere(opts options) error {
-	if runtime.GOOS != "windows" || !opts.windowsInstaller || opts.openClaw {
+func openClawTaskRunsHere(opts options, goos string) error {
+	if goos != "windows" || !opts.windowsInstaller || opts.openClaw {
 		return errors.New("--openclaw-task installs OpenClaw in the gateway task the Windows installer registers; run it on Windows with --windows-installer")
 	}
 	_, _, err := wslHub(opts.hub)

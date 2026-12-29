@@ -150,6 +150,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	machineNav := map[string]string{
 		"/machines": "所有裝置", "/machines/enrollment": "註冊裝置", "/machines/join": "加入裝置",
 		"/machines/configuration": "組態", "/machines/compliance": "合規性", "/readiness": "整備檢查",
+		"/ai-policy":          "AI \u653f\u7b56",
 		"/machines/lifecycle": "名冊整理", "/updates": "更新",
 		"/machines?lifecycle=retired": "已退役",
 	}
@@ -248,6 +249,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	reportsNav := map[string]string{
 		"/reports": "報告總覽", "/reports/changes": "變更", "/checks": "檢查",
 		"/reports/tickets": "票證使用量", "/reports/enrollment": "註冊",
+		"/reports/usage":    "AI \u7528\u91cf",
 		"/reports/software": "軟體清查", "/reports/install": "安裝狀態", "/reports/updates": "更新狀態",
 		"/reports/profile": "發佈與指派", "/audit": "稽核記錄", "/reports/daily": "每日報告",
 	}
@@ -258,6 +260,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, detailBase+"/data", "裝置詳細資料子選單", "資料", detailNav)
 	assertSubNavigation(t, s, detailBase+"/disk", "裝置詳細資料子選單", "磁碟", detailNav)
 	tenantNav := map[string]string{"/tenant/offline-alerts": "離線通知", "/tenant/certificates": "憑證", "/tenant/schedules": "排程", "/tenant/maintenance": "維護", "/tenant/disk-policies": "磁碟原則", "/tenant/disk-clean": "磁碟清理", "/tenant/verifiers": "驗證者", "/tenant/approvals": "核准", "/tenant/disk-alerts": "磁碟警示", "/tenant/data": "資料揭露", "/tenant/api": "API 參考", "/tenant/network": "網路需求", "/channels": "通知管道", "/secrets": "密鑰管理"}
+	tenantNav["/tenant/usage-alerts"] = messages["nav.usage_alerts"].zhHant
 	assertSubNavigation(t, s, "/tenant/offline-alerts", "租用戶子選單", "離線通知", tenantNav)
 	assertSubNavigation(t, s, "/tenant/maintenance", "租用戶子選單", "維護", tenantNav)
 	assertSubNavigation(t, s, "/tenant/data", "租用戶子選單", "資料揭露", tenantNav)
@@ -272,6 +275,7 @@ func TestDeliveredPagesExposeReachableSubNavigation(t *testing.T) {
 	assertSubNavigation(t, s, "/secrets", "租用戶子選單", "密鑰管理", tenantNav)
 	assertSubNavigation(t, s, "/reports/changes", "報告子選單", "變更", reportsNav)
 	assertSubNavigation(t, s, "/reports/tickets", "報告子選單", "票證使用量", reportsNav)
+	assertSubNavigation(t, s, "/reports/usage", "\u5831\u544a\u5b50\u9078\u55ae", "AI \u7528\u91cf", reportsNav)
 	assertSubNavigation(t, s, "/reports/enrollment", "報告子選單", "註冊", reportsNav)
 	assertSubNavigation(t, s, "/reports/software", "報告子選單", "軟體清查", reportsNav)
 	assertSubNavigation(t, s, "/reports/install", "報告子選單", "安裝狀態", reportsNav)

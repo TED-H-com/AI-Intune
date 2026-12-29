@@ -383,7 +383,7 @@ the environment variable alone on an older image does not change its config.
 | `clawctl.sqlite`, `-wal`, `-shm` | 65532 | The ledger. Hub opens it in WAL mode. |
 | `clawctl.sqlite.writer.lock`, `.upgrade.lock` | 65532 | Local locks. Not part of the SQLite replica. |
 | `clawctl.sqlite.totp.key` | 65532, mode 0600 | Key that seals the admin TOTP secrets. Not part of the SQLite replica; keep a copy in the `CLAWCTL_TOTP_KEY` secret. |
-| `agent-bootstrap/<version>/` | 65532 | Linux amd64 and arm64 bundles plus `SHA256SUMS`. Seeded once. An existing release is not replaced. |
+| `agent-bootstrap/<version>/` | 65532 | Agent bundles and standalone policy helpers for Linux, macOS and Windows (amd64 and arm64), plus `SHA256SUMS`. See the [file list](DEPLOY-OSS.md#volume-owner-and-agent-bundles). Seeded once. An existing release is not replaced. |
 | `tailscale/` | root, mode 0700 | tailscaled state. Excluded from the chown. |
 
 Litestream and Hub both run as uid/gid 65532, so the database, the WAL, the shared-memory file, and Litestream's sidecar directory stay owned by 65532. Hub refuses other owners.

@@ -39,6 +39,12 @@ clawctl-agent-darwin-amd64.tar.gz             clawctl-agent-darwin-amd64        
 clawctl-agent-darwin-arm64.tar.gz             clawctl-agent-darwin-arm64                   clawctl-agent
 clawctl-agent-windows-amd64.tar.gz            clawctl-agent-windows-amd64                  clawctl-agent.exe
 clawctl-agent-windows-arm64.tar.gz            clawctl-agent-windows-arm64                  clawctl-agent.exe
+clawctl-policy-helper-linux-amd64.tar.gz      clawctl-policy-helper-linux-amd64            clawctl-policy-helper
+clawctl-policy-helper-linux-arm64.tar.gz      clawctl-policy-helper-linux-arm64            clawctl-policy-helper
+clawctl-policy-helper-darwin-amd64.tar.gz     clawctl-policy-helper-darwin-amd64           clawctl-policy-helper
+clawctl-policy-helper-darwin-arm64.tar.gz     clawctl-policy-helper-darwin-arm64           clawctl-policy-helper
+clawctl-policy-helper-windows-amd64.tar.gz    clawctl-policy-helper-windows-amd64          clawctl-policy-helper.exe
+clawctl-policy-helper-windows-arm64.tar.gz    clawctl-policy-helper-windows-arm64          clawctl-policy-helper.exe
 clawctl-agent-bootstrap-linux-amd64.tar.gz    clawctl-agent-bootstrap-linux-amd64.tar.gz   -
 clawctl-agent-bootstrap-linux-arm64.tar.gz    clawctl-agent-bootstrap-linux-arm64.tar.gz   -
 clawctl-agent-bootstrap-darwin-amd64.tar.gz   clawctl-agent-bootstrap-darwin-amd64.tar.gz  -
@@ -73,7 +79,14 @@ while read -r asset file entry; do
   for want in $'\tCGO_ENABLED=0' $'\tGOOS='"$os" $'\tGOARCH='"$arch"; do
     grep -Fq -- "$want" <<<"$info" || { echo "$src: build info lacks '${want#$'\t'}'" >&2; exit 1; }
   done
-  if [[ "$os/$arch" == "$HOST" && "$("$src" version)" != "$VERSION" ]]; then
+  if [[ "$entry" == clawctl-policy-helper.exe ]]; then
+    # PE optional header, Subsystem = IMAGE_SUBSYSTEM_WINDOWS_CUI (3).
+    pe_offset=$(od -An -tu4 -j60 -N4 "$src")
+    subsystem=$(od -An -tx1 -j "$((pe_offset + 24 + 68))" -N2 "$src" | tr -d ' \n')
+    [[ "$subsystem" == 0300 ]] || { echo "$src: expected a Windows console executable" >&2; exit 1; }
+  fi
+  # Packaging never executes the privileged helper.
+  if [[ "$file" != clawctl-policy-helper-* && "$os/$arch" == "$HOST" && "$("$src" version)" != "$VERSION" ]]; then
     echo "$src: version is not $VERSION" >&2; exit 1
   fi
   if [[ "$file" == clawctl-hub-* ]] && ! { grep -aqF -- "$COMMIT" "$src" && grep -aqF -- "$BUILD_TIME" "$src"; }; then
@@ -82,9 +95,13 @@ while read -r asset file entry; do
   stage="$WORK/$file"
   mkdir "$stage"
   install -m 0755 "$src" "$stage/$entry"
-  install -m 0644 LICENSE "$stage/LICENSE"
+  entries=("$entry")
+  if [[ "$file" != clawctl-policy-helper-* ]]; then
+    install -m 0644 LICENSE "$stage/LICENSE"
+    entries=(LICENSE "$entry")
+  fi
   tar --sort=name --mtime="$BUILD_TIME" --owner=0 --group=0 --numeric-owner \
-    -cf - -C "$stage" LICENSE "$entry" | gzip -n -9 >"$OUT/assets/$asset"
+    -cf - -C "$stage" "${entries[@]}" | gzip -n -9 >"$OUT/assets/$asset"
 done <<<"$ASSETS"
 
 (cd "$OUT/assets" && LC_ALL=C sha256sum -- *.tar.gz >SHA256SUMS && sha256sum -c --strict --quiet SHA256SUMS)

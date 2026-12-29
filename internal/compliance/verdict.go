@@ -121,6 +121,12 @@ func RuleLabel(k RuleKind) string {
 		return "Free disk space"
 	case RuleJobsEnabled:
 		return "Accepts jobs"
+	case RuleSoftwareAssignment:
+		return "Software assignment"
+	case RuleAIPolicyDelivered:
+		return "AI policy delivered"
+	case RuleAIPolicyInEffect:
+		return "AI policy in effect"
 	default:
 		return string(k)
 	}

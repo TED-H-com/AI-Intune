@@ -8,9 +8,10 @@ import (
 	"testing"
 )
 
-// demoRawElements are elements that show identifiers, commands or stored
-// evidence on purpose. Their text is data, not interface copy.
-var demoRawElements = regexp.MustCompile(`(?s)<(code|pre|script|style|samp|kbd)\b[^>]*>.*?</(?:code|pre|script|style|samp|kbd)>`)
+// demoRawElements are elements that show identifiers, commands, stored
+// evidence or a document an admin edits on purpose. Their text is data, not
+// interface copy.
+var demoRawElements = regexp.MustCompile(`(?s)<(code|pre|script|style|samp|kbd|textarea)\b[^>]*>.*?</(?:code|pre|script|style|samp|kbd|textarea)>`)
 
 // demoReadAttributes are attributes a reader meets as text: a screen reader
 // speaks aria-label, and an empty field shows its placeholder. A title is a

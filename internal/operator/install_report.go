@@ -25,7 +25,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
+	"github.com/TED-H-com/AI-Intune/internal/installstate"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/store"
 )
@@ -46,42 +46,22 @@ const (
 
 var ErrInvalidInstallReport = errors.New("operator: invalid install report request")
 
-// InstallState 是一台機器對一個資源、畫面上那一格的全部。
-//
-// ⚠ 十種互斥且窮盡，而且全部是正面陳述——沒有一個是「不是 X」。最重要的是後面四種
-// 要分開：「指派了但這台說它沒有」「指派了但這台的回報裡沒有這個東西」「指派了但這
-// 台從來沒回報過」「從來沒有被指派過」，下一步完全不同。把它們併成一個「沒有」，等
-// 於讓沉默看起來像一個已知的答案。
-type InstallState string
+// InstallState is the shared comparison shown in one install report cell.
+type InstallState = installstate.State
 
 const (
-	// InstallMatches：指派的版號跟看到的一樣。
-	InstallMatches InstallState = "matches"
-	// InstallAssignedNewer：指派的版號比看到的新。
-	InstallAssignedNewer InstallState = "assigned_newer"
-	// InstallAssignedOlder：指派的版號比看到的舊。
-	InstallAssignedOlder InstallState = "assigned_older"
-	// InstallIncomparable：兩邊都有版號，但比不出先後。
-	InstallIncomparable InstallState = "incomparable"
-	// InstallAssignedNoVersion：指派的那一筆沒有講版號。
-	InstallAssignedNoVersion InstallState = "assigned_no_version"
-	// InstallObservedNoVersion：這台上有這個東西，但問不到它的版號。
-	InstallObservedNoVersion InstallState = "observed_no_version"
-	// InstallAbsent：指派過，而這台回報說它上面沒有。
-	InstallAbsent InstallState = "absent"
-	// InstallUnobserved：指派過，這台有在回報，但回報裡沒有這個東西。
-	InstallUnobserved InstallState = "unobserved"
-	// InstallUnreported：指派過，但這台從來沒回報過任何東西。
-	InstallUnreported InstallState = "unreported"
-	// InstallRemovalPending: the Hub last asked this device to remove
-	// AI-Intune's copy, and its own measurement has not yet shown it gone.
-	InstallRemovalPending InstallState = "removal_pending"
-	// InstallRemoved: the Hub last asked this device to remove AI-Intune's copy,
-	// and its own measurement no longer finds it. The removal job's evidence
-	// alone never makes a cell removed.
-	InstallRemoved InstallState = "removed"
-	// InstallUnassigned：從來沒有被指派過這個東西。
-	InstallUnassigned InstallState = "unassigned"
+	InstallMatches           = installstate.Matches
+	InstallAssignedNewer     = installstate.AssignedNewer
+	InstallAssignedOlder     = installstate.AssignedOlder
+	InstallIncomparable      = installstate.Incomparable
+	InstallAssignedNoVersion = installstate.AssignedNoVersion
+	InstallObservedNoVersion = installstate.ObservedNoVersion
+	InstallAbsent            = installstate.Absent
+	InstallUnobserved        = installstate.Unobserved
+	InstallUnreported        = installstate.Unreported
+	InstallRemovalPending    = installstate.RemovalPending
+	InstallRemoved           = installstate.Removed
+	InstallUnassigned        = installstate.Unassigned
 )
 
 var installStateOrder = []InstallState{
@@ -430,12 +410,7 @@ func (s *Service) InstallReport(evaluatedAt time.Time) (InstallReport, error) {
 		if observations[row.MachineID] == nil {
 			observations[row.MachineID] = map[string]installObservation{}
 		}
-		// 登錄表有宣告的探針名稱改記在套件 ID 上。沒有宣告的名稱維持原樣，不猜。
-		name := row.Name
-		if packageID, ok := agentadapter.PackageForProbeTool(row.Name); ok {
-			name = packageID
-		}
-		observations[row.MachineID][name] = installObservation{
+		observations[row.MachineID][row.InstallResourceID()] = installObservation{
 			tool:       row.CLITool,
 			measuredAt: row.MeasuredAt,
 			observedAt: row.ReceivedAt,
@@ -567,49 +542,14 @@ func installMachineLabel(summary MachineSummary) string {
 	return summary.MachineID
 }
 
-// installResourceKey 是帳本上的資源身分。
-type installResourceKey struct {
-	Kind string
-	ID   string
-}
+type installResourceKey = installstate.Resource
 
-// Name 是畫面上那個名字。kind 跟 id 一樣的時候（openclaw:openclaw）只講一次。
-func (k installResourceKey) Name() string {
-	if k.Kind == k.ID {
-		return k.ID
-	}
-	return k.Kind + "/" + k.ID
-}
-
-// resolveInstallIntents 算出每一台機器對每一個資源，最後被叫去裝的是哪一筆。
-//
-// ⚠⚠ 誰贏由 **revision** 決定，不是「machine scope 蓋過 channel scope」。
-// createDesiredStateTx 的計數器 key 是資源不是 scope，就是為了讓兩個 scope 永遠比得
-// 出先後；agent 的 MaxSeen 擋降版用的是同一條規則。這裡再發明一套優先序的話，畫面上
-// 講的那一筆會跟機器實際收到的那一筆是兩個答案。
 func resolveInstallIntents(machines []installMachine, intents []store.InstallIntent,
 ) map[string]map[installResourceKey]store.InstallIntent {
-	byScope := make(map[string][]store.InstallIntent, len(intents))
-	for _, intent := range intents {
-		key := intent.ScopeType + "\x00" + intent.ScopeID
-		byScope[key] = append(byScope[key], intent)
-	}
+	index := installstate.IndexIntents(intents)
 	out := make(map[string]map[installResourceKey]store.InstallIntent, len(machines))
 	for _, machine := range machines {
-		candidates := byScope["machine\x00"+machine.MachineID]
-		if machine.Channel != "" {
-			candidates = append(candidates, byScope["channel\x00"+machine.Channel]...)
-		}
-		for _, intent := range candidates {
-			key := installResourceKey{Kind: intent.ResourceKind, ID: intent.ResourceID}
-			if out[machine.MachineID] == nil {
-				out[machine.MachineID] = map[installResourceKey]store.InstallIntent{}
-			}
-			if current, ok := out[machine.MachineID][key]; ok && current.Revision >= intent.Revision {
-				continue
-			}
-			out[machine.MachineID][key] = intent
-		}
+		out[machine.MachineID] = index.Resolve(machine.MachineID, machine.Channel)
 	}
 	return out
 }
@@ -650,8 +590,12 @@ func installResourceFor(key installResourceKey, machines []installMachine,
 	for _, machine := range machines {
 		row := InstallRow{MachineID: machine.MachineID, DisplayName: machine.DisplayName}
 		intent, assigned := resolved[machine.MachineID][key]
+		tools := observations[machine.MachineID]
+		observation, reported := tools[key.ID]
+		m, measured := managed[machine.MachineID][key.ID]
+		state, present := installstate.RowState(intent, observation.tool, len(tools) > 0, m.ManagedPackage)
+		row.State = state
 		if !assigned {
-			row.State = InstallUnassigned
 			resource.Rows = append(resource.Rows, installRowSentences(row))
 			continue
 		}
@@ -667,43 +611,20 @@ func installResourceFor(key installResourceKey, machines []installMachine,
 			row.AssignedAt = &assignedAt
 		}
 
-		// ⚠ 觀測用 resource_id 對 cli_tool 的 subject。對不到就是「看不到這個東西」，
-		// 不准退而求其次去猜別的 subject——猜出來的那一格會讓人以為 Hub 看得到它。
 		if intent.Kind == model.PackageRemovalJobKind {
-			// A removal is confirmed only by the Agent's later measurement of the
-			// managed root, never by the removal job's own evidence.
-			row.State = InstallRemovalPending
-			if m, ok := managed[machine.MachineID][key.ID]; ok {
+			if measured {
 				row.MeasuredAt, row.ObservedAt = installTimes(installObservation{
 					measuredAt: m.MeasuredAt, observedAt: m.ReceivedAt})
-				if m.Error == "" && !m.Present {
-					row.State = InstallRemoved
-				}
 			}
-			resource.Rows = append(resource.Rows, installRowSentences(row))
-			continue
+		} else if reported {
+			row.MeasuredAt, row.ObservedAt = installTimes(observation)
 		}
-		observation, reported := observations[machine.MachineID][key.ID]
-		switch {
-		case !reported && len(observations[machine.MachineID]) == 0:
-			row.State = InstallUnreported
-		case !reported:
-			row.State = InstallUnobserved
-		case !observation.tool.Present:
-			row.State = InstallAbsent
-			row.MeasuredAt, row.ObservedAt = installTimes(observation)
-		default:
-			row.MeasuredAt, row.ObservedAt = installTimes(observation)
+		if present {
 			// ⚠ 跟軟體清查讀的是同一份觀測的同一個判準（ToolRuntimeOf）。這一頁自己
 			// 再判一次的話，同一台機器的同一個工具會在兩頁上有兩個答案。
 			runtime := ToolRuntimeOf(observation.tool)
 			row.Runtime = &runtime
-			row.Observed = observation.tool.VersionReported
-			if row.Observed == "" && observation.tool.VersionPackageJSON != "" {
-				// 檔案上讀到的算數，但要說清楚它不是它本人講的。
-				row.Observed, row.FromDisk = observation.tool.VersionPackageJSON, true
-			}
-			row.State = installComparison(row.Assigned, row.Observed)
+			row.Observed, row.FromDisk = installstate.ObservedVersion(observation.tool)
 		}
 		resource.Rows = append(resource.Rows, installRowSentences(row))
 	}
@@ -731,30 +652,6 @@ func installResourceFor(key installResourceKey, machines []installMachine,
 	resource.Headline = InstallResourceHeadline(resource)
 	resource.NextStep = installResourceNextStep(resource)
 	return resource
-}
-
-// installComparison 是「指派的是 X、看到的是 Y」那一句話的全部。
-//
-// ⚠ 兩邊都要有版號才比。指派沒講版號是一種狀態，看到的沒有版號是另一種——都不准
-// 拿另一邊補上去。版號怎麼比走的是軟體清查那一份 compareSoftwareVersions：字串比
-// 大小會說 1.0.3 比 1.0.13 新，然後叫人把一台其實比較新的機器降級。
-func installComparison(assigned, observed string) InstallState {
-	if assigned == "" {
-		return InstallAssignedNoVersion
-	}
-	if observed == "" {
-		return InstallObservedNoVersion
-	}
-	cmp, ok := compareSoftwareVersions(assigned, observed)
-	switch {
-	case !ok:
-		return InstallIncomparable
-	case cmp > 0:
-		return InstallAssignedNewer
-	case cmp < 0:
-		return InstallAssignedOlder
-	}
-	return InstallMatches
 }
 
 func installRowSentences(row InstallRow) InstallRow {

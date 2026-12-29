@@ -4,7 +4,7 @@
 #
 # With Docker, also checks the two deploy failures this pack has hit:
 #   - `docker compose config` on docker-compose.yml succeeds with no tunnel token
-#   - the Linux amd64 and arm64 agent bootstrap files exist in the image
+#   - the agent bootstrap files and helper pairs exist in the image
 #     (and in the hub-init seed image) under agent-bootstrap/$CLAWCTL_VERSION
 set -euo pipefail
 
@@ -126,37 +126,39 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   have_docker=1
 fi
 
-copy_bundle_tree() {
-  local image="$1" root="$2" cid tmp name rc=0
-  cid="$(docker create "$image")"
-  tmp="$(mktemp -d)"
-  for name in \
-    clawctl-agent-bootstrap-linux-amd64.tar.gz \
-    clawctl-agent-bootstrap-linux-arm64.tar.gz \
-    clawctl-agent-bootstrap-windows-amd64.tar.gz \
-    clawctl-agent-bootstrap-windows-arm64.tar.gz \
-    SHA256SUMS
-  do
-    if ! docker cp "$cid:$root/$name" "$tmp/$name"; then
-      echo "FAIL: $image is missing $root/$name" >&2
-      rc=1
-      break
+check_bundle_tree() (
+  cd "$1" || exit 1
+  local os name suffix first second
+  local -a files=()
+  [[ -f SHA256SUMS && ! -L SHA256SUMS ]] || exit 1
+  for os in linux windows darwin; do
+    first="clawctl-agent-bootstrap-$os-amd64.tar.gz"
+    second="clawctl-agent-bootstrap-$os-arm64.tar.gz"
+    if [[ $os == linux || -e $first || -L $first || -e $second || -L $second ]]; then
+      files+=("$first" "$second")
     fi
-    if [[ ! -s "$tmp/$name" ]]; then
-      echo "FAIL: $image has an empty $root/$name" >&2
-      rc=1
-      break
+    suffix=''
+    if [[ $os == windows ]]; then suffix=.exe; fi
+    first="clawctl-policy-helper-$os-amd64$suffix"
+    second="clawctl-policy-helper-$os-arm64$suffix"
+    if [[ -e $first || -L $first || -e $second || -L $second ]]; then
+      files+=("$first" "$second")
     fi
   done
-  if [[ "$rc" -eq 0 ]]; then
-    if [[ "$(grep -c . "$tmp/SHA256SUMS" || true)" -ne 4 ]] ||
-       ! grep -q '  clawctl-agent-bootstrap-linux-amd64.tar.gz$' "$tmp/SHA256SUMS" ||
-       ! grep -q '  clawctl-agent-bootstrap-linux-arm64.tar.gz$' "$tmp/SHA256SUMS" ||
-       ! grep -q '  clawctl-agent-bootstrap-windows-amd64.tar.gz$' "$tmp/SHA256SUMS" ||
-       ! grep -q '  clawctl-agent-bootstrap-windows-arm64.tar.gz$' "$tmp/SHA256SUMS"; then
-      echo "FAIL: $image SHA256SUMS is not the Linux + Windows release layout" >&2
-      rc=1
-    fi
+  [[ $(wc -l <SHA256SUMS) == "${#files[@]}" ]] || exit 1
+  for name in "${files[@]}"; do
+    [[ -f $name && ! -L $name && -s $name && $(stat -c %a "$name") == 644 ]] || exit 1
+    grep -Fxq "$(sha256sum "$name")" SHA256SUMS || exit 1
+  done
+)
+
+copy_bundle_tree() {
+  local image="$1" root="$2" cid tmp rc=0
+  cid="$(docker create "$image")"
+  tmp="$(mktemp -d)"
+  if ! docker cp "$cid:$root/." "$tmp/" || ! check_bundle_tree "$tmp"; then
+    echo "FAIL: $image has an incomplete or invalid $root" >&2
+    rc=1
   fi
   docker rm "$cid" >/dev/null 2>&1 || true
   rm -rf "$tmp"

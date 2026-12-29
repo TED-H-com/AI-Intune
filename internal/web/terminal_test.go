@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -208,10 +210,15 @@ func assertTerminalNotFound(t *testing.T, rec *httptest.ResponseRecorder, body s
 	}
 	_, message, _ := strings.Cut(rec.Body.String(), "<h1>")
 	message, _, _ = strings.Cut(message, "</div>")
-	for _, leaked := range []string{"session", "UTF", "128", "grammar", "tailnet", "login"} {
+	for _, leaked := range []string{"session", "UTF", "grammar", "tailnet", "login"} {
 		if strings.Contains(strings.ToLower(message), strings.ToLower(leaked)) {
 			t.Fatalf("not-found body contains %q: %q", leaked, rec.Body.String())
 		}
+	}
+	// The machine links carry random hex IDs, which can contain the digits of
+	// the length limit. Only the number on its own describes the miss.
+	if regexp.MustCompile(`\b` + strconv.Itoa(sessionid.MaxLength) + `\b`).MatchString(message) {
+		t.Fatalf("not-found body contains the session length limit: %q", rec.Body.String())
 	}
 }
 

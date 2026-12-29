@@ -99,6 +99,12 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 		"POST /machines/{id}/terminals",
 		"POST /deployments/{id}/skip-failed-batch-preview",
 		"POST /deployments/{id}/skip-failed-batch",
+		"POST /ai-policy/role-preview",
+		"POST /ai-policy/roles",
+		"POST /ai-policy/assignment-preview",
+		"POST /ai-policy/assignments",
+		"POST /machines/{id}/ai-files/{file}/restore/preview",
+		"POST /machines/{id}/ai-files/{file}/restore",
 	}
 	mux.HandleFunc(patterns[0], s.auditPage)
 	mux.HandleFunc(patterns[1], s.doConnect)
@@ -155,6 +161,12 @@ func (s *Server) actionRoutes(mux *http.ServeMux) []string {
 	mux.HandleFunc(patterns[52], s.openTerminal)
 	mux.HandleFunc(patterns[53], s.previewDeploymentSkipFailedBatch)
 	mux.HandleFunc(patterns[54], s.applyDeploymentSkipFailedBatch)
+	mux.HandleFunc(patterns[55], s.previewAIRole)
+	mux.HandleFunc(patterns[56], s.publishAIRole)
+	mux.HandleFunc(patterns[57], s.previewAIAssignment)
+	mux.HandleFunc(patterns[58], s.applyAIAssignment)
+	mux.HandleFunc(patterns[59], s.previewAIFileRestore)
+	mux.HandleFunc(patterns[60], s.applyAIFileRestore)
 	patterns = append(patterns, "POST /machines/{id}/identity-preview", "POST /machines/{id}/identity")
 	mux.HandleFunc("POST /machines/{id}/identity-preview", s.previewMachineIdentity)
 	mux.HandleFunc("POST /machines/{id}/identity", s.applyMachineIdentity)
@@ -1255,6 +1267,8 @@ func actionNav(back string) string {
 		return nav
 	}
 	switch {
+	case strings.HasPrefix(path, aiPolicyBack+"/"):
+		return "ai-policy"
 	case strings.HasPrefix(path, "/machines/"), strings.HasPrefix(path, "/disk-reports/"):
 		return "machines-detail"
 	case strings.HasPrefix(path, "/apps/"):
@@ -1289,6 +1303,7 @@ var actionNavs = map[string]string{
 	configurationBack:        "machines-configuration",
 	"/machines/host-profile": "machines-configuration",
 	complianceBack:           "machines-compliance",
+	aiPolicyBack:             "ai-policy",
 	"/readiness":             "readiness",
 	"/machines/lifecycle":    "machines-lifecycle",
 	"/updates":               "updates",
@@ -1302,6 +1317,7 @@ var actionNavs = map[string]string{
 	"/checks":                "checks",
 	"/reports/changes":       "changes",
 	"/reports/tickets":       "tickets",
+	"/reports/usage":         "usage-report",
 	"/reports/enrollment":    "enrollment-report",
 	"/reports/software":      "software-report",
 	"/reports/install":       "install-report",
@@ -1313,6 +1329,7 @@ var actionNavs = map[string]string{
 	dailyReportPath:          "daily-report",
 	maintenanceBack:          "tenant-maintenance",
 	offlineAlertsBack:        "tenant-offline-alerts",
+	usageAlertsBack:          "tenant-usage-alerts",
 	"/channels":              "channels",
 	diskPoliciesBack:         "tenant-disk-policies",
 	diskCleanBack:            "tenant-disk-clean",
@@ -1350,6 +1367,10 @@ func actionBackText(back string) localizedText {
 		return localized("action.back.diagnostics")
 	case back == complianceBack:
 		return localized("flows.back.compliance")
+	case back == aiPolicyBack:
+		return localized("flows.back.ai_policy")
+	case strings.HasPrefix(back, aiPolicyBack+"/roles/"):
+		return localized("flows.back.ai_role")
 	case back == configurationBack:
 		return localized("flows.back.configuration")
 	case back == "/machines/join":
@@ -1374,6 +1395,8 @@ func actionBackText(back string) localizedText {
 		return localized("schedules.back")
 	case back == "/checks":
 		return localized("schedules.setup.back")
+	case back == usageAlertsBack:
+		return localized("usage.light.settings")
 	case back == offlineAlertsBack:
 		return localized("schedules.offline.back")
 	case back == "/channels":
@@ -1394,6 +1417,15 @@ func actionBackText(back string) localizedText {
 // operatorRefusalTexts says, for each refusal the enrollment and verifier
 // handlers can get from the operator service, what happened and the next step.
 var operatorRefusalTexts = map[string]localizedText{
+	"role_invalid":                              localized("ai_policy.refusal.role_invalid"),
+	"role_not_found":                            localized("ai_policy.refusal.role_not_found"),
+	"scope_not_found":                           localized("ai_policy.refusal.scope_not_found"),
+	"signing_key_unavailable":                   localized("ai_policy.refusal.signing"),
+	store.OperatorCodeHelperDownloadUnavailable: localized("ai_policy.refusal.helper"),
+	"stale_preview":                             localized("action.refusal.preview_stale"),
+	"revision_conflict":                         localized("action.refusal.preview_stale"),
+	"missing_expected_revision":                 localized("action.refusal.incomplete"),
+
 	store.OperatorCodeIdentityNoConflict:             localized("machine.identity.no_conflict"),
 	store.OperatorCodeIdentityHintInvalid:            localized("machine.identity.invalid_choice"),
 	store.OperatorCodeBadDisplayName:                 localized("action.refusal.display_name"),

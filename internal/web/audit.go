@@ -102,7 +102,6 @@ var auditActionIDs = map[string]string{
 	"channel-test":                     "history.audit.action.channel_test",
 	"chat-allowlist":                   "history.audit.action.chat_allowlist",
 	"secret-test":                      "history.audit.action.secret_test",
-	"usage-policy-apply":               "history.audit.action.usage_policy_apply",
 	"disk-policy-preview":              "history.audit.action.disk_policy_preview",
 	"disk-policy-apply":                "history.audit.action.disk_policy_apply",
 	"ops-approval":                     "history.audit.action.ops_approval",
@@ -181,6 +180,9 @@ var auditActionIDs = map[string]string{
 	"verification-assign":              "history.audit.action.verification_assign",
 	"setting-policy":                   "history.audit.action.setting_policy",
 	"setting-assign":                   "history.audit.action.setting_assign",
+	"ai-role-publish":                  "history.audit.action.ai_role_publish",
+	"ai-role-assign":                   "history.audit.action.ai_role_assign",
+	"ai-file-restore":                  "history.audit.action.ai_file_restore",
 	"compliance-policy":                "history.audit.action.compliance_policy",
 	"compliance-assign":                "history.audit.action.compliance_assign",
 	"maintenance-profile":              "history.audit.action.maintenance_profile",
@@ -189,6 +191,7 @@ var auditActionIDs = map[string]string{
 	"maintenance-continue":             "history.audit.action.maintenance_continue",
 	"maintenance-abandon":              "history.audit.action.maintenance_abandon",
 	"operator-denied":                  "history.audit.action.operator_denied",
+	"usage-alert-settings":             "history.audit.action.usage_alert_settings",
 	"offline-alert-settings":           "history.audit.action.offline_alert_settings",
 }
 

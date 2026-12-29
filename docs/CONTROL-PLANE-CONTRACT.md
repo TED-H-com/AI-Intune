@@ -526,8 +526,12 @@ Web, operator JSON, the strict Go client, and the HTTP CLI share the same previe
 creates a private canonical recovery receipt before the mutation, and it replays the original request exactly on an ambiguous response.
 
 The current production surface is fixed at
-461 operations (35 non-operator + 426 operator; 202 operator JSON + 224 HTML/BFF/CSV/download), and the exact auth tally is
-`view=162`/`operate=54`/`admin=210`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+492 operations (38 non-operator + 454 operator; 217 operator JSON + 237 HTML/BFF/CSV/download), and the exact auth tally is
+`view=173`/`operate=54`/`admin=227`. This is a contract fixed by the manifest test. The real-device record is a private working note and is not in this public repository.
+
+`GET /v1/operator/ai-policy/helper-install?machine=ID` is an Admin read with `Cache-Control: no-store`. Supply only `machine`, once, with a nonempty ID and no surrounding whitespace. The response includes the platform, file name, size, SHA-256, signed URL, expiry, shell and install command.
+
+`GET /v1/ai-policy/helper/{target}` accepts only `expires` and `sig`, once each. The Hub checks the target, expiry and signature, then verifies the file size and SHA-256 again. Refusals return HTTP 404.
 
 The admin center's navigation language is a browser presentation preference, not fleet state. The top right holds a same-origin form,
 `POST /preferences/navigation-language`, which accepts only `zh-Hant`/`en` and stores the choice in an HttpOnly, SameSite=Lax,
@@ -548,9 +552,11 @@ templates and fail when a page template is left out of `localizedTemplates`.
 
 Retention maintenance shares one operator service across the web console, operator JSON, the strict client, and the HTTP-first CLI.
 Status lists the active policy, the revision, and the latest cleanup. The preview fixes the Hub
-evaluation time, the policy to the second, the revision, the exact boundary/deleted/protected-newest counts for five tables,
+evaluation time, the policy to the second, the revision, the exact boundary/deleted/protected-newest counts for ten tables,
 and `DELETE N ROWS`. The apply recomputes the same preview, fails closed on a stale scope/revision, and commits the deletion, the per-table retention ledger, the immutable idempotency receipt, and the structured
-audit in one transaction. A zero-row preview creates no apply action. An explicit direct DB still has to pass the stopped-service writer fence.
+audit in one transaction. The Hub prunes `ai_usage_windows` and `ai_usage_batches` independently after 90 days by `received_at`, keeping all rows at each device’s latest receipt time in each table. A zero-row preview creates no apply action. An explicit direct DB still has to pass the stopped-service writer fence.
+
+`ai_usage_alert_settings` stores one tenant policy and its revision. The minute sweep closes open episodes on retirement and prunes `ai_usage_alert_episodes` more than 30 days after closure. Each new reservation prunes `ai_usage_alert_reservations` older than 48 hours. Both machine tables appear in AI usage disclosure.
 
 Audit read is shared by `/audit`, `GET /v1/operator/audit-events`, and `clawctl-hub audit [list]` through
 `operator.Service.ListAudit`. The output uses an explicit safe allowlist. A malformed time or result is kept as evidence with `null` plus `issues`.
@@ -598,6 +604,10 @@ contract. A source that the exact filters exclude, and that is therefore not rea
 projection of state can be overwritten within the same second, so Changes reads only the
 append-only transition event ledger that a trigger maintains. An upgrade backfills surviving spans, but it stays partial for same-second values that vanished before the upgrade.
 
+The AI usage report at `/reports/usage`, the machine page, `/reports/usage.csv`, `GET /v1/operator/usage`, `clawctl-hub report usage` and the operator agent tool `usage` share `operator.Service.UsageReport`. The report index uses schema version 7 and the usage response uses version 2. The report covers 1 to 30 calendar days in the usage day zone including today, default 7. The API returns one row per active machine. Selecting `machine` returns that machine with daily rows, newest first. An expected source without data or a scheduled run without a token count makes the total partial.
+
+The report gives `settings_revision`, inclusive `first_day` and `last_day` in `zone`, and per-machine budget, rate and stall lights. `GET /v1/operator/usage-alerts` reads the six settings with View. Admin previews at `POST /v1/operator/usage-alerts/preview` and applies at `POST /v1/operator/usage-alerts` with `Idempotency-Key`. The console at `/tenant/usage-alerts` and `clawctl-hub usage-alerts` share the preview, revision check and `usage-alert-settings` audit action.
+
 Ticket usage read is shared by `/reports/tickets`, `/reports/tickets.csv`, `GET /v1/operator/tickets`, and
 `clawctl-hub tickets` through `operator.Service.ListTicketsContext`. The query is a transaction snapshot over a fixed
 `[from,to]` of the Hub's `received_at`, 7 days by default and 30 days at most, and it can drill down exactly with a SHA-256 opaque provider reference.
@@ -610,14 +620,13 @@ scheduling eligibility is false. The web console, JSON, terminal, and spreadshee
 Data disclosure is shared by `/tenant/data`, `/machines/{id}/data`, `/machines/{id}/data.csv`,
 `GET /v1/operator/data-disclosure`, `GET /v1/operator/machines/{id}/data`, `clawctl-hub data`, and
 `clawctl-hub machine data` through one catalog. It answers "what does this Hub hold about this device".
-20 data categories cover 71 tables with device data. In 10 categories, some or all rows expire by age.
+20 data categories cover 70 tables with device data. In 10 categories, some or all rows expire by age.
 The catalogue lists source, contents, free text, retention, effect of retirement and a page for each category.
-It covers both databases, including dependent and shared data. Each table counts once. Usage approvals and disk approvals count only in their own category.
+It covers both databases, including dependent and shared data. Each table counts once.
 
 - The **Error records** category includes device warnings and errors after Hub redaction, one row per fingerprint and device timestamp. The Hub stores up to 240 records per device in a rolling hour. It counts excess records and occurrences in one row per device and UTC hour. Records expire after 30 days from receipt and totals after 30 days from the start of the receipt hour, including the newest row.
 - **Disk cleanup** keeps completed reports and pressure records for 30 days from creation and incomplete uploads for 24 hours. Each device and scope keeps up to 10 timer entries for 14 days, always retaining the latest. Cleared alerts expire 90 days after clearing. Canary results cover 90 UTC calendar days including today. A new notification reservation clears budget entries older than 48 hours. Growth samples expire 25 hours after receipt. Approvals, manifests, quarantine and restore records, expiry jobs, summaries, assignments, ownership, the last timer receipt, open alerts and latest mount rates have no age limit.
 - **No-progress loop evidence** uses the current sampling window. When any device reports activity, the Hub clears samples at least one window old and stream baselines idle for more than 24 hours. Progress and resolution clear the corresponding samples. Episode history has no age limit.
-- **AI usage** shows the longest current policy period for each group. With no published policy, daily totals, accounts and upload receipts last 400 days from the day, last sighting or receipt. Hourly windows last 30 days from the hour. Sessions, jobs, recommendations and approvals last 90 days from the last update, day or creation. While a recommendation is snoozed, its period and its current approval’s period run from the scheduled reopening time if later. Reopening clears that time. File replay checkpoints stay. The Hub stores no task labels.
 - The **Assignments** category includes device readiness settings, the fleet readiness profile and the setup profile shared by Linux hosts.
 
 The per-device view counts all rows. Only rows with a Hub time contribute to the oldest and newest times.
@@ -829,7 +838,7 @@ file is running must state it, and the four states that cannot must stay blank.
 ⚠ Version comparison shares the same dot-separated numeric comparator as the software inventory, for the same reason: a string comparison would say that 1.0.3 is newer than 1.0.13. The observed
 version can be what the tool says about itself or can be read from `package.json`, and every surface marks the latter's source. The denominator
 is the number of unretired devices in the registry, sharing the same projection as the enrollment report and the software inventory. Beyond 2,000 devices or 200 resources,
-the report refuses to return an undercounted report. `desired_state` is not among the five pruned tables, so the assignment side has no retention problem. The observation
+the report refuses to return an undercounted report. `desired_state` is not among the ten pruned tables, so the assignment side has no retention problem. The observation
 side is `newest_kept`, like the software inventory.
 
 Published and assigned is shared by `/reports/profile`, `/reports/profile.csv`, `GET /v1/operator/profile-report`, and
@@ -1491,7 +1500,7 @@ are human Admin forms with fresh local MFA and CSRF checks. Sessions are bound t
 one machine/CLI/slot, single active, and expire in 15 minutes. URL/device-code
 projections and once-delivered pasted codes are volatile, never SQL or audit
 payloads. Agent delivery uses the existing link or the check-in response. Linux
-login PTYs run as user-manager services outside the agent home sandbox; each
+login PTYs run as user-manager services outside the agent sandbox; each
 service has a hard runtime limit and control-group cleanup. The read-only
 `GET /v1/operator/signins`, MCP `signins_list` and `clawctl-hub signins` expose
 status without URLs or codes. No MCP write tools are added. Notification settings default off and reuse

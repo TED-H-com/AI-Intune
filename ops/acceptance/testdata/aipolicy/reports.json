@@ -1,0 +1,45 @@
+{
+  "settings": {"machines": [{
+    "machine_id":"m", "policy_id":"acceptance-ai-policy", "policy_revision":1, "verdict":"applied"
+  }]},
+  "delivered": {"machines": [{
+    "machine_id":"m", "effective":{"role":"acceptance","revision":1,"digest":"role1"},
+    "delivered":{"state":"delivered"}, "applied":{"state":"helper_not_installed"},
+    "checked":{"state":"pending"}, "in_effect":false, "helper":{"state":"not_installed"},
+    "latest_issue":{"issue_revision":123,"envelope_digest":"assignment"}
+  }]},
+  "first": {"machines": [{
+    "machine_id":"m", "effective":{"role":"acceptance","revision":1,"digest":"role1"},
+    "delivered":{"state":"delivered"}, "applied":{"state":"problem","error":"partial"},
+    "checked":{"state":"problem"}, "in_effect":false, "helper":{"state":"partial","version":"acceptance"},
+    "files":[
+      {"file_id":"claude-code/managed-settings","result":"takeover_required"},
+      {"file_id":"codex/requirements"},
+      {"file_id":"clawctl/ai-role","result":"applied","authority":"created"}
+    ],
+    "latest_issue":{"issue_revision":123,"envelope_digest":"assignment"}
+  }]},
+  "takeover": {"machines": [{
+    "machine_id":"m", "effective":{"role":"acceptance","revision":1,"digest":"role1"},
+    "delivered":{"state":"delivered"}, "applied":{"state":"applied"},
+    "checked":{"state":"matches"}, "in_effect":true, "helper":{"state":"applied","version":"acceptance"},
+    "files":[
+      {"file_id":"claude-code/managed-settings","result":"applied","authority":"taken_over"},
+      {"file_id":"codex/requirements"},
+      {"file_id":"clawctl/ai-role","result":"applied","authority":"created"}
+    ],
+    "latest_issue":{"issue_revision":123,"envelope_digest":"assignment"}
+  }]},
+  "revoked": {"machines": [{
+    "machine_id":"m", "effective":{"role":"","revision":0,"digest":""},
+    "delivered":{"state":"none"}, "applied":{"state":"none"}, "checked":{"state":"none"},
+    "in_effect":false, "helper":{"state":"applied","version":"acceptance"},
+    "latest_issue":{"issue_revision":234,"envelope_digest":"revocation"}
+  }]},
+  "uninstalled": {"machines": [{
+    "machine_id":"m", "effective":{"role":"","revision":0,"digest":""},
+    "delivered":{"state":"none"}, "applied":{"state":"none"}, "checked":{"state":"none"},
+    "in_effect":false, "helper":{"state":"not_installed"},
+    "latest_issue":{"issue_revision":234,"envelope_digest":"revocation"}
+  }]}
+}

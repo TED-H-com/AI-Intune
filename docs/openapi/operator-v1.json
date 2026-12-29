@@ -96,6 +96,774 @@
       }
     },
     "schemas": {
+      "AIAssignmentPreview": {
+        "properties": {
+          "assignment_revision": {
+            "type": "integer"
+          },
+          "current_assignment_revision": {
+            "type": "integer"
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/AIChange"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "role_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_assignment_revision",
+          "assignment_revision",
+          "role_digest",
+          "machines",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "AIAssignmentResult": {
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/AIRoleAssignment"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assignment",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "AIChange": {
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/EffectiveAIRole"
+          },
+          "before": {
+            "$ref": "#/components/schemas/EffectiveAIRole"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "eligibility": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "before",
+          "after",
+          "eligibility"
+        ],
+        "type": "object"
+      },
+      "AIFileReport": {
+        "properties": {
+          "authority": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "drift": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "path_state": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "secret_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "file_id"
+        ],
+        "type": "object"
+      },
+      "AIFileRestore": {
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": "string"
+          },
+          "issue_revision": {
+            "type": "integer"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "job_state": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "precondition": {
+            "type": "string"
+          },
+          "restore_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "role_digest": {
+            "type": "string"
+          },
+          "role_revision": {
+            "type": "integer"
+          },
+          "target_digest": {
+            "type": "string"
+          },
+          "tuple_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "restore_id",
+          "machine_id",
+          "file_id",
+          "operation",
+          "precondition",
+          "target_digest",
+          "issue_revision",
+          "role",
+          "role_revision",
+          "role_digest",
+          "tuple_digest",
+          "actor",
+          "created_at",
+          "deadline",
+          "job_id",
+          "job_state"
+        ],
+        "type": "object"
+      },
+      "AIFileRestoreList": {
+        "properties": {
+          "restores": {
+            "items": {
+              "$ref": "#/components/schemas/AIFileRestore"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "restores"
+        ],
+        "type": "object"
+      },
+      "AIFileRestorePlan": {
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "drift": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "issue_revision": {
+            "type": "integer"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "precondition": {
+            "type": "string"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "role_revision": {
+            "type": "integer"
+          },
+          "secret_found": {
+            "type": "boolean"
+          },
+          "target_digest": {
+            "type": "string"
+          },
+          "tuple_digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "file_id",
+          "operation",
+          "precondition",
+          "target_digest",
+          "issue_revision",
+          "role",
+          "role_revision",
+          "drift",
+          "secret_found",
+          "tuple_digest",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "AIFileRestoreResult": {
+        "properties": {
+          "job_id": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "restore_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "restore_id",
+          "job_id",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "AIHelperInstall": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "schema_version": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "shell": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "machine_id",
+          "platform",
+          "file_name",
+          "sha256",
+          "size_bytes",
+          "url",
+          "expires_at",
+          "shell",
+          "command"
+        ],
+        "type": "object"
+      },
+      "AIHelperReport": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "AIMachineReport": {
+        "properties": {
+          "applied": {
+            "$ref": "#/components/schemas/AIReceipt"
+          },
+          "checked": {
+            "$ref": "#/components/schemas/AIReceipt"
+          },
+          "delivered": {
+            "$ref": "#/components/schemas/AIReceipt"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/EffectiveAIRole"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/AIFileReport"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "helper": {
+            "$ref": "#/components/schemas/AIHelperReport"
+          },
+          "in_effect": {
+            "type": "boolean"
+          },
+          "latest_issue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AIPolicyIssue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "machine_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "display_name",
+          "effective",
+          "delivered",
+          "applied",
+          "checked",
+          "in_effect",
+          "helper"
+        ],
+        "type": "object"
+      },
+      "AIPolicyIssue": {
+        "properties": {
+          "envelope_digest": {
+            "type": "string"
+          },
+          "execution": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "issue_revision": {
+            "type": "integer"
+          },
+          "issued_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_revision",
+          "issued_at",
+          "expires_at",
+          "execution",
+          "envelope_digest"
+        ],
+        "type": "object"
+      },
+      "AIPolicyReport": {
+        "properties": {
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/AIMachineReport"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "machines"
+        ],
+        "type": "object"
+      },
+      "AIReceipt": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "AIRoleAssignment": {
+        "properties": {
+          "assignment_revision": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "role_digest": {
+            "type": "string"
+          },
+          "role_revision": {
+            "type": "integer"
+          },
+          "scope_id": {
+            "type": "string"
+          },
+          "scope_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope_type",
+          "scope_id",
+          "mode",
+          "assignment_revision",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AIRoleDetail": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/AIRoleRevision"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/AIRoleTarget"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "revisions",
+          "document",
+          "targets"
+        ],
+        "type": "object"
+      },
+      "AIRoleList": {
+        "properties": {
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/AIRoleAssignment"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/AIRoleSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "signing": {
+            "$ref": "#/components/schemas/AISigningState"
+          }
+        },
+        "required": [
+          "signing",
+          "roles",
+          "assignments"
+        ],
+        "type": "object"
+      },
+      "AIRolePreview": {
+        "properties": {
+          "current_revision": {
+            "type": "integer"
+          },
+          "diff": {
+            "$ref": "#/components/schemas/RoleDiff"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "older_assignments": {
+            "type": "integer"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/AIRoleTarget"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "unchanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document",
+          "digest",
+          "current_revision",
+          "revision",
+          "unchanged",
+          "diff",
+          "targets",
+          "older_assignments",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "AIRoleResult": {
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "unchanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "revision",
+          "digest",
+          "unchanged",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "AIRoleRevision": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "digest",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AIRoleSummary": {
+        "properties": {
+          "assignment_count": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "revision",
+          "digest",
+          "created_by",
+          "created_at",
+          "assignment_count"
+        ],
+        "type": "object"
+      },
+      "AIRoleTarget": {
+        "properties": {
+          "darwin": {
+            "type": "string"
+          },
+          "deliver": {
+            "type": "boolean"
+          },
+          "enforced_by": {
+            "type": "string"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "linux": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "verified_by": {
+            "type": "string"
+          },
+          "windows": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "mode",
+          "linux",
+          "darwin",
+          "windows",
+          "deliver",
+          "enforced_by",
+          "verified_by"
+        ],
+        "type": "object"
+      },
+      "AISigningState": {
+        "properties": {
+          "key_id": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "Action": {
         "properties": {
           "grace_seconds": {
@@ -3437,6 +4205,37 @@
         ],
         "type": "object"
       },
+      "EffectiveAIRole": {
+        "properties": {
+          "assignment_revision": {
+            "type": "integer"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "revision",
+          "digest",
+          "source",
+          "scope_id",
+          "assignment_revision"
+        ],
+        "type": "object"
+      },
       "EnrollmentLimitPreview": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -4001,6 +4800,9 @@
           },
           "actions_unavailable": {
             "type": "boolean"
+          },
+          "ai_file_restore": {
+            "type": "string"
           },
           "changed_at": {
             "format": "date-time",
@@ -4617,6 +5419,43 @@
           "total",
           "truncated",
           "items"
+        ],
+        "type": "object"
+      },
+      "Guidance": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "approval_required": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "forbidden": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "allowed",
+          "forbidden",
+          "approval_required"
         ],
         "type": "object"
       },
@@ -5476,6 +6315,86 @@
         },
         "required": [
           "requests"
+        ],
+        "type": "object"
+      },
+      "ListDiff": {
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "added",
+          "removed"
+        ],
+        "type": "object"
+      },
+      "MCP": {
+        "properties": {
+          "allow": {
+            "items": {
+              "$ref": "#/components/schemas/MCPEntry"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "deny": {
+            "items": {
+              "$ref": "#/components/schemas/MCPEntry"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "allow",
+          "deny"
+        ],
+        "type": "object"
+      },
+      "MCPEntry": {
+        "properties": {
+          "command": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -11710,6 +12629,21 @@
         ],
         "type": "object"
       },
+      "Platform": {
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "os",
+          "arch"
+        ],
+        "type": "object"
+      },
       "Policy": {
         "properties": {
           "actions": {
@@ -11856,6 +12790,21 @@
           "total",
           "exportable",
           "entries"
+        ],
+        "type": "object"
+      },
+      "Requirements": {
+        "properties": {
+          "mcp": {
+            "$ref": "#/components/schemas/MCP"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          }
+        },
+        "required": [
+          "mcp",
+          "usage"
         ],
         "type": "object"
       },
@@ -12039,6 +12988,96 @@
           "live_expected",
           "confirmation",
           "preview_digest"
+        ],
+        "type": "object"
+      },
+      "Role": {
+        "properties": {
+          "duties": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "guidance": {
+            "$ref": "#/components/schemas/Guidance"
+          },
+          "requirements": {
+            "$ref": "#/components/schemas/Requirements"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schema",
+          "role",
+          "revision",
+          "duties",
+          "tools",
+          "guidance",
+          "requirements"
+        ],
+        "type": "object"
+      },
+      "RoleDiff": {
+        "properties": {
+          "allowed": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "allowlist_changed": {
+            "type": "boolean"
+          },
+          "approval_required": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "duties": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "forbidden": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "mcp_allow": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "mcp_deny": {
+            "$ref": "#/components/schemas/ListDiff"
+          },
+          "metrics_changed": {
+            "type": "boolean"
+          },
+          "tools": {
+            "$ref": "#/components/schemas/ListDiff"
+          }
+        },
+        "required": [
+          "duties",
+          "tools",
+          "allowed",
+          "forbidden",
+          "approval_required",
+          "mcp_allow",
+          "mcp_deny",
+          "allowlist_changed",
+          "metrics_changed"
         ],
         "type": "object"
       },
@@ -13708,6 +14747,529 @@
         ],
         "type": "object"
       },
+      "Usage": {
+        "properties": {
+          "claude_code_metrics": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "claude_code_metrics"
+        ],
+        "type": "object"
+      },
+      "UsageAlertSettings": {
+        "properties": {
+          "daily_budget_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "day_zone": {
+            "type": "string"
+          },
+          "rate_15m_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "stall_failures": {
+            "type": "integer"
+          },
+          "stall_hours": {
+            "type": "integer"
+          },
+          "stall_runs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day_zone",
+          "daily_budget_tokens",
+          "rate_15m_tokens",
+          "stall_runs",
+          "stall_failures",
+          "stall_hours",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "UsageAlertSettingsPreview": {
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/UsageAlertSettings"
+          },
+          "preview_digest": {
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/UsageAlertValues"
+          }
+        },
+        "required": [
+          "current",
+          "values",
+          "preview_digest"
+        ],
+        "type": "object"
+      },
+      "UsageAlertSettingsResult": {
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/UsageAlertSettings"
+          }
+        },
+        "required": [
+          "settings",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "UsageAlertValues": {
+        "properties": {
+          "daily_budget_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "day_zone": {
+            "type": "string"
+          },
+          "rate_15m_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stall_failures": {
+            "type": "integer"
+          },
+          "stall_hours": {
+            "type": "integer"
+          },
+          "stall_runs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day_zone",
+          "daily_budget_tokens",
+          "rate_15m_tokens",
+          "stall_runs",
+          "stall_failures",
+          "stall_hours"
+        ],
+        "type": "object"
+      },
+      "UsageBudgetLight": {
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tokens_today": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "tokens_today",
+          "threshold"
+        ],
+        "type": "object"
+      },
+      "UsageClaude": {
+        "properties": {
+          "counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageClaudeCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "UsageClaudeCounts": {
+        "properties": {
+          "cache_read": {
+            "type": "integer"
+          },
+          "cache_write": {
+            "type": "integer"
+          },
+          "input_uncached": {
+            "type": "integer"
+          },
+          "last_window": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "output": {
+            "type": "integer"
+          },
+          "sessions": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input_uncached",
+          "cache_read",
+          "cache_write",
+          "output",
+          "total",
+          "sessions",
+          "last_window"
+        ],
+        "type": "object"
+      },
+      "UsageDay": {
+        "properties": {
+          "claude": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageClaudeCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "day": {
+            "type": "string"
+          },
+          "openclaw": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageOpenClawCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "day",
+          "claude",
+          "openclaw",
+          "total_tokens"
+        ],
+        "type": "object"
+      },
+      "UsageLights": {
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/UsageBudgetLight"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/UsageRateLight"
+          },
+          "stall": {
+            "$ref": "#/components/schemas/UsageStallLight"
+          }
+        },
+        "required": [
+          "budget",
+          "rate",
+          "stall"
+        ],
+        "type": "object"
+      },
+      "UsageMachine": {
+        "properties": {
+          "by_day": {
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "claude": {
+            "$ref": "#/components/schemas/UsageClaude"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "lights": {
+            "$ref": "#/components/schemas/UsageLights"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "openclaw": {
+            "$ref": "#/components/schemas/UsageOpenClaw"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "receiver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageReceiver"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "lights",
+          "machine_id",
+          "display_name",
+          "receiver",
+          "claude",
+          "openclaw",
+          "total_tokens",
+          "partial"
+        ],
+        "type": "object"
+      },
+      "UsageOpenClaw": {
+        "properties": {
+          "counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageOpenClawCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "UsageOpenClawCounts": {
+        "properties": {
+          "failed": {
+            "type": "integer"
+          },
+          "last_ok": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ok": {
+            "type": "integer"
+          },
+          "runs": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": "integer"
+          },
+          "unknown_tokens": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "ok",
+          "failed",
+          "tokens",
+          "unknown_tokens",
+          "last_ok"
+        ],
+        "type": "object"
+      },
+      "UsageRateLight": {
+        "properties": {
+          "data_minutes": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tokens_15m": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "tokens_15m",
+          "data_minutes",
+          "threshold"
+        ],
+        "type": "object"
+      },
+      "UsageReceiver": {
+        "properties": {
+          "reported_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "reported_at"
+        ],
+        "type": "object"
+      },
+      "UsageReport": {
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "evaluated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "first_day": {
+            "type": "string"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_day": {
+            "type": "string"
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/UsageMachine"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "type": "integer"
+          },
+          "settings_revision": {
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "settings_revision",
+          "first_day",
+          "last_day",
+          "schema_version",
+          "evaluated_at",
+          "zone",
+          "days",
+          "from",
+          "to",
+          "machines",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "UsageStallLight": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "jobs"
+        ],
+        "type": "object"
+      },
+      "UsageTotals": {
+        "properties": {
+          "claude": {
+            "$ref": "#/components/schemas/UsageClaude"
+          },
+          "openclaw": {
+            "$ref": "#/components/schemas/UsageOpenClaw"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "total_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "claude",
+          "openclaw",
+          "total_tokens",
+          "partial"
+        ],
+        "type": "object"
+      },
       "VerifierDetailResult": {
         "additionalProperties": true,
         "description": "Stable top-level fields. Nested values are summarized and can hold more fields than listed.",
@@ -13914,7 +15476,7 @@
     }
   },
   "info": {
-    "description": "Every JSON route under /v1/operator/ on a clawctl Hub, plus the Prometheus scrape at GET /metrics. The router test in cmd/clawctl-hub fails when this document and the registered routes differ.\n\n## Authentication\n\nA Hub runs in one of three authentication modes.\n\n- **tailscale**: the Hub asks the local Tailscale daemon who owns the connecting tailnet address and reads the clawctl capability grants of that identity. The request carries no credential header, so an operation lists no security scheme for this mode.\n- **local**: after signing in at /account/signin the browser holds the session cookie described by the localSession scheme. Some writes also need a recent authenticator check.\n- **both**: either of the above.\n\nA service token (the serviceToken scheme) is how scripts reach a public Hub. A token has a scope of view, operate or operator-admin, an allowlist of routes and an expiry of at most 90 days. An operation accepts a service token only when its security lists serviceToken; x-clawctl-service-token names the rule that applies.\n\nx-clawctl-permission names the capability the route needs: view, operate or admin.\n\n## Writes\n\nA change is a pair of requests. The preview request changes nothing and returns a preview_digest. The apply request sends that digest and an Idempotency-Key header.\n\n- Without a preview the apply returns 428 PREVIEW_REQUIRED. With a stale preview it returns 412.\n- The same Idempotency-Key with a different body returns 409 IDEMPOTENCY_CONFLICT.\n- A replay returns the recorded result with Idempotency-Replayed: true. A replayed rejection keeps its original error.\n- Request bodies are JSON objects of at most 64 KiB sent with Content-Type: application/json. Unknown fields, repeated fields and top-level null values are rejected with 400 BAD_REQUEST.\n- Browser writes must come from the Hub's own origin; other origins get 403 CROSS_ORIGIN_REQUEST.\n\n## Errors\n\nJSON routes report failures with the ErrorEnvelope schema: a stable code and an English message. The boundary in front of every route can return 421 OPERATOR_AUTHORITY_REQUIRED, 401 OPERATOR_IDENTITY_REQUIRED, 403 HUMAN_PRINCIPAL_REQUIRED, 403 OPERATOR_CAPABILITY_REQUIRED, 403 MFA_STEP_UP_REQUIRED, 403 CROSS_ORIGIN_REQUEST, 503 AUTH_SOURCE_UNAVAILABLE and 503 AUTH_CONFIGURATION_INVALID. Service tokens can also get 401 UNAUTHENTICATED, 403 ROUTE_NOT_ALLOWLISTED, 403 SERVICE_TOKEN_SCOPE_REQUIRED, 403 SERVICE_TOKEN_ACTION_FORBIDDEN and 429 RATE_LIMITED.\n\n## Schemas\n\nx-clawctl-response-schema is full when the success schema lists every field the Hub writes, and top-level when it lists the stable top-level fields only. A top-level schema sets additionalProperties to true and summarizes nested values. New fields can appear in any response, so clients should ignore fields they do not know.",
+    "description": "Every JSON route under /v1/operator/ on a clawctl Hub, plus the Prometheus scrape at GET /metrics. The router test in cmd/clawctl-hub fails when this document and the registered routes differ.\n\n## Authentication\n\nA Hub runs in one of three authentication modes.\n\n- **tailscale**: the Hub asks the local Tailscale daemon who owns the connecting tailnet address and reads the clawctl capability grants of that identity. The request carries no credential header, so an operation lists no security scheme for this mode.\n- **local**: after signing in at /account/signin the browser holds the session cookie described by the localSession scheme. Some writes also need a recent authenticator check.\n- **both**: either of the above.\n\nA service token (the serviceToken scheme) is how scripts reach a public Hub. A token has a scope of view, operate or operator-admin, an allowlist of routes and an expiry of at most 90 days. An operation accepts a service token only when its security lists serviceToken; x-clawctl-service-token names the rule that applies.\n\nx-clawctl-permission names the capability the route needs: view, operate or admin.\n\n## Writes\n\nA change is a pair of requests. The preview request changes nothing and returns a preview_digest. The apply request sends that digest and an Idempotency-Key header.\n\n- Without a preview the apply returns 428 PREVIEW_REQUIRED. With a stale preview it returns 412.\n- The same Idempotency-Key with a different body returns 409 IDEMPOTENCY_CONFLICT.\n- A replay returns the recorded result with Idempotency-Replayed: true. A replayed rejection keeps its original error.\n- Request bodies are JSON objects of at most 64 KiB sent with Content-Type: application/json. Unknown fields and repeated fields are rejected with 400 BAD_REQUEST. Only the daily budget and rate thresholds in usage alert settings accept null.\n- Browser writes must come from the Hub's own origin; other origins get 403 CROSS_ORIGIN_REQUEST.\n\n## Errors\n\nJSON routes report failures with the ErrorEnvelope schema: a stable code and an English message. The boundary in front of every route can return 421 OPERATOR_AUTHORITY_REQUIRED, 401 OPERATOR_IDENTITY_REQUIRED, 403 HUMAN_PRINCIPAL_REQUIRED, 403 OPERATOR_CAPABILITY_REQUIRED, 403 MFA_STEP_UP_REQUIRED, 403 CROSS_ORIGIN_REQUEST, 503 AUTH_SOURCE_UNAVAILABLE and 503 AUTH_CONFIGURATION_INVALID. Service tokens can also get 401 UNAUTHENTICATED, 403 ROUTE_NOT_ALLOWLISTED, 403 SERVICE_TOKEN_SCOPE_REQUIRED, 403 SERVICE_TOKEN_ACTION_FORBIDDEN and 429 RATE_LIMITED.\n\n## Schemas\n\nx-clawctl-response-schema is full when the success schema lists every field the Hub writes, and top-level when it lists the stable top-level fields only. A top-level schema sets additionalProperties to true and summarizes nested values. New fields can appear in any response, so clients should ignore fields they do not know.",
     "license": {
       "identifier": "MIT",
       "name": "MIT"
@@ -13954,6 +15516,979 @@
         "x-clawctl-permission": "view",
         "x-clawctl-response-schema": "top-level",
         "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-file-restores": {
+      "get": {
+        "operationId": "listLatestAiFileRestores",
+        "parameters": [
+          {
+            "description": "Machine ID.",
+            "in": "query",
+            "name": "machine",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIFileRestoreList"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "List the latest AI file restores",
+        "tags": [
+          "ai-file-restores"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      },
+      "post": {
+        "operationId": "approveAiFileRestore",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm_machine_id": {
+                    "type": "string"
+                  },
+                  "file_id": {
+                    "type": "string"
+                  },
+                  "machine_id": {
+                    "type": "string"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIFileRestoreResult"
+                }
+              }
+            },
+            "description": "Replayed when Idempotency-Replayed is true; otherwise nothing needed to change.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIFileRestoreResult"
+                }
+              }
+            },
+            "description": "Applied."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Approve an AI file restore",
+        "tags": [
+          "ai-file-restores"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-file-restores/preview": {
+      "post": {
+        "operationId": "previewAiFileRestore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm_machine_id": {
+                    "type": "string"
+                  },
+                  "file_id": {
+                    "type": "string"
+                  },
+                  "machine_id": {
+                    "type": "string"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIFileRestorePlan"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview an AI file restore",
+        "tags": [
+          "ai-file-restores"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-policy": {
+      "get": {
+        "operationId": "readAiPolicyDeliveryReceipts",
+        "parameters": [
+          {
+            "description": "Machine ID. Includes the latest issue.",
+            "in": "query",
+            "name": "machine",
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIPolicyReport"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Read AI policy delivery receipts",
+        "tags": [
+          "ai-policy"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/ai-policy/helper-install": {
+      "get": {
+        "operationId": "getPolicyHelperInstallCommand",
+        "parameters": [
+          {
+            "description": "Active machine ID.",
+            "in": "query",
+            "name": "machine",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIHelperInstall"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Get the policy helper install command",
+        "tags": [
+          "ai-policy"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-role-assignments": {
+      "post": {
+        "operationId": "assignAiRole",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_assignment_revision": {
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "enum": [
+                      "role",
+                      "none",
+                      "inherit"
+                    ],
+                    "type": "string"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "role_revision": {
+                    "type": "integer"
+                  },
+                  "scope_id": {
+                    "type": "string"
+                  },
+                  "scope_type": {
+                    "enum": [
+                      "machine",
+                      "channel"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scope_type",
+                  "scope_id",
+                  "mode",
+                  "expected_assignment_revision",
+                  "preview_digest"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIAssignmentResult"
+                }
+              }
+            },
+            "description": "Replayed when Idempotency-Replayed is true; otherwise nothing needed to change.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIAssignmentResult"
+                }
+              }
+            },
+            "description": "Applied."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Assign an AI role",
+        "tags": [
+          "ai-role-assignments"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-role-assignments/preview": {
+      "post": {
+        "operationId": "previewAiRoleAssignment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_assignment_revision": {
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "enum": [
+                      "role",
+                      "none",
+                      "inherit"
+                    ],
+                    "type": "string"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "role_revision": {
+                    "type": "integer"
+                  },
+                  "scope_id": {
+                    "type": "string"
+                  },
+                  "scope_type": {
+                    "enum": [
+                      "machine",
+                      "channel"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scope_type",
+                  "scope_id",
+                  "mode"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object of at most 64 KiB. Unknown fields, repeated fields and top-level null values are rejected.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIAssignmentPreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview an AI role assignment",
+        "tags": [
+          "ai-role-assignments"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-roles": {
+      "get": {
+        "operationId": "listAiRolesAndAssignments",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRoleList"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "List AI roles and assignments",
+        "tags": [
+          "ai-roles"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      },
+      "post": {
+        "operationId": "publishAiRole",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "draft": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "duties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "guidance": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "allowed": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "approval_required": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "forbidden": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "requirements": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "mcp": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "allow": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": [
+                                  "array",
+                                  "null"
+                                ]
+                              },
+                              "deny": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": [
+                                  "array",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "usage": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "claude_code_metrics": {
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "revision": {
+                        "const": 0,
+                        "type": "integer"
+                      },
+                      "role": {
+                        "type": "string"
+                      },
+                      "schema": {
+                        "const": "ai-role/v1",
+                        "type": "string"
+                      },
+                      "tools": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "schema",
+                      "role"
+                    ],
+                    "type": "object"
+                  },
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "draft",
+                  "expected_revision",
+                  "preview_digest"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object up to 260 KiB. The ai-role/v1 draft may use up to 256 KiB and the canonical document up to 32 KiB.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRoleResult"
+                }
+              }
+            },
+            "description": "Replayed when Idempotency-Replayed is true; otherwise nothing needed to change.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRoleResult"
+                }
+              }
+            },
+            "description": "Applied."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Publish an AI role",
+        "tags": [
+          "ai-roles"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-roles/preview": {
+      "post": {
+        "operationId": "previewAiRole",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "draft": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "duties": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "guidance": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "allowed": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "approval_required": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "forbidden": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "requirements": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "mcp": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "allow": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": [
+                                  "array",
+                                  "null"
+                                ]
+                              },
+                              "deny": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": [
+                                  "array",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "usage": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "claude_code_metrics": {
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "revision": {
+                        "const": 0,
+                        "type": "integer"
+                      },
+                      "role": {
+                        "type": "string"
+                      },
+                      "schema": {
+                        "const": "ai-role/v1",
+                        "type": "string"
+                      },
+                      "tools": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "schema",
+                      "role"
+                    ],
+                    "type": "object"
+                  },
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "draft"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "JSON object up to 260 KiB. The ai-role/v1 draft may use up to 256 KiB and the canonical document up to 32 KiB.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRolePreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview an AI role",
+        "tags": [
+          "ai-roles"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/ai-roles/{role}": {
+      "get": {
+        "operationId": "readAiRoleRevision",
+        "parameters": [
+          {
+            "description": "AI role name.",
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9-]{0,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Published revision. Defaults to the latest.",
+            "in": "query",
+            "name": "revision",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIRoleDetail"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Read an AI role revision",
+        "tags": [
+          "ai-roles"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
       }
     },
     "/v1/operator/approvals-summary": {
@@ -14460,6 +16995,9 @@
                   "verification-assign",
                   "setting-policy",
                   "setting-assign",
+                  "ai-role-publish",
+                  "ai-role-assign",
+                  "ai-file-restore",
                   "compliance-policy",
                   "compliance-assign",
                   "maintenance-profile",
@@ -14473,7 +17011,6 @@
                   "agent-credential-switch",
                   "package-removal",
                   "operator-denied",
-                  "usage-policy-apply",
                   "disk-policy-preview",
                   "disk-policy-apply",
                   "ops-approval",
@@ -14525,7 +17062,8 @@
                   "chat-approval-request",
                   "chat-approval-approve",
                   "chat-approval-deny",
-                  "offline-alert-settings"
+                  "offline-alert-settings",
+                  "usage-alert-settings"
                 ],
                 "type": "string"
               },
@@ -27513,6 +30051,283 @@
         "x-clawctl-service-token": "allowed"
       }
     },
+    "/v1/operator/usage": {
+      "get": {
+        "operationId": "readClaudeCodeAndOpenclawUsageByMachine",
+        "parameters": [
+          {
+            "description": "Calendar days in the usage day zone including today. Defaults to 7.",
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "maximum": 30,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Active machine ID. Includes daily counts.",
+            "in": "query",
+            "name": "machine",
+            "schema": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReport"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "serviceToken": []
+          }
+        ],
+        "summary": "Read Claude Code and OpenClaw usage by machine",
+        "tags": [
+          "usage"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "allowed"
+      }
+    },
+    "/v1/operator/usage-alerts": {
+      "get": {
+        "operationId": "getUsageAlertSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAlertSettings"
+                }
+              }
+            },
+            "description": "The requested data."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Get usage alert settings",
+        "tags": [
+          "usage-alerts"
+        ],
+        "x-clawctl-permission": "view",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      },
+      "post": {
+        "operationId": "saveUsageAlertSettings",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "type": "string"
+                  },
+                  "daily_budget_tokens": {
+                    "maximum": 1000000000000,
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "day_zone": {
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "preview_digest": {
+                    "type": "string"
+                  },
+                  "rate_15m_tokens": {
+                    "maximum": 1000000000000,
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "stall_failures": {
+                    "type": "integer"
+                  },
+                  "stall_hours": {
+                    "type": "integer"
+                  },
+                  "stall_runs": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "day_zone",
+                  "daily_budget_tokens",
+                  "rate_15m_tokens",
+                  "stall_runs",
+                  "stall_failures",
+                  "stall_hours",
+                  "expected_revision",
+                  "preview_digest",
+                  "reason",
+                  "confirm"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Send all six settings. Set daily_budget_tokens or rate_15m_tokens to null to turn that light off.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAlertSettingsResult"
+                }
+              }
+            },
+            "description": "Applied, or replayed when Idempotency-Replayed is true.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/IdempotencyReplayed"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Save usage alert settings",
+        "tags": [
+          "usage-alerts"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
+    "/v1/operator/usage-alerts/preview": {
+      "post": {
+        "operationId": "previewUsageAlertSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "daily_budget_tokens": {
+                    "maximum": 1000000000000,
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "day_zone": {
+                    "type": "string"
+                  },
+                  "rate_15m_tokens": {
+                    "maximum": 1000000000000,
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "stall_failures": {
+                    "type": "integer"
+                  },
+                  "stall_hours": {
+                    "type": "integer"
+                  },
+                  "stall_runs": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "day_zone",
+                  "daily_budget_tokens",
+                  "rate_15m_tokens",
+                  "stall_runs",
+                  "stall_failures",
+                  "stall_hours"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Send all six settings. Set daily_budget_tokens or rate_15m_tokens to null to turn that light off.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAlertSettingsPreview"
+                }
+              }
+            },
+            "description": "The preview. Nothing changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Preview usage alert settings",
+        "tags": [
+          "usage-alerts"
+        ],
+        "x-clawctl-permission": "admin",
+        "x-clawctl-response-schema": "full",
+        "x-clawctl-service-token": "not-allowed"
+      }
+    },
     "/v1/operator/verifiers": {
       "get": {
         "operationId": "listVerifiers",
@@ -28037,6 +30852,18 @@
   ],
   "tags": [
     {
+      "name": "ai-file-restores"
+    },
+    {
+      "name": "ai-policy"
+    },
+    {
+      "name": "ai-role-assignments"
+    },
+    {
+      "name": "ai-roles"
+    },
+    {
       "name": "artifact-fetches"
     },
     {
@@ -28185,6 +31012,12 @@
     },
     {
       "name": "updates"
+    },
+    {
+      "name": "usage"
+    },
+    {
+      "name": "usage-alerts"
     },
     {
       "name": "verifiers"

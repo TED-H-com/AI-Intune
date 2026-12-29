@@ -44,6 +44,10 @@ var machineDataTables = []MachineDataTable{
 	{Table: "machine_identity_hints", TimeCol: "last_seen_at"},
 	{Table: "machine_identity_decisions", TimeCol: "decided_at"},
 	{Table: "machine_identity_reappearances", TimeCol: "seen_at"},
+	{Table: "ai_role_assignments", TimeCol: "created_at"},
+	{Table: "ai_policy_machine_state", TimeCol: "reported_at"},
+	{Table: "ai_policy_issues", TimeCol: "issued_at"},
+	{Table: "ai_file_restores", TimeCol: "created_at"},
 	{Table: "machine_checkins", TimeCol: "received_at"},
 	{Table: "loop_streams", TimeCol: "last_seen_at"},
 	{Table: "loop_samples", TimeCol: "received_at"},
@@ -55,6 +59,10 @@ var machineDataTables = []MachineDataTable{
 	{Table: "observed_state", TimeCol: "received_at"},
 	{Table: "observed_latest", TimeCol: "received_at"},
 	{Table: "ticket_occupancy_observation", TimeCol: "received_at"},
+	{Table: "ai_usage_windows", TimeCol: "received_at"},
+	{Table: "ai_usage_batches", TimeCol: "received_at"},
+	{Table: "ai_usage_alert_episodes", TimeCol: "opened_at"},
+	{Table: "ai_usage_alert_reservations", TimeCol: "reserved_at"},
 	{Table: "credential_on_machine", TimeCol: "updated_at"},
 	{Table: "verification_results", TimeCol: "received_at"},
 	{Table: "error_records", TimeCol: "received_at", errorsDB: true},
@@ -78,15 +86,6 @@ var machineDataTables = []MachineDataTable{
 	{Table: "disk_growth_samples", TimeCol: "received_at"},
 	{Table: "disk_growth_evidence", TimeCol: "updated_at"},
 	{Table: "disk_canary_days", TimeCol: "day"},
-	{Table: "usage_accounts", TimeCol: ""},
-	{Table: "usage_files", TimeCol: ""},
-	{Table: "usage_upload_receipts", TimeCol: "received_at"},
-	{Table: "usage_daily", TimeCol: ""},
-	{Table: "usage_window", TimeCol: ""},
-	{Table: "usage_sessions", TimeCol: "updated_at"},
-	{Table: "usage_jobs", TimeCol: ""},
-	{Table: "usage_recommendations", TimeCol: "created_at"},
-	{Table: "usage_recommendation_cycles", TimeCol: ""},
 	{Table: "ops_approvals", TimeCol: "created_at"},
 	{Table: "ops_manifests", TimeCol: "created_at"},
 	{Table: "disk_quarantine", TimeCol: "received_at"},
@@ -168,43 +167,6 @@ func (s *Store) machineDataHolding(table MachineDataTable, machineID string) (Ma
 		return holding, err
 	}
 
-	if table.Table == "usage_recommendation_cycles" {
-		err := s.rdb.QueryRow(`SELECT count(*) FROM usage_recommendation_cycles c JOIN usage_recommendations r ON r.id=c.recommendation_id WHERE r.machine_id=?`, machineID).Scan(&holding.Rows)
-		return holding, err
-	}
-	// Usage timestamps may have variable fractional precision; aggregate instants
-	// after parsing rather than taking lexical TEXT minima and maxima.
-	if table.Table == "usage_recommendations" || table.Table == "usage_sessions" {
-		rows, err := s.rdb.Query(fmt.Sprintf(`SELECT %s FROM %s WHERE machine_id=?`, table.TimeCol, table.Table), machineID)
-		if err != nil {
-			return holding, err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var raw sql.NullString
-			if err := rows.Scan(&raw); err != nil {
-				return holding, err
-			}
-			holding.Rows++
-			if !raw.Valid || raw.String == "" {
-				continue
-			}
-			stamp, err := time.Parse(time.RFC3339Nano, raw.String)
-			if err != nil {
-				return holding, err
-			}
-			holding.Dated++
-			if holding.Oldest == nil || stamp.Before(*holding.Oldest) {
-				t := stamp
-				holding.Oldest = &t
-			}
-			if holding.Newest == nil || stamp.After(*holding.Newest) {
-				t := stamp
-				holding.Newest = &t
-			}
-		}
-		return holding, rows.Err()
-	}
 	db := s.rdb
 	if table.errorsDB {
 		db = s.errorsReader
@@ -217,13 +179,17 @@ func (s *Store) machineDataHolding(table MachineDataTable, machineID string) (Ma
 	}
 	// NULLIF 把空字串當成「沒記」，不是當成一個比任何時刻都早的時刻。少了它，
 	// min() 會回一個空字串，畫面上那格就變成一個看起來很久以前的空白。
+	predicate := "machine_id = ?"
+	if table.Table == "ai_role_assignments" {
+		predicate = "scope_type='machine' AND scope_id = ?"
+	}
 	var oldest, newest sql.NullString
 	err := db.QueryRow(fmt.Sprintf(`
 SELECT count(*),
        coalesce(sum(CASE WHEN %[1]s IS NOT NULL AND %[1]s <> '' THEN 1 ELSE 0 END), 0),
        min(NULLIF(%[1]s, '')),
        max(NULLIF(%[1]s, ''))
-  FROM %[2]s WHERE machine_id = ?`, table.TimeCol, table.Table),
+  FROM %[2]s WHERE %[3]s`, table.TimeCol, table.Table, predicate),
 		machineID).Scan(&holding.Rows, &holding.Dated, &oldest, &newest)
 	if err != nil {
 		return MachineDataHolding{}, err
@@ -231,18 +197,4 @@ SELECT count(*),
 	holding.Oldest = parseTimePtr(oldest)
 	holding.Newest = parseTimePtr(newest)
 	return holding, nil
-}
-
-// Shared approval storage is disclosed by operation, without double counting.
-func (s *Store) MachineApprovalDataHolding(machine string, usage bool) (MachineDataHolding, error) {
-	h := MachineDataHolding{Table: "ops_approvals"}
-	op := "<>"
-	if usage {
-		op = "="
-	}
-	var oldest, newest sql.NullString
-	err := s.rdb.QueryRow(`SELECT count(*),count(NULLIF(created_at,'')),min(NULLIF(created_at,'')),max(NULLIF(created_at,'')) FROM ops_approvals WHERE machine_id=? AND operation `+op+` 'usage-recommendation-v1'`, machine).Scan(&h.Rows, &h.Dated, &oldest, &newest)
-	h.Oldest = parseTimePtr(oldest)
-	h.Newest = parseTimePtr(newest)
-	return h, err
 }

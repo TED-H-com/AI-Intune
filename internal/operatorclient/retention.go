@@ -238,9 +238,6 @@ func canonicalRetentionResponseTime(value time.Time) bool {
 func validateRetentionCounts(counts []store.PruneCount, evaluatedAt time.Time,
 	policy store.OperatorRetentionPolicy, total, kept int64,
 ) error {
-	if counts == nil || len(counts) != 15 || total < 0 || kept < 0 {
-		return errors.New("operator client: retention counts are incomplete")
-	}
 	want := []struct {
 		name    string
 		seconds int64
@@ -252,17 +249,18 @@ func validateRetentionCounts(counts []store.PruneCount, evaluatedAt time.Time,
 		{"notifications", policy.ObservationsSeconds},
 		{"finding_items", 90 * 86400},
 		{"finding_decisions", 90 * 86400},
+		{"ai_policy_issues", 90 * 86400},
+		{"ai_file_restores", 90 * 86400},
+		{"ai_usage_windows", 90 * 86400},
+		{"ai_usage_batches", 90 * 86400},
 	}
-	for _, name := range []string{"usage_daily", "usage_window", "usage_sessions", "usage_jobs", "usage_accounts", "usage_upload_receipts", "usage_recommendations", "ops_approvals"} {
-		want = append(want, struct {
-			name    string
-			seconds int64
-		}{name, 0})
+	if len(counts) != len(want) || total < 0 || kept < 0 {
+		return errors.New("operator client: retention counts are incomplete")
 	}
 	var gotTotal, gotKept int64
 	for i, item := range counts {
 		if item.Table != want[i].name || item.Deleted < 0 || item.Kept < 0 ||
-			!validRetentionBoundary(item.Older, evaluatedAt, want[i].seconds) {
+			!item.Older.Equal(evaluatedAt.Add(-time.Duration(want[i].seconds)*time.Second)) {
 			return errors.New("operator client: retention count boundary is invalid")
 		}
 		gotTotal += item.Deleted
@@ -272,12 +270,4 @@ func validateRetentionCounts(counts []store.PruneCount, evaluatedAt time.Time,
 		return errors.New("operator client: retention count totals are inconsistent")
 	}
 	return nil
-}
-
-func validRetentionBoundary(older, at time.Time, seconds int64) bool {
-	if seconds != 0 {
-		return older.Equal(at.Add(-time.Duration(seconds) * time.Second))
-	}
-	horizon := at.Sub(older)
-	return older.Location() == time.UTC && horizon >= 24*time.Hour && horizon%(24*time.Hour) == 0
 }

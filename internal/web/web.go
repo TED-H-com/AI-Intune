@@ -33,6 +33,7 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/clientip"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
 	"github.com/TED-H-com/AI-Intune/internal/diskreport"
+	"github.com/TED-H-com/AI-Intune/internal/helperdist"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/operator"
 	"github.com/TED-H-com/AI-Intune/internal/operatorauth"
@@ -90,6 +91,7 @@ type Server struct {
 	// agentBundles is the immutable bootstrap release owned by the running Hub
 	// version: required Linux amd64/arm64, plus a complete Darwin pair when published.
 	agentBundles *agentBundleCatalog
+	helpers      *helperdist.Catalog
 	// tailnet 是名冊的**獨立證人**。名冊是我們自己寫進去的，
 	// 所以它答不出「有沒有一台機器存在、而我忘了把它放進名冊」。
 	tailnet *tailnet.Cache
@@ -166,6 +168,8 @@ func (s *Server) SetOperatorService(service *operator.Service) {
 	}
 	s.operator, s.artifactOperator, s.catalogOperator = service, service, service
 }
+
+func (s *Server) SetPolicyHelpers(c *helperdist.Catalog) { s.helpers = c }
 
 // SetHubBase sets the configured address agents should use to reach this Hub.
 // The serve path supplies the same publicBase used by reports.
@@ -257,6 +261,10 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 		"POST /preferences/navigation-language",
 		"GET /machines/{id}/terminals/{session}",
 		"POST /machines/{id}/keyed-installer",
+		"GET /ai-policy",
+		"GET /ai-policy/roles/{role}",
+		"GET /reports/usage",
+		"GET /reports/usage.csv",
 	}
 	mux.HandleFunc(patterns[0], s.dashboard)
 	mux.HandleFunc(patterns[1], s.dashboard)
@@ -298,11 +306,16 @@ func (s *Server) Routes(mux *http.ServeMux) []string {
 	mux.HandleFunc(patterns[37], s.setNavigationLanguage)
 	mux.HandleFunc(patterns[38], s.terminalDocument)
 	mux.HandleFunc(patterns[39], s.downloadKeyedInstaller)
+	mux.HandleFunc(patterns[40], s.aiPolicy)
+	mux.HandleFunc(patterns[41], s.aiRolePage)
+	mux.HandleFunc(patterns[42], s.usageReport)
+	mux.HandleFunc(patterns[43], s.usageReportCSV)
 	patterns = append(patterns, s.joinRoutes(mux)...)
 	patterns = append(patterns, s.checksRoutes(mux)...)
 	patterns = append(patterns, s.diskCleanRoutes(mux)...)
 	// Mutation routes are POST-only and delegate to the canonical operator service.
 	patterns = append(patterns, s.offlineAlertsRoutes(mux)...)
+	patterns = append(patterns, s.usageAlertsRoutes(mux)...)
 	patterns = append(patterns, s.verifierRoutes(mux)...)
 	patterns = append(patterns, s.updateRingRoutes(mux)...)
 	patterns = append(patterns, s.updateReportRoutes(mux)...)
@@ -434,6 +447,7 @@ func (s *Server) enrollment(w http.ResponseWriter, r *http.Request) {
 type page struct {
 	ExecutionPolicy           *executionPolicyPage
 	OfflineAlerts             *offlineAlertsPage
+	UsageAlerts               *usageAlertsPage
 	DiskSetup                 *diskSetupPage
 	HostProfile               *hostProfilePage
 	Join                      *joinView
@@ -498,8 +512,21 @@ type page struct {
 	// Compliance is Devices > Compliance: the conditions an operator set,
 	// beside what each machine actually reported measuring up to.
 	Compliance                 *compliancePageView
+	MachineCompliance          *complianceMachineRow
 	CompliancePolicyReview     *compliancePolicyReviewPage
 	ComplianceAssignmentReview *complianceAssignmentReviewPage
+
+	AIPolicy           *aiPolicyPage
+	AIRole             *aiRolePageView
+	AIForms            aiPolicyForms
+	AIAssignments      []aiAssignmentRow
+	AIRoleDocument     aiRoleDocumentView
+	AIRoleFiles        []aiFileRow
+	AIRoleReview       *aiRoleReviewPage
+	AIAssignmentReview *aiAssignmentReviewPage
+	AIRestoreReview    *aiRestoreReviewPage
+	MachineAIPolicy    *aiPolicyMachineView
+	MachineUsage       *machineUsageView
 
 	// Dashboard
 	DeviceNames  deviceNames
@@ -554,6 +581,7 @@ type page struct {
 	SoftwareReport   *softwareReportView
 	InstallReport    *installReportView
 	ErrorReport      *errorReportView
+	UsageReport      *usageReportView
 	ShowErrors       bool
 	DeviceErrors     *deviceErrorView
 	UpdateReport     *updateReportView
@@ -1532,6 +1560,57 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Printf("failed to read sign-ins (device page displays normally): %v", err)
 	}
+	var deviceCompliance *complianceMachineRow
+	var deviceAI *aiPolicyMachineView
+	if machineView.RetiredAt == nil {
+		state, err := s.operator.MachineCompliance(machine.Item.MachineID)
+		if err != nil {
+			s.fail(w, r, "Read device compliance", err)
+			return
+		}
+		if state.PolicyID != "" {
+			row := complianceRowView(state)
+			deviceCompliance = &row
+		}
+		report, err := s.operator.AIPolicyReport(machine.Item.MachineID)
+		if err != nil {
+			s.fail(w, r, "Read device AI policy", err)
+			return
+		}
+		if len(report.Machines) == 1 {
+			row := aiMachineView(report.Machines[0])
+			if err := s.aiRestoreRows(&row, access.CanAdmin); err != nil {
+				s.fail(w, r, "Read device file restores", err)
+				return
+			}
+			if access.CanAdmin {
+				list, err := s.operator.AIRoles()
+				if err != nil {
+					s.fail(w, r, "Read device AI policy", err)
+					return
+				}
+				if list.Signing.State == "configured" {
+					row.Choices = aiChoices(list.Roles)
+					if needsHelperInstall(report.Machines[0]) {
+						if d, err := s.operator.AIHelperInstall(row.MachineID, s.hubBase, s.helpers, now); err == nil {
+							row.Install = &d
+						}
+					}
+				}
+			}
+			deviceAI = &row
+		}
+	}
+	var deviceUsage *machineUsageView
+	usage, err := s.operator.UsageReport(machine.Item.MachineID, 7, now)
+	if err != nil {
+		if !usageMachineNotFound(err) {
+			s.fail(w, r, "Read device AI usage", err)
+			return
+		}
+	} else {
+		deviceUsage = machineUsage(usage.Machines[0])
+	}
 	toolsBehind := s.machineToolsBehind(machine.Item.MachineID, now)
 	s.render(w, r, "machine.html", page{
 		MachineDisk:     machineDiskNextStep(cleanup, machine, latestMachineCheckin),
@@ -1554,6 +1633,9 @@ func (s *Server) machine(w http.ResponseWriter, r *http.Request) {
 		AgentCredential: machineCredentialViewFrom(credential),
 		ManagedApps: managedAppsViewFrom(machine.Item.MachineID, machineOSFamily(machine), managed,
 			principal.Has(operatorauth.Admin), monitorOnly, machineView.RetiredAt != nil),
+		MachineCompliance:       deviceCompliance,
+		MachineAIPolicy:         deviceAI,
+		MachineUsage:            deviceUsage,
 		TerminalOpen:            terminalOpen,
 		PendingEnrollment:       pendingEnrollment,
 		EnrollmentTickets:       tickets,
@@ -1952,6 +2034,7 @@ func label(s state.State) string {
 }
 
 var funcs = template.FuncMap{
+	"aiMCPTarget":      aiMCPTarget,
 	"errorReceiptTime": errorReceiptTime,
 	"readinessBuckets": func() []string { return []string{"needs_you", "auto", "done"} },
 	"readinessCLIs":    func() []string { return []string{"claude", "codex", "grok", "agy"} },

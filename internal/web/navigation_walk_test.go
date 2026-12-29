@@ -38,6 +38,8 @@ var consolePlaces = map[string]consolePlace{
 	"GET /machines/configuration":     {workloadDevices, "nav.configuration"},
 	"GET /machines/host-profile":      {workloadDevices, "nav.configuration"},
 	"GET /machines/compliance":        {workloadDevices, "nav.compliance"},
+	"GET /ai-policy":                  {workloadDevices, "nav.ai_policy"},
+	"GET /ai-policy/roles/{role}":     {workloadDevices, "nav.ai_policy"},
 	"GET /readiness":                  {workloadDevices, "nav.readiness"},
 	"GET /machines/lifecycle":         {workloadDevices, "nav.registry_cleanup"},
 	"GET /updates":                    {workloadDevices, "nav.update_overview"},
@@ -63,6 +65,7 @@ var consolePlaces = map[string]consolePlace{
 	"GET /checks":                     {workloadReports, "nav.checks"},
 	"GET /reports/changes":            {workloadReports, "nav.changes"},
 	"GET /reports/tickets":            {workloadReports, "nav.ticket_usage"},
+	"GET /reports/usage":              {workloadReports, "nav.ai_usage"},
 	"GET /reports/enrollment":         {workloadReports, "nav.enrollment"},
 	"GET /reports/software":           {workloadReports, "nav.software_inventory"},
 	"GET /reports/install":            {workloadReports, "nav.installation_status"},
@@ -75,6 +78,7 @@ var consolePlaces = map[string]consolePlace{
 
 	"GET /tenant/maintenance":                     {workloadTenant, "nav.maintenance"},
 	"GET /tenant/maintenance/restore-drills/{id}": {workloadTenant, "nav.maintenance"},
+	"GET /tenant/usage-alerts":                    {workloadTenant, "nav.usage_alerts"},
 	"GET /tenant/offline-alerts":                  {workloadTenant, "nav.offline_alerts"},
 	"GET /channels":                               {workloadTenant, "nav.channels"},
 	"GET /tenant/disk-policies":                   {workloadTenant, "nav.disk_policies"},
@@ -326,6 +330,7 @@ func navigationWalkServer(t *testing.T) (*Server, map[string]string) {
 	t.Helper()
 	s, st := newServer(t)
 	backups := filepath.Join(t.TempDir(), "backups")
+	publishAIWebFixture(t, s, aiWebDraft("client"))
 	maintenanceRestoreDrillBackup(t, backups)
 	stamp := filepath.Join(t.TempDir(), "restore-drill.stamp")
 	service := operator.New(st)
@@ -402,6 +407,7 @@ func navigationWalkServer(t *testing.T) (*Server, map[string]string) {
 	}
 	s.operator.SetErrorIngestEnabled(true)
 	return s, map[string]string{
+		"GET /ai-policy/roles/{role}":                 "/ai-policy/roles/client",
 		"GET /reports/errors/records":                 "/reports/errors/records?fingerprint=sample",
 		"GET /machines/{id}":                          "/machines/" + machine,
 		"GET /machines/{id}/disk":                     "/machines/" + machine + "/disk",

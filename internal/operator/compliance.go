@@ -241,7 +241,7 @@ func (s *Service) AssignCompliancePolicy(req ComplianceAssignmentRequest) (Compl
 // ---------------------------------------------------------------- 讀
 
 // ComplianceRuleResult is one rule's verdict with the words for it. Finding,
-// Rule, Observed and ReportedVersion say what Detail says as typed values.
+// Rule, Observed, SoftwareTotal and ReportedVersion supply localized values.
 type ComplianceRuleResult struct {
 	Kind            compliance.RuleKind `json:"kind"`
 	Label           string              `json:"label"`
@@ -250,6 +250,7 @@ type ComplianceRuleResult struct {
 	Finding         compliance.Finding  `json:"finding"`
 	Rule            compliance.Rule     `json:"rule"`
 	Observed        int64               `json:"observed,omitempty"`
+	SoftwareTotal   int64               `json:"-"`
 	ReportedVersion string              `json:"reported_version,omitempty"`
 }
 
@@ -350,7 +351,7 @@ func complianceRow(st store.MachineComplianceState) ComplianceBoardMachine {
 		row.Results = append(row.Results, ComplianceRuleResult{
 			Kind: r.Rule.Kind, Label: compliance.RuleLabel(r.Rule.Kind),
 			Outcome: r.Outcome, Detail: r.Detail, Finding: r.Finding, Rule: r.Rule,
-			Observed: r.Observed, ReportedVersion: r.ReportedVersion,
+			Observed: r.Observed, SoftwareTotal: r.SoftwareTotal, ReportedVersion: r.ReportedVersion,
 		})
 	}
 	for _, a := range st.Actions {

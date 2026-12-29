@@ -17,6 +17,8 @@ Each plane has its own credential. A credential from one plane is never accepted
 | Verifier | An independent verifier on another host | Verifier bearer | SHA-256 hash, in a separate `verifiers` table |
 | Error readers | Tools that read the fleet error API | `errors:read` token | See [Hub error API](ERROR_API.md) |
 
+Both AI file restore POSTs require a human Admin. View access covers `GET /v1/operator/ai-file-restores`, including service tokens scoped to that route. Only the machine running the approved job can fetch `GET /v1/ai-policy/restore-grants/{job_id}` with its machine bearer.
+
 A machine bearer sent to `POST /v1/verifications` returns 401. A verifier bearer sent to `POST /v1/jobs/{id}/verifications` returns 401. Neither bearer works as an operator credential.
 
 Each plaintext secret appears once and is never shown again:
@@ -178,6 +180,10 @@ Operator reads return a safe projection, not raw database rows:
 - Job lists and details omit the raw desired spec, event payloads, verifier commands, stdout, stderr, and free-form detail.
 - The job evidence read (`schema_version` 6) shows the desired spec and verifier output after scrubbing. Each field is truncated to a stated limit and reports its byte count and any truncation. Raw payloads appear only as a byte count. Executor evidence and independent-verifier evidence are separate sections. A verdict counts as independent only when it comes from a registered verifier with its own bearer.
 - The machine evidence read separates the producer of each fact from the agent that relayed it. It states that a systemd state is not a work outcome, and that OpenClaw `status=ok` does not mean a task succeeded. The credential section reports local file status and expiry, never account IDs, tokens, or hashes.
+
+## Usage alerts
+
+Usage alert settings require a human operator. View can read `GET /tenant/usage-alerts` and `GET /v1/operator/usage-alerts`. Admin can preview and apply changes through `POST /tenant/usage-alerts/preview`, `POST /tenant/usage-alerts/apply`, `POST /v1/operator/usage-alerts/preview` and `POST /v1/operator/usage-alerts`. The same permissions apply to `clawctl-hub usage-alerts`. All six routes exclude service tokens.
 
 ## CLI discovery
 

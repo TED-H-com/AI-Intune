@@ -12,9 +12,6 @@ import (
 // and JSON transports must not disagree about a domain rejection, and an
 // unexpected storage/runtime error must never be rendered back to the caller.
 func HTTPError(err error) (status int, code, detail string) {
-	if errors.Is(err, store.ErrUsageUploadTooLarge) {
-		return http.StatusRequestEntityTooLarge, "USAGE_UPLOAD_TOO_LARGE", "too many usage tool-call entries"
-	}
 	if store.IsBusy(err) {
 		return http.StatusServiceUnavailable, model.ErrHubBusy, "the hub is busy; retry shortly"
 	}
@@ -24,9 +21,16 @@ func HTTPError(err error) (status int, code, detail string) {
 	}
 	status = http.StatusBadRequest
 	switch rejection.Code {
+	case "target_not_writable", "confirmation_mismatch":
+		status = http.StatusBadRequest
+	case "jobs_disabled", "agent_update_required", "no_role", "assignment_changed", "helper_not_installed",
+		"disabled", "nothing_to_restore", "restore_in_progress", "grant_expired":
+		status = http.StatusConflict
+	case "grant_unavailable":
+		status = http.StatusNotFound
 	case "MACHINE_MONITOR_ONLY", "FORBIDDEN", "SCRIPT_SCOPE_REQUIRED", "SERVICE_TOKEN_READ_SCRIPTS_ONLY":
 		status = http.StatusForbidden
-	case store.OperatorCodeMachineNotFound, store.OperatorCodeDeploymentNotFound,
+	case "role_not_found", "scope_not_found", store.OperatorCodeMachineNotFound, store.OperatorCodeDeploymentNotFound,
 		store.OperatorCodeMachineProfileNotFound,
 		store.OperatorCodeTailnetPeerNotFound, store.OperatorCodeVerifierNotFound,
 		store.OperatorCodeVerificationAssignmentJobNotFound,
@@ -36,8 +40,8 @@ func HTTPError(err error) (status int, code, detail string) {
 		store.OperatorCodeScheduleJobNotFound,
 		store.OperatorCodeCertificateNotFound, store.OperatorCodePackageNotFound:
 		status = http.StatusNotFound
-	case "REVISION_CONFLICT", store.OperatorCodeIdempotencyConflict, store.OperatorCodeNeverObserved,
-		store.OperatorCodeMachinePlatformUnknown, store.OperatorCodeMachinePlatformUnsupported,
+	case "revision_conflict", "signing_key_unavailable", "REVISION_CONFLICT", store.OperatorCodeIdempotencyConflict, store.OperatorCodeNeverObserved,
+		store.OperatorCodeMachinePlatformUnknown, store.OperatorCodeMachinePlatformUnsupported, store.OperatorCodeHelperDownloadUnavailable,
 		store.OperatorCodeOpenClawLaunchdUnconfirmed, store.OperatorCodeOpenClawScheduledTaskUnconfirmed,
 		store.OperatorCodeMachineActiveJob, store.OperatorCodeMachineRetired, store.OperatorCodeIdentityNoConflict,
 		store.OperatorCodeAgentExecutionUnknown, store.OperatorCodeAgentExecutionDisabled,
@@ -73,7 +77,7 @@ func HTTPError(err error) (status int, code, detail string) {
 		status = http.StatusPreconditionFailed
 	case store.OperatorCodeVerifierPreviewStale:
 		status = http.StatusPreconditionFailed
-	case store.OperatorCodeSettingPreviewStale, store.OperatorCodeCompliancePreviewStale:
+	case "stale_preview", store.OperatorCodeSettingPreviewStale, store.OperatorCodeCompliancePreviewStale:
 		status = http.StatusPreconditionFailed
 	// A revision conflict is a fact about the ledger, not a malformed body:
 	// the same request becomes valid once the operator re-reads the policy.
@@ -102,7 +106,7 @@ func HTTPError(err error) (status int, code, detail string) {
 	// 同一份 body 在關閉一個 session 之後就會成立。回 400 會叫呼叫端去改一個沒有錯的 body。
 	case store.OperatorCodeAgentSessionLimitReached:
 		status = http.StatusConflict
-	case store.OperatorCodePreconditionRequired:
+	case "missing_expected_revision", store.OperatorCodePreconditionRequired:
 		status = http.StatusPreconditionRequired
 	case store.OperatorCodeMachineRenamePreviewRequired, store.OperatorCodeMachineRenameConfirmationMismatch,
 		store.OperatorCodeMachineNotesPreviewRequired, store.OperatorCodeMachineNotesConfirmationMismatch:

@@ -9,6 +9,34 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-29
+
+### Added
+
+- Administrators can publish [AI roles](docs/AI-POLICY.md) and assign a revision to a machine or channel with `clawctl-hub ai-role`, the console or the operator API. The Hub signs policies at check-in with a configured Ed25519 key. Operators can review delivery with `clawctl-hub ai-policy report`, the operator API or the read-only `ai_policy` tool.
+- The policy helper applies a device's AI role on Linux, macOS and Windows. It runs as root or SYSTEM, verifies the Hub's signature and writes the Claude Code managed settings and the role file, keeping every setting the role does not manage. Administrators install it with the command from the device's **AI policy** section or `clawctl-hub ai-policy helper-install`. The helper is also published as a signed release archive for offline installation.
+- The device page, `clawctl-hub ai-policy report` and the operator API show **Delivered**, **Applied**, **Checked** and **In effect** for each device, with the state of each managed file.
+- Compliance has two AI policy rules, `ai_policy_delivered` and `ai_policy_in_effect`, and a `software_assignment` rule that compares assigned software with what each device reports. The rules affect the verdict only and never withhold jobs.
+- Attention raises findings for AI policy rejections, unsafe or unreadable managed files, credentials in AI configuration files, managed files that changed and files that need a takeover. Changed and takeover findings link Administrators to the file's review on the device page, and `clawctl-hub findings` prints the restore command.
+- Administrators can approve a restore, takeover or re-creation of one managed AI file from the device page, `clawctl-hub ai-policy restore` or the operator API. The helper rewrites only the managed content and refuses when the file changed after approval. Each approval is audited and its outcome appears beside the file and in `clawctl-hub ai-policy restores`.
+- When an AI role enables `claude_code_metrics`, the agent receives Claude Code usage metrics on `127.0.0.1:19877`, keeps only token counts per minute, model and keyed session reference, and uploads them to the Hub. The Hub keeps usage for 90 days.
+- **Reports → AI usage**, `clawctl-hub report usage`, `GET /v1/operator/usage` and the read-only `usage` tool show Claude Code and OpenClaw usage per device and for the fleet, with CSV export.
+- Usage lights show each device's daily token budget, 15-minute token rate and suspected OpenClaw stalls. Stalled jobs are named by a job reference. Administrators set thresholds in **Tenant administration → Usage alerts**, `clawctl-hub usage-alerts` or the operator API. Alerts and recoveries use the Hub's notification channels.
+- `ops/test-ai-policy-lab.sh` checks the AI policy workflows end to end in one disposable Debian guest with the Hub, the agent, the policy helper and Chromium: role delivery, file restores, usage and its alerts, and an approved disk quarantine. See [AI policy lab](docs/AI-POLICY-LAB.md).
+
+### Changed
+
+- OpenClaw run evidence keeps a measured zero token count apart from an unknown one. Reports show 0 for a measured zero and leave unknown counts empty.
+
+### Removed
+
+- The Hub flag `--usage-tool-call-limit` and `CLAWCTL_USAGE_TOOL_CALL_LIMIT`. Remove the flag from the Hub's start command before upgrading. Empty tables of the earlier usage upload are dropped on start; tables with rows are kept and recorded as a `usage_table_kept` Hub event.
+
+### Fixed
+
+- Disk script jobs are delivered with their approved execution mode, so agents run them instead of refusing them.
+- Approved disk quarantine jobs complete on Linux agents instead of failing. The agent unit makes the agent user's home writable as one mount; other homes stay read-only. Upgrade each Linux agent with `ops/upgrade-agent.sh` to install the new unit. The installer and `ops/upgrade-agent.sh` stop before any change when `HOME` is not the account's home directory in the passwd database or the account does not own that directory. The agent runs these jobs as its user, which cannot read other users' open files, so the job skips each item with `holder_visibility_incomplete` and leaves it in place.
+
 ## [v0.2.0] - 2026-12-29
 
 ### Added
@@ -402,7 +430,8 @@ An Agent whose Hub does not answer writes less: in a test, 124 unanswered calls 
 - The **Upstream AI CLI releases** workflow now installs with `npm ci --strict-allow-scripts` and runs only the install scripts that `ops/upstream/package.json` names under `allowScripts`: Claude Code's, which puts its binary in place, and Grok's. A release that brings an install script from any other package stops the install and turns the pull request red. A test keeps that list equal to the install scripts the lockfile records. The Claude Code pin moves to 2.1.356. See [Fleet AI CLIs](docs/FLEET-AI-CLIS.md#new-upstream-releases).
 - Console and account pages no longer use inline `style` attributes, so the Hub's Content-Security-Policy now allows only the console's own stylesheet, by its sha256 hash, instead of `style-src 'unsafe-inline'`; the terminal page keeps `'unsafe-inline'` because xterm.js styles itself at run time. Pages look the same, except that the language switch is now a full 36px touch target, the danger red is a shared token, and phone layouts follow the 760px breakpoint only.
 
-[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.3.0...HEAD
+[v0.3.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.3.0
 [v0.2.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.2.0
 [v0.1.1]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.1
 [v0.1.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.0
