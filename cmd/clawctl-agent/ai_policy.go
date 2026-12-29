@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/json"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy/safefile"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 )
 
@@ -19,10 +22,17 @@ const aiPolicyStateSchema = "ai-policy-agent-state/v1"
 var aiPolicyDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 type aiPolicyAgent struct {
-	dir       string
+	dir  string
+	fs   *safefile.FS
+	goos string
+	rand io.Reader
+
 	mu        sync.Mutex
 	lastState string
 	lastError string
+	applySent aiPolicySend
+	checkSent aiPolicySend
+	check     aiFileCheckCache
 }
 
 type aiPolicyState struct {
@@ -31,6 +41,7 @@ type aiPolicyState struct {
 	PendingPublicKey string `json:"pending_public_key"`
 	RejectedDigest   string `json:"rejected_digest"`
 	Error            string `json:"error"`
+	HelperKey        string `json:"helper_key"`
 }
 
 func (s aiPolicyState) rejection(digest string) model.AIPolicyReport {
@@ -38,6 +49,14 @@ func (s aiPolicyState) rejection(digest string) model.AIPolicyReport {
 		State: model.AIPolicyStateRejected, Digest: digest,
 		Error: s.Error, RejectedDigest: s.RejectedDigest,
 	}
+}
+
+func (s aiPolicyState) effectiveKey(pin string) ed25519.PublicKey {
+	if pin == "" || pin == model.AIHelperConfigUnusable {
+		pin = s.PublicKey
+	}
+	pub, _ := aipolicy.ParsePublicKey(pin)
+	return pub
 }
 
 func (a *aiPolicyAgent) readState() aiPolicyState {
@@ -51,7 +70,7 @@ func (a *aiPolicyAgent) readState() aiPolicyState {
 	var s aiPolicyState
 	fields := map[string]*string{
 		"schema": &s.Schema, "public_key": &s.PublicKey, "pending_public_key": &s.PendingPublicKey,
-		"rejected_digest": &s.RejectedDigest, "error": &s.Error,
+		"rejected_digest": &s.RejectedDigest, "error": &s.Error, "helper_key": &s.HelperKey,
 	}
 	if err != nil || len(obj.Members) != len(fields) {
 		return aiPolicyState{}
@@ -64,6 +83,11 @@ func (a *aiPolicyAgent) readState() aiPolicyState {
 	}
 	if s.Schema != aiPolicyStateSchema {
 		return aiPolicyState{}
+	}
+	if s.HelperKey != "" && s.HelperKey != model.AIHelperConfigUnusable {
+		if _, err := aipolicy.ParsePublicKey(s.HelperKey); err != nil {
+			return aiPolicyState{}
+		}
 	}
 	if (s.Error != "" || s.RejectedDigest != "") && !s.rejection("").Valid() {
 		return aiPolicyState{}
@@ -120,16 +144,27 @@ func checkAIPolicyBundle(v *aipolicy.Verified, stored aipolicy.Verified, now tim
 	return ""
 }
 
-func (a *aiPolicyAgent) install(v aipolicy.Verified, key string) error {
+func (a *aiPolicyAgent) install(v aipolicy.Verified, key, pin string) error {
 	// Publish the key and clear the rejection only after the bundle is durable.
 	if err := writePrivateFile(filepath.Join(a.dir, "bundle.json"), v.Raw); err != nil {
 		return err
 	}
-	if err := a.writeState(aiPolicyState{PublicKey: key}); err != nil {
+	if err := a.writeState(aiPolicyState{PublicKey: key, HelperKey: pin}); err != nil {
 		return err
 	}
 	_ = os.Remove(filepath.Join(a.dir, "pending.json"))
 	return nil
+}
+
+// The config can change between a check-in and its response. In either
+// case discard retries and rejections tied to the previous pin.
+func (a *aiPolicyAgent) updatePin(s *aiPolicyState, pin string) {
+	if s.HelperKey == pin {
+		return
+	}
+	s.HelperKey = pin
+	s.Error, s.RejectedDigest, s.PendingPublicKey = "", "", ""
+	_ = os.Remove(filepath.Join(a.dir, "pending.json"))
 }
 
 func (a *aiPolicyAgent) Accept(now time.Time, machineID string, d model.AIPolicyDelivery) {
@@ -145,14 +180,26 @@ func (a *aiPolicyAgent) Accept(now time.Time, machineID string, d model.AIPolicy
 		s.Error, s.RejectedDigest = string(code), d.Digest
 		_ = a.writeState(s)
 	}
-	if len(d.Bundle) > aipolicy.MaxBundleBytes {
+	oversize := len(d.Bundle) > aipolicy.MaxBundleBytes
+	pin := a.pin()
+	a.updatePin(&s, pin)
+	if oversize {
 		reject(aipolicy.CodeBundleInvalid)
 		return
 	}
 	pub, err := aipolicy.ParsePublicKey(d.PublicKey)
-	if err != nil {
+	if err != nil || pin == model.AIHelperConfigUnusable {
 		reject(aipolicy.CodeKeyMismatch)
 		return
+	}
+	key := d.PublicKey
+	if pin != "" {
+		pinned, err := aipolicy.ParsePublicKey(pin)
+		if err != nil || !bytes.Equal(pub, pinned) {
+			reject(aipolicy.CodeKeyMismatch)
+			return
+		}
+		key, pub = pin, pinned
 	}
 	stored := a.stored(now, machineID, pub, &s)
 	v, err := aipolicy.OpenBundle(d.Bundle, pub)
@@ -167,14 +214,16 @@ func (a *aiPolicyAgent) Accept(now time.Time, machineID string, d model.AIPolicy
 	code := checkAIPolicyBundle(&v, stored, now, machineID)
 	switch code {
 	case "":
-		_ = a.install(v, d.PublicKey)
+		if a.install(v, key, pin) == nil {
+			a.publish(v.Raw)
+		}
 		return
 	case aipolicy.CodeNotYetValid, aipolicy.CodeExpired:
 		// A reported rejection suppresses redelivery, so save the retry first.
 		if err := writePrivateFile(filepath.Join(a.dir, "pending.json"), v.Raw); err != nil {
 			return
 		}
-		s.PendingPublicKey = d.PublicKey
+		s.PendingPublicKey = key
 	}
 	reject(code)
 }
@@ -188,7 +237,7 @@ func (a *aiPolicyAgent) recheckPending(now time.Time, machineID string, s *aiPol
 	if err == nil {
 		switch checkAIPolicyBundle(&v, stored, now, machineID) {
 		case "":
-			if a.install(v, s.PendingPublicKey) == nil {
+			if a.install(v, s.PendingPublicKey, s.HelperKey) == nil {
 				return &v
 			}
 			return nil
@@ -209,13 +258,25 @@ func (a *aiPolicyAgent) Report(now time.Time, machineID string) *model.AIPolicyR
 
 	s := a.readState()
 	before := s
-	pub, _ := aipolicy.ParsePublicKey(s.PublicKey)
+	a.updatePin(&s, a.pin())
+	pub := s.effectiveKey(s.HelperKey)
+	if previous, err := aipolicy.ParsePublicKey(s.PublicKey); err == nil && !bytes.Equal(previous, pub) {
+		path := filepath.Join(a.dir, "bundle.json")
+		if old, err := openLocalAIPolicy(path, previous); err == nil {
+			s.Error, s.RejectedDigest = string(aipolicy.CodeKeyMismatch), old.Digest
+			_ = os.Remove(path)
+			s.PublicKey = ""
+		}
+	}
 	v := a.stored(now, machineID, pub, &s)
 	if pending := a.recheckPending(now, machineID, &s, v); pending != nil {
 		v = *pending
-		s = aiPolicyState{PublicKey: s.PendingPublicKey}
+		s = aiPolicyState{PublicKey: s.PendingPublicKey, HelperKey: s.HelperKey}
 	} else if s != before {
 		_ = a.writeState(s)
+	}
+	if v.Digest != "" {
+		a.publish(v.Raw)
 	}
 
 	r := model.AIPolicyReport{Digest: v.Digest}

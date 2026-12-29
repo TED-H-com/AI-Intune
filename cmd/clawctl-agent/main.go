@@ -37,6 +37,7 @@ import (
 
 	"github.com/TED-H-com/AI-Intune/internal/agentadapter"
 	"github.com/TED-H-com/AI-Intune/internal/agenthub"
+	"github.com/TED-H-com/AI-Intune/internal/aipolicy/safefile"
 	"github.com/TED-H-com/AI-Intune/internal/catalog"
 	"github.com/TED-H-com/AI-Intune/internal/model"
 	"github.com/TED-H-com/AI-Intune/internal/probe"
@@ -593,12 +594,18 @@ func runAgent() {
 	cfg.execution = newExecutionGuard(cfg.ExecutionPolicy)
 	go startExecutionLoops(ctx, cfg, observationNudge)
 
+	aiPolicy := &aiPolicyAgent{
+		dir:  filepath.Join(filepath.Dir(configPath()), "ai-policy"),
+		fs:   safefile.System(),
+		goos: runtime.GOOS,
+		rand: rand.Reader,
+	}
+
 	// --- 心跳 goroutine。
 	go func() {
 		notifyReady()
 		var skewTrack clockSkewTracker
 		var credentialBackoff credentialRotationBackoff
-		aiPolicy := aiPolicyAgent{dir: filepath.Join(filepath.Dir(configPath()), "ai-policy")}
 		timerTransitions := map[string]model.DiskTimerTransition{}
 		var heartbeatCalls int64
 		for {
@@ -737,9 +744,11 @@ func runAgent() {
 		// 那時候送空的 Artifacts 是對的：我們**還不知道**要量什麼，
 		// 而不是「量過了，沒有東西要量」。Hub 那邊分得出來（見 Detail.Expectations）。
 		applyWorkloadPolicy(&obs, policy.Load())
+		obs.AIPolicyApply, obs.AIFileCheck = aiPolicy.observe(time.Now())
 
 		postErr := postJSON(ctx, cfg.HubURL+"/v1/observations:batch", cfg.AgentToken, obs, nil)
 		if postErr == nil {
+			aiPolicy.sent(obs, time.Now())
 			now := time.Now()
 			lastObs.Store(&now)
 			observationProgress.Add(1)

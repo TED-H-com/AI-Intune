@@ -27,6 +27,7 @@ type aiPolicySigner struct {
 	machine   string
 	execution string
 	revoked   bool
+	mcp       aipolicy.MCP
 }
 
 func newAIPolicySigner(t *testing.T) aiPolicySigner {
@@ -55,6 +56,7 @@ func (s aiPolicySigner) issue(t *testing.T, at time.Time, revision int64) model.
 	var role []byte
 	if !s.revoked {
 		r := aipolicy.Role{Schema: aipolicy.RoleSchema, Role: "tester", Revision: 1}
+		r.Requirements.MCP = s.mcp
 		var err error
 		role, err = aipolicy.Canonical(r)
 		if err != nil {
