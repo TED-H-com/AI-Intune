@@ -142,3 +142,16 @@ The Hub issues during check-in. Envelopes last seven days and refresh at check-i
 | `problem` | At least one of those files differs or could not be verified. | Use `--machine` to inspect the path state and content for each file. |
 
 **In effect** is `yes` when **Delivered** is `delivered`, **Applied** is `applied` and **Checked** is `matches`. For `no`, review the three receipts in order. A completed revocation shows `no` because the device has no active role.
+
+## Compliance
+
+In **Devices > Compliance**, select either or both rules. Their results appear in **Evidence**. They affect the verdict only and never withhold jobs.
+
+| Rule and passing finding | What passes | Grace from issue |
+|---|---|---|
+| `ai_policy_delivered` | The device holds the assigned AI policy. | Two check-in intervals |
+| `ai_policy_in_effect` | The helper applied the delivered policy and both managed files match. | Two check-in intervals plus two observation intervals plus one minute |
+
+For an assigned role in managed mode, device rejection fails both rules immediately (`ai_policy_rejected`). **AI policy in effect** also fails if the helper is missing (`ai_helper_missing`), **Applied** is `rejected`, `disabled`, `expired` or `problem` (`ai_policy_not_applied`), or a managed file fails verification (`ai_file_problem`).
+
+Unmeasured findings include `never_reported`, `ai_policy_unmeasured`, `ai_role_unassigned`, `ai_policy_unsupported` and `ai_policy_monitor_only`. A pending policy without an issue for the current role and execution mode gives `ai_policy_unissued`. After issuance, `ai_policy_pending` stays unmeasured until the grace period ends, then fails if the receipt is still pending. The Hub uses the device's effective intervals and its own clock. A zero interval required by the rule keeps the pending result unmeasured.

@@ -219,15 +219,22 @@ func TestComplianceCLISoftwareAssignment(t *testing.T) {
 	f, deps := complianceCLIFixture(t)
 	var out, help bytes.Buffer
 	_ = runComplianceCommandWithDeps(t.Context(), []string{"--help"}, &out, &help, deps)
-	if !strings.Contains(help.String(), "--software-assignment") {
+	if !strings.Contains(help.String(), "--software-assignment") ||
+		!strings.Contains(help.String(), "--ai-policy-delivered") || !strings.Contains(help.String(), "--ai-policy-in-effect") ||
+		strings.Count(help.String(), "never withholds jobs") < 3 {
 		t.Fatalf("help %q", help.String())
 	}
-	preview := runComplianceCLI(t, deps, "publish", "--policy", "apps", "--software-assignment", "--preview")
-	if !strings.Contains(preview, "rules software_assignment, actions report only") {
+	preview := runComplianceCLI(t, deps, "publish", "--policy", "apps", "--software-assignment",
+		"--ai-policy-delivered", "--ai-policy-in-effect", "--preview")
+	if !strings.Contains(preview, "rules software_assignment ai_policy_delivered ai_policy_in_effect, actions report only") {
 		t.Fatalf("preview %q", preview)
 	}
-	runComplianceCLI(t, deps, "publish", "--policy", "apps", "--software-assignment",
+	published := runComplianceCLI(t, deps, "publish", "--policy", "apps", "--software-assignment",
+		"--ai-policy-delivered", "--ai-policy-in-effect",
 		"--jobs-enabled", "--block-jobs-after", "0", "--reason", "check apps")
+	if !strings.Contains(published, "rules jobs_enabled software_assignment ai_policy_delivered ai_policy_in_effect,") {
+		t.Fatalf("publish %q", published)
+	}
 	runComplianceCLI(t, deps, "assign", "--scope", "machine", "--scope-id", f.machine.id,
 		"--policy", "apps", "--revision", "1", "--reason", "check apps")
 	now := time.Now().UTC()
@@ -239,6 +246,7 @@ func TestComplianceCLISoftwareAssignment(t *testing.T) {
 	}
 	board := runComplianceCLI(t, deps, "list")
 	if !strings.Contains(board, "jobs_enabled=pass software_assignment=unmeasured") ||
+		!strings.Contains(board, "ai_policy_delivered=unmeasured ai_policy_in_effect=unmeasured") ||
 		!strings.Contains(board, "Withhold jobs=not triggered") {
 		t.Fatalf("board %q", board)
 	}

@@ -94,6 +94,8 @@ var complianceRuleTextIDs = map[compliance.RuleKind]struct{ label, help string }
 	compliance.RuleDiskFreeMinPercent: {"compliance.rule.disk_free_min_percent", "compliance.rule.disk_free_min_percent.help"},
 	compliance.RuleJobsEnabled:        {"compliance.rule.jobs_enabled", "compliance.rule.jobs_enabled.help"},
 	compliance.RuleSoftwareAssignment: {"compliance.rule.software_assignment", "compliance.rule.software_assignment.help"},
+	compliance.RuleAIPolicyDelivered:  {"compliance.rule.ai_policy_delivered", "compliance.rule.ai_policy_delivered.help"},
+	compliance.RuleAIPolicyInEffect:   {"compliance.rule.ai_policy_in_effect", "compliance.rule.ai_policy_in_effect.help"},
 }
 
 // complianceActionTextIDs are the catalog name, effect and form help of
@@ -138,6 +140,19 @@ var complianceFindingTextIDs = map[compliance.Finding]string{
 	compliance.FindingSoftwareUnassigned: "compliance.finding.software_unassigned",
 	compliance.FindingSoftwareUnmeasured: "compliance.finding.software_unmeasured",
 	compliance.FindingUnknownRule:        "compliance.finding.unknown_rule",
+
+	compliance.FindingAIPolicyUnmeasured:  "compliance.finding.ai_policy_unmeasured",
+	compliance.FindingAIRoleUnassigned:    "compliance.finding.ai_role_unassigned",
+	compliance.FindingAIPolicyUnsupported: "compliance.finding.ai_policy_unsupported",
+	compliance.FindingAIPolicyMonitorOnly: "compliance.finding.ai_policy_monitor_only",
+	compliance.FindingAIPolicyUnissued:    "compliance.finding.ai_policy_unissued",
+	compliance.FindingAIPolicyPending:     "compliance.finding.ai_policy_pending",
+	compliance.FindingAIPolicyDelivered:   "compliance.finding.ai_policy_delivered",
+	compliance.FindingAIPolicyRejected:    "compliance.finding.ai_policy_rejected",
+	compliance.FindingAIPolicyInEffect:    "compliance.finding.ai_policy_in_effect",
+	compliance.FindingAIHelperMissing:     "compliance.finding.ai_helper_missing",
+	compliance.FindingAIPolicyNotApplied:  "compliance.finding.ai_policy_not_applied",
+	compliance.FindingAIFileProblem:       "compliance.finding.ai_file_problem",
 }
 
 func init() {
@@ -193,6 +208,10 @@ func complianceFindingText(result operator.ComplianceRuleResult) localizedText {
 		return localized(id, rule.AgentVersion)
 	case compliance.FindingVersionDiffers:
 		return localized(id, result.ReportedVersion, rule.AgentVersion)
+	case compliance.FindingAIPolicyPending:
+		if result.Outcome == compliance.OutcomeFail {
+			return localized("compliance.finding.ai_policy_pending.late")
+		}
 	case compliance.FindingSoftwareDiffers:
 		if result.SoftwareTotal == 1 {
 			return localized("compliance.finding.software_differs.one")

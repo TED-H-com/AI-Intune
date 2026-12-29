@@ -47,6 +47,10 @@ const (
 	RuleJobsEnabled RuleKind = "jobs_enabled"
 	// RuleSoftwareAssignment checks installed software against assignments.
 	RuleSoftwareAssignment RuleKind = "software_assignment"
+	// RuleAIPolicyDelivered checks that the device holds the issued AI policy.
+	RuleAIPolicyDelivered RuleKind = "ai_policy_delivered"
+	// RuleAIPolicyInEffect checks application and managed file receipts.
+	RuleAIPolicyInEffect RuleKind = "ai_policy_in_effect"
 )
 
 // Bounds. A check-in window under a minute would mark a healthy fleet
@@ -93,6 +97,8 @@ var ruleOrder = map[RuleKind]int{
 	RuleDiskFreeMinPercent: 3,
 	RuleJobsEnabled:        4,
 	RuleSoftwareAssignment: 5,
+	RuleAIPolicyDelivered:  6,
+	RuleAIPolicyInEffect:   7,
 }
 
 // RuleKinds returns every kind in canonical order.
@@ -107,7 +113,11 @@ func RuleKinds() []RuleKind {
 
 // AdvisoryKinds returns the rules that affect verdicts but never drive actions.
 func AdvisoryKinds() map[RuleKind]bool {
-	return map[RuleKind]bool{RuleSoftwareAssignment: true}
+	return map[RuleKind]bool{
+		RuleSoftwareAssignment: true,
+		RuleAIPolicyDelivered:  true,
+		RuleAIPolicyInEffect:   true,
+	}
 }
 
 // Enforceable returns an independent copy of the policy for action decisions.
@@ -319,6 +329,9 @@ type Facts struct {
 	// SoftwareLoaded distinguishes an empty assignment list from missing evidence.
 	SoftwareLoaded bool
 	Software       []SoftwareFact
+	// AIPolicyLoaded distinguishes an unassigned role from missing evidence.
+	AIPolicyLoaded bool
+	AIPolicy       AIPolicyFact
 }
 
 // SoftwareFact is the install report state of one resource on this device.
@@ -372,7 +385,7 @@ type RuleResult struct {
 	Rule    Rule    `json:"rule"`
 	Outcome Outcome `json:"outcome"`
 	Finding Finding `json:"finding"`
-	// Observed counts seconds since check-in, free-space percentage or
+	// Observed counts seconds since check-in or AI policy issue, free-space percentage or
 	// software items with the reported outcome.
 	Observed int64 `json:"observed,omitempty"`
 	// SoftwareTotal supplies the denominator for localized difference counts.
@@ -455,6 +468,8 @@ func (r Rule) evaluate(f Facts) RuleResult {
 		return result(OutcomeFail, FindingSettingsDiffer, "Reported settings are not the ones the Hub assigned")
 	case RuleSoftwareAssignment:
 		return r.evaluateSoftware(f)
+	case RuleAIPolicyDelivered, RuleAIPolicyInEffect:
+		return r.evaluateAIPolicy(f)
 	case RuleJobsEnabled:
 		if f.JobsEnabled == nil {
 			return result(OutcomeUnmeasured, FindingJobsMissing, "The device has not reported whether it accepts jobs")

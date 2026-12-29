@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -332,6 +333,7 @@ func TestComplianceReviewCarriesEveryRuleItShowed(t *testing.T) {
 		"rule_agent_version": {"on"}, "agent_version": {"92fcd02"},
 		"rule_disk_free_min_percent": {"on"}, "min_free_percent": {"15"},
 		"rule_settings_applied": {"on"}, "rule_jobs_enabled": {"on"},
+		"rule_ai_policy_delivered": {"on"}, "rule_ai_policy_in_effect": {"on"},
 		// 寬限期 0 是一個有效的選擇（判定不符合就立即生效），所以確認頁必須
 		// 無條件把它帶回去；漏掉它，送出的會是輸入框的預設值。
 		"action_block_jobs": {"on"}, "grace_block_jobs": {"0"},
@@ -341,6 +343,7 @@ func TestComplianceReviewCarriesEveryRuleItShowed(t *testing.T) {
 		`name="rule_agent_version" value="on"`, `name="agent_version" value="92fcd02"`,
 		`name="rule_disk_free_min_percent" value="on"`, `name="min_free_percent" value="15"`,
 		`name="rule_settings_applied" value="on"`, `name="rule_jobs_enabled" value="on"`,
+		`name="rule_ai_policy_delivered" value="on"`, `name="rule_ai_policy_in_effect" value="on"`,
 		`name="action_block_jobs" value="on"`, `name="grace_block_jobs" value="0"`,
 		"停發工作單", "判定不符合就立即生效",
 	} {
@@ -443,5 +446,53 @@ func TestSoftwareAssignmentEvidenceOnBoardAndMachine(t *testing.T) {
 				t.Errorf("%s: missing %q on board or device", lang, want)
 			}
 		}
+	}
+}
+
+func TestComplianceAIPolicyEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 10, 13, 14, 15, 0, time.UTC)
+	st, err := store.OpenWithClock(filepath.Join(t.TempDir(), "hub.db"), func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	s, err := New(st, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := enroll(t, st, "ai-target", now)
+	aiWebSigner(t, st)
+	publishAIWebFixture(t, s, aiWebDraft("client"))
+	assignAIWebFixture(t, s, "machine", id, "role:client:1")
+	issue := aiWebCheckin(t, st, id, now, true, nil)
+	if issue == nil {
+		t.Fatal("missing AI policy issue")
+	}
+	now = now.Add(time.Minute)
+	aiWebCheckin(t, st, id, now, true, &model.AIPolicyReport{State: "active", Digest: issue.Digest})
+	publishCompliancePolicyWeb(t, s, "ai", url.Values{
+		"rule_ai_policy_delivered": {"on"}, "rule_ai_policy_in_effect": {"on"},
+	}, "check AI policy")
+	assignCompliancePolicyWeb(t, s, "machine", id, "ai", 1, "check AI policy")
+
+	for _, pending := range []string{"ai_policy_pending", "ai_policy_pending.late"} {
+		for _, locale := range []navigationLocale{navigationLocaleEnglish, navigationLocaleTraditionalChinese} {
+			board := getInLanguage(t, s, "/machines/compliance", string(locale))
+			form := sectionOf(t, board, `action="/machines/compliance/policy-preview"`, "</form>")
+			headers := strings.Split(sectionOf(t, board, `id="devices"`, "</thead>"), "</th>")
+			cells := strings.Split(tableRowFor(t, board, id), "</td>")
+			if len(headers) != 8 || len(cells) != 8 || !strings.Contains(headers[5], mustText(t, locale, "compliance.devices.evidence")) {
+				t.Fatalf("%s: expected seven device columns with Evidence sixth", locale)
+			}
+			for kind, finding := range map[string]string{"ai_policy_delivered": "ai_policy_delivered", "ai_policy_in_effect": pending} {
+				label := mustText(t, locale, "compliance.rule."+kind)
+				help := mustText(t, locale, "compliance.rule."+kind+".help")
+				choice := sectionOf(t, form, `name="rule_`+kind+`" value="on"`, "</label>")
+				aiWebContains(t, choice, label, help)
+				evidence := mustText(t, locale, "compliance.devices.result", label, mustText(t, locale, "compliance.finding."+finding))
+				aiWebContains(t, cells[5], evidence)
+			}
+		}
+		now = now.Add(time.Hour)
 	}
 }

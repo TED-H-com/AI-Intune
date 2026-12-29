@@ -440,3 +440,116 @@ func TestSoftwareAssignmentDoesNotChangeBlockStart(t *testing.T) {
 		}
 	}
 }
+
+func aiJobPolicy(grace int) compliance.Policy {
+	p := aiComplianceRules()
+	p.Rules = append(p.Rules, compliance.Rule{Kind: compliance.RuleJobsEnabled})
+	return withAction(p, blockJobs(grace))
+}
+
+func (f *aiFixture) reportAIJobs(enabled bool, report *model.AIPolicyReport) {
+	f.t.Helper()
+	if err := f.s.RecordCheckin(f.id, model.Checkin{
+		SchemaVersion: model.SchemaVersion, SentAt: f.now, JobsEnabled: &enabled, AIPolicyV1: true, AIPolicy: report,
+	}, f.now); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestAIRuleNeverWithholdsJobs(t *testing.T) {
+	f := newAIFixture(t)
+	f.govern(aiJobPolicy(0))
+	f.sign()
+	f.publish(aiTestDraft)
+	f.assign(f.id, "role", 1)
+	issue := f.issue("client", "managed", "machine", nil)
+	rejected := &model.AIPolicyReport{State: "rejected", RejectedDigest: issue.Digest, Error: "expired"}
+	accepted := acceptedAI(issue)
+	for _, tc := range []struct {
+		report           *model.AIPolicyReport
+		enabled          bool
+		delivery, effect compliance.Finding
+		blocked          bool
+	}{
+		{rejected, true, compliance.FindingAIPolicyRejected, compliance.FindingAIPolicyRejected, false},
+		{accepted, false, compliance.FindingAIPolicyDelivered, compliance.FindingAIPolicyInEffect, true},
+		{rejected, false, compliance.FindingAIPolicyRejected, compliance.FindingAIPolicyRejected, true},
+		{accepted, true, compliance.FindingAIPolicyDelivered, compliance.FindingAIHelperMissing, false},
+	} {
+		f.now = f.now.Add(time.Minute)
+		f.reportAIJobs(tc.enabled, tc.report)
+		if tc.effect == compliance.FindingAIPolicyInEffect {
+			f.observe(aiTestApply(issue.Envelope.IssueRevision, issue.Digest), aiTestFileCheck(issue.Envelope.IssueRevision, issue.Digest))
+		} else if tc.effect == compliance.FindingAIHelperMissing {
+			f.observe(&model.AIPolicyApply{Helper: model.AIHelperNotInstalled}, nil)
+		}
+		board, err := f.s.MachineComplianceStates()
+		if err != nil || len(board) != 1 {
+			t.Fatalf("board %+v, %v", board, err)
+		}
+		row := board[0]
+		if row.Verdict != compliance.VerdictNoncompliant || len(row.Results) != 3 ||
+			row.Results[1].Finding != tc.delivery || row.Results[2].Finding != tc.effect ||
+			(tc.report == rejected && row.Results[1].Detail != "The device rejected the AI policy: expired") ||
+			len(row.Actions) != 1 || compliance.Blocks(row.Actions) != tc.blocked ||
+			(!tc.blocked && row.Actions[0].State != compliance.ActionStateNotTriggered) {
+			t.Fatalf("case %+v: board %+v", tc, row)
+		}
+		if blocked, err := f.s.ComplianceBlocksJobs(f.id); err != nil || blocked != tc.blocked {
+			t.Fatalf("case %+v: blocked %t, %v", tc, blocked, err)
+		}
+		if blocked, err := f.s.ComplianceBlockedMachines(); err != nil || blocked[f.id] != tc.blocked {
+			t.Fatalf("case %+v: blocked devices %v, %v", tc, blocked, err)
+		}
+		hold, err := f.s.ComplianceWithholding(f.id)
+		if err != nil || (hold != nil) != tc.blocked {
+			t.Fatalf("case %+v: hold %+v, %v", tc, hold, err)
+		}
+		if hold != nil && (len(hold.Unmet) != 1 || hold.Unmet[0].Rule.Kind != compliance.RuleJobsEnabled ||
+			hold.Unmet[0].Finding != compliance.FindingJobsDisabled) {
+			t.Fatalf("case %+v: unmet %+v", tc, hold.Unmet)
+		}
+	}
+}
+
+func TestAIRuleDoesNotChangeBlockStart(t *testing.T) {
+	for _, grace := range []int{0, 3600} {
+		f := newAIFixture(t)
+		f.govern(aiJobPolicy(grace))
+		jobs := compliance.Rule{Kind: compliance.RuleJobsEnabled}
+		control := governed(t, f.s, "control", withAction(rules(jobs), blockJobs(grace)), f.now)
+		f.sign()
+		f.publish(aiTestDraft)
+		f.assign(f.id, "role", 1)
+		issue := f.issue("client", "managed", "machine", nil)
+		now := f.now.Add(time.Hour)
+		for _, ago := range []time.Duration{45, 30, 20, 10} {
+			f.now = now.Add(-ago * time.Minute)
+			f.reportAIJobs(ago == 45, acceptedAI(issue))
+			reportJobSwitch(t, f.s, control, ago == 45, f.now)
+		}
+		f.now = now.Add(-time.Minute)
+		f.observe(aiTestApply(issue.Envelope.IssueRevision, issue.Digest), aiTestFileCheck(issue.Envelope.IssueRevision, issue.Digest))
+		state, err := f.s.ResolveMachineCompliance(f.id)
+		if err != nil || len(state.Results) != 3 || state.Results[2].Outcome != compliance.OutcomePass {
+			t.Fatalf("before helper failure: %+v, %v", state.Results, err)
+		}
+		before := actionOf(t, f.s, f.id)
+		f.now = now
+		f.observe(&model.AIPolicyApply{Helper: model.AIHelperConfigUnusable, StatusState: "invalid"}, nil)
+		state, err = f.s.ResolveMachineCompliance(f.id)
+		if err != nil || len(state.Results) != 3 || state.Results[2].Finding != compliance.FindingAIPolicyNotApplied ||
+			state.Results[2].Detail != "The policy helper reports rejected (config_invalid)" {
+			t.Fatalf("helper failure: %+v, %v", state.Results, err)
+		}
+		after, want := actionOf(t, f.s, f.id), actionOf(t, f.s, control)
+		if after.Since == nil || before.Since == nil || want.Since == nil ||
+			!after.Since.Equal(*before.Since) || !after.Since.Equal(*want.Since) ||
+			after.State != want.State || after.SinceIsFloor != want.SinceIsFloor {
+			t.Fatalf("grace %d: before %+v, after %+v, control %+v", grace, before, after, want)
+		}
+		if grace > 0 && (after.SinceIsFloor || !after.Since.Equal(now.Add(-30*time.Minute))) {
+			t.Fatalf("wrong grace start %+v", after)
+		}
+	}
+}

@@ -552,7 +552,7 @@ machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root 
 | tailnet inventory reconcile | ✅ Tailnet Settings＋Enrollment 摘要 | ✅ `GET /v1/operator/tailnet` | ✅ HTTP／break-glass | Stable-ID reconcile、source observation time 與 unavailable typed state |
 | ignore / unignore peer | ✅ preview/confirm | ✅ preview/PUT | ✅ `tailnet ignore|unignore` HTTP／break-glass | Reason、expiry、revision、typed hostname confirm、idempotency 與 atomic audit |
 | 裝置設定原則（發佈／指派／套用狀態）| ✅ Devices > Configuration＋兩個確認頁 | ✅ board/preview/publish/preview/assign | ✅ `settings list/publish/assign` HTTP | Hub 每次 check-in 下發 effective settings 與其 digest，agent 回送它**實際在跑**的 digest，盤面只用這兩個 digest 的比較判定套用與否；不數心跳間隔、不讀 agent log。同值重發不產生 revision，`expected_revision` 不符明確 `409`。目前設定集合只有 check-in 與 observation 兩個間隔 |
-| 裝置合規性（規則發佈／指派／判決／不合規動作）| ✅ Devices > 合規性＋兩個確認頁 | ✅ board/preview/publish/preview/assign | ✅ `compliance list/publish/assign` HTTP | 六種規則涵蓋報到新鮮度、Agent 版本、設定套用狀態、磁碟剩餘空間、是否接受工作單及軟體指派。Hub 每次讀取時都會計算判決與各項規則結果。未指派原則的裝置不予評估。缺少量測資料時不能判為符合，任何一條規則未通過則判為不符合。可觸發停發的規則持續未通過達寬限期時，`block_jobs` 會停發工作單，並以 `noncompliant` 為由將裝置排除在新部署之外。Hub 只用可觸發停發的規則判斷當下與每次報到時的動作。這些規則都沒有失敗時，寬限期重新起算，裝置可再次領取工作單 |
+| 裝置合規性（規則發佈／指派／判決／不合規動作）| ✅ Devices > 合規性＋兩個確認頁 | ✅ board/preview/publish/preview/assign | ✅ `compliance list/publish/assign` HTTP | 八種規則涵蓋報到新鮮度、Agent 版本、設定套用狀態、磁碟剩餘空間、是否接受工作單、軟體指派、AI 政策傳遞及 AI 政策生效狀態。Hub 每次讀取時都會計算判決與各項規則結果。未指派原則的裝置不予評估。缺少量測資料時不能判為符合，任何一條規則未通過則判為不符合。可觸發停發的規則持續未通過達寬限期時，`block_jobs` 會停發工作單，並以 `noncompliant` 為由將裝置排除在新部署之外。Hub 只用可觸發停發的規則判斷當下與每次報到時的動作。這些規則都沒有失敗時，寬限期重新起算，裝置可再次領取工作單 |
 | AI 角色與傳遞 | ✅ 裝置 > AI 政策、角色頁與兩個確認頁 | ✅ | ✅ | [發佈、指派與簽發記錄](AI-POLICY.md) |
 | prune | ✅ Maintenance preview/confirm | ✅ status/preview/apply | ✅ HTTP／break-glass | 已共用秒級 policy、evaluation time、revision 與八張表 exact counts；typed destructive confirmation、protected-newest evidence、idempotency 與 atomic delete/ledger/receipt/audit 已交付 |
 | restore drill | ✅ Maintenance preview/confirm/operation detail | ✅ preview/enqueue/list/detail | ✅ HTTP／break-glass | 固定 standalone backup 身分與 SHA-256；durable async worker/startup fence；私有副本執行 production schema migration 與 SQLite quick check；成功才寫完成章，永不替換 live DB |
@@ -574,6 +574,19 @@ machine `/v1/` plane discriminator 必須是 literal，避免 wildcard 在 root 
 | 未指派軟體 | `unmeasured` | `software_unassigned` | 省略 |
 
 這條規則只影響裝置判決，不會停發工作單，不計入寬限期，也不會列入 `compliance_hold.unmet`。使用 `block_jobs` 時，請至少選用 `checkin_max_age`、`agent_version`、`settings_applied`、`disk_free_min_percent` 或 `jobs_enabled` 其中一種規則。
+
+### AI 政策合規性
+
+在 `rules[]` 中加入下列一條或兩條規則，都不帶參數。也可以在 `clawctl-hub compliance publish` 加上對應的旗標。
+
+| 規則 | 旗標 | Hub 檢查的項目 |
+|---|---|---|
+| `{"kind":"ai_policy_delivered"}` | `--ai-policy-delivered` | 裝置持有依其角色簽發的 AI 政策。傳遞狀態為 `delivered` 即通過，即使政策輔助程式回報問題也一樣。狀態為 `rejected` 則未通過。 |
+| `{"kind":"ai_policy_in_effect"}` | `--ai-policy-in-effect` | 裝置持有政策、政策輔助程式已套用政策，且受管檔案與政策相符。裝置拒收、未安裝輔助程式、輔助程式回報 `rejected`、`disabled`、`expired` 或 `problem`，或受管檔案有問題時，這條規則未通過。 |
+
+從未報到的裝置回傳 `never_reported`。缺少 AI 政策量測資料時，兩條規則都回傳 `unmeasured`。「AI 政策已傳遞」以傳遞狀態 `none` 判斷未指派角色。「AI 政策已生效」先檢查有效角色是否為空，撤銷尚未完成時也一樣。兩者在未指派角色時都回傳 `ai_role_unassigned`。傳遞狀態為 `agent_update_required` 或 `monitor_only` 時，兩條規則都判為未量測。套用狀態為 `monitor_only` 時，第二條規則也判為未量測。
+
+Hub 尚未依目前的角色與執行模式簽發政策時，等待回報的結果為 `ai_policy_unissued`。簽發後，`ai_policy_pending` 在[回報時限](AI-POLICY.md#compliance)前為未量測，到達時限仍未回報則未通過。`observed` 是自簽發起經過的整秒數。兩條規則只影響判決，不會停發工作單、改變 `block_jobs` 的寬限期或列入 `compliance_hold.unmet`。
 
 ## 4. API 或 CLI 的決策
 

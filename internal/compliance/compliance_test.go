@@ -369,7 +369,7 @@ func TestSoftwareAssignmentPolicy(t *testing.T) {
 			t.Errorf("allowed parameter on %+v: %v", r, err)
 		}
 	}
-	want := []RuleKind{RuleCheckinMaxAge, RuleAgentVersion, RuleSettingsApplied, RuleDiskFreeMinPercent, RuleJobsEnabled, RuleSoftwareAssignment}
+	want := []RuleKind{RuleCheckinMaxAge, RuleAgentVersion, RuleSettingsApplied, RuleDiskFreeMinPercent, RuleJobsEnabled, RuleSoftwareAssignment, RuleAIPolicyDelivered, RuleAIPolicyInEffect}
 	if !slices.Equal(RuleKinds(), want) || MaxRules != 8 {
 		t.Fatalf("order %v, limit %d", RuleKinds(), MaxRules)
 	}
@@ -379,7 +379,10 @@ func TestSoftwareAssignmentPolicy(t *testing.T) {
 	}
 	p.Actions = []Action{{Kind: ActionBlockJobs}}
 	const reason = "block_jobs needs at least one of these rules: checkin_max_age, agent_version, settings_applied, disk_free_min_percent, jobs_enabled"
-	for _, invalid := range []Policy{p, {SchemaVersion: SchemaVersion, Actions: p.Actions}} {
+	for _, invalid := range []Policy{p, {SchemaVersion: SchemaVersion, Actions: p.Actions},
+		{SchemaVersion: SchemaVersion, Rules: []Rule{rule(RuleAIPolicyDelivered)}, Actions: p.Actions},
+		{SchemaVersion: SchemaVersion, Rules: []Rule{rule(RuleAIPolicyInEffect)}, Actions: p.Actions},
+	} {
 		if err := invalid.Validate(); !errors.Is(err, ErrInvalid) || err.Error() != ErrInvalid.Error()+": "+reason {
 			t.Fatalf("action without enforceable rules: %v", err)
 		}
@@ -396,11 +399,11 @@ func TestSoftwareAssignmentPolicy(t *testing.T) {
 
 func TestEnforceableExcludesAdvisoryKinds(t *testing.T) {
 	kinds := AdvisoryKinds()
-	if len(kinds) != 1 || !kinds[RuleSoftwareAssignment] {
+	if len(kinds) != 3 || !kinds[RuleSoftwareAssignment] || !kinds[RuleAIPolicyDelivered] || !kinds[RuleAIPolicyInEffect] {
 		t.Fatalf("advisory kinds %v", kinds)
 	}
 	delete(kinds, RuleSoftwareAssignment)
-	p := policy(rule(RuleSoftwareAssignment), rule(RuleJobsEnabled), checkinRule(900))
+	p := policy(rule(RuleSoftwareAssignment), rule(RuleJobsEnabled), checkinRule(900), rule(RuleAIPolicyDelivered), rule(RuleAIPolicyInEffect))
 	p.Actions = []Action{{Kind: ActionBlockJobs, GraceSeconds: 60}}
 	got := Enforceable(p)
 	if !slices.Equal(got.Rules, []Rule{rule(RuleJobsEnabled), checkinRule(900)}) ||
@@ -409,7 +412,7 @@ func TestEnforceableExcludesAdvisoryKinds(t *testing.T) {
 	}
 	got.Rules[0].Kind = RuleAgentVersion
 	got.Actions[0].GraceSeconds = 0
-	if !slices.Equal(p.Rules, []Rule{rule(RuleSoftwareAssignment), rule(RuleJobsEnabled), checkinRule(900)}) || p.Actions[0].GraceSeconds != 60 {
+	if !slices.Equal(p.Rules, []Rule{rule(RuleSoftwareAssignment), rule(RuleJobsEnabled), checkinRule(900), rule(RuleAIPolicyDelivered), rule(RuleAIPolicyInEffect)}) || p.Actions[0].GraceSeconds != 60 {
 		t.Fatalf("changed original policy: %+v", p)
 	}
 }

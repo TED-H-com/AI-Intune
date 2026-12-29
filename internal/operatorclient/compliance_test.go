@@ -169,3 +169,27 @@ func TestComplianceClientSoftwareAssignment(t *testing.T) {
 		t.Fatalf("board %+v, %v", got, err)
 	}
 }
+
+func TestComplianceClientAIPolicy(t *testing.T) {
+	rules := []ComplianceRule{{Kind: "ai_policy_delivered"}, {Kind: "ai_policy_in_effect"}}
+	wire, err := json.Marshal(rules)
+	if err != nil || string(wire) != `[{"kind":"ai_policy_delivered"},{"kind":"ai_policy_in_effect"}]` {
+		t.Fatalf("AI rules %s, %v", wire, err)
+	}
+	board := complianceClientBoard(time.Date(2026, 12, 10, 13, 14, 15, 0, time.UTC))
+	board.Blocked = 0
+	row := &board.Machines[0]
+	row.Actions = nil
+	row.Results = []operator.ComplianceRuleResult{
+		{Kind: compliance.RuleAIPolicyDelivered, Label: "AI policy delivered", Rule: compliance.Rule{Kind: compliance.RuleAIPolicyDelivered},
+			Outcome: compliance.OutcomePass, Finding: compliance.FindingAIPolicyDelivered, Detail: "The device holds the assigned AI policy"},
+		{Kind: compliance.RuleAIPolicyInEffect, Label: "AI policy in effect", Rule: compliance.Rule{Kind: compliance.RuleAIPolicyInEffect},
+			Outcome: compliance.OutcomeFail, Finding: compliance.FindingAIPolicyPending, Observed: 1500,
+			Detail: "Issued 1500 sec ago; the device has not reported it within 1500 sec"},
+	}
+	got, err := complianceClientServer(t, board).ComplianceBoard(t.Context())
+	if err != nil || got.Blocked != 0 || len(got.Machines) != 1 || len(got.Machines[0].Results) != 2 ||
+		got.Machines[0].Results[0] != row.Results[0] || got.Machines[0].Results[1] != row.Results[1] {
+		t.Fatalf("board %+v, %v", got, err)
+	}
+}

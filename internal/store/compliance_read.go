@@ -319,12 +319,25 @@ func (s *Store) machineComplianceStates(assignments []compliance.Assignment, mac
 				policy = compliance.Enforceable(policy)
 			}
 			for _, rule := range policy.Rules {
-				if rule.Kind == compliance.RuleSoftwareAssignment && r.facts.EverCheckedIn {
+				if !r.facts.EverCheckedIn {
+					break
+				}
+				switch rule.Kind {
+				case compliance.RuleSoftwareAssignment:
 					r.facts.Software, err = s.MachineSoftwareFacts(r.state.MachineID, r.state.Channel)
 					if err != nil {
 						return nil, err
 					}
 					r.facts.SoftwareLoaded = true
+				case compliance.RuleAIPolicyDelivered, compliance.RuleAIPolicyInEffect:
+					if r.facts.AIPolicyLoaded {
+						continue
+					}
+					r.facts.AIPolicy, err = s.machineAIPolicyFact(r.state.MachineID, now)
+					if err != nil {
+						return nil, err
+					}
+					r.facts.AIPolicyLoaded = true
 				}
 			}
 			r.state.Results = compliance.Evaluate(policy, r.facts)
