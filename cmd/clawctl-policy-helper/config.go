@@ -14,7 +14,10 @@ import (
 func inboxPath(goos, inbox, agentUser string) (safefile.Path, safefile.Rule, bool) {
 	parts, home, ok := aipolicy.HelperInbox(goos, inbox)
 	rule := safefile.Rule{Home: home}
-	if goos == "windows" {
+	switch goos {
+	case "linux":
+		rule.PrivateGroup = true
+	case "windows":
 		rule.Owner = agentUser
 	}
 	return parts, rule, ok

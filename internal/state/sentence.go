@@ -125,6 +125,7 @@ const (
 	sayAIAgentRejectedExpired           phrase.Code = "ai_agent_rejected_expired"
 	sayAIAgentRejectedRoleInvalid       phrase.Code = "ai_agent_rejected_role_invalid"
 	sayAIHelperRejectedConfigInvalid    phrase.Code = "ai_helper_rejected_config_invalid"
+	sayAIHelperRejectedInboxUnsafe      phrase.Code = "ai_helper_rejected_inbox_unsafe"
 	sayAIHelperRejectedBundleInvalid    phrase.Code = "ai_helper_rejected_bundle_invalid"
 	sayAIHelperRejectedSignatureInvalid phrase.Code = "ai_helper_rejected_signature_invalid"
 	sayAIHelperRejectedKeyMismatch      phrase.Code = "ai_helper_rejected_key_mismatch"
@@ -260,6 +261,7 @@ var sentenceTemplates = map[phrase.Code]string{
 	sayAIAgentRejectedExpired:           "The agent finds the AI policy expired by this device's clock: correct this device's clock",
 	sayAIAgentRejectedRoleInvalid:       "The agent refused the AI role document: upgrade this device's agent to the Hub's version",
 	sayAIHelperRejectedConfigInvalid:    "The policy helper configuration cannot be used: re-run the policy helper install on this device",
+	sayAIHelperRejectedInboxUnsafe:      "The policy helper cannot read the AI policy folder safely: make the agent account or administrators the only owners and writers of that folder and each folder above it, with no links",
 	sayAIHelperRejectedBundleInvalid:    "The policy helper could not read the AI policy: re-install the policy helper at the Hub's version",
 	sayAIHelperRejectedSignatureInvalid: "The policy helper could not verify the AI policy signature: re-install the policy helper at the Hub's version",
 	sayAIHelperRejectedKeyMismatch:      "The policy helper trusts a different AI policy signing key: re-run the policy helper install on this device",

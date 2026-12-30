@@ -373,7 +373,7 @@ at 64 KiB. Only single-link regular files supply content.
 
 | Platform | Walk and permissions |
 |---|---|
-| Unix | Start at `/`. Open components with `openat` and `O_NOFOLLOW`, directories with `O_DIRECTORY` and the leaf with `O_NONBLOCK`. Inspect with `fstat`. Require root ownership and no group or other writes. From the Linux agent home or macOS inbox downward the owner of that directory is also trusted. |
+| Unix | Start at `/`. Open components with `openat` and `O_NOFOLLOW`, directories with `O_DIRECTORY` and the leaf with `O_NONBLOCK`. Inspect with `fstat`. Require root ownership and no group or other writes. From the Linux agent home or macOS inbox downward the owner of that directory is also trusted. On Linux, a component at or below the agent home that the agent owns may also be writable by the agent's private group: one `/etc/group` entry whose members and primary-group accounts all have the agent's uid, read from `/etc/passwd` and `/etc/group` under the root rule. A member name that another uid also uses counts as another uid. The agent must not be root, and the component must have no POSIX access ACL. Anything those files do not prove fails the check. |
 | Windows | Open the Known Folder and descend with `NtCreateFile` relative to each handle. Reject reparse points. Trust SYSTEM, Administrators and TrustedInstaller, adding the agent SID only for the delegated inbox. Require a DACL. Ignore inherit-only entries for the object, recognize owner and creator SIDs, and reject ordinary untrusted grants of delete, ownership or DACL changes, child deletion on directories, or data, append and attribute writes on files. Directory create rights alone are allowed. |
 
 A Windows leaf shares read and delete, excluding concurrent writers. A failed
@@ -401,7 +401,7 @@ to 256 KiB. Absent or invalid state starts empty. It holds the base64 `bundle`,
 `backups` and terminal restore `jobs`. Recovery precedes the enabled check.
 
 1. If disabled, report `disabled`. Otherwise read `bundle.json` and `restore-grant.json` in the inbox and remember their content tokens or path states.
-2. Verify the bundle against the local pins and the pair's revision and digest floor. Persist a changed bundle and floor together before any target write. Reject invalid input without falling back to an older assignment. For an absent or unreadable inbox bundle, reverify the held copy. A clock rollback may make that copy appear early, in which case the helper still checks its role. Without a valid copy, report `no_bundle`.
+2. Verify the bundle against the local pins and the pair's revision and digest floor. Persist a changed bundle and floor together before any target write. Reject invalid input without falling back to an older assignment. For an absent or unreadable inbox bundle, reverify the held copy. A clock rollback may make that copy appear early, in which case the helper still checks its role. Without a valid copy, report `no_bundle`. A symbolic link or unsafe permissions on the inbox path give `rejected` with `inbox_unsafe`; other irregular inbox files give `bundle_invalid`.
 3. Expired and monitor-only issues allow inspection only. Process a regular restore grant before ordinary application. An active grant reserves its file for this pass. The ordinary pass still inspects it for status.
 4. Visit each writable target in table order. Persist record changes after each target, including adoption and loss of authority. Write `status.json` and, for a processed grant, `restore-result.json`. Repeat the pass once if either inbox input changed.
 
@@ -1048,7 +1048,7 @@ available next action. Receipts, API errors and audits keep structured codes.
 | Role and assignment | 400 `role_invalid`, 404 `role_not_found` or `scope_not_found`, 409 `signing_key_unavailable` or `revision_conflict`, 412 `stale_preview`, 428 `missing_expected_revision` |
 | Idempotency | `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_CONFLICT` |
 | Machine and helper download | 404 `MACHINE_NOT_FOUND`, 409 `MACHINE_PLATFORM_UNKNOWN`, `MACHINE_PLATFORM_UNSUPPORTED`, `HELPER_DOWNLOAD_UNAVAILABLE` or `signing_key_unavailable` |
-| Envelope and local state | `bundle_invalid`, `signature_invalid`, `key_mismatch`, `machine_mismatch`, `revision_rollback`, `not_yet_valid`, `expired`, `role_invalid`, `no_bundle`, `config_invalid` |
+| Envelope and local state | `bundle_invalid`, `signature_invalid`, `key_mismatch`, `machine_mismatch`, `revision_rollback`, `not_yet_valid`, `expired`, `role_invalid`, `no_bundle`, `config_invalid`, `inbox_unsafe` |
 | File results | `applied`, `adopted`, `out_of_date`, `takeover_required`, `drifted`, `removed`, `clear`, `symlink`, `alias`, `not_regular`, `too_large`, `unreadable`, `unsafe_permissions`, `parse_failed`, `write_failed`, `concurrent_change` |
 | Restore request | 400 `target_not_writable` or `confirmation_mismatch`, 403 `MACHINE_MONITOR_ONLY`, 404 `MACHINE_NOT_FOUND`, 412 `stale_preview` |
 | Restore conflict (409) | `jobs_disabled`, `agent_update_required`, `no_role`, `assignment_changed`, `helper_not_installed`, `disabled`, `nothing_to_restore`, `restore_in_progress` |

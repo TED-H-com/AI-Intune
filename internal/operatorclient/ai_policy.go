@@ -254,7 +254,7 @@ func validAIApplied(r store.AIReceipt) bool {
 	case "none", "pending", "monitor_only", "helper_not_installed", "disabled", "expired", "applied":
 		return r.Error == ""
 	case "rejected":
-		return r.Error == "config_invalid" || slices.Contains(model.AIPolicyRejectCodes, r.Error)
+		return model.AIHelperRejectCode(r.Error)
 	case "problem":
 		return r.Error == "partial" || r.Error == "status_unreadable"
 	}

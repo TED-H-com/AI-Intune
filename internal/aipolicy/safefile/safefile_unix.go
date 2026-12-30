@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -92,7 +93,7 @@ func (fs *FS) OpenDir(p Path, r Rule) (*Dir, State) {
 	if err != nil {
 		return nil, openFailure(unix.AT_FDCWD, fs.root, err)
 	}
-	d := &Dir{fd: fd, fs: fs, rule: Rule{Home: slices.Clone(r.Home)}}
+	d := &Dir{fd: fd, fs: fs, rule: Rule{Home: slices.Clone(r.Home), PrivateGroup: r.PrivateGroup}}
 	d, state := d.check()
 	if state != OK {
 		return nil, state
@@ -140,15 +141,114 @@ func (d *Dir) check() (*Dir, State) {
 	if len(d.rule.Home) != 0 && slices.Equal(d.path, d.rule.Home) {
 		d.homeOwner, d.delegated = owner, true
 	}
-	if !d.allowed(owner, &st) {
+	if !d.allowed(owner, &st, d.fd) {
 		d.Close()
 		return nil, UnsafePermissions
 	}
 	return d, OK
 }
 
-func (d *Dir) allowed(owner uint32, st *unix.Stat_t) bool {
-	return Allowed(owner, d.fs.trusted, d.homeOwner, uint32(st.Mode), d.delegated)
+// allowed checks a component. fd is its open descriptor, or -1 when there
+// is none; the private-group exception needs one.
+func (d *Dir) allowed(owner uint32, st *unix.Stat_t, fd int) bool {
+	mode := uint32(st.Mode)
+	if Allowed(owner, d.fs.trusted, d.homeOwner, mode, d.delegated) {
+		return true
+	}
+	return d.rule.PrivateGroup && d.delegated && owner == d.homeOwner && owner != d.fs.trusted &&
+		mode&0o002 == 0 && fd >= 0 && noAccessACL(fd) && d.fs.privateGroup(st.Gid, owner)
+}
+
+// accountFileLimit bounds /etc/passwd and /etc/group.
+const accountFileLimit = 1 << 20
+
+// privateGroup reports whether gid is the private group of uid: exactly one
+// group entry has gid and every member it lists names only accounts with
+// uid, and every account whose primary group is gid has uid, with at least
+// one. Both files are read with the root rule. Anything that does not parse
+// fails.
+func (fs *FS) privateGroup(gid, uid uint32) bool {
+	passwd, ok := fs.accountFile("passwd", 7)
+	if !ok {
+		return false
+	}
+	group, ok := fs.accountFile("group", 4)
+	if !ok {
+		return false
+	}
+	// names reports, per account name, whether every account with that
+	// name has uid.
+	names := make(map[string]bool)
+	primary := false
+	for _, f := range passwd {
+		u, uok := decimalID(f[2])
+		g, gok := decimalID(f[3])
+		if !uok || !gok {
+			return false
+		}
+		only, seen := names[f[0]]
+		names[f[0]] = u == uid && (only || !seen)
+		if g == gid {
+			if u != uid {
+				return false
+			}
+			primary = true
+		}
+	}
+	found := false
+	for _, f := range group {
+		g, ok := decimalID(f[2])
+		if !ok {
+			return false
+		}
+		if g != gid {
+			continue
+		}
+		if found {
+			return false
+		}
+		found = true
+		if f[3] == "" {
+			continue
+		}
+		for _, member := range strings.Split(f[3], ",") {
+			if !names[member] {
+				return false
+			}
+		}
+	}
+	return primary && found
+}
+
+// accountFile reads /etc/<name> below the view's root and splits each line
+// into exactly n fields with a non-empty first field. Empty lines and lines
+// starting with "#" are skipped; NIS compat lines ("+", "-") fail.
+func (fs *FS) accountFile(name string, n int) ([][]string, bool) {
+	f, err := fs.ReadLimit(Path{"etc", name}, Rule{}, accountFileLimit)
+	if err != nil {
+		return nil, false
+	}
+	f.Close()
+	if f.State != Regular {
+		return nil, false
+	}
+	var lines [][]string
+	for _, line := range strings.Split(string(f.Data), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, ":")
+		if len(fields) != n || fields[0] == "" || strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") {
+			return nil, false
+		}
+		lines = append(lines, fields)
+	}
+	return lines, true
+}
+
+func decimalID(s string) (uint32, bool) {
+	id, err := strconv.ParseUint(s, 10, 32)
+	return uint32(id), err == nil
 }
 
 // Classify only a failed open. Metadata from a name is never used to
@@ -224,7 +324,7 @@ func (d *Dir) InspectLimit(name string, limit int64) (*File, error) {
 		state = Unreadable
 	case st.Mode&unix.S_IFMT != unix.S_IFREG:
 		state = NotRegular
-	case !d.allowed(d.fs.uid(&st), &st):
+	case !d.allowed(d.fs.uid(&st), &st, fd):
 		state = UnsafePermissions
 	case st.Nlink > 1:
 		state = Alias
@@ -370,7 +470,7 @@ func (d *Dir) FinishLink(from, to, expected string) (bool, error) {
 		return false, nil
 	}
 	for _, st := range []*unix.Stat_t{&src, &dst} {
-		if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 2 || !d.allowed(d.fs.uid(st), st) {
+		if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 2 || !d.allowed(d.fs.uid(st), st, -1) {
 			return false, nil
 		}
 	}
@@ -412,7 +512,7 @@ func (d *Dir) RemoveIf(name, expected string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || !d.allowed(d.fs.uid(&st), &st) ||
+	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || !d.allowed(d.fs.uid(&st), &st, -1) ||
 		(expected != "" && identity(&st) != expected) {
 		return false, nil
 	}

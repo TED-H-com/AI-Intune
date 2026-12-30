@@ -54,6 +54,7 @@ func TestAIPolicyReceiptApplied(t *testing.T) {
 		{"disabled", "", "amber", "ai_policy.applied.disabled", "ai_policy.applied.disabled.detail"},
 		{"expired", "", "amber", "ai_policy.applied.expired", "ai_policy.applied.expired.detail"},
 		{"rejected", "config_invalid", "red", "ai_policy.applied.rejected", "judge.ai_helper_rejected_config_invalid"},
+		{"rejected", "inbox_unsafe", "red", "ai_policy.applied.rejected", "judge.ai_helper_rejected_inbox_unsafe"},
 		{"rejected", "unknown", "red", "ai_policy.applied.rejected", ""},
 		{"problem", "partial", "amber", "ai_policy.applied.partial", "ai_policy.applied.partial.detail"},
 		{"problem", "status_unreadable", "amber", "ai_policy.applied.status_unreadable", "ai_policy.applied.status_unreadable.detail"},

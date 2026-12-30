@@ -98,7 +98,7 @@ const (
 
 // OpenDir opens the root by path and each subsequent directory by handle.
 func (fs *FS) OpenDir(p Path, r Rule) (*Dir, State) {
-	if len(p) == 0 || !validPath(p) || len(r.Home) > len(p) || !slices.Equal(p[:len(r.Home)], r.Home) {
+	if r.PrivateGroup || len(p) == 0 || !validPath(p) || len(r.Home) > len(p) || !slices.Equal(p[:len(r.Home)], r.Home) {
 		return nil, Unreadable
 	}
 	var delegate *windows.SID

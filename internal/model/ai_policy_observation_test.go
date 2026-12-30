@@ -63,6 +63,7 @@ func TestAIHelperStatusValid(t *testing.T) {
 		{"rejected config", func(s *AIHelperStatus) {
 			s.State, s.Error, s.KeyID, s.MachineID, s.IssueRevision, s.EnvelopeDigest, s.Files = "rejected", "config_invalid", "", "", 0, "", nil
 		}, true},
+		{"rejected inbox", func(s *AIHelperStatus) { s.State, s.Error, s.Files = "rejected", "inbox_unsafe", nil }, true},
 		{"disabled", func(s *AIHelperStatus) { s.State, s.Enabled, s.Files = "disabled", false, []AIHelperFile{} }, true},
 		{"no authority", func(s *AIHelperStatus) { s.Files[0].Authority, s.Files[0].Result = "", "out_of_date" }, true},
 		{"schema", func(s *AIHelperStatus) { s.Schema = "ai-policy-status/v1" }, false},
