@@ -165,7 +165,7 @@ func (s AIHelperStatus) Valid() bool {
 		return false
 	}
 	if s.State == "rejected" {
-		if s.Error != "config_invalid" && !slices.Contains(AIPolicyRejectCodes, s.Error) {
+		if !AIHelperRejectCode(s.Error) {
 			return false
 		}
 	} else if s.Error != "" || s.RejectedDigest != "" {

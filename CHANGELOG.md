@@ -9,6 +9,12 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+## [v0.3.1] - 2026-12-30
+
+### Fixed
+
+- The Linux policy helper applies AI roles for agent accounts whose home folders are writable by the account's own private group, as with Ubuntu's default umask 002. It accepts such a folder only when every account in that group has the agent account's uid, the agent account is not root, and the folder has no access ACL. Before, it reported `bundle_invalid` and applied nothing. A symbolic link or unsafe permissions on the path to the policy folder now report `inbox_unsafe`, and the device page names the next step. Upgrade the Hub and the agents, then run the policy helper `install` command again on each Linux device with the v0.3.1 helper. The helper keeps its state.
+
 ## [v0.3.0] - 2026-12-29
 
 ### Added
@@ -430,7 +436,8 @@ An Agent whose Hub does not answer writes less: in a test, 124 unanswered calls 
 - The **Upstream AI CLI releases** workflow now installs with `npm ci --strict-allow-scripts` and runs only the install scripts that `ops/upstream/package.json` names under `allowScripts`: Claude Code's, which puts its binary in place, and Grok's. A release that brings an install script from any other package stops the install and turns the pull request red. A test keeps that list equal to the install scripts the lockfile records. The Claude Code pin moves to 2.1.356. See [Fleet AI CLIs](docs/FLEET-AI-CLIS.md#new-upstream-releases).
 - Console and account pages no longer use inline `style` attributes, so the Hub's Content-Security-Policy now allows only the console's own stylesheet, by its sha256 hash, instead of `style-src 'unsafe-inline'`; the terminal page keeps `'unsafe-inline'` because xterm.js styles itself at run time. Pages look the same, except that the language switch is now a full 36px touch target, the danger red is a shared token, and phone layouts follow the 760px breakpoint only.
 
-[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/TED-H-com/AI-Intune/compare/v0.3.1...HEAD
+[v0.3.1]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.3.1
 [v0.3.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.3.0
 [v0.2.0]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.2.0
 [v0.1.1]: https://github.com/TED-H-com/AI-Intune/releases/tag/v0.1.1

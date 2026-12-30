@@ -123,6 +123,7 @@ func TestInboxPath(t *testing.T) {
 		} else {
 			same(t, rule.Owner, "")
 		}
+		same(t, rule.PrivateGroup, tc.os == "linux")
 		if ok {
 			same(t, "/"+strings.Join(path, "/"), tc.path)
 		}

@@ -7,7 +7,7 @@ import "github.com/TED-H-com/AI-Intune/internal/phrase"
 type AIPolicyFacts struct {
 	Managed          bool          // the current issue's execution is managed
 	EnvelopeRejected string        // the agent's rejection code; empty when none
-	HelperRejected   string        // the helper's rejection code or config_invalid; empty when none
+	HelperRejected   string        // the helper's rejection code, config_invalid or inbox_unsafe; empty when none
 	Files            []AIFileFacts // the managed files in policy order
 }
 
@@ -32,6 +32,7 @@ var aiRejectionSentences = map[string]struct{ agent, helper phrase.Code }{
 	"expired":           {sayAIAgentRejectedExpired, sayAIHelperRejectedExpired},
 	"role_invalid":      {sayAIAgentRejectedRoleInvalid, sayAIHelperRejectedRoleInvalid},
 	"config_invalid":    {helper: sayAIHelperRejectedConfigInvalid},
+	"inbox_unsafe":      {helper: sayAIHelperRejectedInboxUnsafe},
 }
 
 // AIRejectionSentence returns the sentence for a rejection code reported by

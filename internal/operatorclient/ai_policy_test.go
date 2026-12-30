@@ -86,7 +86,7 @@ func TestAIPolicyValidReport(t *testing.T) {
 	m.InEffect = false
 	for _, r := range []store.AIReceipt{
 		{State: "problem", Error: "partial"}, {State: "problem", Error: "status_unreadable"},
-		{State: "rejected", Error: "machine_mismatch"}, {State: "helper_not_installed"},
+		{State: "rejected", Error: "machine_mismatch"}, {State: "rejected", Error: "inbox_unsafe"}, {State: "helper_not_installed"},
 		{State: "disabled"}, {State: "expired"}, {State: "monitor_only"},
 	} {
 		m.Applied = r
@@ -106,6 +106,9 @@ func TestAIPolicyInvalidReport(t *testing.T) {
 		{"delivered error", func(m *store.AIMachineReport) { m.Delivered.Error = "expired" }},
 		{"delivery rejection", func(m *store.AIMachineReport) {
 			m.Delivered = store.AIReceipt{State: "rejected", Error: "config_invalid"}
+		}},
+		{"delivery inbox rejection", func(m *store.AIMachineReport) {
+			m.Delivered = store.AIReceipt{State: "rejected", Error: "inbox_unsafe"}
 		}},
 		{"applied state", func(m *store.AIMachineReport) { m.Applied.State = "other" }},
 		{"applied error", func(m *store.AIMachineReport) { m.Applied.Error = "partial" }},

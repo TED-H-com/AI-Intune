@@ -202,7 +202,7 @@ func TestAIPolicyFindingSentences(t *testing.T) {
 			}
 		}
 	}
-	if count != 30 {
-		t.Errorf("got %d AI sentences, want 30", count)
+	if count != 31 {
+		t.Errorf("got %d AI sentences, want 31", count)
 	}
 }

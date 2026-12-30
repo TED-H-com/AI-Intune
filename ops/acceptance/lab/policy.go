@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -103,6 +105,10 @@ func (l *lab) install() {
 		require(attempt < 2 && time.Now().Unix() != start.Unix(), "Web and API helper commands differ")
 	}
 	l.fact("Web and API helper install commands match")
+	// Ubuntu's umask 002 leaves ~/.config writable by the account's private
+	// group. The helper must read the inbox through it (E14).
+	command("chmod", "0775", agentConfig)
+	l.fact("%s %s", agentConfig, strings.TrimSpace(string(command("stat", "-c", "%U:%G %a", agentConfig))))
 	command("sh", "-c", web)
 	// The first pass applies the role if the agent already wrote the bundle.
 	s := status()
@@ -115,6 +121,43 @@ func (l *lab) install() {
 	l.awaitPolicy("installed helper reported", func(m store.AIMachineReport) bool {
 		return m.Helper.State == "no_bundle" || m.Helper.State == "applied"
 	})
+}
+
+const agentConfig = "/home/sample-agent/.config"
+
+// The device page's reason and next step for helper inbox_unsafe.
+const inboxUnsafeStep = "The policy helper cannot read the AI policy folder safely: make the agent account or administrators the only owners and writers of that folder and each folder above it, with no links"
+
+// E14: a second member of the agent's group makes the group-writable
+// .config unsafe. The helper reports inbox_unsafe and writes nothing until
+// the member leaves.
+func (l *lab) e14() {
+	l.baseline()
+	managed := []string{settings, roleFile}
+	before := make([][]byte, len(managed))
+	for i, name := range managed {
+		b, err := os.ReadFile(name)
+		must(err)
+		before[i] = b
+	}
+	command("gpasswd", "-a", "lab-user", "sample-agent")
+	m := l.awaitPolicy("helper inbox_unsafe", func(m store.AIMachineReport) bool {
+		return m.Helper.State == "rejected" && m.Helper.Error == "inbox_unsafe" &&
+			m.Applied.State == "rejected" && m.Applied.Error == "inbox_unsafe"
+	})
+	l.fact("operator ai_policy %s", summary(m))
+	l.visit(machinePath+l.machine, "inbox")
+	applied := l.browser.text(`[...document.querySelectorAll('#ai-policy + .panel tr')].find(r=>r.cells[0].innerText==='Applied')?.cells[1].innerText.trim()||''`)
+	l.fact("machine Applied cell=%q", applied)
+	l.check(strings.Contains(applied, inboxUnsafeStep), "Applied cell=%q", applied)
+	for i, name := range managed {
+		after, err := os.ReadFile(name)
+		must(err)
+		l.check(bytes.Equal(before[i], after), "%s changed while the inbox was unsafe", name)
+	}
+	command("gpasswd", "-d", "lab-user", "sample-agent")
+	m = l.baseline()
+	l.fact("operator ai_policy %s", summary(m))
 }
 
 func denyName(n int) string {

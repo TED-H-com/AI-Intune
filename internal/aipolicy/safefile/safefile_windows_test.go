@@ -549,6 +549,7 @@ func TestRoots(t *testing.T) {
 		rejectDir(t, fs, p, Rule{}, Unreadable)
 	}
 	rejectDir(t, fs, testPath[:3], Rule{Home: Path{"a"}}, Unreadable)
+	rejectDir(t, fs, Path{"ProgramData"}, Rule{PrivateGroup: true}, Unreadable)
 	rejectDir(t, &FS{}, Path{"ProgramData"}, Rule{}, Unreadable)
 	rejectDir(t, fs, Path{"ProgramFiles"}, Rule{}, Absent)
 	w.checkClosed(t)

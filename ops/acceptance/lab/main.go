@@ -27,7 +27,7 @@ func main() {
 }
 
 func run(only string) int {
-	ids := strings.Fields("Setup Join Role Helper E7 E8 E1 E6 E2 E3 E12 E13 E4 E5 E11 E9 E10 secrets")
+	ids := strings.Fields("Setup Join Role Helper E7 E8 E1 E14 E6 E2 E3 E12 E13 E4 E5 E11 E9 E10 secrets")
 	l := &lab{results: map[string]*row{}, setupCode: rand.Text(), password: rand.Text()}
 	var rows []*row
 	for _, id := range ids {
@@ -103,6 +103,9 @@ func (l *lab) scenarios(want func(string) bool) {
 	}
 	if want("E1") {
 		l.step("E1", l.e1)
+	}
+	if want("E14") {
+		l.step("E14", l.e14)
 	}
 	if controlRan {
 		l.step("E6", l.canary)

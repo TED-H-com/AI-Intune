@@ -9,7 +9,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -150,7 +152,11 @@ func TestVerification(t *testing.T) {
 }
 
 func TestInboxStates(t *testing.T) {
-	for _, name := range []string{"symlink", "alias", "fifo", "too_large", "unsafe", "unreadable"} {
+	codes := map[string]string{
+		"symlink": "inbox_unsafe", "alias": "bundle_invalid", "fifo": "bundle_invalid",
+		"too_large": "bundle_invalid", "unsafe": "inbox_unsafe", "unsafe folder": "inbox_unsafe",
+	}
+	for _, name := range []string{"symlink", "alias", "fifo", "too_large", "unsafe", "unsafe folder", "unreadable"} {
 		t.Run(name, func(t *testing.T) {
 			f := linux(t)
 			a := f.initial()
@@ -168,6 +174,9 @@ func TestInboxStates(t *testing.T) {
 			case "unsafe":
 				f.put(f.inbox, a.raw)
 				must(t, os.Chmod(f.inbox, 0o660))
+			case "unsafe folder":
+				f.put(f.inbox, a.raw)
+				must(t, os.Chmod(filepath.Dir(filepath.Dir(f.inbox)), 0o775))
 			case "unreadable":
 				if os.Geteuid() == 0 {
 					t.Skip("root can read mode 000")
@@ -178,12 +187,33 @@ func TestInboxStates(t *testing.T) {
 				return
 			}
 			s := f.run("rejected")
-			same(t, s.Error, "bundle_invalid")
+			same(t, s.Error, codes[name])
 			same(t, s.RejectedDigest, "")
 			same(t, s.EnvelopeDigest, a.digest)
 			same(t, len(f.events), 0)
 		})
 	}
+}
+
+// R131: an unsafe inbox path rejects the pass and keeps the held envelope.
+// Here the agent's home belongs to the view's trusted owner, which keeps the
+// root rule, so a group-writable folder is unsafe whatever its group.
+func TestInboxUnsafeKeepsEnvelope(t *testing.T) {
+	f := linux(t)
+	a := f.deliver(1, "old")
+	f.run("applied", "applied", "applied")
+	config := f.path([]string{"home", "agent", ".config"})
+	var st unix.Stat_t
+	must(t, unix.Stat(config, &st))
+	f.put(f.path([]string{"etc"}, "passwd"), []byte(fmt.Sprintf("agent:x:%d:%d::/home/agent:/bin/sh\n", os.Getuid(), st.Gid)))
+	f.put(f.path([]string{"etc"}, "group"), []byte(fmt.Sprintf("agent:x:%d:\n", st.Gid)))
+	must(t, os.Chmod(config, 0o775))
+	s := f.run("rejected")
+	same(t, s.Error, "inbox_unsafe")
+	same(t, s.EnvelopeDigest, a.digest)
+	same(t, len(f.events), 0)
+	must(t, os.Chmod(config, 0o700))
+	same(t, f.run("applied", "applied", "applied").EnvelopeDigest, a.digest)
 }
 
 func TestFloors(t *testing.T) {

@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 )
 
 // AI policy envelope states an Agent reports in its check-in.
@@ -20,6 +21,13 @@ const (
 var AIPolicyRejectCodes = []string{
 	"bundle_invalid", "signature_invalid", "key_mismatch", "machine_mismatch",
 	"revision_rollback", "not_yet_valid", "expired", "role_invalid",
+}
+
+// AIHelperRejectCode reports whether code is a rejection code of the policy
+// helper: an envelope code, config_invalid, or inbox_unsafe for an inbox
+// path the helper does not read.
+func AIHelperRejectCode(code string) bool {
+	return code == "config_invalid" || code == "inbox_unsafe" || slices.Contains(AIPolicyRejectCodes, code)
 }
 
 var aiPolicyDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)

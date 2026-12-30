@@ -4,9 +4,12 @@ package safefile
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
@@ -442,4 +445,228 @@ func TestReread(t *testing.T) {
 	if data, state := closed.Reread(); state != Unreadable || data != nil {
 		t.Fatalf("reread after close returned %s and %d bytes", state, len(data))
 	}
+}
+
+// R131: a group-writable folder at or below the home passes only when its
+// group is the agent's private group in /etc/passwd and /etc/group.
+func TestInboxPrivateGroup(t *testing.T) {
+	root := testRoot(t)
+	fs := Rooted(root)
+	agent := fs.trusted + 1
+	path := Path{"h", "u", ".config", "clawctl", "ai-policy", "bundle.json"}
+	rule := Rule{Home: Path{"h", "u"}, PrivateGroup: true}
+	leaf := filepath.Join(root, filepath.Join(path...))
+	must(t, os.MkdirAll(filepath.Dir(leaf), 0o700))
+	put(t, leaf, "bundle")
+	owners := make(map[string]uint32)
+	for i := len(rule.Home); i <= len(path); i++ {
+		owners[filepath.Join(root, filepath.Join(path[:i]...))] = agent
+	}
+	simulateOwners(t, fs, owners)
+	config := filepath.Join(root, "h", "u", ".config")
+	must(t, os.Chmod(config, 0o770))
+	gid := stat(t, config).Gid
+	etc := filepath.Join(root, "etc")
+	must(t, os.Mkdir(etc, 0o755))
+	passwdPath, groupPath := filepath.Join(etc, "passwd"), filepath.Join(etc, "group")
+	passwd := fmt.Sprintf("# accounts\n\nother:x:%d:%d::/h/v:/bin/sh\nu:x:%d:%d::/h/u:/bin/sh\n", agent+1, gid+1, agent, gid)
+	group := fmt.Sprintf("other:x:%d:\nu:x:%d:\n", gid+1, gid)
+	files := func(p, g string) {
+		t.Helper()
+		for path, data := range map[string]string{passwdPath: p, groupPath: g} {
+			must(t, os.RemoveAll(path))
+			if data != "-" {
+				put(t, path, data)
+			}
+		}
+	}
+	files(passwd, group)
+	if runtime.GOOS != "linux" {
+		// The exception is Linux only.
+		readState(t, fs, path, rule, UnsafePermissions)
+		return
+	}
+	readState(t, fs, path, rule, Regular)
+	readState(t, fs, path, Rule{Home: rule.Home}, UnsafePermissions)
+
+	member := fmt.Sprintf("other:x:%d:\nu:x:%d:u\n", gid+1, gid)
+	files(passwd, member)
+	readState(t, fs, path, rule, Regular)
+	// A second account with the member's name and the agent's uid.
+	files(passwd+fmt.Sprintf("u:x:%d:%d::/h/x:/bin/sh\n", agent, gid+2), member)
+	readState(t, fs, path, rule, Regular)
+	reused := fmt.Sprintf("u:x:%d:%d::/h/x:/bin/sh\n", agent+2, gid+2)
+
+	for name, c := range map[string]struct{ passwd, group string }{
+		"second member":     {passwd, fmt.Sprintf("u:x:%d:u,other\n", gid)},
+		"member name first": {reused + passwd, member},
+		"member name last":  {passwd + reused, member},
+		"unknown member":    {passwd, fmt.Sprintf("u:x:%d:nobody\n", gid)},
+		"second primary":    {fmt.Sprintf("other:x:%d:%d::/h/v:/bin/sh\nu:x:%d:%d::/h/u:/bin/sh\n", agent+1, gid, agent, gid), group},
+		"no primary":        {fmt.Sprintf("u:x:%d:%d::/h/u:/bin/sh\n", agent, gid+1), member},
+		"duplicate gid":     {passwd, group + fmt.Sprintf("dup:x:%d:\n", gid)},
+		"no group entry":    {passwd, fmt.Sprintf("other:x:%d:\n", gid+1)},
+		"short passwd":      {passwd + "bad:x:1:1::/h/b\n", group},
+		"short group":       {passwd, group + "bad:x:1\n"},
+		"long passwd":       {passwd + "bad:x:1:1::/h/b:/bin/sh:extra\n", group},
+		"long group":        {passwd, group + "bad:x:1::extra\n"},
+		"non-decimal uid":   {passwd + "bad:x:-1:1::/h/b:/bin/sh\n", group},
+		"non-decimal gid":   {passwd, group + "bad:x:0x1:\n"},
+		"empty name":        {passwd, group + fmt.Sprintf(":x:%d:\n", gid+2)},
+		"compat plus":       {passwd + fmt.Sprintf("+nis:x:%d:%d::/h/w:/bin/sh\n", agent+5, gid+5), group},
+		"compat minus":      {passwd, group + "-bad:x:1:\n"},
+		"no passwd":         {"-", group},
+		"no group":          {passwd, "-"},
+		"oversized passwd":  {passwd + strings.Repeat("#", 1<<20+1-len(passwd)), group},
+		"oversized group":   {passwd, group + strings.Repeat("#", 1<<20+1-len(group))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files(c.passwd, c.group)
+			readState(t, fs, path, rule, UnsafePermissions)
+		})
+	}
+	files(passwd+strings.Repeat("#", 1<<20-len(passwd)), group)
+	readState(t, fs, path, rule, Regular)
+	files(passwd, group)
+	readState(t, fs, path, rule, Regular)
+
+	t.Run("account files", func(t *testing.T) {
+		for _, p := range []string{passwdPath, groupPath} {
+			must(t, os.Chmod(p, 0o620))
+			readState(t, fs, path, rule, UnsafePermissions)
+			must(t, os.Chmod(p, 0o600))
+			must(t, os.Rename(p, p+".real"))
+			must(t, os.Symlink(p+".real", p))
+			readState(t, fs, path, rule, UnsafePermissions)
+			must(t, os.Remove(p))
+			must(t, os.Rename(p+".real", p))
+			must(t, os.Link(p, p+".alias"))
+			readState(t, fs, path, rule, UnsafePermissions)
+			must(t, os.Remove(p+".alias"))
+			if os.Getuid() != 0 {
+				must(t, os.Chmod(p, 0))
+				readState(t, fs, path, rule, UnsafePermissions)
+				must(t, os.Chmod(p, 0o600))
+			}
+			readState(t, fs, path, rule, Regular)
+		}
+	})
+	t.Run("home", func(t *testing.T) {
+		home := filepath.Join(root, "h", "u")
+		must(t, os.Chmod(home, 0o770))
+		readState(t, fs, path, rule, Regular)
+		readState(t, fs, path, Rule{Home: rule.Home}, UnsafePermissions)
+		// A home the trusted owner holds keeps the root rule, also with that
+		// owner's private group.
+		for p := range owners {
+			owners[p] = fs.trusted
+		}
+		simulateOwners(t, fs, owners)
+		files(fmt.Sprintf("t:x:%d:%d::/h/u:/bin/sh\n", fs.trusted, gid), fmt.Sprintf("t:x:%d:\n", gid))
+		readState(t, fs, path, rule, UnsafePermissions)
+		must(t, os.Chmod(home, 0o700))
+		readState(t, fs, path, rule, UnsafePermissions)
+		for p := range owners {
+			owners[p] = agent
+		}
+		simulateOwners(t, fs, owners)
+		files(passwd, group)
+		readState(t, fs, path, rule, Regular)
+	})
+	t.Run("no descriptor", func(t *testing.T) {
+		// RemoveIf checks a name, so the exception never applies.
+		must(t, os.Chmod(leaf, 0o660))
+		d, state := fs.OpenDir(path[:len(path)-1], rule)
+		if state != OK {
+			t.Fatalf("open inbox: %s", state)
+		}
+		removed, err := d.RemoveIf(path[len(path)-1], "")
+		must(t, d.Close())
+		must(t, err)
+		if removed {
+			t.Fatal("RemoveIf removed a file that only the exception admits")
+		}
+		readState(t, fs, path, rule, Regular)
+		must(t, os.Chmod(leaf, 0o600))
+	})
+	t.Run("write by other", func(t *testing.T) {
+		must(t, os.Chmod(config, 0o772))
+		readState(t, fs, path, rule, UnsafePermissions)
+		must(t, os.Chmod(config, 0o770))
+	})
+	t.Run("leaf", func(t *testing.T) {
+		must(t, os.Chmod(leaf, 0o660))
+		readState(t, fs, path, rule, Regular)
+		must(t, os.Chmod(leaf, 0o606))
+		readState(t, fs, path, rule, UnsafePermissions)
+		must(t, os.Chmod(leaf, 0o600))
+	})
+	t.Run("access ACL", func(t *testing.T) {
+		// With an access ACL the group bits are its mask, which also covers
+		// a named user with write.
+		must(t, os.Chmod(leaf, 0o660))
+		for p, perm := range map[string]uint16{config: 7, leaf: 6} {
+			must(t, unix.Setxattr(p, "system.posix_acl_access", accessACL(perm, uint32(os.Getuid())+1), 0))
+			readState(t, fs, path, rule, UnsafePermissions)
+			must(t, unix.Removexattr(p, "system.posix_acl_access"))
+			readState(t, fs, path, rule, Regular)
+		}
+		must(t, os.Chmod(leaf, 0o600))
+	})
+	t.Run("other owners", func(t *testing.T) {
+		for _, owner := range []uint32{agent + 1, fs.trusted} {
+			owners[config] = owner
+			simulateOwners(t, fs, owners)
+			readState(t, fs, path, rule, UnsafePermissions)
+			// Also when the group is that owner's own private group.
+			files(fmt.Sprintf("o:x:%d:%d::/h/o:/bin/sh\nu:x:%d:%d::/h/u:/bin/sh\n", owner, gid, agent, gid+1), fmt.Sprintf("o:x:%d:\n", gid))
+			readState(t, fs, path, rule, UnsafePermissions)
+			files(passwd, group)
+		}
+		owners[config] = agent
+		simulateOwners(t, fs, owners)
+		readState(t, fs, path, rule, Regular)
+	})
+	t.Run("above home", func(t *testing.T) {
+		above := filepath.Join(root, "h")
+		must(t, os.Chmod(above, 0o770))
+		readState(t, fs, path, rule, UnsafePermissions)
+		owners[above] = agent
+		simulateOwners(t, fs, owners)
+		readState(t, fs, path, rule, UnsafePermissions)
+		// Above the home only the root rule applies, even for a group that
+		// is uid 0's private group.
+		must(t, os.Chmod(config, 0o700))
+		owners[above] = 0
+		simulateOwners(t, fs, owners)
+		files(fmt.Sprintf("root:x:0:%d::/root:/bin/sh\nu:x:%d:%d::/h/u:/bin/sh\n", gid, agent, gid+1), fmt.Sprintf("root:x:%d:\n", gid))
+		readState(t, fs, path, rule, UnsafePermissions)
+		delete(owners, above)
+		simulateOwners(t, fs, owners)
+		must(t, os.Chmod(above, 0o700))
+		readState(t, fs, path, rule, Regular)
+		must(t, os.Chmod(config, 0o770))
+		files(passwd, group)
+	})
+	readState(t, fs, path, rule, Regular)
+}
+
+// accessACL encodes a POSIX access ACL (xattr version 2) that gives the
+// owner, the owning group, the mask and the named user perm, and other none.
+func accessACL(perm uint16, user uint32) []byte {
+	const undefined = ^uint32(0)
+	b := binary.LittleEndian.AppendUint32(nil, 2)
+	for _, e := range []struct {
+		tag uint16
+		id  uint32
+	}{{0x01, undefined}, {0x02, user}, {0x04, undefined}, {0x10, undefined}, {0x20, undefined}} {
+		p := perm
+		if e.tag == 0x20 {
+			p = 0
+		}
+		b = binary.LittleEndian.AppendUint16(b, e.tag)
+		b = binary.LittleEndian.AppendUint16(b, p)
+		b = binary.LittleEndian.AppendUint32(b, e.id)
+	}
+	return b
 }

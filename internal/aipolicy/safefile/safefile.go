@@ -41,6 +41,11 @@ type Rule struct {
 	// Owner is the delegated user's SID string on Windows, required
 	// with a non-empty Home. On Unix it must be empty.
 	Owner string
+	// PrivateGroup (Unix) also accepts group write on a component the
+	// delegated user owns at Home and below, when that user is not the
+	// trusted owner and the group is the user's private group. Only the
+	// Linux inbox rule sets it.
+	PrivateGroup bool
 }
 
 // Allowed checks the owner and mode of one component under the current rule.

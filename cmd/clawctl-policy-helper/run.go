@@ -153,6 +153,10 @@ func (p *pass) execute() (helperStatus, error) {
 			s.State = "no_bundle"
 			return s, nil
 		}
+	case safefile.Symlink, safefile.UnsafePermissions:
+		s := p.status(p.held())
+		s.State, s.Error = "rejected", "inbox_unsafe"
+		return s, nil
 	default:
 		s := p.status(p.held())
 		s.State, s.Error = "rejected", string(aipolicy.CodeBundleInvalid)

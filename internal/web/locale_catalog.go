@@ -2133,6 +2133,7 @@ var messages = map[string]message{
 	"judge.ai_agent_rejected_expired":            {"The agent finds the AI policy expired by this device's clock: correct this device's clock", "代理程式依這台裝置的時鐘判定 AI 政策已過期：校正這台裝置的時鐘"},
 	"judge.ai_agent_rejected_role_invalid":       {"The agent refused the AI role document: upgrade this device's agent to the Hub's version", "代理程式拒絕了 AI 角色文件：把這台裝置的代理程式升級到與 Hub 相同的版本"},
 	"judge.ai_helper_rejected_config_invalid":    {"The policy helper configuration cannot be used: re-run the policy helper install on this device", "政策輔助程式的設定無法使用：在這台裝置上重新執行政策輔助程式安裝"},
+	"judge.ai_helper_rejected_inbox_unsafe":      {"The policy helper cannot read the AI policy folder safely: make the agent account or administrators the only owners and writers of that folder and each folder above it, with no links", "政策輔助程式無法安全讀取 AI 政策資料夾：讓這個資料夾和它上層的每個資料夾都只由代理程式帳號或管理員擁有與寫入，且不使用連結"},
 	"judge.ai_helper_rejected_bundle_invalid":    {"The policy helper could not read the AI policy: re-install the policy helper at the Hub's version", "政策輔助程式無法讀取 AI 政策：重新安裝與 Hub 相同版本的政策輔助程式"},
 	"judge.ai_helper_rejected_signature_invalid": {"The policy helper could not verify the AI policy signature: re-install the policy helper at the Hub's version", "政策輔助程式無法驗證 AI 政策的簽章：重新安裝與 Hub 相同版本的政策輔助程式"},
 	"judge.ai_helper_rejected_key_mismatch":      {"The policy helper trusts a different AI policy signing key: re-run the policy helper install on this device", "政策輔助程式信任的是另一把 AI 政策簽章金鑰：在這台裝置上重新執行政策輔助程式安裝"},

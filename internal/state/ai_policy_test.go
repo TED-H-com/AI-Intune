@@ -132,6 +132,9 @@ func TestAIFileSentencesRejection(t *testing.T) {
 	if AIRejectionSentence(false, "config_invalid") != "" || AIRejectionSentence(true, "config_invalid") != sayAIHelperRejectedConfigInvalid {
 		t.Error("config_invalid must have only the helper sentence")
 	}
+	if AIRejectionSentence(false, "inbox_unsafe") != "" || AIRejectionSentence(true, "inbox_unsafe") != sayAIHelperRejectedInboxUnsafe {
+		t.Error("inbox_unsafe must have only the helper sentence")
+	}
 	if AIRejectionSentence(false, "unknown") != "" || AIRejectionSentence(true, "unknown") != "" {
 		t.Error("unknown rejection code has a sentence")
 	}
@@ -247,6 +250,9 @@ func TestAIPolicyFindingRules(t *testing.T) {
 	}
 	check("helper config", &AIPolicyFacts{HelperRejected: "config_invalid"},
 		wantFinding{rejected + "helper", phrase.P("ai_helper_rejected_config_invalid")})
+	check("helper inbox", &AIPolicyFacts{HelperRejected: "inbox_unsafe"},
+		wantFinding{rejected + "helper", phrase.P("ai_helper_rejected_inbox_unsafe")})
+	check("agent inbox", &AIPolicyFacts{EnvelopeRejected: "inbox_unsafe"})
 	check("unknown agent code", &AIPolicyFacts{EnvelopeRejected: "other"})
 	check("agent config", &AIPolicyFacts{EnvelopeRejected: "config_invalid"})
 	check("unknown helper code", &AIPolicyFacts{HelperRejected: "other"})

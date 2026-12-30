@@ -41,6 +41,7 @@ The rate recovery wait runs only with E7. The **AI policy lab** workflow runs on
 | E11 | The helper adopts matching administrator settings. A change needs a Web takeover. The next revision applies automatically. |
 | E12 | Monitor-only delivery leaves the file unchanged across a revision. Switching back to managed execution applies that revision. |
 | E13 | Replacing the settings with an identical copy changes the inode. The next revision waits for **Review takeover** and an administrator's approval. |
+| E14 | From the helper installation on, the agent account's `.config` folder is writable by the account's private group, as on Ubuntu. Adding another account to that group makes the helper report `inbox_unsafe` without changing managed files, and the device names the next step. Removing the account restores **In effect**. |
 
 ## Read the result
 
