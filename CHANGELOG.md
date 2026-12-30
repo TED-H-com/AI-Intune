@@ -13,7 +13,7 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ### Fixed
 
-- The Linux policy helper applies AI roles for agent accounts whose home folders are writable by the account's own private group, as with Ubuntu's default umask 002. It accepts such a folder only when every account in that group has the agent account's uid, the agent account is not root, and the folder has no access ACL. Before, it reported `bundle_invalid` and applied nothing. A link or unsafe permissions on the path to the policy folder now report `inbox_unsafe`, and the device page names the next step. Upgrade the Hub and the agents, then run the policy helper `install` command again on each Linux device with the v0.3.1 helper. The helper keeps its state.
+- The Linux policy helper applies AI roles for agent accounts whose home folders are writable by the account's own private group, as with Ubuntu's default umask 002. It accepts such a folder only when every account in that group has the agent account's uid, the agent account is not root, and the folder has no access ACL. Before, it reported `bundle_invalid` and applied nothing. A symbolic link or unsafe permissions on the path to the policy folder now report `inbox_unsafe`, and the device page names the next step. Upgrade the Hub and the agents, then run the policy helper `install` command again on each Linux device with the v0.3.1 helper. The helper keeps its state.
 
 ## [v0.3.0] - 2026-12-29
 
