@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-lang="en">
+<html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -56,11 +56,12 @@
         </button>
 
         <nav class="site-nav" id="site-navigation" aria-label="Primary navigation">
-          <a href="#what"><span class="lang-en">What it does</span><span class="lang-zh">功能</span></a>
           <a href="#how"><span class="lang-en">How it works</span><span class="lang-zh">運作方式</span></a>
+          <a href="#tour"><span class="lang-en">Tour</span><span class="lang-zh">導覽</span></a>
+          <a href="#what"><span class="lang-en">Features</span><span class="lang-zh">功能</span></a>
           <a href="#install"><span class="lang-en">Install</span><span class="lang-zh">安裝</span></a>
+          <a href="#faq"><span class="lang-en">FAQ</span><span class="lang-zh">常見問題</span></a>
           <a href="demo/"><span class="lang-en">Demo</span><span class="lang-zh">展示</span></a>
-          <a href="#security"><span class="lang-en">Security</span><span class="lang-zh">安全性</span></a>
           <div class="language-switch" aria-label="Language">
             <button type="button" data-language="en" aria-pressed="true">EN</button>
             <button type="button" data-language="zh" aria-pressed="false">繁中</button>
@@ -90,41 +91,59 @@
               <span class="lang-zh">安裝 Hub</span>
             </a>
             <a class="button secondary" href="demo/">
-              <span class="lang-en">Open the console demo</span>
-              <span class="lang-zh">開啟主控台展示</span>
+              <span class="lang-en">Try the demo</span>
+              <span class="lang-zh">試用展示</span>
             </a>
           </div>
         </div>
 
-        <aside class="panel evidence-panel" aria-labelledby="evidence-title">
-          <h2 id="evidence-title" class="panel-title">
-            <span class="lang-en">A machine counts as managed when</span>
-            <span class="lang-zh">一台機器要滿足這些條件才算納管</span>
-          </h2>
-          <ul class="evidence-list">
-            <li>
-              <span class="lang-en">The Hub received its check-in</span>
-              <span class="lang-zh">Hub 收到它的 check-in</span>
-              <span class="st"><span class="lang-en">Online</span><span class="lang-zh">上線</span></span>
-            </li>
-            <li>
-              <span class="lang-en">The pinned version passed verification on the machine</span>
-              <span class="lang-zh">釘選的版本在機器上通過驗證</span>
-              <span class="st"><span class="lang-en">Verified</span><span class="lang-zh">已驗證</span></span>
-            </li>
-            <li>
-              <span class="lang-en">The change is in the audit log</span>
-              <span class="lang-zh">這次變更寫進了稽核記錄</span>
-              <span class="st"><span class="lang-en">Audited</span><span class="lang-zh">已稽核</span></span>
-            </li>
-          </ul>
-          <p class="panel-note lang-en">An installer that exits 0 is not on this list. The console shows each fact with the time the Hub recorded it.</p>
-          <p class="panel-note lang-zh">安裝程式回傳 0 不在這張清單上。主控台會列出每項事實，以及 Hub 記錄它的時間。</p>
-        </aside>
+        <a class="hero-screen lang-en" href="demo/dashboard.html">
+          <img class="lang-en" src="screenshots/dashboard.en.png" width="1280" height="800" alt="The AI-Intune dashboard with a sample fleet of twelve machines">
+        </a>
+        <a class="hero-screen lang-zh" href="demo/dashboard.zh-Hant.html">
+          <img class="lang-zh" src="screenshots/dashboard.zh-Hant.png" width="1280" height="800" alt="AI-Intune 儀表板，顯示十二台機器的範例機隊">
+        </a>
       </section>
 
-      <section class="band" aria-labelledby="who-title">
+      <section class="band" id="why" aria-labelledby="why-title">
         <div class="section">
+          <div class="why-grid">
+            <div class="section-heading">
+              <h2 id="why-title">
+                <span class="lang-en">AI agents fail quietly</span>
+                <span class="lang-zh">AI agent 常常安靜地失敗</span>
+              </h2>
+              <p class="lang-en">A process can stay up after its sign-in expired, its runtime changed or its disk filled. AI-Intune records what each machine can prove, not what a command printed.</p>
+              <p class="lang-zh">Process 還活著，登入卻已過期、runtime 換了，或磁碟滿了。AI-Intune 記錄的是每台機器能證明的事，而不是指令印出了什麼。</p>
+            </div>
+
+            <aside class="panel evidence-panel" aria-labelledby="evidence-title">
+              <h2 id="evidence-title" class="panel-title">
+                <span class="lang-en">A machine counts as managed when</span>
+                <span class="lang-zh">一台機器要滿足這些條件才算納管</span>
+              </h2>
+              <ul class="evidence-list">
+                <li>
+                  <span class="lang-en">The Hub received its check-in</span>
+                  <span class="lang-zh">Hub 收到它的 check-in</span>
+                  <span class="st"><span class="lang-en">Online</span><span class="lang-zh">上線</span></span>
+                </li>
+                <li>
+                  <span class="lang-en">The pinned version passed verification on the machine</span>
+                  <span class="lang-zh">釘選的版本在機器上通過驗證</span>
+                  <span class="st"><span class="lang-en">Verified</span><span class="lang-zh">已驗證</span></span>
+                </li>
+                <li>
+                  <span class="lang-en">The change is in the audit log</span>
+                  <span class="lang-zh">這次變更寫進了稽核記錄</span>
+                  <span class="st"><span class="lang-en">Audited</span><span class="lang-zh">已稽核</span></span>
+                </li>
+              </ul>
+              <p class="panel-note lang-en">An installer that exits 0 is not on this list. The console shows each fact with the time the Hub recorded it.</p>
+              <p class="panel-note lang-zh">安裝程式回傳 0 不在這張清單上。主控台會列出每項事實，以及 Hub 記錄它的時間。</p>
+            </aside>
+          </div>
+
           <h2 id="who-title">
             <span class="lang-en">Who it is for</span>
             <span class="lang-zh">適合誰</span>
@@ -139,6 +158,118 @@
           </ul>
           <p class="scope lang-en">AI-Intune manages the AI software on a machine and the evidence about it. It is not a general device manager for phones, mail or operating-system policy.</p>
           <p class="scope lang-zh">AI-Intune 管理機器上的 AI 軟體，以及關於它們的證據。它不是管理手機、郵件或作業系統原則的通用裝置管理工具。</p>
+        </div>
+      </section>
+
+      <section class="section" id="how" aria-labelledby="how-title">
+        <div class="section-heading">
+          <h2 id="how-title">
+            <span class="lang-en">How it works</span>
+            <span class="lang-zh">運作方式</span>
+          </h2>
+          <p class="lang-en">Three steps from an empty server to a managed fleet.</p>
+          <p class="lang-zh">從一台空的伺服器到納管的機隊，只要三步。</p>
+        </div>
+        <ol class="card-grid three overview">
+          <li class="panel">
+            <h3 class="lang-en">Run the Hub</h3>
+            <h3 class="lang-zh">架起 Hub</h3>
+            <p class="lang-en">One Linux server runs the Hub behind Caddy with Docker Compose. Admins sign in with a password and an authenticator code.</p>
+            <p class="lang-zh">一台 Linux 伺服器用 Docker Compose 執行 Hub，前面是 Caddy。管理者以密碼加驗證器代碼登入。</p>
+          </li>
+          <li class="panel">
+            <h3 class="lang-en">Enroll machines</h3>
+            <h3 class="lang-zh">註冊機器</h3>
+            <p class="lang-en">Linux and macOS machines install from a keyed installer, and a Windows PC joins with one PowerShell command. Each agent connects out over HTTPS and opens no inbound port.</p>
+            <p class="lang-zh">Linux 與 macOS 機器用專屬安裝包安裝，Windows 電腦用一行 PowerShell 指令加入。每個 agent 主動以 HTTPS 連出，不開任何對內 port。</p>
+          </li>
+          <li class="panel">
+            <h3 class="lang-en">Assign and verify</h3>
+            <h3 class="lang-zh">指派並驗證</h3>
+            <p class="lang-en">Pin AI CLI versions, assign AI roles and roll out updates through the Canary and Stable rings. Each result is verified on the machine and written to the audit log.</p>
+            <p class="lang-zh">釘選 AI CLI 版本、指派 AI 角色，並透過 Canary 與 Stable 更新環推出更新。每個結果都在機器上驗證，並寫入稽核記錄。</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="band" id="tour" aria-labelledby="tour-title">
+        <div class="section">
+          <div class="section-heading">
+            <h2 id="tour-title">
+              <span class="lang-en">See it in the console</span>
+              <span class="lang-zh">在主控台裡看看</span>
+            </h2>
+            <p class="lang-en">These screens come from the demo: the console's own pages, rendered from a sample fleet of twelve machines. Open any of them in the demo.</p>
+            <p class="lang-zh">以下畫面來自展示站：主控台自己的頁面，資料是十二台機器的範例機隊。每一張都能在展示站打開。</p>
+          </div>
+          <div class="card-grid">
+            <article class="panel tour-card">
+              <img class="lang-en" src="screenshots/device.en.png" loading="lazy" width="1280" height="800" alt="One machine">
+              <img class="lang-zh" src="screenshots/device.zh-Hant.png" loading="lazy" width="1280" height="800" alt="單一機器">
+              <h3 class="lang-en">One machine</h3>
+              <h3 class="lang-zh">單一機器</h3>
+              <p class="lang-en">What the agent reported for one build runner: check-ins, AI CLI versions and sign-ins, its profile, jobs and actions.</p>
+              <p class="lang-zh">Agent 為一台建置機回報的內容：check-in、AI CLI 版本與登入、管理模式、工作單與可用動作。</p>
+              <a class="lang-en" href="demo/device.html">Open in the demo</a>
+              <a class="lang-zh" href="demo/device.zh-Hant.html">在展示站開啟</a>
+            </article>
+            <article class="panel tour-card">
+              <img class="lang-en" src="screenshots/attention.en.png" loading="lazy" width="1280" height="800" alt="Attention">
+              <img class="lang-zh" src="screenshots/attention.zh-Hant.png" loading="lazy" width="1280" height="800" alt="待處理事項">
+              <h3 class="lang-en">Attention</h3>
+              <h3 class="lang-zh">待處理事項</h3>
+              <p class="lang-en">Health findings that lasted five minutes, each with its evidence. Sync the device, or acknowledge or defer a finding with a reason.</p>
+              <p class="lang-zh">持續五分鐘以上的健康問題，每一項都附上證據。可以同步裝置，或附上理由確認收到、延後處理。</p>
+              <a class="lang-en" href="demo/attention.html">Open in the demo</a>
+              <a class="lang-zh" href="demo/attention.zh-Hant.html">在展示站開啟</a>
+            </article>
+            <article class="panel tour-card">
+              <img class="lang-en" src="screenshots/deployment.en.png" loading="lazy" width="1280" height="800" alt="Deployment">
+              <img class="lang-zh" src="screenshots/deployment.zh-Hant.png" loading="lazy" width="1280" height="800" alt="部署">
+              <h3 class="lang-en">Deployment</h3>
+              <h3 class="lang-zh">部署</h3>
+              <p class="lang-en">A canary rollout of the OpenClaw gateway: each target's batch, job and verification.</p>
+              <p class="lang-zh">OpenClaw gateway 的 canary 部署：每個目標的批次、工作單與驗證結果。</p>
+              <a class="lang-en" href="demo/deployment.html">Open in the demo</a>
+              <a class="lang-zh" href="demo/deployment.zh-Hant.html">在展示站開啟</a>
+            </article>
+            <article class="panel tour-card">
+              <img class="lang-en" src="screenshots/ai-policy.en.png" loading="lazy" width="1280" height="800" alt="AI policy">
+              <img class="lang-zh" src="screenshots/ai-policy.zh-Hant.png" loading="lazy" width="1280" height="800" alt="AI 政策">
+              <h3 class="lang-en">AI policy</h3>
+              <h3 class="lang-zh">AI 政策</h3>
+              <p class="lang-en">AI roles the Hub signs, where each one is assigned, and on how many devices it is delivered and in effect.</p>
+              <p class="lang-zh">Hub 簽署的 AI 角色、指派到哪裡，以及在多少裝置上已送達、已生效。</p>
+              <a class="lang-en" href="demo/ai-policy.html">Open in the demo</a>
+              <a class="lang-zh" href="demo/ai-policy.zh-Hant.html">在展示站開啟</a>
+            </article>
+            <article class="panel tour-card">
+              <img class="lang-en" src="screenshots/usage.en.png" loading="lazy" width="1280" height="800" alt="AI usage">
+              <img class="lang-zh" src="screenshots/usage.zh-Hant.png" loading="lazy" width="1280" height="800" alt="AI 用量">
+              <h3 class="lang-en">AI usage</h3>
+              <h3 class="lang-zh">AI 用量</h3>
+              <p class="lang-en">Claude Code and OpenClaw token counts by machine, with daily budgets, 15-minute rates and suspected stalls.</p>
+              <p class="lang-zh">各機器的 Claude Code 與 OpenClaw 詞元用量，以及日預算、15 分鐘速率與疑似空轉。</p>
+              <a class="lang-en" href="demo/usage.html">Open in the demo</a>
+              <a class="lang-zh" href="demo/usage.zh-Hant.html">在展示站開啟</a>
+            </article>
+            <article class="panel tour-card">
+              <img class="lang-en" src="screenshots/audit.en.png" loading="lazy" width="1280" height="800" alt="Audit log">
+              <img class="lang-zh" src="screenshots/audit.zh-Hant.png" loading="lazy" width="1280" height="800" alt="稽核記錄">
+              <h3 class="lang-en">Audit log</h3>
+              <h3 class="lang-zh">稽核記錄</h3>
+              <p class="lang-en">Every admin change: who made it, when, and the reason they gave.</p>
+              <p class="lang-zh">每一筆管理員變更：誰做的、什麼時候，以及留下的理由。</p>
+              <a class="lang-en" href="demo/audit.html">Open in the demo</a>
+              <a class="lang-zh" href="demo/audit.zh-Hant.html">在展示站開啟</a>
+            </article>
+          </div>
+          <div class="button-row">
+            <a class="button" href="demo/">
+              <span class="lang-en">Take the guided tour</span>
+              <span class="lang-zh">跟著導覽看</span>
+            </a>
+          </div>
         </div>
       </section>
 
@@ -246,12 +377,12 @@
         </div>
       </section>
 
-      <section class="band" id="how" aria-labelledby="how-title">
+      <section class="band" id="architecture" aria-labelledby="architecture-title">
         <div class="section">
           <div class="section-heading">
-            <h2 id="how-title">
-              <span class="lang-en">How it works</span>
-              <span class="lang-zh">運作方式</span>
+            <h2 id="architecture-title">
+              <span class="lang-en">Architecture</span>
+              <span class="lang-zh">架構</span>
             </h2>
             <p class="lang-en">Three programs. The Hub holds the record, agents do the work on each machine, and people or scripts talk to the Hub.</p>
             <p class="lang-zh">三支程式。Hub 保存記錄，agent 在每台機器上做事，人或腳本透過 Hub 下指令。</p>
@@ -429,27 +560,61 @@ make hub agent-bundles</code></pre>
         </div>
       </section>
 
-      <section class="section" id="demo" aria-labelledby="demo-title">
+      <section class="section" id="faq" aria-labelledby="faq-title">
         <div class="section-heading">
-          <h2 id="demo-title">
-            <span class="lang-en">See the console</span>
-            <span class="lang-zh">看看主控台</span>
+          <h2 id="faq-title">
+            <span class="lang-en">Questions</span>
+            <span class="lang-zh">常見問題</span>
           </h2>
-          <p class="lang-en">The demo pages are the console's own templates, rendered from a sample fleet of twelve machines on Linux, macOS and Windows. Every page is in English and Traditional Chinese. Forms do not submit.</p>
-          <p class="lang-zh">展示頁面是主控台自己的範本，資料是十二台 Linux、macOS 與 Windows 機器的範例機隊。每一頁都有英文與繁體中文版。表單不會送出。</p>
         </div>
-        <ul class="demo-links">
-          <li><a class="lang-en" href="demo/dashboard.html">Dashboard</a><a class="lang-zh" href="demo/dashboard.zh-Hant.html" lang="zh-Hant">儀表板</a></li>
-          <li><a class="lang-en" href="demo/attention.html">Attention</a><a class="lang-zh" href="demo/attention.zh-Hant.html" lang="zh-Hant">待處理事項</a></li>
-          <li><a class="lang-en" href="demo/devices.html">Devices</a><a class="lang-zh" href="demo/devices.zh-Hant.html" lang="zh-Hant">裝置</a></li>
-          <li><a class="lang-en" href="demo/device.html">One machine</a><a class="lang-zh" href="demo/device.zh-Hant.html" lang="zh-Hant">單一機器</a></li>
-          <li><a class="lang-en" href="demo/ai-policy.html">AI policy</a><a class="lang-zh" href="demo/ai-policy.zh-Hant.html" lang="zh-Hant">AI 政策</a></li>
-          <li><a class="lang-en" href="demo/usage.html">AI usage</a><a class="lang-zh" href="demo/usage.zh-Hant.html" lang="zh-Hant">AI 用量</a></li>
-          <li><a class="lang-en" href="demo/deployments.html">Deployments</a><a class="lang-zh" href="demo/deployments.zh-Hant.html" lang="zh-Hant">部署</a></li>
-          <li><a class="lang-en" href="demo/compliance.html">Compliance</a><a class="lang-zh" href="demo/compliance.zh-Hant.html" lang="zh-Hant">合規性</a></li>
-          <li><a class="lang-en" href="demo/audit.html">Audit log</a><a class="lang-zh" href="demo/audit.zh-Hant.html" lang="zh-Hant">稽核記錄</a></li>
-        </ul>
-        <p><a class="button" href="demo/"><span class="lang-en">Open the console demo</span><span class="lang-zh">開啟主控台展示</span></a></p>
+        <details>
+          <summary>
+            <span class="lang-en">Does model traffic go through the Hub?</span>
+            <span class="lang-zh">模型流量會經過 Hub 嗎？</span>
+          </summary>
+          <p class="lang-en">No. Model API keys and CLI sign-ins stay on each machine, and the Hub does not proxy model traffic.</p>
+          <p class="lang-zh">不會。模型 API key 與 CLI 登入都留在每台機器上，Hub 不代理模型流量。</p>
+        </details>
+        <details>
+          <summary>
+            <span class="lang-en">What does a machine need?</span>
+            <span class="lang-zh">機器需要什麼？</span>
+          </summary>
+          <p class="lang-en">Outbound HTTPS to the Hub. The agent opens no inbound port. It runs as a non-root account on Linux, as a LaunchAgent on macOS and as a scheduled task on Windows.</p>
+          <p class="lang-zh">能以 HTTPS 連到 Hub 就好。Agent 不開對內 port；在 Linux 上以非 root 帳號執行，在 macOS 上是 LaunchAgent，在 Windows 上是排定的工作。</p>
+        </details>
+        <details>
+          <summary>
+            <span class="lang-en">Which AI tools can it install?</span>
+            <span class="lang-zh">能安裝哪些 AI 工具？</span>
+          </summary>
+          <p class="lang-en">Claude Code, Codex, Grok, Antigravity, the Node runtime and OpenClaw on Linux, macOS and Windows, plus Hermes Agent and BAT Server on Linux. Each artifact is checked by SHA-256 and size before it is installed.</p>
+          <p class="lang-zh">Linux、macOS 與 Windows 上的 Claude Code、Codex、Grok、Antigravity、Node runtime 與 OpenClaw，Linux 另有 Hermes Agent 與 BAT Server。每個 artifact 安裝前都以 SHA-256 與大小檢查。</p>
+        </details>
+        <details>
+          <summary>
+            <span class="lang-en">What does the Hub receive about AI usage?</span>
+            <span class="lang-zh">Hub 會收到哪些 AI 用量資料？</span>
+          </summary>
+          <p class="lang-en">Counts only. For Claude Code, token counts by minute, model and a keyed session reference; the agent drops prompts and every other attribute first. For OpenClaw, counts of scheduled runs, failed runs and tokens, with each job named by a hashed reference. Details: <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AI-POLICY.md#claude-code-usage-collection">AI usage collection</a>.</p>
+          <p class="lang-zh">只有數字。Claude Code 是依分鐘、模型與以金鑰雜湊的 session 參照分組的詞元數，Agent 會先丟掉提示詞與其他所有屬性。OpenClaw 是排程執行次數、失敗次數與詞元數，每個工作以雜湊後的參照表示。細節見 <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AI-POLICY.md#claude-code-usage-collection">AI 用量收集</a>。</p>
+        </details>
+        <details>
+          <summary>
+            <span class="lang-en">Can I try it without a server?</span>
+            <span class="lang-zh">沒有伺服器也能試用嗎？</span>
+          </summary>
+          <p class="lang-en">Open the <a href="demo/">demo</a>, or follow <a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md#try-it-on-one-machine">Try it on one machine</a> to run a Hub on one Linux machine without a domain or Docker.</p>
+          <p class="lang-zh">可以先看<a href="demo/">展示站</a>，或照著<a href="https://github.com/TED-H-com/AI-Intune/blob/main/docs/AUTOPILOT.md#try-it-on-one-machine">在一台機器上試用</a>在一台 Linux 機器上執行 Hub，不需要網域，也不需要 Docker。</p>
+        </details>
+        <details>
+          <summary>
+            <span class="lang-en">What does it cost?</span>
+            <span class="lang-zh">要付費嗎？</span>
+          </summary>
+          <p class="lang-en">AI-Intune is free and open source under the Apache 2.0 license. You run it on your own server.</p>
+          <p class="lang-zh">AI-Intune 免費，以 Apache 2.0 授權開放原始碼，跑在你自己的伺服器上。</p>
+        </details>
       </section>
 
       <section class="band" id="security" aria-labelledby="security-title">

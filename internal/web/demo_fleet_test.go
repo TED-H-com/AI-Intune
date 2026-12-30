@@ -1325,12 +1325,11 @@ func TestDemoSiteAttention(t *testing.T) {
 	_, afterInventory, _ := strings.Cut(string(page), ">Device inventory</h3>")
 	_, afterInventory, _ = strings.Cut(afterInventory, "</article>")
 	panel, _, _ := strings.Cut(afterInventory, "</article>")
-	_, afterDashboard, _ := strings.Cut(string(page), `href="demo/dashboard.html"`)
-	_, afterDashboard, _ = strings.Cut(afterDashboard, "</li>")
-	links, _, _ := strings.Cut(afterDashboard, "</li>")
+	_, tour, _ := strings.Cut(string(page), `id="tour"`)
+	tour, _, _ = strings.Cut(tour, "</section>")
 	for suffix, title := range map[string]string{"": "Attention", ".zh-Hant": "\u5f85\u8655\u7406\u4e8b\u9805"} {
-		if !strings.Contains(panel, ">"+title+"</h3>") || !strings.Contains(links, `href="demo/attention`+suffix+`.html"`) {
-			t.Errorf("missing %s panel or demo link after inventory and dashboard", title)
+		if !strings.Contains(panel, ">"+title+"</h3>") || !strings.Contains(tour, `href="demo/attention`+suffix+`.html"`) {
+			t.Errorf("missing %s panel after inventory or demo link in the tour", title)
 		}
 	}
 }

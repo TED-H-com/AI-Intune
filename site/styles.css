@@ -41,9 +41,17 @@ html {
   scroll-padding-top: 72px;
 }
 
+html:not([data-lang]) .lang-zh,
 html[data-lang="en"] .lang-zh,
 html[data-lang="zh"] .lang-en {
   display: none !important;
+}
+
+/* Wait for app.js to choose a language before lazy-loading the tour. */
+@media (scripting: enabled) {
+  html:not([data-lang]) .tour-card img {
+    display: none;
+  }
 }
 
 body {
@@ -63,9 +71,15 @@ a:hover {
 }
 
 a:focus-visible,
-button:focus-visible {
+button:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
 }
 
 h1,
@@ -244,13 +258,43 @@ pre code {
   color: var(--dim);
 }
 
-/* Hero */
-.hero {
+/* Hero and evidence */
+.hero,
+.why-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   gap: 48px;
   align-items: center;
+}
+
+.hero {
   padding: 72px 0 64px;
+}
+
+.hero-screen {
+  display: block;
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.hero-screen:hover {
+  border-color: var(--accent);
+}
+
+.hero-screen img,
+.tour-card img {
+  display: block;
+  width: 100%;
+}
+
+.why-grid {
+  margin-bottom: var(--space-6);
+}
+
+.why-grid .section-heading {
+  margin: 0;
 }
 
 .eyebrow {
@@ -263,6 +307,7 @@ pre code {
 .hero h1 {
   font-size: clamp(36px, 5vw, 56px);
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .lead {
@@ -335,7 +380,7 @@ pre code {
   margin-bottom: 0;
 }
 
-.panel-title {
+.panel .panel-title {
   font-size: var(--text-section);
   margin-bottom: var(--space-3);
 }
@@ -408,6 +453,45 @@ pre code {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* How it works and console tour */
+.overview {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview > li::before {
+  content: counter(list-item);
+  margin-bottom: var(--space-3);
+}
+
+.tour-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 var(--space-3);
+}
+
+.tour-card img {
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.tour-card h3,
+.tour-card p,
+.tour-card a {
+  margin-inline: var(--space-4);
+}
+
+.tour-card a {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--control);
+  margin-top: auto;
+  font-size: var(--text-body);
+}
+
 .table-panel {
   margin-top: var(--space-5);
   padding: 0;
@@ -446,7 +530,7 @@ tbody tr:last-child > * {
   border-bottom: 0;
 }
 
-/* How it works */
+/* Architecture */
 .mode-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -514,6 +598,10 @@ tbody tr:last-child > * {
   position: absolute;
   top: var(--space-5);
   left: var(--space-5);
+}
+
+.steps > li::before,
+.overview > li::before {
   display: grid;
   place-items: center;
   width: 28px;
@@ -533,8 +621,7 @@ tbody tr:last-child > * {
   font-size: var(--text-section);
 }
 
-.other-paths ul,
-.demo-links {
+.other-paths ul {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-5);
@@ -549,14 +636,31 @@ tbody tr:last-child > * {
   font-size: var(--text-body);
 }
 
-.demo-links {
-  margin-bottom: var(--space-5);
+/* Questions */
+#faq details {
+  border-top: 1px solid var(--line);
 }
 
-.demo-links a {
-  display: inline-flex;
-  align-items: center;
+#faq details:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+#faq summary {
   min-height: var(--control);
+  padding: var(--space-3) 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#faq summary::marker,
+#faq summary:hover {
+  color: var(--accent);
+}
+
+#faq details p {
+  max-width: 760px;
+  margin: 0 0 var(--space-4);
+  color: var(--dim);
 }
 
 /* Security */
@@ -693,9 +797,13 @@ tbody tr:last-child > * {
 }
 
 @media (max-width: 1100px) {
-  .hero {
+  .hero,
+  .why-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
+  }
+
+  .hero {
     padding-top: 48px;
   }
 
@@ -708,6 +816,14 @@ tbody tr:last-child > * {
 @media (max-width: 760px) {
   :root {
     --control: 44px;
+  }
+
+  .brand,
+  .other-paths a,
+  .footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control);
   }
 
   .menu-button {
