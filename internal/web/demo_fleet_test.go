@@ -1,11 +1,13 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
 	"maps"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TED-H-com/AI-Intune/docs/openapi"
 	"github.com/TED-H-com/AI-Intune/internal/aipolicy"
 	"github.com/TED-H-com/AI-Intune/internal/artifact/standardfixture"
 	"github.com/TED-H-com/AI-Intune/internal/deploy"
@@ -30,7 +33,9 @@ import (
 	"github.com/TED-H-com/AI-Intune/internal/rollout"
 	"github.com/TED-H-com/AI-Intune/internal/settingpolicy"
 	"github.com/TED-H-com/AI-Intune/internal/store"
+	"github.com/TED-H-com/AI-Intune/internal/tailnet"
 	"github.com/TED-H-com/AI-Intune/internal/totp"
+	nethtml "golang.org/x/net/html"
 )
 
 // The public console demo (ops/pages/build-demo.py) is built from the pages
@@ -98,16 +103,17 @@ var demoDevices = []demoDevice{
 
 // demoFleet is a console Server over a Store holding the sample fleet.
 type demoFleet struct {
-	t         *testing.T
-	s         *Server
-	st        *store.Store
-	now       time.Time
-	auth      *localauth.Authorizer
-	artifacts string                        // the Hub's artifacts directory
-	sessions  map[string]string             // admin username to session token
-	machines  map[string]string             // display name to machine ID
-	seq       map[string]int64              // display name to the agent's heartbeat sequence
-	policies  map[string]*aipolicy.Verified // signed policy held by each agent
+	t           *testing.T
+	s           *Server
+	st          *store.Store
+	now         time.Time
+	auth        *localauth.Authorizer
+	credentials []string
+	artifacts   string                        // the Hub's artifacts directory
+	sessions    map[string]string             // admin username to session token
+	machines    map[string]string             // display name to machine ID
+	seq         map[string]int64              // display name to the agent's heartbeat sequence
+	policies    map[string]*aipolicy.Verified // signed policy held by each agent
 }
 
 func newDemoFleet(t *testing.T) *demoFleet {
@@ -136,6 +142,15 @@ func newDemoFleet(t *testing.T) *demoFleet {
 	f := &demoFleet{t: t, s: s, st: st, now: time.Now().UTC().Truncate(time.Second), auth: auth,
 		artifacts: artifacts, sessions: map[string]string{}, machines: map[string]string{}, seq: map[string]int64{},
 		policies: map[string]*aipolicy.Verified{}}
+	// Give discovery a snapshot of the sample fleet, independent of the build
+	// host. lab-mac-03 is online in the tailnet but its agent never reported.
+	status := tailnet.Status{Available: true, ObservedAt: f.now}
+	for i, d := range demoDevices {
+		status.Peers = append(status.Peers, tailnet.Peer{Hostname: d.name, OS: d.os,
+			IP: fmt.Sprintf("100.64.0.%d", i+1), Online: d.lastSeen < 10*time.Minute})
+	}
+	s.SetTailnetStatus(status)
+	s.SetHubBase("https://hub.example.com")
 	// The Hub loads its expectations and publishes the evidence policy at
 	// startup, long before these devices enrolled.
 	st.SetExpectations(expect.Load(""))
@@ -198,6 +213,7 @@ func (f *demoFleet) dailyReport(now time.Time, window time.Duration) (operator.D
 // for each with a verified second factor.
 func (f *demoFleet) signInAdmins() {
 	t := f.t
+	f.credentials = append(f.credentials, demoPassword)
 	first, err := f.st.CreateFirstAdmin(demoAdmins[0].username, demoPassword)
 	if err != nil {
 		t.Fatal(err)
@@ -218,13 +234,16 @@ func (f *demoFleet) signInAdmins() {
 		if err != nil {
 			t.Fatal(err)
 		}
+		f.credentials = append(f.credentials, secret)
 		code, err := totp.Code(secret, time.Now().Unix()/30)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.st.ConfirmTOTP(account.AccountID, code); err != nil {
+		recovery, err := f.st.ConfirmTOTP(account.AccountID, code)
+		if err != nil {
 			t.Fatal(err)
 		}
+		f.credentials = append(f.credentials, recovery...)
 		if account, err = f.st.VerifyPassword(admin.username, demoPassword, "192.0.2.10"); err != nil {
 			t.Fatal(err)
 		}
@@ -232,6 +251,7 @@ func (f *demoFleet) signInAdmins() {
 		if err != nil {
 			t.Fatal(err)
 		}
+		f.credentials = append(f.credentials, token)
 		f.sessions[admin.username] = token
 	}
 }
@@ -245,8 +265,9 @@ func (f *demoFleet) enroll(d demoDevice) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.credentials = append(f.credentials, token)
 	enrolledAt := f.now.Add(-d.enrolled)
-	id, _, err := f.st.RedeemEnrollToken(token, model.EnrollRequest{
+	id, credential, err := f.st.RedeemEnrollToken(token, model.EnrollRequest{
 		SchemaVersion: model.SchemaVersion, EnrollToken: token, Hostname: d.name,
 		OS: d.os, Arch: d.arch, UnixUser: demoUser(d), AgentVersion: "0.1.0",
 		MonitorOnlySupported: true, ExecutionPolicyV1: true,
@@ -254,6 +275,7 @@ func (f *demoFleet) enroll(d demoDevice) {
 	if err != nil {
 		t.Fatalf("enroll %s: %v", d.name, err)
 	}
+	f.credentials = append(f.credentials, credential)
 	f.machines[d.name] = id
 	if d.lastSeen == 0 {
 		return
@@ -378,6 +400,7 @@ func (f *demoFleet) observe(d demoDevice, openclawVersion string, at time.Time) 
 		if err != nil {
 			f.t.Fatal(err)
 		}
+		f.credentials = append(f.credentials, token)
 		b.WorkloadPolicyToken = token
 	}
 	if d.hermes {
@@ -758,6 +781,7 @@ func (f *demoFleet) agentJob(jobID string, finish bool, verifications ...model.J
 	if err != nil {
 		t.Fatalf("claim %s: %v", jobID, err)
 	}
+	f.credentials = append(f.credentials, token)
 	f.agentPhase(job, token, 1, "start", deploy.Start)
 	for _, v := range verifications {
 		if err := f.st.RecordVerification(jobID, job.MachineID, token, v.RuleID, v.Command, v.ExitCode,
@@ -908,10 +932,8 @@ func (f *demoFleet) submit(admin, body, action string, values url.Values) *httpt
 	return f.request(admin, http.MethodPost, action, form, "en")
 }
 
-// demoPage is one exported demo page: the file name, the console route, and
-// whether the demo index lists it. Every other machine of the fleet is
-// exported too, so a link from the device list opens that machine, but only
-// the featured one is listed.
+// Name is the stem of a bilingual page or the filename of a shared download.
+// Only the featured machine is listed on the index.
 type demoPage struct {
 	Name, Route string
 	Listed      bool
@@ -945,6 +967,36 @@ func (f *demoFleet) pages() []demoPage {
 		{"changes", "/reports/changes", true},
 		{"daily-report", dailyReportPath, false},
 		{"audit", "/audit", true},
+
+		{"diagnostics", "/machines/diagnostics", false},
+		{"loops", "/attention/loops", false},
+		{"join", "/machines/join", false},
+		{"host-profile", "/machines/host-profile", false},
+		{"readiness", "/readiness", false},
+		{"registry-cleanup", "/machines/lifecycle", false},
+		{"retired", "/machines?lifecycle=retired", false},
+		{"update-rings", updateRingsBack, false},
+		{"signins", "/signins", false},
+		{"tailnet", "/settings/tailnet", false},
+		{"checks", "/checks", false},
+		{"tickets", "/reports/tickets", false},
+		{"enrollment-report", "/reports/enrollment", false},
+		{"profile-report", "/reports/profile", false},
+		{"maintenance", "/tenant/maintenance", false},
+		{"offline-alerts", offlineAlertsBack, false},
+		{"channels", "/channels", false},
+		{"disk-policies", diskPoliciesBack, false},
+		{"disk-cleanup", diskCleanBack, false},
+		{"approvals", diskApprovalsBack, false},
+		{"disk-alerts", "/tenant/disk-alerts", false},
+		{"schedules", schedulesBack, false},
+		{"new-schedule", schedulesBack + "/new", false},
+		{"certificates", "/tenant/certificates", false},
+		{"secrets", "/secrets", false},
+		{"verifiers", verifiersBack, false},
+		{"data-disclosure", "/tenant/data", false},
+		{"api-reference", apiReferencePath, false},
+		{"network-requirements", networkRequirementsPath, false},
 	}
 	summary, err := f.s.operator.ErrorSummary(f.t.Context(), operator.ErrorReportRequest{})
 	if err != nil {
@@ -953,13 +1005,40 @@ func (f *demoFleet) pages() []demoPage {
 	for _, row := range summary.Rows {
 		pages = append(pages, demoPage{"error-records-" + row.Fingerprint.Text, row.RecordsURL, false})
 	}
-	for _, d := range demoDevices {
-		if d.name != demoFeaturedDevice {
-			pages = append(pages, demoPage{"device-" + d.name, "/machines/" + f.machines[d.name], false})
+	machines, err := f.st.ListMachines()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	for _, m := range machines {
+		name, route := "device-"+strings.ToLower(m.DisplayName), "/machines/"+m.MachineID
+		if m.DisplayName != demoFeaturedDevice {
+			pages = append(pages, demoPage{name, route, false})
+		}
+		for _, sub := range []string{"disk", "quarantine", "timeline", "data"} {
+			pages = append(pages, demoPage{name + "-" + sub, route + "/" + sub, false})
 		}
 	}
-	// The running deployment's own page, so the dashboard, device list and
-	// deployment list link to it instead of back to the index.
+	jobs, err := f.st.ListJobs("", math.MaxInt)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	for _, job := range jobs {
+		pages = append(pages, demoPage{"job-" + short(job.JobID, 12), "/jobs/" + job.JobID, false})
+	}
+	artifacts, err := f.s.operator.ListArtifacts(operator.ArtifactListRequest{}, f.st.Now())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	for _, item := range artifacts.Items {
+		pages = append(pages, demoPage{"artifact-" + short(item.ArtifactID, 12), "/apps/artifacts/" + item.ArtifactID, false})
+	}
+	rings, err := f.st.UpdateRings()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	for _, ring := range rings {
+		pages = append(pages, demoPage{"update-ring-" + ring.RingID, updateRingsBack + "/" + ring.RingID, false})
+	}
 	views, err := f.st.RunningDeployments(time.Now().UTC())
 	if err != nil || len(views) != 1 {
 		f.t.Fatalf("running deployments: %d %v", len(views), err)
@@ -968,13 +1047,118 @@ func (f *demoFleet) pages() []demoPage {
 	return pages
 }
 
+// Downloads share a single file across languages. Take the device IDs
+// from the corresponding pages, including the retired device.
+func demoDownloads(pages []demoPage) []demoPage {
+	files := []demoPage{{"operator-v1.json", apiDocumentPath, false}}
+	for _, report := range []string{"usage", "software", "install", "updates", "tickets", "enrollment", "profile"} {
+		files = append(files, demoPage{report + ".csv", "/reports/" + report + ".csv", false})
+	}
+	for _, p := range pages {
+		if strings.HasPrefix(p.Route, "/machines/") && (strings.HasSuffix(p.Route, "/timeline") || strings.HasSuffix(p.Route, "/data")) {
+			files = append(files, demoPage{p.Name + ".csv", p.Route + ".csv", false})
+		}
+	}
+	return files
+}
+
+// Follow views, filters and pagination only on the console paths we export.
+// The Hub supplies the exact query, including any cursor or time window.
+// Section links share the same HTML and each CSV route has one snapshot.
+func demoQueryPages(page demoPage, body string, known map[string]string) []demoPage {
+	var extra []demoPage
+	z := nethtml.NewTokenizer(strings.NewReader(body))
+	for token := z.Next(); token != nethtml.ErrorToken; token = z.Next() {
+		if token != nethtml.StartTagToken {
+			continue
+		}
+		tag := z.Token()
+		if tag.Data != "a" {
+			continue
+		}
+		for _, attr := range tag.Attr {
+			if attr.Key != "href" {
+				continue
+			}
+			link, _, _ := strings.Cut(attr.Val, "#")
+			path, query, _ := strings.Cut(link, "?")
+			if query == "" || strings.HasPrefix(query, "section=") || strings.HasSuffix(path, ".csv") {
+				continue
+			}
+			if path == "" {
+				path, _, _ = strings.Cut(page.Route, "?")
+			}
+			route := path + "?" + query
+			if known[route] != "" || known[path] == "" {
+				continue
+			}
+			name := fmt.Sprintf("%s-filter-%d", known[path], len(known))
+			if view, ok := strings.CutPrefix(query, "view="); ok {
+				name = known[path] + "-" + view
+			}
+			known[route] = name
+			extra = append(extra, demoPage{name, route, false})
+		}
+	}
+	return extra
+}
+
 // demoLanguages are the console languages the demo is exported in, with the
 // file suffix build-demo.py reads.
 var demoLanguages = []struct{ tag, suffix string }{{"en", "en"}, {"zh-Hant", "zh-Hant"}}
 
-// exportDemoFleet writes DIR/demo/NAME.LANG.html for every demo page and
-// DIR/demo/pages.json, which lists each page's console route so the demo
-// build resolves links to exactly the pages that were exported.
+// Use the same walk for the export and the interface copy checks.
+func (f *demoFleet) walkPages(queue []demoPage, visit func(demoPage, map[string]string)) {
+	// Error records always require a fingerprint and have no bare page.
+	known := map[string]string{errorRecordsPath: "error-records"}
+	for _, p := range queue {
+		known[p.Route] = p.Name
+	}
+	validName := regexp.MustCompile("^[a-z0-9-]+$")
+	names := map[string]bool{}
+	for i := 0; i < len(queue); i++ {
+		p := queue[i]
+		if !validName.MatchString(p.Name) || names[p.Name] {
+			f.t.Fatalf("invalid or duplicate demo filename for %s", p.Route)
+		}
+		names[p.Name] = true
+		bodies := map[string]string{}
+		for _, lang := range demoLanguages {
+			body := f.page(p.Route, lang.tag)
+			queue = append(queue, demoQueryPages(p, body, known)...)
+			bodies[lang.tag] = body
+		}
+		visit(p, bodies)
+	}
+}
+
+// Every export, including downloads and the manifest, passes this check
+// before reaching disk. Never include the matched value in an error.
+func (f *demoFleet) writeDemoFile(path string, body []byte) error {
+	for _, credential := range f.credentials {
+		if bytes.Contains(body, []byte(credential)) {
+			return fmt.Errorf("%s contains a sample fleet credential", filepath.Base(path))
+		}
+	}
+	return os.WriteFile(path, body, 0o600)
+}
+
+func TestDemoExportRejectsCredentials(t *testing.T) {
+	f := newDemoFleet(t)
+	path := filepath.Join(t.TempDir(), "sample.html")
+	session := f.sessions["alex"]
+	err := f.writeDemoFile(path, []byte("before "+session+" after"))
+	if err == nil || !strings.Contains(err.Error(), "credential") || strings.Contains(err.Error(), session) {
+		t.Fatal("expected a credential error without the credential")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("unsafe export reached disk")
+	}
+}
+
+// exportDemoFleet writes one HTML file per language and one shared file per
+// download. Listed pages carry their selected primary rail label in both
+// languages, so the index follows the console's own grouping and catalog.
 func exportDemoFleet(t *testing.T, dir string) {
 	t.Helper()
 	f := newDemoFleet(t)
@@ -982,22 +1166,54 @@ func exportDemoFleet(t *testing.T, dir string) {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pages := f.pages()
-	for _, p := range pages {
-		for _, lang := range demoLanguages {
-			body := f.page(p.Route, lang.tag)
-			if err := os.WriteFile(filepath.Join(out, p.Name+"."+lang.suffix+".html"), []byte(body), 0o600); err != nil {
-				t.Fatal(err)
-			}
+	write := func(name string, body []byte) {
+		t.Helper()
+		if err := f.writeDemoFile(filepath.Join(out, name), body); err != nil {
+			t.Fatal(err)
 		}
+	}
+	type entry struct {
+		demoPage
+		File string            `json:",omitempty"`
+		Area map[string]string `json:",omitempty"`
+	}
+	var pages []entry
+	base := f.pages()
+	f.walkPages(base, func(p demoPage, bodies map[string]string) {
+		e := entry{demoPage: p}
+		if p.Listed {
+			e.Area = map[string]string{}
+		}
+		for _, lang := range demoLanguages {
+			body := bodies[lang.tag]
+			if p.Listed {
+				match := currentWorkloadRE.FindStringSubmatch(body)
+				if match == nil {
+					t.Fatalf("%s (%s) has no selected workload", p.Name, lang.tag)
+				}
+				e.Area[lang.tag] = html.UnescapeString(match[1])
+			}
+			write(p.Name+"."+lang.suffix+".html", []byte(body))
+		}
+		pages = append(pages, e)
+	})
+	for _, p := range demoDownloads(base) {
+		if p.Route == apiDocumentPath {
+			write(p.Name, openapi.OperatorV1)
+		} else {
+			rec := f.request(demoAdmins[0].username, http.MethodGet, p.Route, nil, "en")
+			if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/csv") {
+				t.Fatalf("GET %s = %d, want a CSV", p.Route, rec.Code)
+			}
+			write(p.Name, rec.Body.Bytes())
+		}
+		pages = append(pages, entry{demoPage: p, File: p.Name})
 	}
 	manifest, err := json.MarshalIndent(pages, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(out, "pages.json"), append(manifest, '\n'), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	write("pages.json", append(manifest, '\n'))
 }
 
 // TestDemoFleetExport seeds the sample fleet and renders every demo page in

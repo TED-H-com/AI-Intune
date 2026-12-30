@@ -656,6 +656,30 @@ tbody tr:last-child > * {
   font-size: var(--text-label);
 }
 
+.demo-index section {
+  margin-top: var(--space-6);
+}
+
+.demo-index h3 {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--text-section);
+}
+
+.demo-index ol.demo-list {
+  margin-top: var(--space-4);
+  list-style: decimal inside;
+}
+
+.demo-index li::marker {
+  font-weight: 600;
+}
+
+@media (min-width: 1201px) {
+  .demo-index ol.demo-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 /* Responsive: 1200, 1100 and 760px, as in DESIGN.md. */
 @media (max-width: 1200px) {
   .card-grid,
