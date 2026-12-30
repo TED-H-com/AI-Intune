@@ -3,9 +3,12 @@ package web
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/TED-H-com/AI-Intune/internal/operator"
 )
 
 // demoRawElements are elements that show identifiers, commands, stored
@@ -67,11 +70,55 @@ func htmlUnescape(s string) string {
 	return strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&#34;", `"`, "&#39;", "'", "&quot;", `"`).Replace(s)
 }
 
+// Some pages quote protocol fields outside code elements. Match each value
+// only on its own evidence line or in the instruction that names the field.
+// The same string in a label, status or other sentence still fails.
+func (f *demoFleet) protocolFields(route, lang string) map[string][]string {
+	fields := map[string][]string{}
+	switch route {
+	case apiReferencePath:
+		fields[catalogText(f.t, lang, "api_reference.writes")] = []string{"preview_digest"}
+		ref, err := loadAPIReference()
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		for _, group := range ref.Groups {
+			for _, op := range group.Operations {
+				if strings.Contains(op.Path, "{machine_id}") {
+					fields[op.Path] = []string{"machine_id"}
+				}
+			}
+		}
+	case networkRequirementsPath:
+		fields[catalogText(f.t, lang, "network.proxy")] = []string{"proxy_url"}
+	case "/reports/tickets":
+		fields["hub_received_at [from,to]"] = []string{"hub_received_at"}
+		fields[operator.TicketReadConsistency] = []string{operator.TicketReadConsistency}
+	}
+	if id, ok := strings.CutPrefix(route, "/jobs/"); ok {
+		evidence, err := f.s.operator.JobEvidence(operator.JobEvidenceRequest{JobID: id}, f.st.Now())
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		for _, v := range evidence.Verifications.Items {
+			mark := "✗ "
+			if v.Passed {
+				mark = "✓ "
+			}
+			fields[mark+v.RuleID.Text] = []string{v.RuleID.Text}
+			p := v.Producer
+			line := catalogText(f.t, lang, "jobs.verification.producer", p.Kind, p.ProducerID,
+				p.EvidenceRole, p.Authority, catalogText(f.t, lang, "jobs.recorded_inline"))
+			fields[line] = []string{p.Kind, p.Authority}
+		}
+	}
+	return fields
+}
+
 // TestDemoFleetPagesShowNoRawCodes renders every public demo page of the
 // sample fleet in both languages and fails on interface text that shows a
 // state, field or column code instead of words, and on Chinese text that puts
-// a half-width space next to a full-width bracket. Codes that are data stay
-// inside code elements, where a reader sees them as data.
+// a half-width space next to a full-width bracket.
 func TestDemoFleetPagesShowNoRawCodes(t *testing.T) {
 	f := newDemoFleet(t)
 	found := map[string]map[string]bool{}
@@ -82,20 +129,23 @@ func TestDemoFleetPagesShowNoRawCodes(t *testing.T) {
 		}
 		found[key][finding] = true
 	}
-	for _, p := range f.pages() {
-		for _, lang := range demoLanguages {
-			for _, line := range demoReadableText(f.page(p.Route, lang.tag)) {
+	f.walkPages(f.pages(), func(p demoPage, bodies map[string]string) {
+		for lang, body := range bodies {
+			fields := f.protocolFields(p.Route, lang)
+			for _, line := range demoReadableText(body) {
 				for _, code := range demoRawCode.FindAllString(line, -1) {
-					add(p.Name, lang.tag, fmt.Sprintf("%s in %q", code, clip(line, 120)))
+					if !slices.Contains(fields[line], code) {
+						add(p.Name, lang, fmt.Sprintf("%s in %q", code, clip(line, 120)))
+					}
 				}
 			}
-			for _, line := range demoInlineText(f.page(p.Route, lang.tag)) {
+			for _, line := range demoInlineText(body) {
 				if gap := demoSpaceBeforeFullWidth.FindString(line); gap != "" {
-					add(p.Name, lang.tag, fmt.Sprintf("space in %q in %q", gap, clip(line, 120)))
+					add(p.Name, lang, fmt.Sprintf("space in %q in %q", gap, clip(line, 120)))
 				}
 			}
 		}
-	}
+	})
 	if len(found) == 0 {
 		return
 	}

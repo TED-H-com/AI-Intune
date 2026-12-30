@@ -102,8 +102,16 @@ CLAWCTL_DEMO_DIR=/path/on/disk go test ./internal/web -run '^TestDemoFleetExport
 python3 ops/pages/build-demo.py --fixtures /path/on/disk --out site/demo
 ```
 
-The build fails on a link to a missing page, Chinese text on an English page, or a
-form that still posts. Do not commit `site/demo`; the Pages workflow builds it.
+The demo exports every page a demo page links to, so each link opens a demo page or
+CSV file. The build fails on a link to a console route the demo does not export, a
+link to a missing page, Chinese text on an English page, or a form that still posts.
+A new console page linked from an exported page goes into `demoFleet.pages`. The
+guided tour (`TOUR` in `build-demo.py`) leads through eight pages in order. Do not
+commit `site/demo`; the Pages workflow builds it.
+
+`ops/pages/screenshots.sh` renders the console screenshots in `site/screenshots/`
+that the landing page and both READMEs show. Run it again after changing one of
+those pages.
 
 ## Applying the system
 
