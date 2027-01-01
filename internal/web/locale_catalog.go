@@ -4756,7 +4756,7 @@ var messages = map[string]message{
 	"dashboard.health.unavailable":     {"This check could not be read, so it is unknown whether anything is wrong. The Hub's process log names the reason.", "這項檢查讀不到，所以不知道有沒有問題。Hub 的程序日誌寫了原因。"},
 
 	"dashboard.registry.heading":          {"Registry", "名冊"},
-	"dashboard.registry.filter":           {"Current filter: %s (%d devices)", "目前篩選：%s（%d 台）"},
+	"dashboard.registry.filter":           {"Current filter: %s (%d devices)", "目前篩選：%s，共 %d 台"},
 	"dashboard.registry.clear_filter":     {"Clear filter", "清除篩選"},
 	"dashboard.filter.managed":            {"Registry devices (counted)", "名冊裝置（計入統計）"},
 	"dashboard.registry.device":           {"Device", "裝置"},

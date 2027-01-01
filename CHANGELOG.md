@@ -9,6 +9,10 @@ The release workflow reads that section as the release notes, so keep the headin
 
 ## [Unreleased]
 
+### Fixed
+
+- The Traditional Chinese dashboard now separates the filtered device count from the link to clear the filter.
+
 ## [v0.3.1] - 2026-12-30
 
 ### Fixed
