@@ -258,3 +258,19 @@ func TestDashboardRegistrySaysItCountsWorkloadRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardFilterCountAndClearLinkInTraditionalChinese(t *testing.T) {
+	s, st := newServer(t)
+	onlineMachine(t, st, "reporting")
+	body := getInLanguage(t, s, "/?machines=reporting", "zh-TW")
+	for _, line := range demoInlineText(body) {
+		if !strings.Contains(line, "目前篩選：正在回報") {
+			continue
+		}
+		if !strings.Contains(line, "1 台") || !strings.Contains(line, "清除篩選") || demoSpaceBeforeFullWidth.MatchString(line) {
+			t.Fatalf("unexpected filter summary %q", line)
+		}
+		return
+	}
+	t.Fatal("missing reporting filter summary")
+}
