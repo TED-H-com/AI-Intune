@@ -203,8 +203,9 @@ func errorIngestFixture(t *testing.T) (machineID string, post func([]errlog.Reco
 // two ends agree on what a sanitized record is.
 func TestErrorIngestStoresTheSanitizedRecord(t *testing.T) {
 	machineID, post, read := errorIngestFixture(t)
+	stamp := time.Now().UTC().Truncate(time.Second)
 	w := post([]errlog.Record{{
-		TS: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Component: "bat-session", Code: "session.failed", Level: "error", Count: 2,
+		TS: stamp, Component: "bat-session", Code: "session.failed", Level: "error", Count: 2,
 		Msg: "upload failed token=abc123secret for /home/example-user/x", Fingerprint: "0123456789abcdef",
 		Context: map[string]any{
 			"password": "opaque",
@@ -216,7 +217,7 @@ func TestErrorIngestStoresTheSanitizedRecord(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"inserted":1`) {
 		t.Fatalf("ingest: %d %s", w.Code, w.Body)
 	}
-	want := `[{"ts":"2026-12-01T00:00:00Z","machine_id":"` + machineID + `","component":"bat-session","version":"","level":"error","code":"session.failed",` +
+	want := `[{"ts":"` + stamp.Format(time.RFC3339) + `","machine_id":"` + machineID + `","component":"bat-session","version":"","level":"error","code":"session.failed",` +
 		`"msg":"upload failed [REDACTED] for /home/example-user/x","fingerprint":"0123456789abcdef","count":2,` +
 		`"context":{"[REDACTED]":"[REDACTED]","attempt":3,"nested":[{"[REDACTED]":"[REDACTED]","msg":"[REDACTED]"},"plain"],"url":"https://hub.example/v1?[REDACTED]"}}]`
 	if got := read(); got != want {
@@ -230,7 +231,7 @@ func TestErrorIngestStoresTheSanitizedRecord(t *testing.T) {
 func TestErrorIngestRefusesAnInvalidRecordAndDropsAnUnsafeOne(t *testing.T) {
 	_, post, read := errorIngestFixture(t)
 	valid := func(change func(*errlog.Record)) errlog.Record {
-		record := errlog.Record{TS: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Component: "bat-session", Code: "session.failed", Level: "error", Count: 1, Msg: "failed", Fingerprint: "0123456789abcdef"}
+		record := errlog.Record{TS: time.Now().UTC(), Component: "bat-session", Code: "session.failed", Level: "error", Count: 1, Msg: "failed", Fingerprint: "0123456789abcdef"}
 		change(&record)
 		return record
 	}
